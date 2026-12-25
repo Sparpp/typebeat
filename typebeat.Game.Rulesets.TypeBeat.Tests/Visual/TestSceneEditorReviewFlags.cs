@@ -384,6 +384,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the set flag is in the banner strip, the other difficulty's is nowhere", () => banner().Strip.Shown == 1 && banner().Strip.MarkerFor(9003) != null);
             AddAssert("the banner says whose review", () => banner().SummaryText, () => Does.Contain($"player {ReviewTestSetup.OTHER_REVIEWER_ID}"));
 
+            AddStep("hover the marker", () => InputManager.MoveMouseTo(rowOf(0).MarkerFor(9001)!));
+            AddUntilStep("the strip shows what it suggests", () => strip().ChildrenOfType<LyricTimeline.SuggestedWord>().Count(), () => Is.EqualTo(1));
+
             AddStep("click the marker", () =>
             {
                 clockBefore = EditorClock.CurrentTime;
@@ -392,6 +395,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the flag opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
             AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
+            AddAssert("the strip no longer does", () => strip().ChildrenOfType<LyricTimeline.SuggestedWord>(), () => Is.Empty);
             AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
 
             // The owner has no review to paste a flag into, so the copy key keeps copying lyrics.

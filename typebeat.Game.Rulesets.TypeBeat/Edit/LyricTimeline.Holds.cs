@@ -122,6 +122,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private readonly OsuSpriteText duration;
             private double shownDuration = double.NaN;
 
+            internal TypeBeatHitObject HitObject => hitObject;
+            internal int UnitIndex => unitIndex;
+
             internal int VisibleTickCount => Alpha > 0 ? tickHandles.Count(h => h.Alpha > 0) : 0;
 
             internal IEnumerable<Drawable> VisibleTicks => Alpha > 0 ? tickHandles.Where(h => h.Alpha > 0).Select(h => h.Dot) : Enumerable.Empty<Drawable>();

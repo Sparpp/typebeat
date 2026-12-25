@@ -12,6 +12,7 @@ using osu.Framework.Input;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -20,6 +21,7 @@ using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.History;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -792,6 +794,302 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("its pin hides", () => strip().ReviewPinFor(9001), () => Is.Null);
             AddAssert("the popover stays open, on the strip", () => strip().ReviewPopoverAnchor.IsOpen
                                                                    && strip().ReviewPopoverAnchor.X >= 0 && strip().ReviewPopoverAnchor.X <= strip().DrawWidth);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestHoveringAFlagShowsWhatItSuggests(bool placing)
+        {
+            string before = string.Empty;
+            int revision = 0;
+            double hoveredAt = 0;
+            var frames = new List<(double Time, float X, float Real, float Shown)>();
+            Action<Drawable> record = null!;
+
+            if (placing)
+            {
+                AddStep("have an earlier submission of their own", () =>
+                {
+                    server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9001)));
+                    ReviewSession.Refresh();
+                });
+                AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+                AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            }
+            else
+                viewAsOwner();
+
+            AddUntilStep("its pin is there", () => strip().ReviewPinFor(9001) != null);
+            AddStep("note the map", () =>
+            {
+                before = snapshot();
+                revision = EditorLineSnapshot.For(EditorBeatmap).Revision;
+            });
+
+            // Another test may have left the pointer there.
+            AddStep("away from the flag", () => InputManager.MoveMouseTo(at(3300, 0.5f)));
+            AddUntilStep("nothing shown", animated, () => Is.Empty);
+            AddStep("hover the flag", () =>
+            {
+                hoveredAt = strip().Time.Current;
+                strip().OnUpdate += record = _ =>
+                {
+                    if (animated().SingleOrDefault() is { } word)
+                        frames.Add((strip().Time.Current - hoveredAt, word.Block.X, strip().WordBlockOf(lineAt(0), 0).Alpha, word.Parent!.Alpha));
+                };
+                InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!);
+            });
+            AddUntilStep("played twice", () => frames.Count > 0 && frames[^1].Time > 400 + 2 * LyricTimeline.SuggestionAnimation.LOOP_MS);
+            AddStep("stop recording", () => strip().OnUpdate -= record);
+            AddAssert("not at once", () => frames[0].Time, () => Is.GreaterThanOrEqualTo(400));
+            AddAssert("from where the word is", () => frames.First(f => f.Shown > 0).X, () => Is.EqualTo(strip().WordBlockOf(lineAt(0), 0).X).Within(5));
+            AddAssert("to where it should be", () => frames.Max(f => f.X), () => Is.EqualTo(strip().ToLocalSpace(at(1100, 0.5f)).X).Within(1));
+            AddAssert("without a jump back while it is all that shows", () => frames.Zip(frames.Skip(1)).Where(f => f.First.Shown == 1 && f.Second.Shown == 1).All(f => f.Second.X >= f.First.X));
+            AddAssert("the word itself fades the other way", () => frames.Select(f => f.Real / frames[0].Real + f.Shown), () => Is.All.EqualTo(1).Within(0.01));
+            AddAssert("and shows alone in between", () => frames.SkipWhile(f => f.Shown < 1).Any(f => f.Shown == 0));
+
+            AddUntilStep("while it is away", () => strip().WordBlockOf(lineAt(0), 0).Alpha, () => Is.Zero);
+            AddStep("leave", () => InputManager.MoveMouseTo(at(3300, 0.5f)));
+            AddUntilStep("gone", animated, () => Is.Empty);
+            AddAssert("the word is back", () => strip().WordBlockOf(lineAt(0), 0).Alpha, () => Is.GreaterThan(0.5f));
+
+            hoverPin();
+            AddUntilStep("shown again", animated, () => Is.Not.Empty);
+            AddStep("open the flag", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("open", () => strip().ReviewPopoverAnchor.IsOpen);
+            AddAssert("gone", animated, () => Is.Empty);
+            AddStep("close it", () => strip().ReviewPopoverAnchor.Close());
+
+            AddAssert("the map is as it was", snapshot, () => Is.EqualTo(before));
+            AddAssert("never touched", () => EditorLineSnapshot.For(EditorBeatmap).Revision, () => Is.EqualTo(revision));
+            AddAssert("nothing unsaved", () => !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestASuggestionGoesOnceItIsDone()
+        {
+            viewAsOwner();
+            hoverPin();
+            AddUntilStep("shown", animatedText, () => Is.EqualTo("hello"));
+            AddStep("retype the word", () => TypeBeatEditorOperations.SetWordText(EditorBeatmap, lineAt(0), 0, "hullo"));
+            AddUntilStep("shown as it is now", animatedText, () => Is.EqualTo("hullo"));
+            AddStep("do it", () => TypeBeatEditorOperations.MoveUnit(EditorBeatmap, lineAt(0), 0, 1100));
+            AddUntilStep("gone", animated, () => Is.Empty);
+            waitForHover();
+            AddAssert("for good", animated, () => Is.Empty);
+        }
+
+        [TestCase("Remove this word", "")]
+        [TestCase("look here", null)]
+        public void TestWhatIsGoneAndAFreeComment(string text, string? left)
+        {
+            viewAsOwner(flag =>
+            {
+                flag.Kind = MapReviewWire.KIND_OTHER;
+                flag.TargetMs = null;
+                flag.Text = text;
+            });
+            hoverPin();
+            waitForHover();
+            AddUntilStep(left == null ? "nothing is shown" : "the word is covered with nothing", () => (panels().Length, suggestedBlocks().Length), () => Is.EqualTo((left == null ? 0 : 1, 0)));
+            AddAssert("nothing moves", animated, () => Is.Empty);
+            AddStep("open the flag", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("open", () => strip().ReviewPopoverAnchor.IsOpen);
+            AddUntilStep(left == null ? "no preview offered" : "a preview offered", () => strip().ReviewPopoverAnchor.Popover!.PreviewButton.IsPresent, () => Is.EqualTo(left != null));
+        }
+
+        [TestCase("\"hello\" should have a pause from 00:01:300 to 00:01:500", 1300, 1500)]
+        [TestCase("\"hello\" should be held from 00:01:500 to 00:01:700", 1500, 1700)]
+        public void TestAPauseOrHoldOpensInTheWord(string text, double from, double to)
+        {
+            var widths = new List<float>();
+            Action<Drawable> record = null!;
+
+            viewAsOwner(flag => (flag.Kind, flag.TargetMs, flag.Text) = (MapReviewWire.KIND_OTHER, null, text));
+            hoverPin();
+            AddStep("watch it", () => strip().OnUpdate += record = _ =>
+            {
+                if (animated().SingleOrDefault() is { } word && word.Parent!.Alpha == 1)
+                    widths.Add(word.Spans.Single().Width);
+            });
+            AddUntilStep("from its start to its end", () => animated().SingleOrDefault()?.Spans.Single() is { } span
+                                                            && Math.Abs(span.X - x(from)) < 1 && Math.Abs(span.X + span.Width - x(to)) < 1);
+            AddStep("stop watching", () => strip().OnUpdate -= record);
+            AddAssert("opening all the way", () => widths, () => Is.Ordered);
+            AddAssert("from nothing", () => widths[0], () => Is.LessThan(widths[^1] / 2));
+
+            float x(double time) => strip().ToLocalSpace(at(time, 0.5f)).X;
+        }
+
+        [Test]
+        public void TestTwoWordsMoveTheirSharedEdgeTogether()
+        {
+            var edges = new List<(float Left, float Right)>();
+            Action<Drawable> record = null!;
+
+            AddStep("have the words touch", () => TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1000, 2000));
+            viewAsOwner(flag => (flag.Kind, flag.Part, flag.TargetMs, flag.WordEndMs, flag.AnchorMs, flag.Text) =
+                (MapReviewWire.KIND_LATE, MapReviewWire.PART_END, 1700, 2000, 2000, "\"hello\" should end and \"world\" should start at 00:01:700"));
+            hoverPin();
+            AddStep("watch them", () => strip().OnUpdate += record = _ =>
+            {
+                if (animated() is { Length: 2 } both)
+                    edges.Add((both[0].Block.X + both[0].Block.Width, both[1].Block.X));
+            });
+            AddUntilStep("all the way", () => edges.Count > 0 && Math.Abs(edges[^1].Right - strip().ToLocalSpace(at(1700, 0.5f)).X) < 1);
+            AddStep("stop watching", () => strip().OnUpdate -= record);
+            AddAssert("never apart", () => edges, () => Is.All.Matches<(float Left, float Right)>(e => Math.Abs(e.Left - e.Right) < 0.1f));
+        }
+
+        [Test]
+        public void TestALineMovesWithItsStartAndBackingVocals()
+        {
+            AddStep("cut the backing word", () => TypeBeatEditorOperations.SetBackingVocalText(EditorBeatmap, lineAt(1), "o|oh"));
+            AddAssert("in two pieces", () => lineAt(1).Line.BackingVocals.Count, () => Is.EqualTo(2));
+            viewAsOwner(flag =>
+            {
+                (flag.Scope, flag.Kind, flag.LineIndex, flag.LineCount, flag.LineText, flag.AnchorMs) = (MapReviewWire.SCOPE_LINES, MapReviewWire.KIND_OTHER, 1, 1, "second line", 3600);
+                (flag.UnitIndex, flag.Part, flag.WordText, flag.WordStartMs, flag.WordEndMs, flag.TargetMs, flag.Text) = (null, null, null, null, null, null, "Move this line 100 ms later");
+            });
+            hoverPin();
+            AddUntilStep("its words, its start and both pieces are there, one behind a dotted line", () => (animated().Length, lines().Length, backings().Length, backings().Count(b => b.ChildrenOfType<FillFlowContainer>().Any())), () => Is.EqualTo((2, 1, 2, 1)));
+            AddUntilStep("all moved", () => lines().Single().X, () => Is.EqualTo(x(3700)).Within(1));
+            AddAssert("together", () => (animated()[0].Block.X - x(3700), backings()[0].X - x(4100)), () => Is.EqualTo((0f, 0f)).Using<(float, float)>((a, b) => Math.Abs(a.Item1 - b.Item1) < 1.5f && Math.Abs(a.Item2 - b.Item2) < 1.5f));
+
+            LyricTimeline.SuggestedMark[] lines() => strip().ChildrenOfType<LyricTimeline.SuggestedMark>().Where(m => m.FindClosestParent<LyricTimeline.SuggestedWord>() == null).ToArray();
+            LyricTimeline.SuggestedBacking[] backings() => strip().ChildrenOfType<LyricTimeline.SuggestedBacking>().ToArray();
+            float x(double time) => strip().ToLocalSpace(at(time, 0.5f)).X;
+        }
+
+        [Test]
+        public void TestZoomingOutShowsAllOfALongFlag()
+        {
+            viewAsOwner(flag =>
+            {
+                (flag.Scope, flag.Kind, flag.LineIndex, flag.LineCount, flag.LineText, flag.AnchorMs) = (MapReviewWire.SCOPE_LINES, MapReviewWire.KIND_OTHER, 0, 2, "hello world", 1000);
+                (flag.UnitIndex, flag.Part, flag.WordText, flag.WordStartMs, flag.WordEndMs, flag.TargetMs, flag.Text) = (null, null, null, null, null, null, "Move these lines 100 ms later");
+            });
+            AddStep("keep it in the middle", () => EditorClock.Seek(1000));
+            hoverPin();
+            AddUntilStep("zoom in on it", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!);
+
+                if (strip().VisibleRange < 800)
+                    return true;
+
+                InputManager.ScrollVerticalBy(1);
+                return false;
+            });
+            AddStep("leave it", () => InputManager.MoveMouseTo(Vector2.Zero));
+            AddUntilStep("nothing moves", () => animated().Length, () => Is.Zero);
+            hoverPin();
+            AddUntilStep("only what is near", () => animated().Length, () => Is.InRange(1, 3));
+            AddUntilStep("zoom out again, without a blink", () =>
+            {
+                if (animated().Length == 0)
+                    throw new InvalidOperationException("The preview went away.");
+
+                if (strip().VisibleRange > 5000)
+                    return true;
+
+                InputManager.ScrollVerticalBy(-1);
+                return false;
+            });
+            AddAssert("every word", () => animated().Length, () => Is.EqualTo(4));
+        }
+
+        [TestCase("o|oh", "o oh", 0)]
+        [TestCase("o oh", "o|oh", 1)]
+        public void TestABackingWordCutOrJoinedIsDrawnAsItWouldBe(string now, string suggested, int dividers)
+        {
+            AddStep($"have {now}", () => TypeBeatEditorOperations.SetBackingVocalText(EditorBeatmap, lineAt(1), now));
+            viewAsOwner(flag =>
+            {
+                (flag.Scope, flag.Kind, flag.LineIndex, flag.LineCount, flag.LineText, flag.AnchorMs) = (MapReviewWire.SCOPE_LINES, MapReviewWire.KIND_OTHER, 1, 1, "second line", 3600);
+                (flag.UnitIndex, flag.Part, flag.WordText, flag.WordStartMs, flag.WordEndMs, flag.TargetMs, flag.Text) = (null, null, null, null, null, null, $"Backing vocals should read \"{suggested}\"");
+            });
+            hoverPin();
+            AddUntilStep("shown", () => strip().ChildrenOfType<LyricTimeline.SuggestedBacking>(), () => Is.Not.Empty);
+            AddUntilStep("both words, with the dotted lines they would have", () =>
+            {
+                var visible = strip().ChildrenOfType<LyricTimeline.SuggestedBacking>().Where(b => b.Parent!.Alpha == 1 && b.Alpha > 0.5f).ToArray();
+                return (visible.Length, visible.Count(b => b.ChildrenOfType<FillFlowContainer>().Any()));
+            }, () => Is.EqualTo((2, dividers)));
+        }
+
+        [Test]
+        public void TestAnotherTextFadesInAndBack()
+        {
+            viewAsOwner(flag => (flag.Kind, flag.TargetMs, flag.Text) = (MapReviewWire.KIND_OTHER, null, "Should read \"hallo\""));
+            hoverPin();
+            AddUntilStep("the other text", visibleText, () => Is.EqualTo("hallo"));
+            AddUntilStep("its own again", visibleText, () => Is.EqualTo("hello"));
+
+            string visibleText() => string.Concat(animated().SelectMany(w => w.Labels).Where(l => l.Alpha == 1).Select(l => l.Text));
+        }
+
+        [Test]
+        public void TestPreviewPlaysBeforeAndAfter()
+        {
+            ReviewFlagPopover popover = null!;
+            string before = string.Empty;
+
+            viewAsOwner();
+            AddStep("open the flag", () =>
+            {
+                InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("a preview is offered", () => (popover = strip().ReviewPopoverAnchor.Popover!)?.PreviewButton.IsPresent == true);
+            AddStep("do what it says", () => TypeBeatEditorOperations.MoveUnit(EditorBeatmap, lineAt(0), 0, 1100));
+            AddUntilStep("no longer", () => !popover.PreviewButton.IsPresent);
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("offered again", () => popover.PreviewButton.IsPresent);
+
+            AddStep("press it", () =>
+            {
+                before = snapshot();
+                popover.PreviewButton.TriggerClick();
+            });
+            AddUntilStep("the player opens and the flag closes", () => player().State.Value == Visibility.Visible && popover.State.Value == Visibility.Hidden);
+            AddAssert("the word before and after", () => player().ChildrenOfType<VersionPreviewPlayer.WordBlock>().Where(b => b.Changed).Select(b => (b.Word.Text, b.Word.StartTime)),
+                () => Is.EquivalentTo(new[] { ("hello", 1000d), ("hello", 1100d) }));
+            AddAssert("no version numbers", () => player().ChildrenOfType<RoundedButton>().Select(b => b.Text.ToString()), () => Is.SupersetOf(new[] { "Before", "After" }));
+            AddAssert("the map is as it was", snapshot, () => Is.EqualTo(before));
+            AddStep("close it", () => player().Hide());
+        }
+
+        private VersionPreviewPlayer player() => Editor.ChildrenOfType<VersionPreviewPlayer>().Single();
+
+        private LyricTimeline.ReviewLayer.SuggestionPanel[] panels() => strip().ChildrenOfType<LyricTimeline.ReviewLayer.SuggestionPanel>().ToArray();
+
+        private VersionPreviewPlayer.WordBlock[] suggestedBlocks() => strip().ChildrenOfType<VersionPreviewPlayer.WordBlock>().Where(b => b.Changed).ToArray();
+
+        private LyricTimeline.SuggestedWord[] animated() => strip().ChildrenOfType<LyricTimeline.SuggestedWord>().ToArray();
+
+        private string? animatedText() => animated().SingleOrDefault() is { } word ? string.Concat(word.Labels.Select(l => l.Text)) : null;
+
+        private void hoverPin() => AddStep("hover the flag", () => InputManager.MoveMouseTo(strip().ReviewPinFor(9001)!));
+
+        private void waitForHover()
+        {
+            double from = 0;
+            AddStep("note the time", () => from = strip().Time.Current);
+            AddUntilStep("well past the delay", () => strip().Time.Current > from + 800);
+        }
+
+        private void viewAsOwner(Action<APIMapReviewFlag>? change = null)
+        {
+            AddStep("be the owner", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                change?.Invoke(server.List.Reviews[0].Flags[0]);
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read as the owner", () => ReviewSession.IsOwner && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddStep("view the first review", () => ReviewSession.Select(501));
+            AddUntilStep("the flagged word has a pin", () => strip().ReviewPinFor(9001) != null);
         }
 
         [Test]

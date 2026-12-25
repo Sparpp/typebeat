@@ -60,6 +60,7 @@ namespace typebeat.Game.Screens.Edit.History
         private readonly BindableBool after = new BindableBool(true);
 
         private RoundedButton playButton = null!;
+        private Drawable navigation = null!;
         private IconButton previous = null!;
         private IconButton next = null!;
         private OsuSpriteText count = null!;
@@ -143,7 +144,7 @@ namespace typebeat.Game.Screens.Edit.History
                                         Text = VersionPreviewStrings.Play,
                                         Action = togglePlay,
                                     },
-                                    new FillFlowContainer
+                                    navigation = new FillFlowContainer
                                     {
                                         AutoSizeAxes = Axes.Both,
                                         Direction = FillDirection.Horizontal,
@@ -339,8 +340,9 @@ namespace typebeat.Game.Screens.Edit.History
         {
             this.preview = preview;
 
-            sides[0].Text = VersionPreviewStrings.Before(preview.OlderVersion);
-            sides[1].Text = VersionPreviewStrings.After(preview.NewerVersion);
+            sides[0].Text = preview.OlderVersion is int older ? VersionPreviewStrings.Before(older) : VersionPreviewStrings.BeforeSuggestion;
+            sides[1].Text = preview.NewerVersion is int newer ? VersionPreviewStrings.After(newer) : VersionPreviewStrings.AfterSuggestion;
+            navigation.Alpha = preview.OlderVersion == null ? 0 : 1;
 
             clock.EndHeld();
             clock.Stop();
@@ -548,8 +550,11 @@ namespace typebeat.Game.Screens.Edit.History
             this.FadeOut(200, Easing.OutQuint);
         }
 
-        private partial class WordBlock : CompositeDrawable
+        public partial class WordBlock : CompositeDrawable
         {
+            public VersionPreviewWord Word => word;
+            public bool Changed => changed;
+
             private readonly VersionPreviewWord word;
             private readonly bool changed;
 
