@@ -290,7 +290,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(account.UnconsumedFrames, Is.Zero);
 
             double target = e.Lines[0].Cells[5].TargetTime;
+            var judged = e.Lines[0].Cells.Where(c => c.IsTypeable && c.TargetTime < 186000).Select(c => c.JudgedDelta).ToArray();
+            e.AlignSubdivisionTargets = !aligned; // the rebuild must put the replay's own era back
             ReplayEngineFeed.RebuildTo(e, replay.Frames, 186008.333333);
+            Assert.That(e.Lines[0].Cells.Where(c => c.IsTypeable && c.TargetTime < 186000).Select(c => c.JudgedDelta), Is.EqualTo(judged));
             Assert.That(e.AlignSubdivisionTargets, Is.EqualTo(aligned));
             Assert.That(e.Lines[0].Cells[5].TargetTime, Is.EqualTo(target));
             if (aligned)

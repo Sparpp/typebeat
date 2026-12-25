@@ -140,7 +140,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(LyricTimingClipboard.TryParse(null), Is.EqualTo(((LyricTimingClipboard.LineTimingsPayload?)null, (LyricTimingClipboard.UnitTimingsPayload?)null)));
                 Assert.That(LyricTimingClipboard.TryParse("plain text").lines, Is.Null);
-                Assert.That(LyricTimingClipboard.TryParse("{\"type\":\"something-else\"}").lines, Is.Null);
+                Assert.That(LyricTimingClipboard.TryParse("{\"type\":\"something-else\"}"), Is.EqualTo(((LyricTimingClipboard.LineTimingsPayload?)null, (LyricTimingClipboard.UnitTimingsPayload?)null)));
                 Assert.That(LyricTimingClipboard.TryParse("{not json").units, Is.Null);
             });
         }
@@ -204,8 +204,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 0), line(editorBeatmap, 1) });
 
-            var untouchedBefore = line(editorBeatmap, 2).Line;
-            TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 1), line(editorBeatmap, 2) }, payload);
+            var extra = line(editorBeatmap, 0).Line;
+            TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 1), line(editorBeatmap, 2), line(editorBeatmap, 0) }, payload);
 
             var first = line(editorBeatmap, 1).Line;
             var second = line(editorBeatmap, 2).Line;
@@ -217,7 +217,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 // line1's pattern rebased at 6000: span (0,1200) → (6000,7200); the second span drops (one word).
                 Assert.That((second.Units[0].StartTime, second.Units[0].EndTime), Is.EqualTo((6000d, 7200d)));
-                Assert.That(untouchedBefore, Is.Not.SameAs(second)); // instance rebuilt; sanity that paste touched it
+                // Two copied lines, three targets: the third has no source line and is not rewritten.
+                Assert.That(line(editorBeatmap, 0).Line, Is.SameAs(extra));
             });
         }
 
@@ -345,14 +346,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void CopyUnitTimings_NonContiguousSelection_CollapsesGaps()
+        public void CopyUnitTimings_NonContiguousSelection_TakesOnlyTheSelectedWords()
         {
             var editorBeatmap = createBeatmap();
+            setWords(editorBeatmap, 1, ("one", 3000, 3400), ("two", 3500, 3900), ("three", 4000, 4600));
 
-            // Selecting words 0 and 1 of line 1 out of order / with duplicates behaves as sorted-distinct.
-            var run = TypeBeatEditorOperations.CopyUnitTimings(line(editorBeatmap, 1), new[] { 1, 0, 1 })!;
+            // Words 0 and 2, out of order and with a duplicate, behave as sorted-distinct; the word between
+            // them does not travel, and the two that do keep their offsets from the first.
+            var run = TypeBeatEditorOperations.CopyUnitTimings(line(editorBeatmap, 1), new[] { 2, 0, 2 })!;
 
-            Assert.That(run.Units.Select(u => (u.Start, u.End)), Is.EqualTo(new[] { (0d, 1200d), (1300d, 2500d) }));
+            Assert.That(run.Units.Select(u => (u.Text, u.Start, u.End)), Is.EqualTo(new[] { ("one", 0d, 400d), ("three", 1000d, 1600d) }));
         }
 
         // ---- sub-word timing: subdivisions, authored splits, authored rests ----
@@ -593,7 +596,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // The real editor handler: every state is the map through this ruleset's own encoder, and
             // undo decodes one back over the hit objects. Sub-word timing only survives that round
-            // trip above Line granularity, so the paste's own granularity sync is load-bearing here.
+            // trip above Line granularity, so the map starts above it.
             foreach (var o in TypeBeatEditorOperations.OrderedLines(editorBeatmap))
                 o.Granularity = TimingGranularity.Syllable;
 

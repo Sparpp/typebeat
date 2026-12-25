@@ -289,10 +289,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void DerivedWordKeepsTheEvenCosmeticText()
         {
-            string osu = EncodeOsu(LyricLineOf("banana", 1000, 2000, unit("banana", 1000, 1600, Array.Empty<int>(), 1200, 1400)));
+            string osu = EncodeOsu(LyricLineOf("aviation", 1000, 2000, unit("aviation", 1000, 2000, Array.Empty<int>(), 1300, 1600)));
 
-            Assert.That(osu, Does.Contain("\"ba\""));
-            Assert.That(osu, Does.Contain("\"na\""));
+            Assert.That(osu, Does.Contain("\"avi\""));
+            Assert.That(osu, Does.Contain("\"at\""));
+            Assert.That(osu, Does.Contain("\"ion\""));
             Assert.That(osu, Does.Not.Contain("split_chars"));
         }
 

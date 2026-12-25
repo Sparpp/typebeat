@@ -23,10 +23,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// The setup screen half of backlog 384, in the harness <see cref="TestSceneTypeBeatSetupFonts"/>
-    /// uses: the freestyle colour row sits straight under the bundle-font row, an untouched map shows
-    /// the default and carries no colour, the hex field and the 2D picker popover both write the map,
-    /// picking or clearing back to the default removes it again, and the Resources section no longer
-    /// shows the custom sample set rows.
+    /// uses: the hex field and the picker popover both write the map's freestyle colour, garbage is
+    /// refused, typing the default or clearing the field removes the colour again, and undo restores it.
     /// </summary>
     public partial class TestSceneTypeBeatSetupFreestyleColour : EditorTestScene
     {

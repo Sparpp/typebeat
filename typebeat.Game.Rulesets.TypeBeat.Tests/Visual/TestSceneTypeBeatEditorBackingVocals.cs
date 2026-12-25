@@ -20,7 +20,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// The editor's BACKING VOCAL lane (backlog 445): a second track across the top of the word strip,
-    /// the main word blocks squeezed into the bottom of it to make room; a block per backing word,
+    /// the main word blocks made shorter, still centred on it, to make room; a block per backing word,
     /// placed by when it is sung and dragged like a word; a draggable anchor below each block for where
     /// it pops up across the line, joined to the block's bottom-centre by a dotted line; and the line
     /// row's backing field that types them in.
@@ -95,7 +95,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 var strip = this.strip().ScreenSpaceDrawQuad;
                 var word = this.strip().WordBlockOf(lineAt(0), 1).ScreenSpaceDrawQuad;
-                return Math.Abs(word.Height - strip.Height * 0.55f * LyricTimeline.MAIN_TRACK_HEIGHT) < 1;
+                return Math.Abs(word.Height - strip.Height * 0.55f * 0.8f) < 1;
             });
 
             AddAssert("and centred in the middle of the strip", () =>

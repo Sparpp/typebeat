@@ -39,6 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(2)]
+        [TestCase(4)]
         public void HalfAndWholeNotesMatchGrid(int multiplier)
         {
             var points = new ControlPointInfo();

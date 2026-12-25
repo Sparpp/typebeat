@@ -87,6 +87,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openSetup();
 
             AddAssert("the break has no bars", () => bars().Count, () => Is.InRange(1, LyricWpmCurve.DEFAULT_CURVE_POINTS - 1));
+            AddAssert("each gives the pace of its own point", () => bars().Select(b => b.TooltipText.ToString()),
+                () => Is.EqualTo(LyricWpmCurve.Compute(EditorBeatmap.HitObjects.Cast<TypeBeatHitObject>().Select(o => o.Line)).Curve.Where(w => w > 0).Select(w => $"{w:0}")));
             AddStep("point at the first bar", () => InputManager.MoveMouseTo(bars().First()));
             AddUntilStep("the tooltip is a number alone", () => tooltip() is string text && int.TryParse(text, out int wpm) && wpm > 0);
         }
