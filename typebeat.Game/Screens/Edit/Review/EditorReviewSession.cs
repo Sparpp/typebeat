@@ -594,14 +594,35 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// Takes the editor to the first flag of the review that is showing, <see cref="VisibleFlags"/> being up to date.
+        /// Takes the editor to the first flag of the review that is showing, <see cref="VisibleFlags"/> being up to date. When none
+        /// are on the difficulty open but some are on others, to the one with the most of them.
         /// </summary>
         private void showFirstFlag(bool withAnswered)
         {
             if (withAnswered)
                 ShowAnswered.Value = true;
 
-            host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
+            if (flaggedElsewhere() is (BeatmapInfo difficulty, var time))
+                host?.SwitchToFlags(difficulty, time);
+            else
+                host?.ShowFlags(visibleFlags.Min(f => f.AnchorMs));
+        }
+
+        private (BeatmapInfo Difficulty, double? FirstFlag)? flaggedElsewhere()
+        {
+            if (host == null || Selected == null || visibleFlags.Any(f => !MapReviewWire.NamesNoDifficulty(f.Scope)))
+                return null;
+
+            var flagged = Selected.Flags.Where(f => !MapReviewWire.NamesNoDifficulty(f.Scope) && (ShowAnswered.Value || !isAnswered(f)))
+                                  .GroupBy(f => f.BeatmapId).OrderByDescending(g => g.Count());
+
+            foreach (var flags in flagged)
+            {
+                if (host.ReviewBeatmapSet.Beatmaps.FirstOrDefault(b => b.OnlineID > 0 && b.OnlineID == flags.Key) is BeatmapInfo difficulty)
+                    return (difficulty, flags.Min(f => f.AnchorMs));
+            }
+
+            return null;
         }
 
         /// <summary>

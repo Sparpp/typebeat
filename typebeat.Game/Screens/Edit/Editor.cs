@@ -2545,6 +2545,28 @@ namespace typebeat.Game.Screens.Edit
                 clock.Seek(at);
         });
 
+        void IEditorReviewHost.SwitchToFlags(BeatmapInfo target, double? time) => Schedule(() => switchToFlags(target, time));
+
+        private void switchToFlags(BeatmapInfo target, double? time)
+        {
+            if (ExitConfirmed)
+                return;
+
+            // As for a switch without saving: a dialog that is up is answered first.
+            if (dialogOverlay?.CurrentDialog != null)
+            {
+                Scheduler.AddDelayed(() => switchToFlags(target, time), switch_wait_interval);
+                return;
+            }
+
+            var state = GetState(target.Ruleset);
+            state.Mode = EditorScreenMode.Compose;
+            state.Time = time ?? state.Time;
+
+            switchingDifficulty = true;
+            loader?.ScheduleSwitchToExistingDifficulty(target, state);
+        }
+
         IReviewChangeConverter IEditorReviewHost.CreateReviewChangeConverter() => editorRuleset?.CreateReviewChangeConverter();
 
         IBindable<EditorScreenMode> IEditorReviewSurface.Mode => Mode;

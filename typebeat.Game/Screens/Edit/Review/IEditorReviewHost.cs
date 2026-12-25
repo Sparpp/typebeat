@@ -71,6 +71,12 @@ namespace typebeat.Game.Screens.Edit.Review
         void ShowFlags(double? time);
 
         /// <summary>
+        /// Opens <paramref name="target"/>, another difficulty of the set, on the screen the flags are on, with the playhead at
+        /// <paramref name="time"/> when there is one. Unsaved changes are asked about first, as for any other difficulty switch.
+        /// </summary>
+        void SwitchToFlags(BeatmapInfo target, double? time);
+
+        /// <summary>
         /// The converter of local changes into review flags of the ruleset the map is edited in
         /// (<see cref="Rulesets.Ruleset.CreateReviewChangeConverter"/>), or null when it has none.
         /// </summary>

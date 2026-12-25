@@ -162,6 +162,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForSwitchesToTheDifficultyItsFlagsAreOn()
+        {
+            const long gone_id = 7199;
+
+            BeatmapInfo other = null!;
+
+            AddStep("a set of two difficulties", () => other = new EditorStandIn(host.Beatmap.BeatmapSet!, ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5).Beatmap);
+            AddStep("serve three reviews", () =>
+            {
+                server.List = ReviewTestSetup.OwnerList();
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(601, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9601, ReviewTestSetup.OTHER_BEATMAP_ID, 1700), flagAt(9602, ReviewTestSetup.OTHER_BEATMAP_ID, 400),
+                    ReviewTestSetup.CreateFlag(9603, scope: MapReviewWire.SCOPE_SET)));
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(602, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9604, gone_id, 300)));
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(603, ReviewTestSetup.OTHER_REVIEWER_ID, flagAt(9605, ReviewTestSetup.OTHER_BEATMAP_ID, 500, MapReviewWire.STATUS_FIXED)));
+            });
+            startSession();
+
+            ask(601);
+            AddAssert("the editor went to the first of its flags, on the other difficulty", () => host.SwitchesToFlags, () => Is.EqualTo(new[] { (other, (double?)400) }));
+
+            ask(501);
+            AddAssert("one with a flag here shows it here", () => (host.SwitchesToFlags.Count, host.Shown.Last() != null), () => Is.EqualTo((1, true)));
+
+            ask(602);
+            AddAssert("nowhere to go for one on a difficulty that is not in the library", () => (host.SwitchesToFlags.Count, host.Shown.Last()), () => Is.EqualTo((1, (double?)null)));
+
+            ask(603);
+            AddAssert("nor for answered flags, which are hidden", () => (host.SwitchesToFlags.Count, host.Shown.Last()), () => Is.EqualTo((1, (double?)null)));
+            ask(603, withAnswered: true);
+            AddAssert("unless asked for with them", () => host.SwitchesToFlags.Last(), () => Is.EqualTo((other, (double?)500)));
+
+            static APIMapReviewFlag flagAt(long id, long beatmapId, double time, string status = MapReviewWire.STATUS_OPEN)
+            {
+                var flag = ReviewTestSetup.CreateFlag(id, beatmapId: beatmapId, status: status);
+                flag.AnchorMs = time;
+                return flag;
+            }
+
+            void ask(long review, bool withAnswered = false)
+            {
+                AddStep($"ask for {review}", () => reviews.ShowReview(review, withAnswered));
+                AddUntilStep("it is showing", () => reviews.Selected?.Id == review && reviews.FetchState.Value == ReviewFetchState.Loaded);
+            }
+        }
+
+        [Test]
         public void TestEachBlockerAndHowTheCopyCompares()
         {
             startSession();
@@ -1946,6 +1992,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public readonly List<double?> Shown = new List<double?>();
 
             public void ShowFlags(double? time) => Shown.Add(time);
+
+            /// <summary>The difficulties the session took the editor to for their flags, and the times.</summary>
+            public readonly List<(BeatmapInfo, double?)> SwitchesToFlags = new List<(BeatmapInfo, double?)>();
+
+            public void SwitchToFlags(BeatmapInfo target, double? time) => SwitchesToFlags.Add((target, time));
 
             public void ApplyUnsavedState(string encoded)
             {

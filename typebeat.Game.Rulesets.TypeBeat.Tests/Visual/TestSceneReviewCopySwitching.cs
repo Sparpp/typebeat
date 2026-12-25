@@ -195,6 +195,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForOpensTheDifficultyItsFlagIsOn()
+        {
+            const double flagged = 200;
+
+            AddStep("another review flagged Hard", () =>
+            {
+                var flag = ReviewTestSetup.CreateFlag(9001, beatmapId: HARD_ID);
+                flag.AnchorMs = flagged;
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(501, ReviewTestSetup.OTHER_REVIEWER_ID, flag));
+            });
+            AddAssert("on Normal, in Setup", () =>
+            {
+                Editor.Mode.Value = EditorScreenMode.SongSetup;
+                return EditorBeatmap.BeatmapInfo.OnlineID == NORMAL_ID;
+            });
+
+            AddAssert("its notification is clicked", () => Editor.ShowReview((int)SET_ID, 501));
+            AddUntilStep("the editor is on Hard", () => Editor.ReadyForUse && Editor.IsCurrentScreen() && EditorBeatmap.BeatmapInfo.OnlineID == HARD_ID);
+            AddAssert("its flag is on show", () => ReviewSession.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9001 }));
+            AddUntilStep("the editor is at it", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(flagged).Within(1));
+            AddAssert("on Compose", () => Editor.Mode.Value, () => Is.EqualTo(EditorScreenMode.Compose));
+        }
+
+        [Test]
         public void TestLeavingFromTheCopyAndComingBack()
         {
             Guid ownNormal = Guid.Empty;
