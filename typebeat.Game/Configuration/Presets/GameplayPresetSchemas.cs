@@ -101,6 +101,7 @@ namespace typebeat.Game.Configuration.Presets
             [$"{GAME_SOURCE}:{nameof(OsuSetting.GameplayTextColour)}"] = "added after the frozen schemas",
             ["typebeat:AnimatedFreestyle"] = "added after the frozen schemas",
             ["typebeat:ScrollingLine"] = "added after the frozen schemas",
+            ["typebeat:ShowRawWpm"] = "added after the frozen schemas",
         };
 
         public static PresetSchema? Find(int version) => ALL.FirstOrDefault(s => s.Version == version);
