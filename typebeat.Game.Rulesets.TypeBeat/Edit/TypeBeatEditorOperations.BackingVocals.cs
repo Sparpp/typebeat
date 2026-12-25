@@ -692,6 +692,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <para>A bracket is also a literal lyric mark (backlog 255), so a line whose own text ends in
         /// one and has no backing vocals keeps that group as its text; and a group with nothing in
         /// front of it is the line itself, not a backing part.</para>
+        ///
+        /// <para>Words written BEHIND the brackets a row showed go on with the line's own text: the last
+        /// group stays the backing text while there are more groups than the line's own text has. Wide
+        /// brackets count as round ones (<see cref="BackingVocals.RoundBrackets"/>).</para>
         /// </summary>
         /// <param name="text">The row's committed text.</param>
         /// <param name="lineText">The line's own text as the row shows it (its pipe form), without the backing suffix.</param>
@@ -701,17 +705,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             string trimmed = text.TrimEnd();
             string? unchanged = lineHasBacking ? string.Empty : null;
 
-            if (trimmed == lineText.TrimEnd() || !trimmed.EndsWith(')'))
+            if (trimmed == lineText.TrimEnd())
                 return (text, unchanged);
+
+            // One character for one, so the places in it are the places in the text.
+            string round = BackingVocals.RoundBrackets(trimmed);
+            string roundLine = BackingVocals.RoundBrackets(lineText.TrimEnd());
+
+            if (!round.EndsWith(')'))
+            {
+                var groups = bracketGroups(round);
+
+                if (!lineHasBacking || groups.Count <= bracketGroups(roundLine).Count)
+                    return (text, unchanged);
+
+                var (from, to) = groups[^1];
+                string before = trimmed[..from].TrimEnd(), after = trimmed[(to + 1)..];
+
+                if (before.Length == 0)
+                    return (text, unchanged);
+
+                // A mark written straight after the bracket belongs to the word before it.
+                bool attached = !char.IsWhiteSpace(after[0]) && !char.IsLetterOrDigit(after[0]);
+                return (before + (attached ? string.Empty : " ") + after.TrimStart(), round[(from + 1)..to]);
+            }
 
             int depth = 0;
             int open = -1;
 
-            for (int i = trimmed.Length - 1; i >= 0; i--)
+            for (int i = round.Length - 1; i >= 0; i--)
             {
-                if (trimmed[i] == ')')
+                if (round[i] == ')')
                     depth++;
-                else if (trimmed[i] == '(' && --depth == 0)
+                else if (round[i] == '(' && --depth == 0)
                 {
                     open = i;
                     break;
@@ -721,10 +747,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (open <= 0 || trimmed[..open].Trim().Length == 0)
                 return (text, unchanged);
 
-            if (!lineHasBacking && lineText.TrimEnd().EndsWith(')'))
+            if (!lineHasBacking && roundLine.EndsWith(')'))
                 return (text, null);
 
-            return (trimmed[..open].TrimEnd(), trimmed[(open + 1)..^1]);
+            return (trimmed[..open].TrimEnd(), round[(open + 1)..^1]);
+        }
+
+        /// <summary>The outermost round bracketed groups of a text, in order: where each opens and closes.</summary>
+        private static List<(int Open, int Close)> bracketGroups(string text)
+        {
+            var groups = new List<(int, int)>();
+            int depth = 0, open = 0;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                if (text[i] == '(' && depth++ == 0)
+                    open = i;
+                else if (text[i] == ')' && depth > 0 && --depth == 0)
+                    groups.Add((open, i));
+            }
+
+            return groups;
         }
 
         /// <summary>

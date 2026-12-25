@@ -559,7 +559,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     var current = words[^1];
 
-                    if (c != '(' && c != ')' && c != '[' && c != ']')
+                    if (!"()[]\uFF08\uFF09".Contains(c))
                         current.Text.Append(c);
 
                     words[^1] = (current.Text,

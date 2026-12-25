@@ -447,8 +447,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("hey (you) (yeah)", "hey (you)", true, "hey (you)", "yeah")]
         [TestCase("hey (you)", "hey (you)", false, "hey (you)", null)]
         [TestCase("hey (they) said", "hey", false, "hey (they) said", null)]
+        [TestCase("hello (ooh yeah) there", "hello", true, "hello there", "ooh yeah")]
+        [TestCase("hello (ooh yeah), there", "hello", true, "hello, there", "ooh yeah")]
+        [TestCase("hey (they) said (ooh) so", "hey (they) said", true, "hey (they) said so", "ooh")]
+        [TestCase("hey (they) say", "hey (they) said", true, "hey (they) say", "")]
+        [TestCase("hello \uFF08oh oh\uFF09", "hello", false, "hello", "oh oh")]
+        [TestCase("hello \uFF08oh oh\uFF09 there", "hello", true, "hello there", "oh oh")]
         public void TheLineListSplitsATrailingBracketIntoBackingVocals(string text, string lineText, bool hadBacking, string main, string? backing)
             => Assert.That(TypeBeatEditorOperations.SplitBackingSuffix(text, lineText, hadBacking), Is.EqualTo((main, backing)));
+
+        [Test]
+        public void AWordAddedBehindTheClosingBracketLeavesTheBackingWordsAlone()
+        {
+            var editorBeatmap = createBeatmapWithBacking();
+            var hitObject = lineAt(editorBeatmap, 1);
+            var backing = hitObject.Line.BackingVocals;
+
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, hitObject, "gamma delta (ooh yeah) there", original: false), Is.True);
+            Assert.That(hitObject.Line.RawText, Is.EqualTo("gamma delta there"));
+            Assert.That(hitObject.Line.BackingVocals, Is.EqualTo(backing));
+
+            assertReloadStable(editorBeatmap);
+        }
 
         [Test]
         public void TheLineListShowsBackingVocalsInBracketsOnlyWhenThereAreAny()

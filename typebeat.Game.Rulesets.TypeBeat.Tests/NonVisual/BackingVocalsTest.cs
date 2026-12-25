@@ -305,6 +305,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.BackingVocals[0].EndTime, Is.EqualTo(line.SingEndTime).Within(1));
         }
 
+        /// <summary>Chinese and Japanese lyrics write wide brackets, which mean the same.</summary>
+        [Test]
+        public void WideBracketsAreReadAsRoundOnes()
+        {
+            var plain = LrcParser.Parse("[00:01.00] let it go\uFF08down\uFF09\n[00:02.00]\uFF08oh oh\uFF09\n[00:05.00]\n").Single();
+            Assert.That(plain.RawText, Is.EqualTo("let it go"));
+            Assert.That(plain.BackingVocals.Select(w => w.Text), Is.EquivalentTo(new[] { "down", "oh", "oh" }));
+
+            var stamped = LrcParser.Parse("[00:01.00]<00:01.00>let <00:01.40>it <00:01.80>\uFF08down\uFF09 <00:02.20>go<00:02.60>").Single();
+            Assert.That(stamped.RawText, Is.EqualTo("let it go"));
+            Assert.That(stamped.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("down", 1800.0) }));
+
+            var aligned = timingJson("{\"version\":2,\"song_end_ms\":9000,\"lines\":[{\"text\":\"go \uFF08down\uFF09\",\"start_ms\":1000,\"end_ms\":4000,\"words\":["
+                                     + "{\"text\":\"go\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"\uFF08down\uFF09\",\"start_ms\":1500,\"end_ms\":1900}]}]}").Single();
+            Assert.That(aligned.RawText, Is.EqualTo("go"));
+            Assert.That(aligned.BackingVocals, Is.EqualTo(new[] { new BackingVocal("down", 1500, 1900) }));
+        }
+
         [Test]
         public void AWholeLineLrcBackingVocalJoinsTheLineBeingSung()
         {
@@ -381,6 +399,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("[00:01.00](oh) never (never) ever", "[00:01.00](oh) never (never) ever")]
         [TestCase("夢を見て(いたい)空", "夢を見て(いたい)空")]
         [TestCase("hello [x2] there", "hello [x2] there")]
+        [TestCase("baby\uFF08baby\uFF09 come", "baby (baby) come")]
         public void TheAlignerIsGivenEveryRoundBracketAsItsOwnWords(string lyrics, string expected)
             => Assert.That(BackingVocalImport.SeparateBrackets(lyrics), Is.EqualTo(expected));
 

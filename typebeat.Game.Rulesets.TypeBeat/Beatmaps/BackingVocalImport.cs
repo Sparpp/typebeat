@@ -58,7 +58,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         public static string SeparateBrackets(string lyrics)
         {
-            if (string.IsNullOrEmpty(lyrics) || !lyrics.Contains('('))
+            if (string.IsNullOrEmpty(lyrics))
+                return lyrics;
+
+            lyrics = BackingVocals.RoundBrackets(lyrics);
+
+            if (!lyrics.Contains('('))
                 return lyrics;
 
             lyrics = punctuation_after_bracket.Replace(lyrics, m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value) + ")");
@@ -96,6 +101,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         continue;
                     }
 
+                    text = BackingVocals.RoundBrackets(text);
                     var extraction = BackingVocals.Extract(text);
 
                     if (extraction.Main == text)
@@ -117,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     string normalized = Typeability.Normalize(extraction.Main, keepFreestyleMarkers: freestyle, keepSplitMarkers: true);
                     bool wholeLine = TimingJsonLoader.YieldsNoCells(normalized)
                                      && !(line["original"] is JsonValue source && source.TryGetValue(out string? original)
-                                          && BackingVocals.Extract(original).Main.EnumerateRunes().Any(r => !r.IsAscii && Rune.IsLetter(r)));
+                                          && BackingVocals.Extract(BackingVocals.RoundBrackets(original)).Main.EnumerateRunes().Any(r => !r.IsAscii && Rune.IsLetter(r)));
 
                     var (words, typedWords) = timeLine(line, text, extraction, start, end, wholeLine);
 

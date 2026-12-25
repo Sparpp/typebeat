@@ -657,7 +657,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // Metadata tags ([ti:], [ar:], [offset:], [Lyrics], ...) are silently skipped.
             }
 
-            string rawText = rawLine.Substring(idx);
+            string rawText = BackingVocals.RoundBrackets(rawLine.Substring(idx));
 
             // An enhanced line written without a line tag is placed by its first word stamp.
             if (times.Count == 0 && leading_inline_stamp.Match(rawText) is { Success: true } leading

@@ -460,6 +460,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         public readonly record struct Extraction(string Main, IReadOnlyList<Span> Spans);
 
         /// <summary>
+        /// A text with its WIDE round brackets, which Chinese and Japanese lyrics are written with, as the plain ones they
+        /// mean. One character for one. Every reader of a lyrics document does this before <see cref="Extract"/>.
+        /// </summary>
+        public static string RoundBrackets(string text) => text.Replace('\uFF08', '(').Replace('\uFF09', ')');
+
+        /// <summary>
         /// Splits an imported line into its typed part and its bracketed backing vocals. The TYPED part
         /// loses "(...)" and "[...]" alike, nested or not, an unclosed bracket running to the end of the
         /// line and a stray closer simply dropped: the rule <see cref="Typeability.StripBackingVocals"/>
