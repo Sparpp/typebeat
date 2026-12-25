@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using typebeat.Game.Beatmaps;
@@ -96,7 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
                 // The provenance timing.json written below keeps the aligner's text untouched.
-                string osuText = LyricOsuFormat.GenerateOsu(MetadataUtils.Romanise(artist), MetadataUtils.Romanise(title), audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
+                string osuText = LyricOsuFormat.GenerateOsu(RomanisedName(artist, offeredLanguage), RomanisedName(title, offeredLanguage), audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
                     previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage,
                     languages: languageList, titleUnicode: title, artistUnicode: artist);
 
@@ -147,6 +148,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return LyricImportResult.Fail($"packaging the map failed: {e.Message}");
             }
         }
+
+        /// <summary>ASCII marks the romaniser drops, because no lyric is typed with them. A name keeps them ("Artist &amp; Artist").</summary>
+        private static readonly Regex marks_lyrics_drop = new Regex(@"(\s*[#&+=@\\`{}|]\s*)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// An artist or a title for the romanised field. Kana, Hangul and Cyrillic are spelled out as they are in lyrics. A name with
+        /// letters of any other script in it, kanji and hanja among them, has no one spelling and stays as it is.
+        /// <paramref name="language"/> is the song's, which tells apart how a Cyrillic letter is read where the name itself does not.
+        /// </summary>
+        internal static string RomanisedName(string name, string? language)
+        {
+            string romanised = MetadataUtils.Romanise(name);
+
+            if (MetadataUtils.IsRomanised(romanised) || Romaniser.HasNonLatin(string.Concat(name.Where(c => !isSpelledOut(c)))))
+                return romanised;
+
+            string? nameLanguage = LyricOriginals.DetectLanguage(new[] { name });
+
+            if (nameLanguage == "russian")
+                nameLanguage = language;
+
+            // The capture keeps the marks, at every odd place.
+            romanised = string.Concat(marks_lyrics_drop.Split(name.Replace("\u2026", "..."))
+                                                       .Select((part, i) => i % 2 == 1 ? part : Romaniser.Romanise(part, nameLanguage).Text)).Trim();
+
+            return romanised.Length > 0 && MetadataUtils.IsRomanised(romanised) ? romanised : name;
+        }
+
+        /// <summary>Kana, Hangul and Cyrillic.</summary>
+        private static bool isSpelledOut(char c)
+            => c is (>= '\u3041' and <= '\u30FF') or (>= '\u31F0' and <= '\u31FF') or (>= '\uFF66' and <= '\uFF9F')
+                or (>= '\uAC00' and <= '\uD7A3') or (>= '\u1100' and <= '\u11FF') or (>= '\u3131' and <= '\u318E')
+                or (>= '\u0400' and <= '\u052F');
 
         /// <summary>
         /// Re-encodes the aligner's 16 kHz mono vocals stem wav to Ogg Vorbis (backlog 392), beside

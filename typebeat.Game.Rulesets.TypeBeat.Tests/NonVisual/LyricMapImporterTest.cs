@@ -1152,7 +1152,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Kana, Hangul and Cyrillic are spelled out by the romaniser of the lyrics, with the marks no lyric is typed with. A name with
+        /// a kanji or a hanja in it has no one reading and stays, and so does one in any other script.
+        /// </summary>
+        [TestCase("さくら", null, "sakura")]
+        [TestCase("レディー・ガガ", "english", "redii gaga")]
+        [TestCase("Eve「ドラマツルギー」", "japanese", "Eve \"doramatsurugii\"")]
+        [TestCase("방탄소년단", "korean", "bangtansonyeondan")]
+        [TestCase("Кино & Ленинград", "russian", "Kino & Leningrad")]
+        [TestCase("Я… #1", null, "Ya... #1")]
+        [TestCase("Океан Ельзи", "russian", "Okean Elzi")]
+        [TestCase("Океан Ельзи", "ukrainian", "Okean Elzy")]
+        [TestCase("夜に駆ける", "japanese", "夜に駆ける")]
+        [TestCase("時々", "japanese", "時々")]
+        [TestCase("李 이", "korean", "李 이")]
+        [TestCase("Μουσική", null, "Μουσική")]
+        [TestCase("Кино Μουσική", "russian", "Кино Μουσική")]
+        [TestCase("Beyoncé", null, "Beyonce")]
+        public void ANameIsRomanisedWhereItsScriptHasOneSpelling(string name, string? language, string expected)
+            => Assert.That(OszPackager.RomanisedName(name, language), Is.EqualTo(expected));
+
         [TestCase("Beyonc\u00E9", "Beyonce")]
+        [TestCase("\u3055\u304F\u3089", "sakura")]
         [TestCase("\u591C\u306B\u99C6\u3051\u308B", "\u591C\u306B\u99C6\u3051\u308B")]
         public void AnImportedNameIsStoredAsWrittenAndRomanised(string name, string romanised)
         {
