@@ -234,6 +234,8 @@ namespace typebeat.Game.Overlays.Comments
 
             public EditorTextBox()
             {
+                // What the server takes (BeatmapsetComments.MaxBodyLength).
+                LengthLimit = 2000;
                 Masking = DrawBorder = false;
                 TextContainer.Height = 0.4f;
             }
