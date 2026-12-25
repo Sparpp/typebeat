@@ -19,6 +19,16 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString CouldNotLoadSection => new TranslatableString(getKey(@"could_not_load_section"), @"Couldn't load this section. Click to retry");
 
+        /// <summary>
+        /// "Unranked Beatmaps"
+        /// </summary>
+        public static LocalisableString UnrankedBeatmapsTitle => new TranslatableString(getKey(@"unranked_beatmaps_title"), @"Unranked Beatmaps");
+
+        /// <summary>
+        /// "Recent Plays"
+        /// </summary>
+        public static LocalisableString RecentPlaysTitle => new TranslatableString(getKey(@"recent_plays_title"), @"Recent Plays");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
