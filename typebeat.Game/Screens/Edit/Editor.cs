@@ -1130,6 +1130,13 @@ namespace typebeat.Game.Screens.Edit
                     PasteTimings();
                     return true;
 
+                case GlobalAction.EditorToggleSnapToGrid:
+                    if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                        return false;
+
+                    timingSettings.SnapToGrid.Toggle();
+                    return true;
+
                 case GlobalAction.EditorComposeMode:
                     if (canSwitchScreens)
                         screenSwitcher.SelectItem(EditorScreenMode.Compose);
