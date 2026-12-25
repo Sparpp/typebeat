@@ -488,6 +488,15 @@ namespace typebeat.Game.Screens.Edit
             if (changeHandler != null)
                 changeHandler.OnStateChange += scheduleAutosave;
 
+            var versionPreview = new VersionPreviewPlayer
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                RelativeSizeAxes = Axes.X,
+                Height = VersionPreviewPlayer.HEIGHT,
+            };
+            dependencies.Cache(versionPreview);
+
             AddInternal(new OsuContextMenuContainer
             {
                 RelativeSizeAxes = Axes.Both,
@@ -530,6 +539,13 @@ namespace typebeat.Game.Screens.Edit
                                         Origin = Anchor.TopRight,
                                         SeekTo = time => ((IEditorReviewHost)this).ShowFlags(time),
                                     },
+                                },
+                                new Container
+                                {
+                                    Name = "Version preview",
+                                    RelativeSizeAxes = Axes.Both,
+                                    Padding = new MarginPadding { Top = 40, Bottom = 50, Right = VersionHistoryPanel.WIDTH },
+                                    Child = versionPreview,
                                 },
                                 new Container
                                 {

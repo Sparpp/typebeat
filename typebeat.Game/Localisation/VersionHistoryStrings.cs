@@ -188,6 +188,13 @@ namespace typebeat.Game.Localisation
             : new TranslatableString(getKey(@"change_count"), @"{0} changes", count);
 
         /// <summary>
+        /// "Preview {0} changes"
+        /// </summary>
+        public static LocalisableString PreviewChanges(int count) => count == 1
+            ? new TranslatableString(getKey(@"preview_changes_one"), @"Preview 1 change")
+            : new TranslatableString(getKey(@"preview_changes"), @"Preview {0} changes", count);
+
+        /// <summary>
         /// "added"
         /// </summary>
         public static LocalisableString DifficultyAdded => new TranslatableString(getKey(@"difficulty_added"), @"added");

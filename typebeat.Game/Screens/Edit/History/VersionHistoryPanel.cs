@@ -3,8 +3,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
@@ -62,6 +64,12 @@ namespace typebeat.Game.Screens.Edit.History
         [Resolved]
         private EditorBeatmap editorBeatmap { get; set; } = null!;
 
+        [Resolved]
+        private VersionPreviewPlayer player { get; set; } = null!;
+
+        [Resolved]
+        private EditorRulesetAction rulesetAction { get; set; } = null!;
+
         private IReviewChangeConverter converter = null!;
 
         /// <summary>Kept for the panel's life, as it holds the charts downloaded so far.</summary>
@@ -70,6 +78,8 @@ namespace typebeat.Game.Screens.Edit.History
         private VersionComparer? comparer;
 
         private GetBeatmapSetVersionsRequest? listRequest;
+
+        /// <summary>Whatever is being worked out about the versions picked: what changed, or a preview of it.</summary>
         private CancellationTokenSource? comparison;
         private CancellationTokenSource? renames;
 
@@ -78,13 +88,17 @@ namespace typebeat.Game.Screens.Edit.History
         private VersionList versions = null!;
         private FillFlowContainer compareRow = null!;
         private VersionDropdown older = null!;
-        private OsuSpriteText newer = null!;
+        private VersionDropdown newer = null!;
         private ChangeList changes = null!;
         private OsuTextFlowContainer messageText = null!;
         private RoundedButton tryAgain = null!;
         private LoadingSpinner loading = null!;
+        private RoundedButton previewButton = null!;
 
         internal readonly Bindable<APIBeatmapSetVersion?> Picked = new Bindable<APIBeatmapSetVersion?>();
+
+        /// <summary>The changes to preview.</summary>
+        internal readonly Bindable<ImmutableHashSet<VersionChange>> Ticked = new Bindable<ImmutableHashSet<VersionChange>>(ImmutableHashSet<VersionChange>.Empty);
 
         /// <summary>The versions listed, newest first.</summary>
         internal IReadOnlyList<VersionRow> Rows => versions.RowData;
@@ -146,7 +160,15 @@ namespace typebeat.Game.Screens.Edit.History
                         loading = new LoadingSpinner { Size = new Vector2(40) },
                     },
                 },
-                // over the changes, as the dropdown's menu opens onto them.
+                previewButton = new RoundedButton
+                {
+                    Anchor = Anchor.BottomCentre,
+                    Origin = Anchor.BottomCentre,
+                    Y = -8,
+                    Size = new Vector2(WIDTH - 24, 30),
+                    Action = preview,
+                },
+                // over the changes, as the dropdowns' menus open onto them.
                 top = new FillFlowContainer
                 {
                     RelativeSizeAxes = Axes.X,
@@ -197,7 +219,7 @@ namespace typebeat.Game.Screens.Edit.History
                                     Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
                                     Colour = colourProvider.Content2,
                                 },
-                                // of a fixed size, as the dropdown grows with its menu.
+                                // of a fixed size, as a dropdown grows with its menu.
                                 new Container
                                 {
                                     Anchor = Anchor.CentreLeft,
@@ -213,11 +235,12 @@ namespace typebeat.Game.Screens.Edit.History
                                     Size = new Vector2(12),
                                     Colour = colourProvider.Content2,
                                 },
-                                newer = new OsuSpriteText
+                                new Container
                                 {
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Font = OsuFont.GetFont(size: 14, weight: FontWeight.Bold),
+                                    Size = new Vector2(110, 40),
+                                    Child = newer = new VersionDropdown { RelativeSizeAxes = Axes.X },
                                 },
                             },
                         },
@@ -235,14 +258,34 @@ namespace typebeat.Game.Screens.Edit.History
                 var earlier = versions.RowData.Select(r => r.Version).SkipWhile(v => v != picked.NewValue).Skip(1).ToList();
 
                 older.Items = earlier;
-                older.Current.Value = earlier.FirstOrDefault()!;
-                newer.Text = picked.NewValue == null ? default : EditorReviewStrings.VersionNumber(picked.NewValue.VersionNo);
+                older.Current.Value = earlier.FirstOrDefault();
+                newer.Current.Value = picked.NewValue;
                 compareRow.Alpha = earlier.Count > 0 ? 1 : 0;
 
                 compareAgain();
             });
 
             older.Current.BindValueChanged(_ => compareAgain());
+
+            // unlike a click in the list, this keeps the older one if it still is.
+            newer.Current.BindValueChanged(picked =>
+            {
+                var kept = older.Current.Value;
+                Picked.Value = picked.NewValue;
+
+                if (older.Items.Contains(kept))
+                    older.Current.Value = kept;
+            });
+
+            // not during a tap-timing pass, which drops the taps after any time gone back to. Scheduled, as closing the
+            // editor ends one off the update thread.
+            rulesetAction.Armed.BindValueChanged(_ => Scheduler.AddOnce(() => previewButton.Enabled.Value = !rulesetAction.Armed.Value), true);
+
+            Ticked.BindValueChanged(ticked =>
+            {
+                previewButton.Alpha = ticked.NewValue.Count > 0 ? 1 : 0;
+                previewButton.Text = VersionHistoryStrings.PreviewChanges(ticked.NewValue.Count);
+            }, true);
         }
 
         protected override void PopIn()
@@ -255,6 +298,7 @@ namespace typebeat.Game.Screens.Edit.History
         {
             this.FadeOut(200, Easing.OutQuint);
             cancel();
+            player.Hide();
         }
 
         protected override void UpdateAfterChildren()
@@ -262,7 +306,7 @@ namespace typebeat.Game.Screens.Edit.History
             base.UpdateAfterChildren();
 
             versions.Height = Math.Min(versions.RowData.Count * DrawableVersion.HEIGHT, DrawHeight * 0.4f);
-            body.Padding = new MarginPadding { Top = top.DrawHeight, Horizontal = 12, Bottom = 8 };
+            body.Padding = new MarginPadding { Top = top.DrawHeight, Horizontal = 12, Bottom = previewButton.Alpha > 0 ? previewButton.Height + 16 : 8 };
         }
 
         private void fetch()
@@ -315,6 +359,7 @@ namespace typebeat.Game.Screens.Edit.History
                 : version.VersionNo == 1 ? VersionHistoryStrings.FirstUpload
                 : default))));
 
+            newer.Items = found.SkipLast(1);
             Picked.Value = found[0];
 
             var mine = renames = new CancellationTokenSource();
@@ -411,6 +456,8 @@ namespace typebeat.Game.Screens.Edit.History
         private void show(IReadOnlyList<VersionSection> sections)
         {
             loading.Hide();
+            player.Hide();
+            Ticked.Value = ImmutableHashSet<VersionChange>.Empty;
             Sections = sections;
             changes.Show(sections.SelectMany(s => s.Changes.Select(c => new ChangeRow(s, c)).Prepend(new ChangeRow(s, null))));
         }
@@ -423,6 +470,66 @@ namespace typebeat.Game.Screens.Edit.History
             tryAgain.Action = retry;
             tryAgain.Alpha = retry == null ? 0 : 1;
         }
+
+        private void preview()
+        {
+            // a second click takes the place of the first.
+            cancelComparison();
+
+            var mine = comparison = new CancellationTokenSource();
+            var before = older.Current.Value!;
+            var after = Picked.Value!;
+            var ticked = Ticked.Value;
+            var sections = Sections.Where(s => s.Changes.Any(ticked.Contains)).ToList();
+            string? audio = beatmap.Value.BeatmapSetInfo.GetFile(editorBeatmap.Metadata.AudioFile)?.File.Hash;
+
+            Task.Run(() =>
+            {
+                var items = new List<VersionPreviewItem>();
+                bool otherAudio = false;
+
+                foreach (var section in sections)
+                {
+                    mine.Token.ThrowIfCancellationRequested();
+
+                    var was = converter.LinesOf(section.OlderChart!);
+                    var now = converter.LinesOf(section.NewerChart!);
+
+                    items.AddRange(section.Changes.Where(ticked.Contains).Select(c => new VersionPreviewItem(c, section.Name.ToString(), was, now)));
+                    otherAudio |= hasOtherAudio(before, section.OlderChart!) || hasOtherAudio(after, section.NewerChart!);
+                }
+
+                return new VersionPreview(before.VersionNo, after.VersionNo, items, otherAudio);
+            }, mine.Token).ContinueWith(task =>
+            {
+                // reading Exception marks it as observed.
+                var failure = task.Exception;
+
+                Schedule(() =>
+                {
+                    if (comparison != mine || rulesetAction.Armed.Value)
+                        return;
+
+                    if (failure != null)
+                        Logger.Error(failure, $@"The changes from version {before.VersionNo} to {after.VersionNo} could not be previewed");
+                    else
+                        player.Show(task.GetResultSafely());
+                });
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+
+            bool hasOtherAudio(APIBeatmapSetVersion version, string chart)
+                => !string.Equals(VersionFiles.AudioOf(version, Encoding.UTF8.GetBytes(chart)), audio, StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>The changes a row's tick box is for: those with a place in the song, on a difficulty both versions have.</summary>
+        private static IReadOnlyList<VersionChange> tickableOf(ChangeRow row)
+            => row.Section.OlderChart == null
+                ? []
+                : (row.Change == null ? row.Section.Changes : [row.Change]).Where(c => (c.Flag.NewerMs ?? c.Flag.TargetMs ?? c.Flag.AnchorMs) != null).ToList();
+
+        /// <summary>Ticks all of these, or none if they all were.</summary>
+        private void toggle(IReadOnlyList<VersionChange> changes)
+            => Ticked.Value = changes.All(Ticked.Value.Contains) ? Ticked.Value.Except(changes) : Ticked.Value.Union(changes);
 
         private void cancel()
         {
@@ -457,9 +564,9 @@ namespace typebeat.Game.Screens.Edit.History
         /// <summary>A change, or its section's heading when <paramref name="Change"/> is null.</summary>
         internal sealed record ChangeRow(VersionSection Section, VersionChange? Change);
 
-        private partial class VersionDropdown : OsuDropdown<APIBeatmapSetVersion>
+        internal partial class VersionDropdown : OsuDropdown<APIBeatmapSetVersion?>
         {
-            protected override LocalisableString GenerateItemText(APIBeatmapSetVersion item) => EditorReviewStrings.VersionNumber(item.VersionNo);
+            protected override LocalisableString GenerateItemText(APIBeatmapSetVersion? item) => item == null ? default : EditorReviewStrings.VersionNumber(item.VersionNo);
 
             protected override DropdownMenu CreateMenu() => base.CreateMenu().With(m => m.MaxHeight = 200);
         }
@@ -639,12 +746,18 @@ namespace typebeat.Game.Screens.Edit.History
                 set => current.Current = value;
             }
 
+            private readonly Bindable<ImmutableHashSet<VersionChange>> ticked = new Bindable<ImmutableHashSet<VersionChange>>(ImmutableHashSet<VersionChange>.Empty);
+
+            private IReadOnlyList<VersionChange> tickable = [];
+
             [Resolved]
-            private VersionHistoryPanel panel { get; set; } = null!;
+            private VersionHistoryPanel? panel { get; set; }
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
 
+            private OsuClickableContainer tick = null!;
+            private SpriteIcon tickIcon = null!;
             private Container heading = null!;
             private TruncatingSpriteText name = null!;
             private OsuSpriteText count = null!;
@@ -699,6 +812,17 @@ namespace typebeat.Game.Screens.Edit.History
                             Colour = colourProvider.Content1,
                         }, new Dimension()),
                     },
+                    tick = new OsuClickableContainer
+                    {
+                        Size = new Vector2(HEIGHT),
+                        Action = () => panel?.toggle(tickable),
+                        Child = tickIcon = new SpriteIcon
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                            Size = new Vector2(13),
+                        },
+                    },
                 };
             }
 
@@ -709,7 +833,7 @@ namespace typebeat.Game.Screens.Edit.History
                 return new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Horizontal = 8 },
+                    Padding = new MarginPadding { Left = HEIGHT, Right = 8 },
                     ColumnDimensions = [leftSize, rightSize],
                     Content = new[] { new[] { left, right } },
                 };
@@ -719,6 +843,20 @@ namespace typebeat.Game.Screens.Edit.History
             {
                 base.LoadComplete();
                 Current.BindValueChanged(_ => update(), true);
+
+                if (panel != null)
+                    ticked.BindTo(panel.Ticked);
+
+                ticked.BindValueChanged(_ => updateTick(), true);
+            }
+
+            private void updateTick()
+            {
+                bool on = tickable.All(ticked.Value.Contains);
+
+                tick.Alpha = tickable.Count > 0 ? 1 : 0;
+                tickIcon.Icon = on ? FontAwesome.Solid.CheckSquare : FontAwesome.Regular.Square;
+                tickIcon.Colour = on ? colourProvider.Highlight1 : colourProvider.Content2;
             }
 
             private void update()
@@ -728,17 +866,20 @@ namespace typebeat.Game.Screens.Edit.History
                 heading.Alpha = Current.Value.Change == null ? 1 : 0;
                 change.Alpha = 1 - heading.Alpha;
 
+                tickable = panel == null ? [] : tickableOf(Current.Value);
+                updateTick();
+
                 if (Current.Value.Change is VersionChange shown)
                 {
                     place.Text = shown.Place;
                     place.Margin = new MarginPadding { Right = shown.Place.Length > 0 ? 8 : 0 };
                     text.Text = shown.Text;
-                    change.Action = panel.timeOf(Current.Value) == null ? null : seek;
+                    change.Action = panel?.timeOf(Current.Value) == null ? null : seek;
                     return;
                 }
 
                 name.Text = section.Name;
-                name.Colour = section.OnlineId == panel.editorBeatmap.BeatmapInfo.OnlineID ? colourProvider.Highlight1 : colourProvider.Content1;
+                name.Colour = panel != null && section.OnlineId == panel.editorBeatmap.BeatmapInfo.OnlineID ? colourProvider.Highlight1 : colourProvider.Content1;
                 count.Text = section.State == VersionSectionState.Added ? VersionHistoryStrings.DifficultyAdded
                     : section.State == VersionSectionState.Removed ? VersionHistoryStrings.DifficultyRemoved
                     : VersionHistoryStrings.ChangeCount(section.Changes.Count);
@@ -747,7 +888,7 @@ namespace typebeat.Game.Screens.Edit.History
             // found again, as the map may have been edited since the row was drawn.
             private void seek()
             {
-                if (panel.timeOf(Current.Value) is double time)
+                if (panel?.timeOf(Current.Value) is double time)
                     panel.SeekTo?.Invoke(time);
             }
         }
