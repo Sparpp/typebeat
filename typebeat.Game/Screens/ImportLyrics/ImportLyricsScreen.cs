@@ -167,6 +167,9 @@ namespace typebeat.Game.Screens.ImportLyrics
         private bool importing;
         private bool exitConfirmed;
 
+        /// <summary>Set once an import has succeeded, for the moment until the screen closes.</summary>
+        private bool closing;
+
         /// <summary>Set while a slot's system file dialog is open, so a second click does not open another.</summary>
         private bool choosingFile;
 
@@ -542,9 +545,13 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>
         /// Assigns each path to the audio or lyrics slot by extension (update thread). Called on entry
         /// with any files the screen was opened for and again for each subsequent drop while current.
+        /// While an import runs the screen takes none: it closes when that is done, and they would go with it.
         /// </summary>
         public void AddFiles(IEnumerable<string> paths)
         {
+            if (importing || closing)
+                return;
+
             foreach (string path in paths)
             {
                 if (LyricImportExtensions.IsAudio(path))
@@ -562,7 +569,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// </summary>
         private void chooseFile(FileSlot slot, string kind)
         {
-            if (choosingFile)
+            if (choosingFile || importing || closing)
                 return;
 
             choosingFile = OpenSystemFileDialog(kind, slot.Extensions, path => Schedule(() =>
@@ -794,11 +801,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         private void finishSuccess()
         {
             importing = false;
+            closing = true;
             progressDisplay.Complete();
 
             // Give the final tick and its sample a moment to land before the screen slides away.
             Scheduler.AddDelayed(() =>
             {
+                closing = false;
+
                 if (this.IsCurrentScreen())
                     this.Exit();
             }, 700);

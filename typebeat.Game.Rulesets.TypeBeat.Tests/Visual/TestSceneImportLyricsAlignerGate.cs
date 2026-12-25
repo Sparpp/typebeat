@@ -306,6 +306,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        /// <summary>The screen closes when its import is done, so what is dropped on it until then would be gone with it.</summary>
+        [Test]
+        public void FilesDroppedWhileAnImportRunsAreIgnored()
+        {
+            TaskCompletionSource<LyricImportResult> import = null!;
+
+            AddStep("the importer takes its time", () =>
+            {
+                import = new TaskCompletionSource<LyricImportResult>();
+                importer.Build = (_, _, _) => import.Task;
+            });
+            loadImportScreen(installed: true);
+            startImport(AlignerVocalMode.Aligned);
+
+            AddStep("drop another song with its lyrics", () => screen.AddFiles(new[] { "Another - Song.mp3", "Another - Song.lrc" }));
+            AddWaitStep("wait", 5);
+            AddAssert("the slots show the running import", () => shows("Some Artist - A Song.mp3") && !shows("Another - Song.mp3") && !shows("Another - Song.lrc"));
+
+            AddStep("the import fails", () => import.SetResult(LyricImportResult.Fail("stub")));
+            AddUntilStep("wait for it to end", () => screen.ImportButton.Enabled.Value);
+            AddStep("drop them again", () => screen.AddFiles(new[] { "Another - Song.mp3", "Another - Song.lrc" }));
+            AddAssert("they are taken", () => shows("Another - Song.mp3") && shows("Another - Song.lrc"));
+
+            bool shows(string text) => screen.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == text);
+        }
+
         /// <summary>A package the game cannot import ends like a failed build: on the screen, ready for another try.</summary>
         [Test]
         public void APackageThatDoesNotImportKeepsTheScreenOpen([Values] AlignerVocalMode vocalMode)
