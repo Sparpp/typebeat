@@ -164,16 +164,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double singEnd = Math.Min(sungLimit, start + Math.Min(end - start, MAX_MS_PER_TYPEABLE_CHAR * typeable));
 
                 var backing = entries[idx].Backing;
+                bool last = e == emitted.Count - 1;
 
                 if (stamps != null)
                 {
-                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, followed, ref clampedWordStamps), backing));
+                    result.Add(withBacking(stampedLine(stamps, text, start, end, singEnd, sungLimit, followed, ref clampedWordStamps), backing, last));
                     continue;
                 }
 
                 if (romanised != null)
                 {
-                    result.Add(withBacking(romanisedLine(romanised, text, start, end, singEnd), backing));
+                    result.Add(withBacking(romanisedLine(romanised, text, start, end, singEnd), backing, last));
                     continue;
                 }
 
@@ -186,7 +187,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     EndTime = end,
                     SingEndTime = singEnd,
                     Units = InterpolateUnits(text, start, singEnd)
-                }, backing));
+                }, backing, last));
             }
 
             attachWholeLineBacking(result, entries, wholeBacking);
@@ -321,8 +322,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return new BackingPart(words.Select(w => w with { MainOffset = Math.Clamp(w.MainOffset - lead, 0, length) }).ToList(), length);
         }
 
-        private static LyricLine withBacking(LyricLine line, BackingPart? part)
-            => part == null ? line : BackingVocals.With(line, timeBacking(part, line.StartTime, line.SingEndTime, line.EndTime));
+        private static LyricLine withBacking(LyricLine line, BackingPart? part, bool last)
+            => part == null ? line : withBacking(line, timeBacking(part, line.StartTime, line.SingEndTime, line.EndTime), last);
+
+        private static LyricLine withBacking(LyricLine line, IReadOnlyList<BackingVocal> words, bool last)
+            => last ? BackingVocals.WithOnLastLine(line, words) : BackingVocals.With(line, words);
 
         /// <summary>
         /// Times a line's backing words. A word with its own stamp is sung there; a span with no stamp at
@@ -417,7 +421,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         target = i;
                 }
 
-                result[target] = BackingVocals.With(result[target], result[target].BackingVocals.Concat(words).OrderBy(w => w.StartTime).ToArray());
+                result[target] = withBacking(result[target], result[target].BackingVocals.Concat(words).OrderBy(w => w.StartTime).ToArray(), target == result.Count - 1);
             }
         }
 

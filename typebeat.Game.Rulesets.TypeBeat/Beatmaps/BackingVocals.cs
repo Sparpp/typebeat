@@ -276,21 +276,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary>
         /// <paramref name="line"/> with its backing vocals replaced by <paramref name="words"/>, fitted
         /// into its window; every other property is carried over unchanged (keep this in step with
-        /// <see cref="LyricLine"/>'s properties).
+        /// <see cref="LyricLine"/>'s properties). An <paramref name="endTime"/> moves the end of the window first.
         /// </summary>
-        public static LyricLine With(LyricLine line, IReadOnlyList<BackingVocal>? words) => new LyricLine
+        public static LyricLine With(LyricLine line, IReadOnlyList<BackingVocal>? words, double? endTime = null) => new LyricLine
         {
             RawText = line.RawText,
             StartTime = line.StartTime,
-            EndTime = line.EndTime,
+            EndTime = endTime ?? line.EndTime,
             SingEndTime = line.SingEndTime,
             Units = line.Units,
             SealGraceMs = line.SealGraceMs,
             Estimated = line.Estimated,
             Original = line.Original,
             UnromanisedWords = line.UnromanisedWords,
-            BackingVocals = Fit(words, line.StartTime, line.EndTime),
+            BackingVocals = Fit(words, line.StartTime, endTime ?? line.EndTime),
         };
+
+        /// <summary>
+        /// <see cref="With"/> for the LAST line of a song being imported, which no next line ends: it grows as far as the words
+        /// sung after its typed ones need and a map can store (<see cref="LastLineEnd"/>), and a word past that is left out.
+        /// </summary>
+        public static LyricLine WithOnLastLine(LyricLine line, IReadOnlyList<BackingVocal> words)
+        {
+            double stored = LastLineEnd(words, line.SingEndTime, line.EndTime);
+            return With(line, UpTo(words, stored), Math.Max(line.EndTime, stored));
+        }
+
+        /// <summary>
+        /// Where a stored map can end its last line: at <paramref name="end"/>, or later where <paramref name="words"/> need it, but
+        /// no further than <see cref="TimingJsonLoader.LAST_LINE_TAIL_MS"/> after the typed words (<paramref name="singEnd"/>).
+        /// </summary>
+        public static double LastLineEnd(IReadOnlyList<BackingVocal> words, double singEnd, double end)
+        {
+            double latest = singEnd + TimingJsonLoader.LAST_LINE_TAIL_MS;
+            return Math.Min(latest, UpTo(words, latest).Aggregate(end, (needed, w) => Math.Max(needed, w.EndTime)));
+        }
+
+        /// <summary>The words that are over by <paramref name="end"/>, or have at least <see cref="MIN_SPAN_MS"/> left before it.</summary>
+        public static IReadOnlyList<BackingVocal> UpTo(IReadOnlyList<BackingVocal> words, double end)
+            => words.Where(w => w.EndTime <= end || end - w.StartTime >= MIN_SPAN_MS).ToArray();
 
         /// <summary>The words shifted by <paramref name="deltaMs"/> (positive = later); anchors are fractions and do not move.</summary>
         public static IReadOnlyList<BackingVocal> Shift(IReadOnlyList<BackingVocal> words, double deltaMs)

@@ -35,10 +35,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <item>A line with NOTHING left to type (a whole-line backing vocal, "(oh oh)") is removed as
     /// before, and its words attach to the line being sung when it starts (the last surviving line that
     /// starts no later; the first line when it comes before every one).</item>
+    /// <item>The last line grows as far as the backing words sung after it need and a map can store
+    /// (<see cref="BackingVocals.LastLineEnd"/>); a word past that is left out.</item>
     /// </list>
-    /// <para>A document whose line texts carry no bracket at all is returned VERBATIM, so nothing that
-    /// could not have been affected has a byte moved, and any parse problem also returns the input
-    /// unchanged: this is a polish pass, not a gate.</para>
+    /// <para>A document whose line texts carry no bracket at all, and whose last line holds its backing words, is
+    /// returned VERBATIM, so nothing that could not have been affected has a byte moved, and any parse problem also
+    /// returns the input unchanged: this is a polish pass, not a gate.</para>
     /// </summary>
     public static class BackingVocalImport
     {
@@ -147,18 +149,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     kept.Add(copy);
                 }
 
-                if (!changed)
-                    return timingJson;
+                if (changed)
+                {
+                    attach(kept, orphans);
 
-                attach(kept, orphans);
+                    var array = new JsonArray();
 
-                var array = new JsonArray();
+                    foreach (var node in kept)
+                        array.Add(node);
 
-                foreach (var node in kept)
-                    array.Add(node);
+                    root["lines"] = lines = array;
+                }
 
-                root["lines"] = array;
-                return root.ToJsonString();
+                return reachLateWords(root, lines) || changed ? root.ToJsonString() : timingJson;
             }
             catch (JsonException)
             {
@@ -328,6 +331,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 setBacking(target, readBacking(target).Concat(words));
             }
+        }
+
+        /// <summary>
+        /// Gives the last line the room its late backing words need by moving the end of the song, and takes out the ones no map
+        /// can store. False when it holds them all as it is.
+        /// </summary>
+        private static bool reachLateWords(JsonObject root, JsonArray lines)
+        {
+            foreach (var line in lines.OfType<JsonObject>().Reverse())
+            {
+                using var doc = JsonDocument.Parse(line.ToJsonString());
+
+                // The loader drops a line with nothing to type, so the last one is the last it keeps.
+                if (!TimingJsonLoader.TryParseRawLine(doc.RootElement, out var raw, stripBackingVocals: true))
+                    continue;
+
+                if (raw.BackingVocals == null)
+                    return false;
+
+                double? songEnd = readDouble(root, "song_end_ms");
+                double end = BackingVocals.LastLineEnd(raw.BackingVocals, Math.Max(raw.StartMs, raw.EndMs), songEnd ?? double.PositiveInfinity);
+                var words = BackingVocals.UpTo(raw.BackingVocals, end);
+
+                if (end > songEnd)
+                    root["song_end_ms"] = end;
+                else if (words.Count == raw.BackingVocals.Count)
+                    return false;
+
+                setBacking(line, words);
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>The line's existing <c>"backing"</c> words (a document can arrive carrying some).</summary>
