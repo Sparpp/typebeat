@@ -1869,46 +1869,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (n == 0)
                 return null;
 
-            // lcs[i, j]: the longest common subsequence of old[i..] and tokens[j..].
-            int[,] lcs = new int[n + 1, m + 1];
-
-            for (int i = n - 1; i >= 0; i--)
-            {
-                for (int j = m - 1; j >= 0; j--)
-                    lcs[i, j] = old[i].Text == tokens[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
-            }
-
-            if (lcs[0, 0] == 0)
+            if (alignWords(old.Select(u => u.Text).ToArray(), tokens) is not { } steps)
                 return null;
-
-            // Equal text on the diagonal is always an optimal step of the recurrence above.
-            bool keeps(int i, int j) => i < n && j < m && old[i].Text == tokens[j];
 
             var result = new List<TimedUnit>(m);
             // The next kept word as a head insertion left it (its first half given up), if it did.
             TimedUnit? halvedFollower = null;
-            int oi = 0, ni = 0;
 
-            while (oi < n || ni < m)
+            // The run: old words oi..oe-1 go, new words ni..ne-1 arrive.
+            foreach (var (oi, oe, ni, ne, kept) in steps)
             {
-                if (keeps(oi, ni))
+                if (kept)
                 {
                     result.Add(halvedFollower ?? old[oi]);
                     halvedFollower = null;
-                    oi++;
-                    ni++;
                     continue;
-                }
-
-                // The run: old words oi..oe-1 go, new words ni..ne-1 arrive.
-                int oe = oi, ne = ni;
-
-                while ((oe < n || ne < m) && !keeps(oe, ne))
-                {
-                    if (oe < n && (ne >= m || lcs[oe + 1, ne] >= lcs[oe, ne + 1]))
-                        oe++;
-                    else
-                        ne++;
                 }
 
                 int arriving = ne - ni;
@@ -1950,12 +1925,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     foreach (var u in LrcParser.InterpolateUnits(string.Join(' ', tokens[ni..ne]), start, end))
                         result.Add(placedWord(u.Text, u.StartTime, u.EndTime));
                 }
+            }
 
+            return result.Count == m ? result : null;
+        }
+
+        /// <summary>One step from a line's old words to its new ones: a single kept word, or a run of changes between two kept ones.</summary>
+        private readonly record struct WordStep(int OldStart, int OldEnd, int NewStart, int NewEnd, bool Kept);
+
+        /// <summary>The steps from <paramref name="old"/> to <paramref name="tokens"/> by their longest common subsequence, or null when no word is kept.</summary>
+        private static List<WordStep>? alignWords(string[] old, string[] tokens)
+        {
+            int n = old.Length, m = tokens.Length;
+
+            // lcs[i, j]: the longest common subsequence of old[i..] and tokens[j..].
+            int[,] lcs = new int[n + 1, m + 1];
+
+            for (int i = n - 1; i >= 0; i--)
+            {
+                for (int j = m - 1; j >= 0; j--)
+                    lcs[i, j] = old[i] == tokens[j] ? lcs[i + 1, j + 1] + 1 : Math.Max(lcs[i + 1, j], lcs[i, j + 1]);
+            }
+
+            if (lcs[0, 0] == 0)
+                return null;
+
+            // Equal text on the diagonal is always an optimal step of the recurrence above.
+            bool keeps(int i, int j) => i < n && j < m && old[i] == tokens[j];
+
+            var steps = new List<WordStep>();
+            int oi = 0, ni = 0;
+
+            while (oi < n || ni < m)
+            {
+                bool kept = keeps(oi, ni);
+                int oe = kept ? oi + 1 : oi, ne = kept ? ni + 1 : ni;
+
+                while (!kept && (oe < n || ne < m) && !keeps(oe, ne))
+                {
+                    if (oe < n && (ne >= m || lcs[oe + 1, ne] >= lcs[oe, ne + 1]))
+                        oe++;
+                    else
+                        ne++;
+                }
+
+                steps.Add(new WordStep(oi, oe, ni, ne, kept));
                 oi = oe;
                 ni = ne;
             }
 
-            return result.Count == m ? result : null;
+            return steps;
         }
 
         /// <summary>
@@ -2386,17 +2405,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <see cref="MIN_WORD_SPAN_MS"/> pieces): null.</item>
         /// </list>
         /// </summary>
-        private static Carve? carveAfter(TimedUnit anchor, double wall, int count)
+        private static Carve? carveAfter(TimedUnit anchor, double wall, int count, double least = MIN_WORD_SPAN_MS)
         {
             double span = anchor.EndTime - anchor.StartTime;
             double gap = wall - anchor.EndTime;
 
-            if (gap >= MIN_WORD_SPAN_MS * count)
-                return new Carve(anchor.EndTime, anchor.EndTime + Math.Min(gap, Math.Max(MIN_WORD_SPAN_MS, span) * count), anchor);
+            if (gap >= least * count)
+                return new Carve(anchor.EndTime, anchor.EndTime + Math.Min(gap, Math.Max(least, span) * count), anchor);
 
             // The half given up must hold every new word at the minimum, and the half kept is the
             // same width, so both sides stay at or above it.
-            if (span >= 2 * MIN_WORD_SPAN_MS * count)
+            if (span >= 2 * least * count)
             {
                 double mid = (anchor.StartTime + anchor.EndTime) / 2;
                 return new Carve(mid, anchor.EndTime, retime(anchor, anchor.StartTime, mid));
@@ -2413,15 +2432,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// its END, against the follower and capped at the follower's duration per word; otherwise
         /// the follower gives up its FIRST half.
         /// </summary>
-        private static Carve? carveBefore(TimedUnit follower, double floor, int count)
+        private static Carve? carveBefore(TimedUnit follower, double floor, int count, double least = MIN_WORD_SPAN_MS)
         {
             double span = follower.EndTime - follower.StartTime;
             double gap = follower.StartTime - floor;
 
-            if (gap >= MIN_WORD_SPAN_MS * count)
-                return new Carve(follower.StartTime - Math.Min(gap, Math.Max(MIN_WORD_SPAN_MS, span) * count), follower.StartTime, follower);
+            if (gap >= least * count)
+                return new Carve(follower.StartTime - Math.Min(gap, Math.Max(least, span) * count), follower.StartTime, follower);
 
-            if (span >= 2 * MIN_WORD_SPAN_MS * count)
+            if (span >= 2 * least * count)
             {
                 double mid = (follower.StartTime + follower.EndTime) / 2;
                 return new Carve(follower.StartTime, mid, retime(follower, mid, follower.EndTime));
