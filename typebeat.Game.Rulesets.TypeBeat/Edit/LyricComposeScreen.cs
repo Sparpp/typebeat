@@ -689,10 +689,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            double time = editorClock.CurrentTime;
+            insertAtPlayhead(lines.Lines[0]);
+        }
 
-            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, time, lines.Lines[0]) is TypeBeatHitObject added)
-                state.SelectedLine.Value = added;
+        /// <summary>
+        /// Clone (Ctrl+D by default). One line goes in again at the playhead, also with that line still selected, where a
+        /// paste would put it over itself. Everything else is copied and pasted.
+        /// </summary>
+        public override void Clone()
+        {
+            if (tapOverlay.Active || state.ReadOnly.Value)
+                return;
+
+            Copy();
+
+            if (clipboardLines is { CarriesText: true, Lines.Count: 1 } lines)
+                insertAtPlayhead(lines.Lines[0]);
+            else
+                Paste();
+        }
+
+        private void insertAtPlayhead(LyricTimingClipboard.LineTimings source)
+        {
+            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, editorClock.CurrentTime, source) is TypeBeatHitObject added)
+                state.SelectLine(added);
             else
                 showStatus("A line already starts at the playhead");
         }

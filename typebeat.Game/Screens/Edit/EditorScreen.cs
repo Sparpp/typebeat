@@ -86,6 +86,15 @@ namespace typebeat.Game.Screens.Edit
         }
 
         /// <summary>
+        /// Performs a "clone" operation appropriate for the given screen: what <see cref="Copy"/> takes, put down again.
+        /// </summary>
+        public virtual void Clone()
+        {
+            Copy();
+            Paste();
+        }
+
+        /// <summary>
         /// The Edit menu's label for <see cref="Paste"/> while this screen is current. A screen whose
         /// default paste does something more specific than "paste" names it here, by what is on the clipboard if need be.
         /// </summary>

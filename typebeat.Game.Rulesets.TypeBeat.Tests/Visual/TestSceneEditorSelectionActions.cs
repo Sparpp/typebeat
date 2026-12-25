@@ -214,6 +214,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing is selected", () => state().SelectedLine.Value, () => Is.Null);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestCloningTheSelectedLinePutsACopyAtThePlayhead(bool marked)
+        {
+            AddStep("select line 1", () =>
+            {
+                if (marked)
+                    state().ToggleLine(lineAt(1));
+                else
+                    state().SelectLine(lineAt(1));
+            });
+            AddUntilStep("it is active", () => state().ActiveLine.Value == lineAt(1));
+
+            playheadTo(1000);
+            AddStep("clone", () => Editor.Clone());
+            AddAssert("a line starts there already", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
+
+            playheadTo(2500);
+            AddStep("clone", () => Editor.Clone());
+            AddUntilStep("a copy went in there", () => EditorBeatmap.HitObjects.Count == 3 && lineAt(1).StartTime == 2500 && lineAt(1).Line.RawText == "red apple pie");
+            AddAssert("the line itself is as it was", () => lineAt(2).StartTime == 3000 && lineAt(2).Line.RawText == "red apple pie" && timesOf(2).Last() == 4600);
+            AddUntilStep("the copy is selected", () => state().SelectedLine.Value == lineAt(1) && state().MultiSelectedLines.Count == 0);
+
+            pressCtrlZ();
+            AddUntilStep("one undo takes it out", () => EditorBeatmap.HitObjects.Count == 2);
+        }
+
         /// <summary>An undo replaces every line, the one worked on included: T goes on with the selected word, not with the line's first.</summary>
         [TestCase(true)]
         [TestCase(false)]

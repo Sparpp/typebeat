@@ -1532,8 +1532,7 @@ namespace typebeat.Game.Screens.Edit
             // - The "clipboard" is not populated during the duplication process.
             // - The duplicated hitobjects are inserted after the original pattern (add one beat_length and then quantize using beat snap).
             // - The duplicated hitobjects are selected (but this is also applied for all paste operations so should be changed there).
-            Copy();
-            Paste();
+            currentScreen?.Clone();
         }
 
         protected void Paste()
