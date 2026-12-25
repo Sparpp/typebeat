@@ -62,9 +62,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             editorBeatmap.SaveState();
 
-            // Neither is a change of the map: the grid is the mapper's view of it, and the gain is saved the moment it moves.
+            // None is a change of the map: the grid is the mapper's view of it, and the gain and the files are saved the moment they change.
             editorBeatmap.BeatmapInfo.BeatDivisor = 8;
             editorBeatmap.Metadata.AudioGain = 0.5;
+            editorBeatmap.Metadata.AudioFile = @"new.mp3";
+            editorBeatmap.Metadata.BackgroundFile = @"new.jpg";
 
             editorBeatmap.BeginChange();
             editorBeatmap.Metadata.Tags = @"new tags here";
@@ -84,8 +86,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.That(editorBeatmap.BeatmapInfo.BeatDivisor, Is.EqualTo(8), "the grid stays");
                 Assert.That(editorBeatmap.Metadata.AudioGain, Is.EqualTo(0.5), "the gain stays");
-                Assert.That(editorBeatmap.Metadata.AudioFile, Is.EqualTo(@"audio.mp3"));
-                Assert.That(editorBeatmap.Metadata.BackgroundFile, Is.EqualTo(@"bg.jpg"));
+                Assert.That(editorBeatmap.Metadata.AudioFile, Is.EqualTo(@"new.mp3"), "the audio stays");
+                Assert.That(editorBeatmap.Metadata.BackgroundFile, Is.EqualTo(@"new.jpg"), "the background stays");
             });
 
             changeHandler.RestoreState(1);

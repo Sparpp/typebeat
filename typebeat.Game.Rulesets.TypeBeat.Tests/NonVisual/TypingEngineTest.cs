@@ -418,7 +418,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // Mash the whole line instantly at t=1000:
             //   'a' delta 0     => Great, combo 1
-            //   'b' delta -2000 => Premature (< -MehEarly 1200), combo 2
+            //   'b' delta -2000 => Premature (< -MehEarly 600), combo 2
             //   'c' delta -4000 => Premature, combo 3
             //   'd' delta -6000 => Premature, combo 4
             Assert.IsTrue(engine.ProcessKey('a', 1000));
@@ -434,7 +434,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, comboBreaks); // no Premature breaks combo any more
             Assert.AreEqual(1.0, engine.LiveAccuracy); // right chars, wrong time: accuracy is not sync's job
 
-            // LiveSyncPercent over the 4 resolved cells: q(a)=1; q(b)=clamp(1-2000/1200)=0; q(c)=q(d)=0 => 25%.
+            // LiveSyncPercent over the 4 resolved cells: q(a)=1; q(b)=clamp(1-2000/600)=0; q(c)=q(d)=0 => 25%.
             Assert.AreEqual(25.0, engine.LiveSyncPercent, 1e-9);
 
             engine.Update(10000); // seal: nothing Untyped (all Correct), so no combo break here either
@@ -1088,7 +1088,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Update(3016);
             Assert.AreEqual(0, engine.ActiveLineIndex);   // grace holds the line open
             Assert.IsTrue(engine.ProcessKey('c', 3016));  // delta +16 vs pinned 3000 => Great
-            Assert.IsTrue(engine.ProcessKey('d', 3200));  // delta +200 => Great (Word late 240)
+            Assert.IsTrue(engine.ProcessKey('d', 3200));  // delta +200 => Ok
 
             engine.Update(3216);                          // fully typed => seals early, B activates
             Assert.AreEqual(1, engine.ActiveLineIndex);
@@ -1423,8 +1423,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void CaseInsensitiveByDefaultAcceptsWrongCase()
         {
-            // Same line, but CaseSensitive left OFF (default); behaviour is unchanged:
-            // lower-case input matches an upper-case target through Fold.
+            // The same line with CaseSensitive left OFF (default): a capital typed on a lower-case
+            // cell is accepted through Fold.
             var engine = new TypingEngine(map(TimingGranularity.Line,
                 line("aB", 1000, 3000, 2000, unit("aB", 1000, 2000))));
 
@@ -1436,8 +1436,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Update(1000);
 
             Assert.IsTrue(engine.ProcessKey('a', 1000));
-            // 'b' folds to match the 'B' target: accepted, caret advances, combo intact.
-            Assert.IsTrue(engine.ProcessKey('b', 1500));
+            // The cells are flattened to "ab" without Literate; a typed capital still folds onto them.
+            Assert.IsTrue(engine.ProcessKey('B', 1500));
             Assert.AreEqual(CellState.Correct, engine.Lines[0].Cells[1].State);
             Assert.AreEqual(2, engine.CaretIndex);
             Assert.AreEqual(2, engine.Combo);

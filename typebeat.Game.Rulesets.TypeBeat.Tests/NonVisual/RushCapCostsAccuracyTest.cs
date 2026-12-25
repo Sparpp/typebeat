@@ -197,16 +197,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The restorable claim SURVIVES an over-cap press under the live rule (only a break discards
-        /// one, and the press is no longer a break), so the fix redeems it; the old arm discards it on
-        /// the over-cap press that breaks a live run. Same keystrokes, both arms.
+        /// The typo's claim is redeemed by the fix in both arms; the restored run then stands under
+        /// the live cap, while under the old one the fixing press is over the cap and breaks it on the
+        /// spot. Same keystrokes, both arms.
         ///
         /// <para>'a'..'f' clean (6, combo 6), 'x' on 'g' (a typo: combo 0, claim of 6 on 'g'), 'h'
-        /// (7 ahead), three backspaces back to 'g', then 'g' (6 ahead).</para>
+        /// (7 ahead), two backspaces back to 'g', then 'g' (6 ahead).</para>
         /// </summary>
         [TestCase(true)]
         [TestCase(false)]
-        public void TheRestorableClaimSurvivesAnOverCapPressOnlyUnderTheLiveRule(bool live)
+        public void TheRunRestoredByAnOverCapFixStandsOnlyUnderTheLiveRule(bool live)
         {
             var typing = engine(live);
 
@@ -265,44 +265,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A combo run broken OUT PAST the cap: the live rule leaves an outstanding claim alone on an
-        /// over-cap press of a live run, where the old rule discarded it.
+        /// A combo run standing when a press goes past the cap: the live rule leaves an outstanding claim
+        /// alone, where the old rule breaks the run and discards it.
         ///
-        /// <para>'a'..'e' clean (combo 5), 'x' on 'f' (claim of 5 on 'f'), 'g' (6 ahead; live: in
-        /// cap, combo 1; old: over the cap of 5 with combo 0, discards nothing), 'h' (7 ahead: live
-        /// Meh, combo 2; old: combo 0 again). Then back to 'f' and fix it: live restores 5.</para>
+        /// <para>'a'..'d' clean (combo 4), 'x' on 'e' (claim of 4 on 'e'), 'f' (5 ahead: inside both caps,
+        /// combo 1), 'g' (6 ahead: inside the live cap, over the old one with a run of 1, the discard),
+        /// 'h' (7 ahead: over the live cap too). Then back to 'e' and fix it: only live restores 4.</para>
         /// </summary>
-        [Test]
-        public void AnOverCapPressOfALiveRunKeepsTheClaim()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AnOverCapPressOfALiveRunKeepsTheClaimOnlyUnderTheLiveRule(bool live)
         {
-            var typing = engine(rushCapCostsAccuracy: true);
+            var typing = engine(live);
 
             int restored = 0;
             typing.ComboRestored += streak => restored += streak;
 
             typing.Update(1000);
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 4; i++)
                 Assert.IsTrue(typing.ProcessKey(tight_chars[i], 1000));
 
-            Assert.IsTrue(typing.ProcessKey('x', 1000)); // typo on 'f'
+            Assert.IsTrue(typing.ProcessKey('x', 1000)); // typo on 'e'
             Assert.AreEqual(0, typing.Combo);
 
-            Assert.IsTrue(typing.ProcessKey('g', 1000)); // 6 ahead: inside
+            Assert.IsTrue(typing.ProcessKey('f', 1000));
             Assert.AreEqual(1, typing.Combo);
 
-            Assert.IsTrue(typing.ProcessKey('h', 1000)); // 7 ahead, with a live run of 1: the old rule's discard case
-            Assert.AreEqual(2, typing.Combo);
-            Assert.IsTrue(cell(typing, 7).JudgedPastRushCap);
+            Assert.IsTrue(typing.ProcessKey('g', 1000));
+            Assert.AreEqual(live ? 2 : 0, typing.Combo);
 
-            for (int i = 0; i < 3; i++)
+            Assert.IsTrue(typing.ProcessKey('h', 1000));
+            Assert.AreEqual(live ? 3 : 0, typing.Combo);
+            Assert.AreEqual(live, cell(typing, 7).JudgedPastRushCap);
+
+            for (int i = 0; i < 4; i++)
                 Assert.IsTrue(typing.ProcessBackspace());
 
-            Assert.AreEqual(5, typing.CaretIndex);
-            Assert.IsTrue(typing.ProcessKey('f', 1000));
+            Assert.AreEqual(4, typing.CaretIndex);
+            Assert.IsTrue(typing.ProcessKey('e', 1000));
 
-            Assert.AreEqual(5, restored, "the claim outlived the over-cap press");
-            Assert.AreEqual(2 + 5 + 1, typing.Combo);
+            Assert.AreEqual(live ? 4 : 0, restored, "the claim outlives the over-cap press only under the live rule");
+            Assert.AreEqual(live ? 3 + 4 + 1 : 1, typing.Combo);
         }
 
         /// <summary>

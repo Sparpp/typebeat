@@ -70,8 +70,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// "ab cd": cells a = 1000, b = 1500, ' ' = 2000 (unit 0's end), c = 2000, d = 2500, the same
         /// shape <c>UntimedSpaceTest</c> works on. The line runs to 60000 so nothing seals while a
-        /// press is being made absurdly late on purpose. Line-granularity windows: Great [-250, 400],
-        /// Ok [-600, 1000], Meh [-1200, 2000]. Cell 2 is THE word gap every test here aims at.
+        /// press is being made absurdly late on purpose. The one ladder: Great +/-150,
+        /// Ok +/-300, Meh +/-600. Cell 2 is THE word gap every test here aims at.
         /// </summary>
         private static LyricBeatmap abCd() => map(abCdLine(60000));
 

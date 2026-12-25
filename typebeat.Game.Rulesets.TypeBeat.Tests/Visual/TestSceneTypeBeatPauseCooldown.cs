@@ -120,28 +120,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// it onto the real-time axis did not delete the anti-spam.
         /// </summary>
         /// <remarks>
-        /// The resume and the second pause attempt share one step deliberately. A test step here costs a
+        /// The pause, the resume and the second pause attempt share one step deliberately. A test step here costs a
         /// few hundred milliseconds of REAL time, so spreading them over separate steps would race the
         /// (correctly) real-time cooldown rather than test it.
         /// </remarks>
         [Test]
         public void TestCooldownStillBitesImmediatelyAfterResume()
         {
+            bool firstPauseTaken = false;
             bool cooldownActive = false;
             bool secondPauseRefused = false;
 
             waitForPlaying();
 
-            AddAssert("first pause taken", () => Player.Pause());
-            AddUntilStep("gameplay clock stopped", () => !Player.GameplayClockContainer.IsRunning);
-
-            AddStep("resume, then immediately re-pause", () =>
+            AddStep("pause, resume, then immediately re-pause", () =>
             {
+                firstPauseTaken = Player.Pause();
                 Player.Resume();
                 cooldownActive = exposedPlayer.PauseCooldownActive;
                 secondPauseRefused = !Player.Pause();
             });
 
+            AddAssert("first pause taken", () => firstPauseTaken);
             AddAssert("cooldown was active on resuming", () => cooldownActive);
             AddAssert("second pause was refused", () => secondPauseRefused);
             AddUntilStep("gameplay still running", () => Player.GameplayClockContainer.IsRunning);

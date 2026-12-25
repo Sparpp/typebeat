@@ -27,9 +27,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <list type="bullet">
     /// <item>A change in speed from the previous word or subdivision reaches the rail. The first
     /// word of a faster line is red, while its next word is neutral at the same speed.</item>
-    /// <item>A PREVIEW line carries the same hues as an active one and is dimmed by the line dim
-    /// rather than by anything of its own, which is free only because the bands live inside the
-    /// display's dimmed content container.</item>
     /// <item>The FLASHLIGHT fades EVERY band. Missing one leaks the shape of a line the mod is meant
     /// to be hiding, which is gameplay information and not a cosmetic bug.</item>
     /// <item>The bands TILE the line and keep it exactly as wide as the single flat track did, so
@@ -270,17 +267,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 {
                     var d = display(k);
 
-                    if (Math.Abs(d.PaceTrackX(0)) > 0.01f)
-                        return false;
-
                     float covered = 0;
 
                     for (int b = 0; b < d.PaceTrackCount; b++)
                     {
-                        if (Math.Abs(d.PaceTrackX(b) - covered) > 0.01f)
+                        var track = d.ToLocalSpace(d.PaceTrackScreenQuad(b)).AABBFloat;
+
+                        if (Math.Abs(track.Left - covered) > 0.01f)
                             return false;
 
-                        covered += d.PaceTrackWidth(b);
+                        covered = track.Right + (b < d.PaceTrackCount - 1 ? d.PaceBlendWidth(b) : 0);
                     }
 
                     if (Math.Abs(covered - d.FullSweepWidth) > 0.01f)

@@ -118,10 +118,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var (processor, cells) = setup();
             for (int i = 0; i < 9; i++)
                 apply(processor, cells[i], HitResult.Great);
+            long partial = processor.TotalScore.Value;
             var miss = apply(processor, cells[9], HitResult.Miss);
             Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.A));
+            Assert.That(processor.TotalScore.Value, Is.Not.EqualTo(partial));
             processor.RevertResult(miss);
             Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.X));
+            Assert.That(processor.TotalScore.Value, Is.EqualTo(partial));
         }
 
         [Test]

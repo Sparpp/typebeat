@@ -3,9 +3,11 @@
 
 // Headless coverage of the health / fail model (backlog item 9): sustained not-typing must
 // drain HP and fail the play, while imperfect-but-complete play survives. The engine is the
-// judgement authority; these tests bridge its judgements into TypeBeatHealthProcessor exactly
-// as TypeBeatPlayfield does (CharJudged -> Great/Ok/Meh, seal misses -> Miss, wrong keys ->
-// ApplyWrongKeyStreak), so they exercise the real magnitudes end-to-end without a game host.
+// judgement authority; these tests bridge its judgements into TypeBeatHealthProcessor as
+// TypeBeatPlayfield does (CharJudged -> Great/Ok/Meh, seal misses -> Miss, wrong keys ->
+// ApplyWrongKeyStreak), so they exercise the real magnitudes end-to-end without a game host. The
+// half that turns judgements and seals into results is a copy; TestSceneTypeBeatFail and
+// TestSceneTypeBeatTypoDeferral cover the live wiring.
 
 using System;
 using System.Collections.Generic;
@@ -303,10 +305,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         ///
         /// <para>HEALTH is untouched by backlog 259, which is what the second arm pins: the seal's
         /// combo break moved (it is back-dated to the cells it misses), and the drain did not move
-        /// with it. The bar reads the same number under both eras, at the same instant, and the run
-        /// takes no net combo change across the seal, because the typo's own break had already taken
-        /// everything earned at or before that cell. The stronger combo case, where there IS a run
-        /// past the miss to save, is <c>FletcherEngineTest.AnErasedTypoTakesNoSecondBreakWhenItsLineSeals</c>.</para>
+        /// with it. The bar reads the same number under both eras, at the same instant. The combo
+        /// side, where there IS a run past the miss to save, is
+        /// <c>FletcherEngineTest.AnErasedTypoTakesNoSecondBreakWhenItsLineSeals</c>.</para>
         /// </summary>
         [Test]
         public void ATypoErasedAndLeftEmptyCostsOneMissAndNoMore()
@@ -326,16 +327,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 Assert.AreEqual(1.0, bridge.Health.Health.Value, 1e-9, "the erase gave the drain back");
 
-                int comboBeforeTheSeal = engine.Combo;
-
                 sealFirstLine(engine, beatmap);
 
                 Assert.IsFalse(engine.CellLeftWrong(0, 0), "an erased typo leaves an EMPTY cell, which is a miss");
 
                 // All three cells of the line seal untyped.
                 Assert.AreEqual(1 - 3 * TypeBeatHealthProcessor.MISS_HEALTH_DRAIN, bridge.Health.Health.Value, 1e-9);
-
-                Assert.AreEqual(comboBeforeTheSeal, engine.Combo, "the typo's break was the whole cost; the seal adds none");
             }
         }
 
@@ -446,7 +443,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void AnOffTimePressRecoversHealthInsteadOfDraining()
         {
             // "aaa" over a long line: cells target 0, 10000 and 20000, so a press can be put well off
-            // the Line-granularity ladder (MehLate 2000) without the line running out of time first.
+            // the ladder (MehLate 600) without the line running out of time first.
             var beatmap = new LyricBeatmap
             {
                 Metadata = new LyricBeatmapMetadata
