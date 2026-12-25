@@ -352,9 +352,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// osu's Easy is scored at 0.5x, the same value No Fail carries here, and the obsolete
-        /// self-report agrees with the authoritative calculator. Stacking must compose rather than
-        /// absorb.
+        /// osu's Easy is scored at 0.5x, the same value No Fail carries here.
         /// </summary>
         [Test]
         public void ScoreMultiplierIsOsuValueOfAHalf()
@@ -389,7 +387,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// anything but its test.
         /// </summary>
         [Test]
-        public void ComposesWithEveryModTheRulesetActuallyOffers()
+        public void ExcludesHardRockAndComposesWithEverythingElseTheRulesetOffers()
         {
             var ruleset = new TypeBeatRuleset();
             var easy = new TypeBeatModEasy();
@@ -438,7 +436,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// A replay carries KEYSTROKES and is re-judged from scratch, so the recalculation path has
         /// to apply the same window scale the live run did or every stored Easy score reprices on
-        /// the wrong ladder. Three cells struck 500 ms late: an Ok apiece unscaled, a Great apiece
+        /// the wrong ladder. Three cells struck 200 ms late: an Ok apiece unscaled, a Great apiece
         /// under Easy.
         /// </summary>
         [Test]
@@ -449,7 +447,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Cell targets 0, 4000, 8000 (three chars evenly over the unit's [0, 12000]).
             var frames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
 
-            // 200 ms late: Ok on the plain ladder (inside 300), Great on the doubled one (600).
+            // 200 ms late: Ok on the plain ladder (inside 300), Great on the doubled one (300).
             for (int i = 0; i < 3; i++)
                 frames.Add(new TypeBeatReplayFrame(i * 4000 + 200, "abc"[i]));
 

@@ -304,11 +304,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(8 / 3.0, pace.AverageCharsPerWord, 1e-9);
         }
         [Test]
-        public void AnInvertedLineWindowChargesNothingRatherThanThrowing()
+        public void AnInvertedLineWindowIsChargedTheMinimumRatherThanThrowing()
         {
             // A line whose end precedes its start (a line mid-edit, or a malformed import) used to
             // throw out of the whole-map walk, because Math.Clamp refuses an inverted range. It is
-            // read as a zero-width window instead: the second line alone carries the map's pace.
+            // charged the 500 ms minimum instead.
             LyricPaceStatistics stats = default;
 
             Assert.DoesNotThrow(() => stats = LyricPaceStatistics.Compute(new[]
@@ -318,7 +318,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }));
 
             Assert.That(double.IsFinite(stats.AverageCpm), "the walk produced a number");
-            Assert.That(stats.AverageCpm, Is.GreaterThan(0), "and the well-formed line is what it measures");
+            // 10 cells over the 500 ms floor for the inverted line, the 1 s capped pause and the 2 s line.
+            Assert.That(stats.AverageCpm, Is.EqualTo(10 * 60000 / 3500.0).Within(1e-9));
         }
 
         /// <summary>
@@ -554,7 +555,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, pace.LineAverageWpm);
             Assert.AreEqual(0, pace.LineAverageCpm);
 
-            // No counted line, so no fastest fifth of one either: 0, on the same rule.
+            // No counted line, so no window to read a target from: 0, on the same rule.
             Assert.AreEqual(0, pace.TargetWpm);
 
             // No words to divide by: 0 rather than a NaN that would render as "NaN" in the wedge.

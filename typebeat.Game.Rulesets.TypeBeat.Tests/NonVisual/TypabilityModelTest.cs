@@ -1,20 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-// The in-client Typability Index, pinned against the two readings it has to reproduce.
-//
-// The Index used to be a TABLE: typability-lines.tsv carries a score for every lyric line of the
-// bundled catalogue and nothing else, so a map the player imported read as unscored (z = 0).
-// TypabilityModel computes the same score from the authors' own predictor calculation instead.
-//
-// Two oracles, because they catch different mistakes:
-//
-//   * The authors' published predictor table (output/processed_data/
-//     all_dhakal_sentences_with_predictors.txt, 1525 sentences) carries all thirty of their
-//     predictors, so a mismatch names the FEATURE that drifted rather than only its consequence.
-//   * typability.json (3,852 bundled lyric lines, from the Typability Lab's own scoring path)
-//     carries the z the model consumes, so it is the end-to-end pin - features AND coefficients,
-//     over the real text the game rates.
+// The in-client Typability Index.
 
 using System;
 using System.Collections.Generic;
@@ -76,10 +63,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase("")]
         [TestCase("   ")]
-        [TestCase("&&&")]
-        public void EmptyOrFreestyleOnlyTextDoesNotScore(string text)
+        public void EmptyTextDoesNotScore(string text)
         {
-            Assert.That(TypabilityIndex.TryScore(text.Replace("&", string.Empty), out _), Is.False);
+            Assert.That(TypabilityIndex.TryScore(text, out _), Is.False);
         }
 
         [Test]

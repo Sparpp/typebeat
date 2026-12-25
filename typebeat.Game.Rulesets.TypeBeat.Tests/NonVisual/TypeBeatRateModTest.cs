@@ -90,6 +90,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(1.01, dt.SpeedChange.MinValue, 1e-9);
             Assert.AreEqual(2.0, dt.SpeedChange.MaxValue, 1e-9);
+            Assert.AreEqual(1.01, nc.SpeedChange.MinValue, 1e-9);
+            Assert.AreEqual(2.0, nc.SpeedChange.MaxValue, 1e-9);
             Assert.AreEqual(0.5, ht.SpeedChange.MinValue, 1e-9);
             Assert.AreEqual(0.99, ht.SpeedChange.MaxValue, 1e-9);
             Assert.AreEqual(0.5, dc.SpeedChange.MinValue, 1e-9);
@@ -443,9 +445,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ConductorRescoresAReplayIdenticallyAcrossTheWholeUncappedBand()
         {
-            var plain = scoreThreeLatePresses(500);
+            var plain = scoreThreeLatePresses(200);
 
-            var conducted = scoreThreeLatePresses(500, new TypeBeatModConductor
+            var conducted = scoreThreeLatePresses(200, new TypeBeatModConductor
             {
                 MinRate = { Value = TypeBeatModConductor.ABSOLUTE_MIN_RATE },
                 MaxRate = { Value = TypeBeatModConductor.ABSOLUTE_MAX_RATE },
@@ -463,6 +465,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.AreEqual(count, conducted.Statistics.GetValueOrDefault(result), $"{result} count moved under an uncapped Conductor");
 
             Assert.AreEqual(plain.Statistics.Count, conducted.Statistics.Count);
+            Assert.AreEqual(3, plain.Statistics.GetValueOrDefault(HitResult.Ok));
 
             // The band really was the extreme one, not a mod that quietly refused it.
             var extreme = new TypeBeatModConductor

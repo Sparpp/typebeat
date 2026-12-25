@@ -193,8 +193,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             // The SECOND flags word (backlog 347) rides its own header at the anchor, and has to
             // survive the derivation the same way.
-            stored.Frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(-2000, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true,
-                japaneseInputEra3: true, japaneseCharacterTiming: true, japaneseInputScoring: true, japaneseKanaInput: true, bestRetypeJudgement: true, keyTimeJudgement: true));
+            var storedExtended = TypeBeatReplayFrame.CreateExtendedConfigFrame(-2000);
+
+            // Set through the bit table, so a bit added later is covered without touching this test.
+            foreach (var bit in ReplayEraBits.Of(EraWord.ConfigExtended))
+                bit.Set(storedExtended, true);
+
+            stored.Frames.Add(storedExtended);
 
             foreach (var frame in run.WallFrames.Skip(1).Where(f => !f.IsConfigExtended && !f.IsConfigThird))
                 stored.Frames.Add(new TypeBeatReplayFrame(frame.Time, frame.Character));
@@ -202,16 +207,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var derived = PuppeteerReplayTransform.Derive(map, mods, stored);
 
             Assert.IsTrue(derived[1].IsConfigExtended, "the extended header keeps its place");
-            Assert.IsTrue(derived[1].RushCapCostsAccuracy, "second-word bit 0 carried");
-            Assert.IsTrue(derived[1].InputEra2, "second-word bit 1 carried");
-            Assert.IsTrue(derived[1].AuthoredSyllablesOnly, "second-word bit 2 carried (backlog 363)");
-            Assert.IsTrue(derived[1].JapaneseInputEra3, "word-aware Japanese input carried");
-            Assert.IsTrue(derived[1].JapaneseCharacterTiming, "Japanese start/end timing carried");
-            Assert.IsTrue(derived[1].JapaneseInputScoring, "Japanese per-input scoring carried");
-            Assert.IsTrue(derived[1].JapaneseKanaInput, "furigana kana input carried");
-            Assert.IsTrue(derived[1].BestRetypeJudgement, "best retype judgement carried");
-            Assert.IsTrue(derived[1].KeyTimeJudgement);
-            Assert.AreEqual(16135, derived[1].ToLegacy(map).MouseY, "the whole second word survives");
+            Assert.AreEqual((1 << ReplayEraBits.Of(EraWord.ConfigExtended).Count) - 1, derived[1].ToLegacy(map).MouseY, "the whole second word survives");
             Assert.AreEqual(-2000, derived[1].Time, "at the anchor, beside the CONFIG frame");
 
             Assert.IsTrue(derived[0].IsConfig);
@@ -220,6 +216,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsTrue(derived[0].FirstLineLeadIn, "bit 16 carried");
             Assert.AreEqual(storedConfig.ToLegacy(map).MouseY - 512, derived[0].ToLegacy(map).MouseY,
                 "every bit but the wall axis survives, and that one is cleared");
+
+            stored.Frames[1] = TypeBeatReplayFrame.CreateExtendedConfigFrame(-2000);
+            Assert.AreEqual(0, PuppeteerReplayTransform.Derive(map, mods, stored)[1].ToLegacy(map).MouseY, "and a clear bit stays clear");
         }
 
         /// <summary>
@@ -510,6 +509,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // accounts being equal is a statement about a run that actually happened.
             Assert.AreEqual(sprintKeys.Count, live.Statistics.GetValueOrDefault(HitResult.Great));
             Assert.AreEqual(sprintKeys.Count, live.MaxCombo);
+
+            // The accounts above are loose enough to agree on a tape that lost the floor, so the times are
+            // held too: within one display frame, which is all the two arm cadences can separate them by.
+            var derived = PuppeteerReplayTransform.Derive(map, mods, wallReplay(run));
+
+            for (int i = 1; i < derived.Count; i++)
+                Assert.AreEqual(run.TrackFrames[i].Time, derived[i].Time, 16, $"frame {i} derived away from where the live run fed it");
 
             // ...and the derivation is bit identical twice, on this trajectory as on the other.
             var stored = wallReplay(run);
