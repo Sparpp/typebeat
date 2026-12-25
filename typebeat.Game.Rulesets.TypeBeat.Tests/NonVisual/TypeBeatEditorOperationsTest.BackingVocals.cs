@@ -619,6 +619,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void QuantizingALineSnapsItsBackingWordsToo()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3210, 4030), ("yeah", 4410, 4700));
+            double snap(double time) => Math.Round(time / 250) * 250;
+
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.True);
+            Assert.That(hitObject.Line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (3000d, 4250d), (4250d, 5500d) }));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3250d, 4000d), ("yeah", 4500d, 4750d) }));
+
+            // Backing words alone off the grid count as a change as well.
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.False);
+            TypeBeatEditorOperations.MoveBackingVocal(editorBeatmap, hitObject, 0, 3300);
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(editorBeatmap, new[] { hitObject }, snap), Is.True);
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
         public void SubdividingCutsTheWordAtTheCaret()
         {
             var editorBeatmap = beatmapWithHa(out var hitObject);
