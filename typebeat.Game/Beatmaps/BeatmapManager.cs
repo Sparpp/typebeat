@@ -163,7 +163,7 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         /// <remarks>
         /// Contrary to <see cref="CopyExistingDifficulty"/>, this method does not preserve hitobjects and beatmap-level settings from <paramref name="referenceWorkingBeatmap"/>.
-        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata and existing timing points.
+        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata, the freestyle colour and existing timing points.
         /// </remarks>
         /// <param name="targetBeatmapSet">The <see cref="BeatmapSetInfo"/> to add the new difficulty to.</param>
         /// <param name="referenceWorkingBeatmap">The <see cref="WorkingBeatmap"/> to use as a baseline reference when creating the new difficulty.</param>
@@ -177,7 +177,8 @@ namespace typebeat.Game.Beatmaps
             var newBeatmap = new Beatmap
             {
                 BeatmapInfo = newBeatmapInfo,
-                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray()
+                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray(),
+                FreestyleColour = referenceWorkingBeatmap.Beatmap.FreestyleColour,
             };
 
             foreach (var timingPoint in referenceWorkingBeatmap.Beatmap.ControlPointInfo.TimingPoints)
