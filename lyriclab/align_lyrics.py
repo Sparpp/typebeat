@@ -6015,7 +6015,8 @@ def self_test_model_files() -> int:
             ("made: damaged half precision weights are fetched again first",
              make([half_data], present={**halves, "h/g.data": bytes(len(half_data))}), (None, ["_hd"], done)),
             ("made: deleting a graph's leftovers leaves those of the weights file beside it alone", leftovers_of_graph(),
-             ["g.99999999999999999999.part", "g.data.7.part", "g.data.7.part.0a.partial"]),
+             ([] if os.name == "nt" else ["g.99999999999999999999.part"])    # digits that are no process id: Windows only asks whether the file is open
+             + ["g.data.7.part", "g.data.7.part.0a.partial"]),
             ("made: another run finished during this run's download, which failed: its file is used",
              make([layout_bytes, half_bytes, finished_elsewhere]), (None, ["_layout", "_hg", "_hd"], {**done, "h/g": half_bytes})),
             ("made: disk full, no made file, the download kept, the error names the file",
