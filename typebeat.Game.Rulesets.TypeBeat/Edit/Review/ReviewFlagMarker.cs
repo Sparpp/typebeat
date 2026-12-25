@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -33,6 +34,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>Called when the mark is clicked.</summary>
         public Action<ReviewFlagMarker>? Clicked;
+
+        [Resolved(canBeNull: true)]
+        private LyricReviewState? review { get; set; }
 
         private readonly Container? shape;
         private readonly Box? fill;
@@ -115,19 +119,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             dot.Alpha = later ? 1 : 0;
         }
 
+        /// <summary>What grows while the mark is hovered.</summary>
+        protected virtual Drawable Grown => this;
+
         protected override bool OnHover(HoverEvent e)
         {
-            this.ScaleTo(1.25f, 100, Easing.OutQuint);
+            if (review != null)
+                review.HoveredMarker = this;
+
+            Grown.ScaleTo(1.25f, 100, Easing.OutQuint);
             return true;
         }
 
         protected override void OnHoverLost(HoverLostEvent e)
         {
-            this.ScaleTo(1, 100, Easing.OutQuint);
+            Grown.ScaleTo(1, 100, Easing.OutQuint);
         }
 
         // Taken so a press on the mark never starts anything on what lies beneath it.
-        protected override bool OnMouseDown(MouseDownEvent e) => true;
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (review != null)
+                review.HoveredMarker = null;
+
+            return true;
+        }
 
         protected override bool OnClick(ClickEvent e)
         {

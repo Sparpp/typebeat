@@ -99,6 +99,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly Container blockLayer;
         private readonly Container handleLayer;
         private readonly Container boundaryLayer;
+        private readonly Container suggestedWordLayer;
+        private readonly Container suggestedBackingLayer;
         private readonly TapGhostLayer ghostLayer;
         private readonly Box playhead;
         private readonly Box phantomPlayhead;
@@ -185,11 +187,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         // The word blocks and their handles live in the MAIN track (the bottom of the
                         // strip, backlog 445), so they shrink with it and leave the top to the backing
                         // vocal lane; the bands, the grid, the line boundaries and the playhead span both.
-                        mainBlockTrack = mainTrack(blockLayer = new Container { RelativeSizeAxes = Axes.Both }),
+                        mainBlockTrack = mainTrack(blockLayer = new Container { RelativeSizeAxes = Axes.Both }, suggestedWordLayer = new Container { RelativeSizeAxes = Axes.Both }),
                         backingBlockLane = backingLane(
                             backingLaneSeparator(),
                             backingConnectorLayer = new Container { RelativeSizeAxes = Axes.Both },
                             backingBlockLayer = new Container { RelativeSizeAxes = Axes.Both },
+                            suggestedBackingLayer = new Container { RelativeSizeAxes = Axes.Both },
                             backingScrollbar = new BackingTrackScrollbar()),
                         new TimingGrid(() => (windowStart, windowStart + windowLength)),
                         mainHandleTrack = mainTrack(handleLayer = new Container { RelativeSizeAxes = Axes.Both }),
@@ -651,6 +654,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
         }
+
+        /// <summary>The letters a word block shows, each run with the time it is centred on.</summary>
+        private IReadOnlyList<PausedWord.Run> runsOf(TimedUnit unit, LyricLine line, string display, bool originalView)
+        {
+            string? language = TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, line);
+            var displayed = originalView ? OriginalLyricSubdivisions.Project(unit, language) : unit;
+            var runs = PausedWord.DisplayRuns(originalView ? displayed.Text : display, displayed, unit.StartTime, unit.EndTime,
+                originalView ? Typeability.IsPolyglotTypeCell : null);
+
+            // Holds index the typed text, not the original's.
+            if (!originalView)
+                runs = HeldRuns(runs, unit);
+
+            // Only now: a plain '&' any earlier would be taken for a freestyle slot.
+            return runs.Select(r => r with { Text = Typeability.ToPlain(r.Text) }).ToArray();
+        }
+
+        private FontUsage wordFont(bool originalView) => lyricFontFamily != null
+            ? TypeBeatStyle.Lyric(16, lyricFontFamily)
+            : originalView ? TypeBeatStyle.Lyric(16) : TypeBeatStyle.Mono(16);
 
         /// <summary>Window-relative time → local X pixels.</summary>
         public float PositionOf(double time) => (float)((time - windowStart) / windowLength * DrawWidth);
@@ -1160,18 +1183,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (!ReferenceEquals(runsUnit, unit) || runsOriginalView != originalView || !string.Equals(runsDisplay, display, StringComparison.Ordinal))
                 {
-                    string? language = TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, hitObject.Line);
-                    var displayed = originalView ? OriginalLyricSubdivisions.Project(unit, language) : unit;
-                    runs = PausedWord.DisplayRuns(originalView ? displayed.Text : display, displayed, unit.StartTime, unit.EndTime,
-                        originalView ? Typeability.IsPolyglotTypeCell : null);
-
-                    // Holds index the typed text, not the original's.
-                    if (!originalView)
-                        runs = HeldRuns(runs, unit);
-
-                    // Only now: a plain '&' any earlier would be taken for a freestyle slot.
-                    runs = runs.Select(r => r with { Text = Typeability.ToPlain(r.Text) }).ToArray();
-
+                    runs = parent.runsOf(unit, hitObject.Line, display, originalView);
                     runsUnit = unit;
                     runsDisplay = display;
                     runsOriginalView = originalView;
@@ -1182,9 +1194,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (lastOriginalView != originalView || !string.Equals(lastFontFamily, parent.lyricFontFamily, StringComparison.Ordinal))
                 {
                     foreach (var label in segmentLabels)
-                        label.Font = parent.lyricFontFamily != null
-                            ? TypeBeatStyle.Lyric(16, parent.lyricFontFamily)
-                            : originalView ? TypeBeatStyle.Lyric(16) : TypeBeatStyle.Mono(16);
+                        label.Font = parent.wordFont(originalView);
 
                     lastOriginalView = originalView;
                     lastFontFamily = parent.lyricFontFamily;
@@ -1204,11 +1214,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 bool activeLine = state.ActiveLine.Value == hitObject;
                 bool selected = activeLine && state.SelectedUnitIndices.Contains(index);
-                bool explicitTiming = unit.Source == TimingSource.Explicit;
 
-                body.Colour = selected
-                    ? TypeBeatStyle.Caret
-                    : explicitTiming ? TypeBeatStyle.SungAccent.Darken(0.4f) : TypeBeatStyle.UntypedChar.Darken(0.2f);
+                body.Colour = ColourOf(unit, selected);
 
                 // Other lines' blocks stay visible but recede so the active line reads at a glance.
                 Alpha = activeLine ? 1f : 0.55f;
@@ -1218,6 +1225,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 float fill = (float)Math.Clamp((now - unit.StartTime) / Math.Max(1, unit.EndTime - unit.StartTime), 0, 1);
                 progress.Width = fill;
             }
+
+            internal static Colour4 ColourOf(TimedUnit unit, bool selected) => selected
+                ? TypeBeatStyle.Caret
+                : unit.Source == TimingSource.Explicit ? TypeBeatStyle.SungAccent.Darken(0.4f) : TypeBeatStyle.UntypedChar.Darken(0.2f);
 
             /// <summary>Grows/shrinks the per-segment label pool to <paramref name="count"/>.</summary>
             private void ensureLabels(int count)
@@ -1913,6 +1924,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private readonly Box band;
             private readonly PauseEdgeHandle startEdge;
             private readonly PauseEdgeHandle endEdge;
+
+            internal TypeBeatHitObject HitObject => hitObject;
+            internal int UnitIndex => unitIndex;
 
             /// <summary>The dotted line at the rest's right end.</summary>
             public Drawable EndLine => endEdge.Line!;

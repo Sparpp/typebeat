@@ -132,6 +132,15 @@ namespace typebeat.Game.Screens.Edit.History
             return null;
         }
 
+        /// <summary>The chart of a difficulty in a version known by its number only, or null when that version does not have it.</summary>
+        public async Task<byte[]?> FindChartAsync(int versionNo, int onlineId, string difficultyName, CancellationToken cancellationToken)
+        {
+            var version = (await ListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(v => v.VersionNo == versionNo)
+                          ?? throw new InvalidDataException($@"Version {versionNo} is not listed.");
+
+            return await FindChartAsync(version, onlineId, difficultyName, cancellationToken).ConfigureAwait(false);
+        }
+
         /// <summary>The SHA-256 of the audio a chart names, or null when the version has no such file.</summary>
         public static string? AudioOf(APIBeatmapSetVersion version, byte[] chart)
         {

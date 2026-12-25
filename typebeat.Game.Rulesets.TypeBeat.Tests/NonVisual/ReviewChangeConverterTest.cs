@@ -1572,7 +1572,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #region Building charts
 
-        private static TimedUnit word(string text, double start, double end, params double[] boundaries) => new TimedUnit
+        internal static TimedUnit word(string text, double start, double end, params double[] boundaries) => new TimedUnit
         {
             Text = text,
             StartTime = start,
@@ -1581,7 +1581,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             SyllableBoundaries = boundaries,
         };
 
-        private static TimedUnit split(TimedUnit unit, params int[] cuts) => new TimedUnit
+        internal static TimedUnit split(TimedUnit unit, params int[] cuts) => new TimedUnit
         {
             Text = unit.Text,
             StartTime = unit.StartTime,
@@ -1591,7 +1591,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             SyllableSplits = cuts,
         };
 
-        private static TimedUnit paused(TimedUnit unit, params WordPause[] pauses) => new TimedUnit
+        internal static TimedUnit paused(TimedUnit unit, params WordPause[] pauses) => new TimedUnit
         {
             Text = unit.Text,
             StartTime = unit.StartTime,
@@ -1601,7 +1601,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Pauses = pauses,
         };
 
-        private static TimedUnit held(TimedUnit unit, params WordHold[] holds) => unit.WithObjects(new WordObjects { Holds = holds });
+        internal static TimedUnit held(TimedUnit unit, params WordHold[] holds) => unit.WithObjects(new WordObjects { Holds = holds });
 
         private static TimedUnit withWordOriginal(TimedUnit unit, string original) => new TimedUnit
         {
@@ -1623,12 +1623,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         };
 
         /// <summary>A line of <paramref name="texts"/> from <paramref name="start"/>: each word 300 ms, 100 ms apart.</summary>
-        private static LyricLine words(double start, params string[] texts) =>
+        internal static LyricLine words(double start, params string[] texts) =>
             lineFrom(start, texts.Select((t, i) => word(t, start + i * 400, start + i * 400 + 300)).ToArray());
 
-        private static LyricLine lineFrom(double start, params TimedUnit[] units) => lineFrom(start, units[^1].EndTime, units);
+        internal static LyricLine lineFrom(double start, params TimedUnit[] units) => lineFrom(start, units[^1].EndTime, units);
 
-        private static LyricLine lineFrom(double start, double singEnd, TimedUnit[] units, LyricLine? keep = null) => new LyricLine
+        internal static LyricLine lineFrom(double start, double singEnd, TimedUnit[] units, LyricLine? keep = null) => new LyricLine
         {
             RawText = string.Join(' ', units.Select(u => u.Text)),
             StartTime = start,
@@ -1654,7 +1654,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             BackingVocals = line.BackingVocals,
         };
 
-        private static LyricLine withWord(LyricLine line, int index, Func<TimedUnit, TimedUnit> change)
+        internal static LyricLine withWord(LyricLine line, int index, Func<TimedUnit, TimedUnit> change)
         {
             var units = line.Units.ToArray();
             units[index] = change(units[index]);
@@ -1671,7 +1671,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             SealGraceMs = grace,
         };
 
-        private static LyricLine withBacking(LyricLine line, params BackingVocal[] backing) => new LyricLine
+        internal static LyricLine withBacking(LyricLine line, params BackingVocal[] backing) => new LyricLine
         {
             RawText = line.RawText,
             StartTime = line.StartTime,
@@ -1717,7 +1717,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             return beatmap;
         }
 
-        private static string chart(IReadOnlyList<LyricLine> lines, Action<Beatmap>? setup = null, TimingGranularity granularity = TimingGranularity.Word)
+        internal static string chart(IReadOnlyList<LyricLine> lines, Action<Beatmap>? setup = null, TimingGranularity granularity = TimingGranularity.Word)
         {
             var beatmap = beatmapOf(lines, granularity);
             setup?.Invoke(beatmap);
@@ -1759,7 +1759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        private static Beatmap decode(string text)
+        internal static Beatmap decode(string text)
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(text));
             using var reader = new LineBufferedReader(stream);
@@ -1772,7 +1772,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// changed by <paramref name="edit"/> through the editor's own operations, given its lines in the editor's order. Being
         /// someone else's map, it keeps what was done to many lines at once.
         /// </summary>
-        private static string edited(IReadOnlyList<LyricLine> lines, Action<EditorBeatmap, IReadOnlyList<TypeBeatHitObject>> edit, Action<Beatmap>? setup = null)
+        internal static string edited(IReadOnlyList<LyricLine> lines, Action<EditorBeatmap, IReadOnlyList<TypeBeatHitObject>> edit, Action<Beatmap>? setup = null)
         {
             var editor = new EditorBeatmap(decode(chart(lines, setup))) { KeepsReviewEdits = true };
 
@@ -1781,7 +1781,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>120 BPM from the start of the song, for snapping.</summary>
-        private static void withBeat(Beatmap beatmap) => beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
+        internal static void withBeat(Beatmap beatmap) => beatmap.ControlPointInfo.Add(0, new TimingControlPoint { BeatLength = 500 });
 
         /// <summary>Every word of <paramref name="line"/> selected and dragged <paramref name="deltaMs"/> later.</summary>
         private static void moveGroup(EditorBeatmap editor, TypeBeatHitObject line, double deltaMs)
@@ -1796,9 +1796,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #region Converting and checking
 
-        private static ReviewChangeResult convert(IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> local) => convert(chart(upload), chart(local));
+        internal static ReviewChangeResult convert(IReadOnlyList<LyricLine> upload, IReadOnlyList<LyricLine> local) => convert(chart(upload), chart(local));
 
-        private static ReviewChangeResult convert(string upload, string? local, int room = 300) => convert(room, (beatmap_id, md5, upload, local));
+        internal static ReviewChangeResult convert(string upload, string? local, int room = 300) => convert(room, (beatmap_id, md5, upload, local));
 
         private static ReviewChangeResult convert(params (long Id, string Md5, string Upload, string? Local)[] difficulties) => convert(300, difficulties);
 

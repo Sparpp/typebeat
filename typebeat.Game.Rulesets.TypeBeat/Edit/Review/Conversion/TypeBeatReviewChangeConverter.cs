@@ -12,6 +12,7 @@ using typebeat.Game.IO;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Storyboards;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
@@ -108,9 +109,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         }
 
         public IReadOnlyList<VersionPreviewLine> LinesOf(string chart)
-            => TypeBeatEditorOperations.OrderedLines(decode<Beatmap>(chart).HitObjects).Select(h => previewOf(h.Line)).ToArray();
+            => HitObjectsOf(chart).Select(h => PreviewOf(h.Line)).ToArray();
 
-        private static VersionPreviewLine previewOf(LyricLine line)
+        /// <summary>A chart's lines, in the editor's order.</summary>
+        internal static IReadOnlyList<TypeBeatHitObject> HitObjectsOf(string chart) => TypeBeatEditorOperations.OrderedLines(decode<Beatmap>(chart).HitObjects);
+
+        internal static VersionPreviewLine PreviewOf(LyricLine line)
         {
             double[] marks = EditorTickTimes.Collect(new[] { line }).syllableBoundaries.Distinct().Order().ToArray();
 
