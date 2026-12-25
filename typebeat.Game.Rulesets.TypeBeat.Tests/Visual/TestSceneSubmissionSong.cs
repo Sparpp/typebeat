@@ -256,10 +256,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertHeld(false);
         }
 
-        private void showWizard(FindSongsResponse? arrived = null)
+        /// <param name="arrived">The songs, when they are there before the step shows.</param>
+        /// <param name="owner">Whose map it is, when the game knows it by then.</param>
+        /// <param name="state">What asks the server whose it is.</param>
+        private void showWizard(FindSongsResponse? arrived = null, int owner = 0, GetBeatmapSetRequest? state = null)
         {
             AddStep("show the wizard", () =>
             {
+                state?.AttachAPI(API);
                 Beatmap.Value = CreateWorkingBeatmap(new Beatmap
                 {
                     // Submitted before, so that the wizard opens on the settings step.
@@ -273,7 +277,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     RelativeSizeAxes = Axes.Both,
                     CachedDependencies = new (Type, object)[]
                     {
-                        (typeof(BeatmapSubmissionSettings), settings = new BeatmapSubmissionSettings()),
+                        (typeof(BeatmapSubmissionSettings), settings = new BeatmapSubmissionSettings { OwnerId = owner, LatestOnlineStateRequest = state }),
                         (typeof(ScreenFooter), footer = new ScreenFooter()),
                         (typeof(IScreenFooter), footer),
                     },
@@ -293,6 +297,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("open it", () => overlay.Show());
             AddUntilStep("at the settings", () => overlay.CurrentScreen is ScreenSubmissionSettings { IsLoaded: true });
         }
+
+        /// <summary>The song is the owner's to pick, and a choice that is hidden must not hold the wizard.</summary>
+        [Test]
+        public void TestACollaboratorIsNotAskedForTheSong([Values] bool songsFirst, [Values] bool ownerFirst)
+        {
+            var songs = new FindSongsResponse { Songs = new[] { pixies, new_song } };
+            var state = new GetBeatmapSetRequest(1085);
+
+            showWizard(songsFirst ? songs : null, ownerFirst ? someone_else : 0, ownerFirst ? null : state);
+
+            if (!songsFirst)
+                AddStep("the songs arrive", () => settings.SongOfferRequest?.TriggerSuccess(songs));
+            if (!ownerFirst)
+                AddStep("the owner arrives", () => state.TriggerSuccess(new APIBeatmapSet { OnlineID = 1085, Author = new APIUser { Id = someone_else, Username = "owner" } }));
+
+            assertGone();
+        }
+
+        private const int someone_else = 999999;
 
         private void request() => settings.RequestSongOffer(API, FindSongsRequest.ForMap(1085, new BeatmapMetadata(), Array.Empty<(string, string)>()));
 
