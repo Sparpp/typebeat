@@ -144,6 +144,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     KeyboardStep = 2f,
                     LabelFormat = v => $"{v:0} px",
                 }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Scrolling line",
+                    HintText = "the typing caret stays in the centre and the line slides as you type",
+                    Current = config.GetBindable<bool>(TypeBeatRulesetSetting.ScrollingLine),
+                }),
 
                 CreateSubsectionHeader("Carets"),
                 new SettingsItemV2(new FormDropdown<CaretStyle>
