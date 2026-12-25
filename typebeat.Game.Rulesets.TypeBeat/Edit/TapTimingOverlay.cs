@@ -329,7 +329,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void releaseTap(object source)
         {
-            if (source.Equals(heldBy))
+            if (EqualityComparer<object?>.Default.Equals(source, heldBy))
                 releaseTap();
         }
 
