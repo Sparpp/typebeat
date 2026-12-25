@@ -510,22 +510,11 @@ namespace typebeat.Game.Screens.Edit.Setup
 
             lock (sibling_gain_saves_lock)
             {
-                var previous = siblingGainSaves;
-
                 // Queued through realm's own async runner so it counts as a pending operation: realm's
                 // disposal on exit waits for those, so quitting mid-queue does not leave later siblings'
                 // files on the old gain under rows the open difficulty's save has already stamped.
                 LastSiblingGainSave = siblingGainSaves = realm.RunAsync(_ =>
                 {
-                    try
-                    {
-                        previous.WaitSafely();
-                    }
-                    catch
-                    {
-                        // Each earlier release handles its own failures; this one only waits its turn.
-                    }
-
                     foreach (var (id, title) in targets)
                     {
                         try
@@ -545,7 +534,7 @@ namespace typebeat.Game.Screens.Edit.Setup
                     }
 
                     return true;
-                });
+                }, after: siblingGainSaves);
             }
         }
 

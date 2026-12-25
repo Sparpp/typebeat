@@ -573,7 +573,10 @@ namespace typebeat.Game.Database
         /// <summary>
         /// Run work on realm on a TPL thread, in a way that ensures that the realm isn't disposed before the work is done.
         /// </summary>
-        public Task<T> RunAsync<T>(Func<Realm, T> action, CancellationToken token = default)
+        /// <param name="action">The work to run.</param>
+        /// <param name="token">Cancels the work if it has not started.</param>
+        /// <param name="after">A task to let finish first, whatever its outcome.</param>
+        public Task<T> RunAsync<T>(Func<Realm, T> action, CancellationToken token = default, Task? after = null)
         {
             ObjectDisposedException.ThrowIf(isDisposed, this);
 
@@ -586,7 +589,9 @@ namespace typebeat.Game.Database
             if (!pendingAsyncOperations.TryAddCount())
                 pendingAsyncOperations.Reset(1);
 
-            var task = Task.Run(() => Run(action), token);
+            var task = after == null
+                ? Task.Run(() => Run(action), token)
+                : after.ContinueWith(_ => Run(action), token, TaskContinuationOptions.None, TaskScheduler.Default);
 
             // Signal regardless of outcome. A token cancelled before the task starts means the body never runs,
             // and a throwing action never reaches the end of it; either way an unsignalled count stalls Dispose for 10s.
