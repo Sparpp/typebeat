@@ -18,8 +18,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private const string rank_display = "typebeat.Game.Screens.Play.HUD.DefaultRankDisplay, typebeat.Game, Version=2026.1224.0.0, Culture=neutral, PublicKeyToken=null";
         private const string legacy_rank_display = "typebeat.Game.Skinning.LegacyRankDisplay, typebeat.Game";
 
+        // Positions are written the way the game saves a layout, with lowercase keys: once osu!framework's global JSON settings are in
+        // place (as another test in the same run sets them), its Vector2Converter reads only those, and the default reader matches either.
         private static string layout(params string[] types) =>
-            "{\"Version\":1,\"DrawableInfo\":{\"global\":[" + string.Join(",", types.Select(t => $"{{\"Type\":\"{t}\",\"Position\":{{\"X\":1.0,\"Y\":2.0}}}}")) + "]}}";
+            "{\"Version\":1,\"DrawableInfo\":{\"global\":[" + string.Join(",", types.Select(t => $"{{\"Type\":\"{t}\",\"Position\":{{\"x\":1.0,\"y\":2.0}}}}")) + "]}}";
 
         [Test]
         public void TestRankDisplaysDroppedOthersKept()
