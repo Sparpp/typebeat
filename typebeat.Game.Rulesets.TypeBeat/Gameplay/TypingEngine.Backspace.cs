@@ -394,6 +394,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// Under <see cref="InputEra2"/> undoing a word skip stops at the first abandoned cell,
         /// preserving the typed cells before it.</para>
         ///
+        /// <para>Under <see cref="Shorthand"/> most cells are completed for the player and no backspace can stop on
+        /// one, so the word is the one the nearest typed letter behind the caret is in, and the target its first typed
+        /// letter: the word's own first cell can be a mark, and a run of erases aimed at that went on into the word before.</para>
+        ///
         /// <para>Answers <see cref="CaretIndex"/> unchanged when no line is active or the run has
         /// finished, so the caller needs no second guard.</para>
         /// </summary>
@@ -409,12 +413,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
                 // The gaps directly behind the caret (normally one; a map never authors two in a
                 // row, and the loop costs nothing for being written to survive one that did).
-                while (target > 0 && isWordGap(cells[target - 1]))
+                while (target > 0 && (isGestureGap(cells[target - 1]) || (Shorthand && !cells[target - 1].IsTypeable)))
                     target--;
 
                 // Then the word they follow, back to the gap that opens it or to the line's head.
-                while (target > 0 && !isWordGap(cells[target - 1]))
+                while (target > 0 && !isGestureGap(cells[target - 1]))
                     target--;
+
+                while (Shorthand && target < caretIndex && !cells[target].IsTypeable)
+                    target++;
 
                 return target;
             }
@@ -511,13 +518,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
                 // A typo on a space belongs to the word immediately before it for retyping.
                 // Step over adjacent gaps first so even unusual repeated spaces find that word.
-                if (isWordGap(cells[mistake]))
+                if (isGestureGap(cells[mistake]))
                 {
-                    while (anchor > 0 && isWordGap(cells[anchor - 1]))
+                    while (anchor > 0 && isGestureGap(cells[anchor - 1]))
                         anchor--;
                 }
 
-                while (anchor > 0 && !isWordGap(cells[anchor - 1]))
+                while (anchor > 0 && !isGestureGap(cells[anchor - 1]))
                     anchor--;
 
                 // A word can begin with punctuation that typing auto-skips. The first typeable

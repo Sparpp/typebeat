@@ -168,6 +168,57 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// Under Shorthand only a word's first letter is typed, and one press still takes one word. A word that opens with a
+        /// mark Literate keeps goes back to that letter, not to the mark.
+        /// </summary>
+        [TestCase("ace", "ab cd ef", new[] { 6, 3, 0 })]
+        [TestCase("ac", "ab cd ef", new[] { 3, 0 })]
+        [TestCase("ace", "ab 'cd ef", new[] { 7, 4, 0 })]
+        [TestCase("ace", "ab (cd) ef", new[] { 8, 4, 0 })]
+        public void UnderShorthandItTakesOneWordToo(string keys, string text, int[] stops)
+        {
+            var engine = shorthand(text, keys);
+
+            foreach (int stop in stops)
+            {
+                Assert.That(engine.WordBackspaceTarget, Is.EqualTo(stop));
+                eraseBackTo(engine, stop);
+                Assert.That(engine.CaretIndex, Is.EqualTo(stop));
+            }
+        }
+
+        /// <summary>And Ctrl+A goes back to the word of the first mistake, not to the start of the line.</summary>
+        [Test]
+        public void UnderShorthandATypoAnchorsOnItsOwnWord()
+            => Assert.That(shorthand("ab cd ef", "axe").RetypeSelectionAnchor, Is.EqualTo(3));
+
+        private static TypingEngine shorthand(string text, string keys)
+        {
+            string[] words = text.Split(' ');
+            var map = new LyricBeatmap
+            {
+                Metadata = abCdEf().Metadata,
+                Lines = new[]
+                {
+                    new LyricLine
+                    {
+                        RawText = text, StartTime = 1000, EndTime = 60000, SingEndTime = 4000,
+                        Units = words.Select((word, i) => unit(word, 1000 * (i + 1), 1000 * (i + 2))).ToArray(),
+                    },
+                },
+                Granularity = TimingGranularity.Line,
+            };
+
+            var engine = new TypingEngine(map, literate: true, shorthand: true) { WrongInputOnWordGaps = true, InputEra2 = true };
+            engine.Update(1000);
+
+            foreach (char key in keys)
+                Assert.That(engine.ProcessKey(key, 1000), Is.True, $"'{key}'");
+
+            return engine;
+        }
+
+        /// <summary>
         /// Caret at a WORD START (the gap immediately behind it): the gap goes AND the word before
         /// it, which is the behaviour that makes holding the gesture walk back one word at a time
         /// instead of stalling on every space. It takes exactly ONE word, not everything behind: from
