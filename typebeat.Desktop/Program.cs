@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.Versioning;
+using System.Threading.Tasks;
 using typebeat.Desktop.Windows;
 using osu.Framework;
 using osu.Framework.Configuration;
@@ -13,6 +14,7 @@ using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game;
 using typebeat.Game.Input;
+using typebeat.Game.IO;
 using typebeat.Game.IPC;
 using typebeat.Game.Utils;
 using SDL;
@@ -98,6 +100,10 @@ namespace typebeat.Desktop
                     // Icon/association registration is cosmetic; never block the game on it.
                 }
             }
+
+            // Nor is the Linux AppImage installed by anything (see LinuxFileAssociations). A package manager's own files say which types it opens.
+            if (OperatingSystem.IsLinux() && !OsuGameDesktop.IsPackageManaged)
+                Task.Run(LinuxFileAssociations.InstallForAppImage);
 
             // This is a safe default. Localised usages should specify lower values as required.
             AppDomain.CurrentDomain.SetData("REGEX_DEFAULT_MATCH_TIMEOUT", TimeSpan.FromMilliseconds(1000));
