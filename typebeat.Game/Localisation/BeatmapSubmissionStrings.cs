@@ -70,11 +70,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ContentPermissionsDisclaimer => new TranslatableString(getKey(@"content_permissions_disclaimer"), @"Before you continue, we ask you to check whether the content you are uploading has been cleared for upload. Please understand that you are responsible for the content you upload to the platform and if in doubt, should ask permission from the creators before uploading!");
 
         /// <summary>
-        /// "Check the content usage guidelines for more information"
-        /// </summary>
-        public static LocalisableString CheckContentUsageGuidelines => new TranslatableString(getKey(@"check_content_usage_guidelines"), @"Check the content usage guidelines for more information");
-
-        /// <summary>
         /// "Beatmap ranking criteria"
         /// </summary>
         public static LocalisableString BeatmapRankingCriteria => new TranslatableString(getKey(@"beatmap_ranking_criteria"), @"Beatmap ranking criteria");
