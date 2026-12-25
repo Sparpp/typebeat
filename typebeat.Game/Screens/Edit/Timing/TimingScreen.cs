@@ -55,6 +55,9 @@ namespace typebeat.Game.Screens.Edit.Timing
         /// <summary>Whether the BPM box holds what was last typed or tapped, rather than what the chosen section has. "Add at playhead" takes it then.</summary>
         private bool bpmEntered;
 
+        /// <summary>Whether the BPM box holds a tapped BPM the chosen section does not have yet.</summary>
+        private bool bpmTapped;
+
         public TimingScreen() : base(EditorScreenMode.Timing)
         {
         }
@@ -172,6 +175,7 @@ namespace typebeat.Game.Screens.Edit.Timing
             offset.Current.Value = (point?.Time ?? clock.CurrentTimeAccurate).ToString("R", CultureInfo.InvariantCulture);
             meter.Current.Value = (point?.TimeSignature.Numerator ?? 4).ToString(CultureInfo.InvariantCulture);
             bpmEntered = false;
+            bpmTapped = false;
             taps.Clear();
         }
 
@@ -256,15 +260,20 @@ namespace typebeat.Game.Screens.Edit.Timing
             if (taps.Count > 16)
                 taps.RemoveAt(0);
             if (taps.Count > 1)
+            {
                 bpm.Current.Value = (60000 * (taps.Count - 1) / (now - taps[0]) / clock.PlaybackRate.Value).ToString("0.######", CultureInfo.InvariantCulture);
+                bpmTapped = true;
+            }
         }
 
         /// <summary>The tapping ended: the chosen section takes the tapped BPM, as it does a typed one.</summary>
         private void endTapping()
         {
-            if (taps.Count > 1)
+            // Not by the number of taps: a stray last one starts the count over.
+            if (bpmTapped)
                 apply();
 
+            bpmTapped = false;
             taps.Clear();
         }
 
