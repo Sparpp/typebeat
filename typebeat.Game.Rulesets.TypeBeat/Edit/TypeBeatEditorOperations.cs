@@ -4580,6 +4580,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A rest has no derived form, so a mismatch drops it outright. UsableRests is the same
             // total validator every other rest writer goes through: it drops one the pasted span or
             // the target word's own spelling cannot hold, and keeps the survivors in order.
+            // Holds on the same letters of the same word travel with the rests. Any other held target keeps its own holds.
+            bool holdsTravel = IsSameWord(span, target) && span.Holds != null && span.Holds.Select(h => h.Char).SequenceEqual(target.Objects.Holds.Select(h => h.Char));
             var rests = sameShape && span.Rests != null
                 ? (IReadOnlyList<WordPause>)PausedWord.UsableRests(target.Text, start, end,
                     span.Rests.Select(r => new WordPause(lineStart + r.Start, lineStart + r.End, r.SplitChar)))
@@ -4600,7 +4602,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             TimedUnit withRests(IReadOnlyList<WordPause> pauses) => new TimedUnit
             {
-                Objects = target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
+                Objects = holdsTravel ? LyricTimingClipboard.ObjectsOf(span, lineStart) : target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
                 Text = target.Text,
                 Original = target.Original, OriginalSplits = target.OriginalSplits,
                 StartTime = start,
@@ -5069,7 +5071,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         ///
         /// <para>THE SAME WORD TAKES ITS SUB-WORD TIMING (backlog 343). A target word spelled like the
         /// copied word (<see cref="IsSameWord"/>) takes the source's subdivision boundaries, authored
-        /// split and rests, rebased onto the anchor and validated through the same path the line
+        /// split, rests and holds (when on the same letters), rebased onto the anchor and validated through the same path the line
         /// paste's text arm uses (<see cref="pasteUnit"/> with the spelling travelling): the split
         /// is re-checked against the boundaries that survive, the rests through
         /// <see cref="PausedWord.UsableRests"/>. The word keeps its own text and original.</para>
@@ -5086,7 +5088,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// UNTOUCHED word after the run, or for a run reaching the line's last word to
         /// <see cref="unitCeiling"/> (the line's end, and for the LAST line the song's end, so there
         /// the line grows, backlog 336). A pattern longer than the room is SCALED by room / length
-        /// about the anchor, every span, boundary and rest with it, so its rhythm survives in
+        /// about the anchor, every span, boundary, rest and hold with it, so its rhythm survives in
         /// proportion; one that fits lands at its own size. Laying it down full length pushed the
         /// next word to zero width, which is the crush this replaced.</para>
         /// </summary>
@@ -5105,36 +5107,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (room < MIN_WORD_SPAN_MS * count)
                 return false;
 
-            double length = payload.Units.Take(count).Max(s => s.End);
-            bool scaled = length > room;
-
-            // Multiply before dividing, so a whole-millisecond fit lands on whole milliseconds.
-            double fit(double offset) => scaled ? offset * room / length : offset;
-
+            var run = fitInto(payload.Units.Take(count).ToList(), room);
             var units = line.Units.ToArray();
 
             for (int k = 0; k < count; k++)
             {
-
-                var span = payload.Units[k];
+                var span = run[k];
                 var target = units[anchorIndex + k];
 
-                if (IsSameWord(span, target))
-                {
-                    units[anchorIndex + k] = pasteUnit(target, new LyricTimingClipboard.UnitSpan
-                    {
-                        Start = fit(span.Start),
-                        End = fit(span.End),
-                        Chars = span.Chars,
-                        Text = span.Text,
-                        Boundaries = span.Boundaries?.Select(fit).ToList(),
-                        Splits = span.Splits,
-                        Rests = span.Rests?.Select(r => new LyricTimingClipboard.RestSpan { Start = fit(r.Start), End = fit(r.End), SplitChar = r.SplitChar }).ToList(),
-                    }, anchor, spellingTravels: true);
-                }
-                else
-                    units[anchorIndex + k] = retime(target, anchor + fit(span.Start), anchor + fit(span.End), TimingSource.Explicit, 1);
-
+                units[anchorIndex + k] = IsSameWord(span, target)
+                    ? pasteUnit(target, span, anchor, spellingTravels: true)
+                    : retime(target, anchor + span.Start, anchor + span.End, TimingSource.Explicit, 1);
             }
 
             double previousLastEnd = lastUnitEnd(line);
