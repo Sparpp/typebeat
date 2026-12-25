@@ -27,7 +27,7 @@ namespace typebeat.Game.Screens.Edit.History
 
             // an added line's flag has no older time: the line it counts is only the one beside it.
             var counted = flag is { LineIndex: int first, AnchorMs: not null } ? item.Before.Skip(first).Take(flag.LineCount ?? 1).ToArray() : [];
-            spans.AddRange(counted.Select(l => (l.StartTime, l.EndTime)));
+            spans.AddRange(counted.Select(spanOf));
 
             foreach (double? time in new[] { flag.AnchorMs, flag.NewerMs, flag.TargetMs })
             {
@@ -54,10 +54,14 @@ namespace typebeat.Game.Screens.Edit.History
                 var nearest = lane.Reverse().MinBy(away);
 
                 if (nearest != null && away(nearest) <= near_ms)
-                    spans.Add((nearest.StartTime, nearest.EndTime));
+                    spans.Add(spanOf(nearest));
 
-                double away(VersionPreviewLine l) => Math.Max(0, Math.Max(l.StartTime - at, at - l.EndTime));
+                double away(VersionPreviewLine l) => Math.Max(0, Math.Max(l.StartTime - at, at - spanOf(l).End));
             }
+
+            // not for as long as it stays up, as that can be a whole instrumental break. Backing vocals may go on after its words.
+            static (double Start, double End) spanOf(VersionPreviewLine line)
+                => (line.StartTime, line.Words.Select(w => w.EndTime).Append(line.SungEndTime).Max());
         }
 
         /// <summary>The words of either version that are not the same in the other, and where those that moved were and are now.</summary>
@@ -110,7 +114,11 @@ namespace typebeat.Game.Screens.Edit.History
         }
 
         private static bool same(VersionPreviewWord a, VersionPreviewWord b)
-            => near(a.StartTime, b.StartTime) && near(a.EndTime, b.EndTime) && a.Marks.Count == b.Marks.Count && a.Marks.Zip(b.Marks).All(m => near(m.First, m.Second));
+            => near(a.StartTime, b.StartTime) && near(a.EndTime, b.EndTime) && a.Marks.Count == b.Marks.Count && a.Marks.Zip(b.Marks).All(m => near(m.First, m.Second))
+               && a.Spans.Count == b.Spans.Count && a.Spans.Zip(b.Spans).All(s => same(s.First, s.Second));
+
+        private static bool same(VersionPreviewSpan a, VersionPreviewSpan b)
+            => a.Hold == b.Hold && a.Char == b.Char && near(a.StartTime, b.StartTime) && near(a.EndTime, b.EndTime);
 
         private static bool near(double a, double b) => Math.Abs(a - b) <= tolerance_ms;
 

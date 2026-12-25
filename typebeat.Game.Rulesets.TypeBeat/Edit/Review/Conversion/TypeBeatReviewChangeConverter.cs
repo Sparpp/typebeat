@@ -11,6 +11,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.IO;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Storyboards;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
@@ -114,9 +115,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             double[] marks = EditorTickTimes.Collect(new[] { line }).syllableBoundaries.Distinct().Order().ToArray();
 
             return new VersionPreviewLine(line.StartTime, line.SingEndTime, line.EndTime,
-                line.Units.Select(u => new VersionPreviewWord(u.Text, u.StartTime, u.EndTime, marks.Where(t => t > u.StartTime && t < u.EndTime).ToArray(), false))
-                    .Concat(line.BackingVocals.Select(b => new VersionPreviewWord(b.Text, b.StartTime, b.EndTime, Array.Empty<double>(), true))).ToArray());
+                line.Units.Select(u => new VersionPreviewWord(u.Text, u.StartTime, u.EndTime, marks.Where(t => t > u.StartTime && t < u.EndTime).ToArray(), spansOf(u), false))
+                    .Concat(line.BackingVocals.Select(b => new VersionPreviewWord(b.Text, b.StartTime, b.EndTime, Array.Empty<double>(), Array.Empty<VersionPreviewSpan>(), true))).ToArray());
         }
+
+        private static VersionPreviewSpan[] spansOf(TimedUnit unit)
+            => unit.Pauses.Select(p => new VersionPreviewSpan(p.StartTime, p.EndTime, p.SplitChar, false))
+                   .Concat(HeldWord.UsableHolds(unit).Select(h => new VersionPreviewSpan(h.StartTime, h.EndTime, h.Char, true))).ToArray();
 
         /// <summary>What differs on each difficulty, or null for one there is no copy of.</summary>
         private static ReviewDifficultyChanges?[] find(IReadOnlyList<ReviewChangeDifficulty> difficulties, bool history, CancellationToken cancellationToken)

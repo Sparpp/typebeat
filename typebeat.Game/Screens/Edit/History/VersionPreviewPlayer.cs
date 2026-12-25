@@ -593,6 +593,20 @@ namespace typebeat.Game.Screens.Edit.History
                         Colour = colourProvider.Colour3,
                         Alpha = 0.7f,
                     },
+                    // a hold as on the word strip, a pause as a gap.
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ChildrenEnumerable = word.Spans.Select(span => new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            RelativePositionAxes = Axes.X,
+                            X = progressAt(span.StartTime),
+                            Width = progressAt(span.EndTime) - progressAt(span.StartTime),
+                            Colour = span.Hold ? colours.PurpleDark : colourProvider.Background5,
+                            Alpha = 0.8f,
+                        }),
+                    },
                     new Container
                     {
                         RelativeSizeAxes = Axes.Both,

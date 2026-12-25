@@ -13,7 +13,13 @@ namespace typebeat.Game.Screens.Edit.Review
 
     /// <summary>
     /// A word, with the times inside it that the editor ticks at more quietly (<paramref name="Marks"/>), such as its syllables.
-    /// A <paramref name="Backing"/> vocal neither ticks nor is typed.
+    /// Its holds and pauses are the <paramref name="Spans"/>. A <paramref name="Backing"/> vocal neither ticks nor is typed.
     /// </summary>
-    public sealed record VersionPreviewWord(string Text, double StartTime, double EndTime, IReadOnlyList<double> Marks, bool Backing);
+    public sealed record VersionPreviewWord(string Text, double StartTime, double EndTime, IReadOnlyList<double> Marks, IReadOnlyList<VersionPreviewSpan> Spans, bool Backing);
+
+    /// <summary>
+    /// A part of a word where the letter at <paramref name="Char"/> is held, or, when <paramref name="Hold"/> is false, where the word
+    /// pauses before that letter.
+    /// </summary>
+    public readonly record struct VersionPreviewSpan(double StartTime, double EndTime, int Char, bool Hold);
 }
