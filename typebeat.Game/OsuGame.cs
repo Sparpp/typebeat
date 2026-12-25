@@ -28,7 +28,6 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Input.Handlers.Mouse;
 using osu.Framework.Input.Handlers.Pen;
-using osu.Framework.Input.Handlers.Tablet;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
@@ -117,7 +116,6 @@ namespace typebeat.Game
         public const float SCREEN_EDGE_MARGIN = 12f;
 
         private const double general_log_debounce = 60000;
-        private const string tablet_log_prefix = @"[Tablet] ";
 
         public Toolbar Toolbar { get; private set; }
 
@@ -245,8 +243,6 @@ namespace typebeat.Game
         /// </summary>
         public virtual bool AllowEditing => true;
 
-        private bool tabletLogNotifyOnWarning = true;
-        private bool tabletLogNotifyOnError = true;
         private int generalLogRecentCount;
 
         public OsuGame(string[] args = null)
@@ -254,17 +250,6 @@ namespace typebeat.Game
             this.args = args;
 
             Logger.NewEntry += forwardGeneralLogToNotifications;
-            Logger.NewEntry += forwardTabletLogToNotifications;
-
-            Schedule(() =>
-            {
-                ITabletHandler tablet = Host.AvailableInputHandlers.OfType<ITabletHandler>().SingleOrDefault();
-                tablet?.Tablet.BindValueChanged(_ =>
-                {
-                    tabletLogNotifyOnWarning = true;
-                    tabletLogNotifyOnError = true;
-                }, true);
-            });
         }
 
         #region IOverlayManager
@@ -1061,11 +1046,22 @@ namespace typebeat.Game
                 Host.Window.DragDrop -= onWindowDragDrop;
 
             Logger.NewEntry -= forwardGeneralLogToNotifications;
-            Logger.NewEntry -= forwardTabletLogToNotifications;
+        }
+
+        private GameHost startingHost;
+        private UnusedTabletSupport unusedTabletSupport;
+
+        protected override Storage CreateStorage(GameHost host, Storage defaultStorage)
+        {
+            startingHost = host;
+            return base.CreateStorage(host, defaultStorage);
         }
 
         protected override IDictionary<FrameworkSetting, object> GetFrameworkConfigDefaults()
         {
+            // The one call the host makes between creating its input handlers and starting them.
+            unusedTabletSupport = new UnusedTabletSupport(startingHost?.AvailableInputHandlers ?? []);
+
             return new Dictionary<FrameworkSetting, object>
             {
                 // General expectation that type!beat starts in fullscreen by default (also gives the most predictable performance).
@@ -1504,55 +1500,6 @@ namespace typebeat.Game
 
             Interlocked.Increment(ref generalLogRecentCount);
             Scheduler.AddDelayed(() => Interlocked.Decrement(ref generalLogRecentCount), general_log_debounce);
-        }
-
-        private void forwardTabletLogToNotifications(LogEntry entry)
-        {
-            if (entry.Level < LogLevel.Important || entry.Target != LoggingTarget.Input || !entry.Message.StartsWith(tablet_log_prefix, StringComparison.OrdinalIgnoreCase))
-                return;
-
-            string message = entry.Message.Replace(tablet_log_prefix, string.Empty);
-
-            if (entry.Level == LogLevel.Error)
-            {
-                if (!tabletLogNotifyOnError)
-                    return;
-
-                tabletLogNotifyOnError = false;
-
-                Schedule(() =>
-                {
-                    Notifications.Post(new SimpleNotification
-                    {
-                        Text = NotificationsStrings.TabletSupportDisabledDueToError(message),
-                        Icon = FontAwesome.Solid.PenSquare,
-                        IconColour = Colours.RedDark,
-                    });
-
-                    // We only have one tablet handler currently.
-                    // The loop here is weakly guarding against a future where more than one is added.
-                    // If this is ever the case, this logic needs adjustment as it should probably only
-                    // disable the relevant tablet handler rather than all.
-                    foreach (var tabletHandler in Host.AvailableInputHandlers.OfType<ITabletHandler>())
-                        tabletHandler.Enabled.Value = false;
-                });
-            }
-            else if (tabletLogNotifyOnWarning)
-            {
-                Schedule(() => Notifications.Post(new SimpleNotification
-                {
-                    Text = NotificationsStrings.EncounteredTabletWarning,
-                    Icon = FontAwesome.Solid.PenSquare,
-                    IconColour = Colours.YellowDark,
-                    Activated = () =>
-                    {
-                        OpenUrlExternally("https://opentabletdriver.net/Tablets", LinkWarnMode.NeverWarn);
-                        return true;
-                    }
-                }));
-
-                tabletLogNotifyOnWarning = false;
-            }
         }
 
         private Task asyncLoadStream;

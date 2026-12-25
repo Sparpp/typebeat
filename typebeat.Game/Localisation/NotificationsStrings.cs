@@ -69,16 +69,6 @@ Please try changing your audio device to a working setting.");
         public static LocalisableString SubsequentMessagesLogged => new TranslatableString(getKey(@"subsequent_messages_logged"), @"Subsequent messages have been logged. Click to view log files");
 
         /// <summary>
-        /// "Disabling tablet support due to error: &quot;{0}&quot;"
-        /// </summary>
-        public static LocalisableString TabletSupportDisabledDueToError(string message) => new TranslatableString(getKey(@"tablet_support_disabled_due_to_error"), @"Disabling tablet support due to error: ""{0}""", message);
-
-        /// <summary>
-        /// "Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported"
-        /// </summary>
-        public static LocalisableString EncounteredTabletWarning => new TranslatableString(getKey(@"encountered_tablet_warning"), @"Encountered tablet warning, your tablet may not function correctly. Click here for a list of all tablets supported");
-
-        /// <summary>
         /// "This link type is not yet supported!"
         /// </summary>
         public static LocalisableString LinkTypeNotSupported => new TranslatableString(getKey(@"unsupported_link_type"), @"This link type is not yet supported!");
