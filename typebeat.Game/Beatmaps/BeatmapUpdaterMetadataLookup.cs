@@ -166,7 +166,15 @@ namespace typebeat.Game.Beatmaps
             if (SetFileManifest.Union(lookupResults.Select(r => r?.FileManifest)) is string onlineManifest)
                 beatmapSet.RecordOnlineFileManifest(onlineManifest);
 
-            if (beatmapSet.Beatmaps.All(b => b.MatchesOnlineVersion)
+            // The same for the difficulties the online set has.
+            if (lookupResults.FirstOrDefault(r => r?.SetBeatmapIDs != null && r.BeatmapSetID == beatmapSet.OnlineID) is { } reported)
+                beatmapSet.RecordOnlineDifficulties(reported.SetBeatmapIDs!);
+
+            // What is left of a set after a difficulty was deleted in the editor matches too, and is still not what is online.
+            bool deletedHere = beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && beatmapSet.LacksAnOnlineDifficulty;
+
+            if (!deletedHere
+                && beatmapSet.Beatmaps.All(b => b.MatchesOnlineVersion)
                 && lookupResults.All(r => r != null)
                 && lookupResults.Select(r => r!.BeatmapSetID).Distinct().Count() == 1)
             {
