@@ -1556,13 +1556,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // Held down it repeats (see repeatHeldErase), monkeytype-style. Only an erase that
                 // actually changed state is recorded.
                 //
-                // The ERASE WORD binding takes the whole word (backlog 182). A live SELECTION
+                // The ERASE WORD binding takes the whole word (backlog 182), and with no word before the
+                // caret on its line it is a plain backspace, which goes back up a line. A live SELECTION
                 // takes precedence over either width: an erase key over one collapses it and
                 // types nothing, which is the same mass erase a letter would do before landing.
                 if (!collapseSelection(time))
                 {
-                    if (word)
-                        eraseBackTo(engine.WordBackspaceTarget, time);
+                    int target = word ? engine.WordBackspaceTarget : engine.CaretIndex;
+
+                    if (engine.CaretIndex > target || (word && engine.JapanesePending.Length > 0))
+                        eraseBackTo(target, time);
                     else if (engine.ProcessBackspace())
                         record(TypeBeatReplayFrame.BACKSPACE, time);
                 }

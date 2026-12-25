@@ -228,6 +228,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// At the head of a line it goes back up to the line before, as the plain key does, and says so in the replay with
+        /// the plain key's one frame.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestCtrlBackspaceAtTheHeadOfALineGoesBackUp(bool word)
+        {
+            AddStep("two lines close together, closed by hand", () =>
+            {
+                otherLines = new[] { ("ab", 0, 4000, 4000), ("cd", 4000, 600000, 600000) };
+                config.SetValue(Configuration.TypeBeatRulesetSetting.ManualNewlines, true);
+            });
+            reloadWithoutFletcher();
+            waitForLine();
+
+            type("ab ");
+            AddAssert("on the second line", () => (engine.ActiveLineIndex, engine.CaretIndex), () => Is.EqualTo((1, 0)));
+
+            if (word)
+                recoveryChord(Key.BackSpace);
+            else
+                AddStep("press Backspace", () => InputManager.Key(Key.BackSpace));
+
+            AddAssert("back at the end of the first", () => (engine.ActiveLineIndex, engine.CaretIndex), () => Is.EqualTo((0, 2)));
+            AddAssert("by one backspace", () => frames.Count(f => f.IsBackspace), () => Is.EqualTo(1));
+            AddAssert("and the run re-derives exactly", reDerivedMatchesLive);
+        }
+
+        /// <summary>
         /// The gesture is CARVED OUT of the Ctrl fall-through, not bolted onto the plain key: a plain
         /// backspace still erases exactly one cell, and Ctrl+Backspace erases the word, from the same
         /// caret position.
