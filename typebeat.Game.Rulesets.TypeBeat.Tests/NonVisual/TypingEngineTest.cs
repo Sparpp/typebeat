@@ -1493,12 +1493,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static LyricBeatmap longMap() => map(TimingGranularity.Line,
             line(long_chars, 1000, 200000, 37000, unit(long_chars, 1000, 37000)));
 
-        /// <summary>
-        /// The presses and readings of <c>RollingWpmReadsTheLastFiveSeconds</c> in typebeat-web's
-        /// WebplayDisplayTest, which holds the browser's copy of this readout to the same numbers.
-        /// </summary>
         [Test]
-        public void RollingWpmReadsTheLastFiveSeconds()
+        public void RollingWpmReadsTheLastThirtyKeypressesAndUpdatesOnPress()
         {
             var engine = new TypingEngine(longMap());
             var readings = new Dictionary<double, double>();
@@ -1522,18 +1518,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.AreEqual(36, next);
 
-            // The first press divides by 2500 ms, not by the instant since it: (1/5)/(2500/60000).
-            Assert.AreEqual(4.8, readings[1000], 1e-9);
-            // 6 presses in the first 2500 ms.
-            Assert.AreEqual(28.8, readings[3500], 1e-9);
-            // 2 presses a second is 24 WPM once a whole window is behind them.
-            Assert.AreEqual(24.0, readings[6000], 1e-9);
-            // All 24 fast presses and the 6 slow ones after 3900.
-            Assert.AreEqual(72.0, readings[8900], 1e-9);
-            // Then it falls as presses leave: the 19 from 7100 on, and nothing from 13900.
-            Assert.AreEqual(45.6, readings[12000], 1e-9);
-            Assert.AreEqual(2.4, readings[13800], 1e-9);
-            Assert.AreEqual(0, readings[13900]);
+            // One press has no interval yet.
+            Assert.AreEqual(0, readings[1000], 1e-9);
+            // Two presses 500 ms apart: 1 gap in 500 ms = 24 WPM.
+            Assert.AreEqual(24.0, readings[1500], 1e-9);
+            // Between keypresses the readout does not decay on time alone.
+            Assert.AreEqual(24.0, readings[1800], 1e-9);
+            // Steady 2 presses/sec stays at 24 WPM.
+            Assert.AreEqual(24.0, readings[6500], 1e-9);
+            // After all 36 presses, the 30-press ring spans presses[6] (4000 ms) through presses[35] (8900 ms):
+            // 29 gaps over 4900 ms.
+            double expectedEnd = (29 / 5.0) / (4900.0 / 60000.0);
+            Assert.AreEqual(expectedEnd, readings[8900], 1e-9);
+            // With no further keypresses, the readout holds steady rather than ticking down.
+            Assert.AreEqual(expectedEnd, readings[12000], 1e-9);
+            Assert.AreEqual(expectedEnd, readings[14000], 1e-9);
         }
 
         [Test]
@@ -1543,11 +1542,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             engine.Update(1000);
             Assert.IsTrue(engine.ProcessKey('a', 1000));
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+
             engine.Update(1001);
             Assert.IsTrue(engine.ProcessKey('b', 1001));
 
-            // Two presses a millisecond apart are a 12000 WPM gap. They read as two characters in 2500 ms.
-            Assert.AreEqual(9.6, engine.LiveRollingWpm, 1e-9);
+            // Two presses a millisecond apart are a 12000 WPM gap. With the 500 ms startup floor they read 24 WPM.
+            Assert.AreEqual(24.0, engine.LiveRollingWpm, 1e-9);
         }
 
         [Test]
@@ -1575,8 +1576,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// Five presses 900 beatmap ms apart, with a clock rate for each of the four gaps between them.
-        /// All five stay inside the window at every rate used here, so the readout is one word over the
-        /// real time the gaps took: 60000 / the sum of 900 / rate.
+        /// Five presses bound 4 inter-key gaps, so the readout is (4/5) words over the real time the
+        /// gaps took: 48000 / the sum of 900 / rate.
         /// </summary>
         private static double rollingWpmAtRates(double rate1, double rate2, double rate3, double rate4)
         {
@@ -1598,14 +1599,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void RollingWpmTakesAVaryingRatePiecewise()
         {
             // The ModWindUp / ModWindDown case, which no single whole-run multiplier can describe.
-            Assert.AreEqual(60000.0 / (4 * 900), rollingWpmAtRates(1, 1, 1, 1), 1e-9);
-            Assert.AreEqual(60000.0 / (2 * 900 / 1.25 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, 1.25, 0.75, 0.75), 1e-9);
+            Assert.AreEqual(48000.0 / (4 * 900), rollingWpmAtRates(1, 1, 1, 1), 1e-9);
+            Assert.AreEqual(48000.0 / (2 * 900 / 1.25 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, 1.25, 0.75, 0.75), 1e-9);
         }
 
         [Test]
         public void RollingWpmClockRateIsSanitisedToAUsableMagnitude()
         {
-            const double at_rate_one = 60000.0 / (4 * 900);
+            const double at_rate_one = 48000.0 / (4 * 900);
 
             // A stopped clock (0) and a non-finite one carry no speed information at all, so they fall
             // back to 1x rather than divide by zero or write a NaN into the clock that every later
@@ -1620,13 +1621,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(1.25 * at_rate_one, rollingWpmAtRates(-1.25, -1.25, -1.25, -1.25), 1e-9);
 
             // One degenerate frame takes the fallback for its own segment only.
-            Assert.AreEqual(60000.0 / (900 / 1.25 + 900 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, double.NaN, 0.75, 0.75), 1e-9);
+            Assert.AreEqual(48000.0 / (900 / 1.25 + 900 + 2 * 900 / 0.75), rollingWpmAtRates(1.25, double.NaN, 0.75, 0.75), 1e-9);
         }
 
         [Test]
-        public void RollingWpmFallsWhileWaitingForTheNextLine()
+        public void RollingWpmIncludesShortGapsBetweenLinesAndUpdatesOnPress()
         {
-            // L0 "abc" [1000, 5000), L1 "def" [20000, 24000), after a 15 s dead gap.
+            // L0 "abc" [1000, 4000), L1 "def" [5000, 8000): a 2 s gap between typing 'c' (3000) and 'd' (5000).
+            var engine = new TypingEngine(map(TimingGranularity.Line,
+                line("abc", 1000, 4000, 3500, unit("abc", 1000, 3500)),
+                line("def", 5000, 8000, 7500, unit("def", 5000, 7500))));
+
+            engine.Update(1000);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
+            engine.Update(2000);
+            Assert.IsTrue(engine.ProcessKey('b', 2000));
+            engine.Update(3000);
+            Assert.IsTrue(engine.ProcessKey('c', 3000)); // L0 complete
+
+            // 3 presses (2 gaps) across 2000 ms = 12 WPM.
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+
+            // While waiting for L1, no keypress lands, so the readout does not change on time alone.
+            engine.Update(4500);
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+
+            // Pressing 'd' at 5000 ms includes the 2000 ms gap between lines: 4 presses (3 gaps) over 4000 ms = 9 WPM.
+            engine.Update(5000);
+            Assert.IsTrue(engine.ProcessKey('d', 5000));
+            Assert.AreEqual(9.0, engine.LiveRollingWpm, 1e-9);
+        }
+
+        [Test]
+        public void RollingWpmResetsAfterLongInstrumentalBreak()
+        {
+            // L0 "abc" [1000, 5000), L1 "def" [20000, 24000), after a 15 s instrumental break.
             var engine = new TypingEngine(map(TimingGranularity.Line,
                 line("abc", 1000, 5000, 4000, unit("abc", 1000, 4000)),
                 line("def", 20000, 24000, 23000, unit("def", 20000, 23000))));
@@ -1636,45 +1665,73 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Update(2000);
             Assert.IsTrue(engine.ProcessKey('b', 2000));
             engine.Update(3000);
-            Assert.IsTrue(engine.ProcessKey('c', 3000)); // L0 complete
+            Assert.IsTrue(engine.ProcessKey('c', 3000));
 
-            // 3 characters in the 2500 ms minimum.
-            Assert.AreEqual(14.4, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
 
-            // The line is finished and the next has not come, but the time passes all the same:
-            // 3 characters over 4000 ms, then 'a' and 'b' leave the window, then 'c'.
-            engine.Update(5000);
-            Assert.AreEqual(9.0, engine.LiveRollingWpm, 1e-9);
-            engine.Update(7500);
-            Assert.AreEqual(2.4, engine.LiveRollingWpm, 1e-9);
+            // During the break the readout holds its last value until the player types again.
             engine.Update(12000);
-            Assert.AreEqual(0, engine.LiveRollingWpm);
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
 
-            // The next line starts again from nothing rather than from where the last one left off.
+            // At 20000 ms (17 s >= 5 s break), the first key resets the window instead of dragging the break in.
             engine.Update(20000);
             Assert.IsTrue(engine.ProcessKey('d', 20000));
-            Assert.AreEqual(2.4, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+
+            // Typing at 1 char/500 ms immediately measures 24 WPM on the fresh window.
+            engine.Update(20500);
+            Assert.IsTrue(engine.ProcessKey('e', 20500));
+            Assert.AreEqual(24.0, engine.LiveRollingWpm, 1e-9);
         }
 
         [Test]
-        public void RollingWpmCountsAcceptedPressesOnly()
+        public void RollingWpmCountsAcceptedPressesOnlyWhileRawWpmIncludesWrongPresses()
         {
             var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine())) { AllowWrongInput = true };
 
             engine.Update(1000);
             Assert.IsTrue(engine.ProcessKey('a', 1000));
-            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+            Assert.AreEqual(0, engine.LiveRawWpm);
 
-            // A wrong character lands in the cell and counts for nothing.
-            engine.ProcessKey('x', 1000);
+            // A wrong character lands in the cell: net WPM ignores it, raw WPM counts it immediately.
+            engine.Update(1500);
+            engine.ProcessKey('x', 1500);
             Assert.AreEqual(CellState.Wrong, engine.Lines[0].Cells[1].State);
-            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+            Assert.AreEqual(24.0, engine.LiveRawWpm, 1e-9);
 
-            // Erasing takes nothing away, and the right one typed in its place counts.
+            // Backspace counts for neither net nor raw WPM.
+            engine.Update(1750);
             Assert.IsTrue(engine.ProcessBackspace());
-            Assert.AreEqual(4.8, engine.LiveRollingWpm, 1e-9);
-            Assert.IsTrue(engine.ProcessKey('b', 1000));
-            Assert.AreEqual(9.6, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+            Assert.AreEqual(24.0, engine.LiveRawWpm, 1e-9);
+
+            // Typing the right character updates both: net sees 2 presses (1 gap) over 1000 ms = 12 WPM;
+            // raw sees 3 presses (2 gaps) over 1000 ms = 24 WPM.
+            engine.Update(2000);
+            Assert.IsTrue(engine.ProcessKey('b', 2000));
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(24.0, engine.LiveRawWpm, 1e-9);
+        }
+
+        [Test]
+        public void RawWpmIncludesRejectedWrongKeysUnderGatekeeper()
+        {
+            var engine = new TypingEngine(map(TimingGranularity.Line, abcdLine())) { AllowWrongInput = false };
+
+            engine.Update(1000);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
+
+            engine.Update(1500);
+            Assert.IsTrue(engine.ProcessKey('z', 1500));
+            Assert.AreEqual(0, engine.LiveRollingWpm);
+            Assert.AreEqual(24.0, engine.LiveRawWpm, 1e-9);
+
+            engine.Update(2000);
+            Assert.IsTrue(engine.ProcessKey('b', 2000));
+            Assert.AreEqual(12.0, engine.LiveRollingWpm, 1e-9);
+            Assert.AreEqual(24.0, engine.LiveRawWpm, 1e-9);
         }
 
         #endregion

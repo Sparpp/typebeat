@@ -4,12 +4,14 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Screens.Edit.GameplayTest;
@@ -70,14 +72,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved]
         private TypeBeatPlayfield? playfield { get; set; }
 
-        private readonly SteadyWpmReadout readout = new SteadyWpmReadout();
+        private readonly Bindable<bool> showRawWpm = new Bindable<bool>();
+        private bool hasMeasured;
 
-        /// <summary>The measurement behind the shown number, before it is steadied.</summary>
+        /// <summary>The measurement shown by the counter.</summary>
         internal double MeasuredWpm { get; private set; }
 
         public TypeBeatWpmCounter()
             : base("wpm")
         {
+        }
+
+        [BackgroundDependencyLoader(true)]
+        private void load(TypeBeatRulesetConfigManager? config)
+        {
+            config?.BindWith(TypeBeatRulesetSetting.ShowRawWpm, showRawWpm);
         }
 
         protected override void Update()
@@ -87,8 +96,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // Applying the editor tempo again here would scale the counter twice.
             if (playfield != null)
             {
-                MeasuredWpm = playfield.Engine.LiveRollingWpm;
-                Text = readout.Read(MeasuredWpm, playfield.Engine.ElapsedRealTimeMs).ToString("0");
+                double wpm = showRawWpm.Value ? playfield.Engine.LiveRawWpm : playfield.Engine.LiveRollingWpm;
+                if (hasMeasured && wpm == MeasuredWpm)
+                    return;
+
+                hasMeasured = true;
+                MeasuredWpm = wpm;
+                Text = wpm.ToString("0");
             }
         }
     }

@@ -73,6 +73,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     TypeBeatRulesetSetting.AnimatedFreestyle,
                     TypeBeatRulesetSetting.ShowPaceColours,
                     TypeBeatRulesetSetting.ShowSyncMetric,
+                    TypeBeatRulesetSetting.ShowRawWpm,
                     TypeBeatRulesetSetting.JudgementColouredBars,
                     TypeBeatRulesetSetting.LinePushWarningEdges,
                     TypeBeatRulesetSetting.ShowTimingTint,

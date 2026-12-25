@@ -398,6 +398,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
         /// only, live while playing.
         /// </summary>
         KeyboardHitsoundMode,
+
+        /// <summary>
+        /// Whether the live WPM HUD counter measures raw typing speed (including incorrect character
+        /// keypresses) instead of accepted keypresses only. Off by default; display only, live while
+        /// playing, and never reaches the replay CONFIG frame.
+        /// </summary>
+        ShowRawWpm,
     }
 
     /// <summary>When the keyboard hitsounds click (see <see cref="UI.KeyboardHitsoundCues"/>).</summary>
@@ -822,6 +829,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
             SetDefault(TypeBeatRulesetSetting.ApproachBarAlignment, DEFAULT_ALIGNMENT_PERCENT, 0f, 100f, 1f);
             SetDefault(TypeBeatRulesetSetting.KeyboardHitsounds, false);
             SetDefault(TypeBeatRulesetSetting.KeyboardHitsoundMode, KeyboardHitsoundMode.PerCharacter);
+            SetDefault(TypeBeatRulesetSetting.ShowRawWpm, false);
         }
     }
 }

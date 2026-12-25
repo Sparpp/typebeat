@@ -653,8 +653,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             lastUpdateTime = null;
 
-            rollingSamples.Clear();
-            firstRollingSample = null;
+            rollingWpm.Reset();
+            rawRollingWpm.Reset();
             elapsedRealTimeMs = 0;
 
             countTimedCells();

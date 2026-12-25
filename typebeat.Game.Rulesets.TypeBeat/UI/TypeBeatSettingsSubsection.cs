@@ -277,6 +277,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     Caption = "Show sync metric",
                     Current = config.GetBindable<bool>(TypeBeatRulesetSetting.ShowSyncMetric),
                 }),
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = "Raw WPM",
+                    HintText = "include incorrect keypresses in the live WPM counter",
+                    Current = config.GetBindable<bool>(TypeBeatRulesetSetting.ShowRawWpm),
+                }),
                 new SettingsItemV2(new FormEnumDropdown<PaceBarRevealMode>
                 {
                     Caption = "Pace bar reveal",

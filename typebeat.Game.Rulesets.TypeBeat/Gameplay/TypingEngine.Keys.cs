@@ -313,6 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 totalKeypresses++;
                 correctKeypresses++;
+                pushRollingSample();
 
                 caretIndex++;
                 advanceCaretToFrontier();
@@ -444,6 +445,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             totalKeypresses++;
             errorCount++;
+            pushRawRollingSample();
 
             // The streak this keypress is about to break, snapshotted against the cell it
             // spoils: correcting that cell resumes it (backlog 140, see ComboRestored). A
@@ -535,6 +537,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             totalKeypresses++;
             errorCount++;
             consecutiveWrongKeys++;
+            pushRawRollingSample();
             breakRun();
 
             // Nothing was written into a cell, so there is nothing to go back and correct: this
