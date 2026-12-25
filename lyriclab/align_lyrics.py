@@ -72,8 +72,9 @@ Pipeline:
                        --demucs-model, --device, --threads) and only vocals.wav is written to
                        -o, no timing. The game runs it for imports that never align (line or
                        word stamps, TTML, blank maps), so the editor still gets a vocals waveform.
-  7. char spans -> syllables (authored hyphens first, else pyphen + naive
-     fallback) -> words -> lines; end times extended through sustained
+  7. char spans -> syllables (authored hyphens first, then the rules of the
+     song's language: SYLLABLE_CUTS, JA_SYLLABLES, LANG_SYLLABLES; else pyphen
+     + naive fallback) -> words -> lines; end times extended through sustained
      voiced audio (RMS gate); a validator repairs/rejects impossible output
 
 Confidence: each word carries `score` = mean margin (0..1) between the
@@ -246,6 +247,22 @@ Version 15 (2026-12-22): setup installs exact package versions only, each checke
 (packages.lock and the torch lock files), and an update renews ffmpeg with them. ffmpeg is told to
 read audio formats only, so a file that merely calls itself a song cannot make it open other files
 (ensure_wav). The alignment is version 14's.
+
+Version 16: word and inner syllable starts are placed by a small network that reads the timing model's
+hidden states and the mix's loudness (START_REFINER, BOUNDARY_HEAD) instead of a fixed lag per first
+sound, and plain lyrics are decoded with values fitted on the full mix (W2V_SET 2). The timing model
+answers for 18 s of the song at a time where it answered for 26. On the processor it runs on 8 bit
+weights (PROCESSOR_INT8, 589 MB); for a graphics card its weights are downloaded in half precision
+(CONVERTED_WEIGHTS); a card that cannot be used is found out before any weights are fetched or opened
+(CARD_VERDICT); and an install that has found no card, or only a software one, for a week or more
+deletes version 15's 2.3 GB weights once the 8 bit ones have aligned a song (retire_shipped_weights).
+Songs the import gives as Japanese are cut into kana sounds and those in Russian, Bulgarian and the
+like on their vowels (JA_SYLLABLES, LANG_SYLLABLES), English words are cut by how a pronouncing
+dictionary says them (SYLLABLE_CUTS), and timing.json no longer marks a line as "estimated"
+(MARK_ESTIMATED; what is said about that mark above is of the versions before). Demucs
+runs in this process on the processor. The rest is run time alone, with the same output: DECODE_LEAN,
+THREADS_AUTO, LEAN_IMPORTS, FFMPEG_MODE, FILES_WHEN_NEEDED. Each of these is a constant that can be
+set back to what version 15 does.
 """
 
 import os
@@ -255,7 +272,7 @@ import sys
 # Thread count when --threads is absent. None: 8, as version 14. "logical": the number of processors
 # this process may run on, at most THREADS_CAP, for every pool (OpenMP, BLAS, torch, ONNX Runtime).
 # The converted model only: vocal isolation, the published model and the version 11 engine keep 8.
-THREADS_AUTO = None
+THREADS_AUTO = "logical"
 THREADS_CAP = 8
 
 
@@ -320,25 +337,25 @@ if sys.stdout and hasattr(sys.stdout, "reconfigure"):
 # Bumped when the output of the same inputs changes, or when installed copies must be updated for
 # another reason (13: GPU failures go to the CPU, and torch 2.7.1 for NVIDIA cards; the output is
 # version 12's; 15: packages checked by hash, and an update renews ffmpeg; the output is version
-# 14's). The game compares the shipped copy's version with the installed one and offers a reinstall;
-# `--version` prints it.
-ALIGNER_VERSION = "15"
+# 14's; 16: see the notes at the top). The game compares the shipped copy's version with the
+# installed one and offers a reinstall; `--version` prints it.
+ALIGNER_VERSION = "16"
 
-# Switches for run time, each off by default, where the output is version 14's.
+# Switches for run time, on since version 16: the output is the same with each of them off.
 # LEAN_IMPORTS 1: the converted model's load imports no PyTorch model class and patches no attention
 # layer (it has none), and reuses the files the engine choice checked instead of hashing them again.
-LEAN_IMPORTS = False
+LEAN_IMPORTS = True
 CONVERTED_FILES = None       # set by pick_engine when LEAN_IMPORTS
 # FILES_WHEN_NEEDED: the timing model's files, and with CARD_VERDICT the graphics card, are asked for once the
 # song's kept letters were looked for and only when there are none, so a run that goes on kept letters asks for
 # no file (the boundary head's included, which it goes without when it is not there) and opens no card. Off
 # (version 15): every run asks at the engine choice. A run that does load the model asks for the same.
-FILES_WHEN_NEEDED = False
+FILES_WHEN_NEEDED = True
 # FFMPEG_MODE "pipe": the full-mix run's two ffmpeg passes joined by a pipe, with no 44.1 kHz file.
-FFMPEG_MODE = "two"
+FFMPEG_MODE = "pipe"
 # DECODE_LEAN: plain lyrics are decoded target by target (decode_lean) instead of frame by frame; the
 # spans are proven equal per song, and the few songs where they cannot be go through decode after all.
-DECODE_LEAN = False
+DECODE_LEAN = True
 
 SAMPLE_RATE = 16000
 FRAME_SAMPLES = 320          # wav2vec2 stride: 20 ms at 16 kHz
@@ -431,6 +448,7 @@ class Word:
     syllables: list = field(default_factory=list)  # list[dict]
     authored: bool = False       # the display carries hyphens: tokens ARE the syllables
     review: bool = False         # version 10, fused evidence only: the two evidence paths disagree
+    letters: list = field(default_factory=list)  # SYLLABLE_FILL only: every letter's first frame and probability; never written out
 
 
 @dataclass
@@ -724,8 +742,8 @@ def naive_syllables(tok: str, limit: int = 0) -> list:
 # cuts the romanised words of CYRILLIC_LANGS on vowel groups, without the English silent e; "all" does so
 # for every other language but Japanese, by its own hyphenation dictionary where PYPHEN_LANG has one
 # (measured, and no clear gain for them). "off": version 14's cuts.
-JA_SYLLABLES = "off"
-LANG_SYLLABLES = "off"
+JA_SYLLABLES = "long"
+LANG_SYLLABLES = "cyrillic"
 CYRILLIC_LANGS = ("russian", "bulgarian", "ukrainian", "belarusian", "macedonian")
 PYPHEN_LANG = {"french": "fr", "german": "de_DE", "spanish": "es", "italian": "it_IT", "portuguese": "pt_PT",
                "hungarian": "hu_HU", "dutch": "nl_NL", "polish": "pl_PL"}
@@ -815,6 +833,138 @@ def syllabify_token(tok: str, pyphen_dic) -> list:
     return parts if "".join(parts) == tok else [tok]
 
 
+# English words cut by how they are said and not by their spelling alone. SYLLABLE_CUTS "dictionary": how many
+# syllables a word has, and round which letters, comes from the CMU Pronouncing Dictionary, kept as a small network
+# over a letter and its neighbours (SYLLABLE_NET) and the words that gets wrong (SYLLABLE_WORDS); between two of them
+# the hyphenation dictionary says where the cut falls, else the consonants do. Words that already have that many
+# parts keep version 15's. Only for songs whose language is English or not named, and only where the written
+# syllables are made (assemble): the pacing of stamped lyrics keeps the cuts it was tuned with. "off": version 15's
+# cuts. Both texts are made from the dictionary's words and their phones alone, with 84 forms of them that it has not
+# (siren's, misdirection); no map went into them.
+SYLLABLE_CUTS = "dictionary"
+# The two texts below are made from the CMU Pronouncing Dictionary (github.com/cmusphinx/cmudict), whose licence asks for this notice:
+#
+#   Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+#
+#   Redistribution and use in source and binary forms, with or without
+#   modification, are permitted provided that the following conditions
+#   are met:
+#
+#   1. Redistributions of source code must retain the above copyright
+#      notice, this list of conditions and the following disclaimer.
+#      The contents of this file are deemed to be source code.
+#
+#   2. Redistributions in binary form must reproduce the above copyright
+#      notice, this list of conditions and the following disclaimer in
+#      the documentation and/or other materials provided with the
+#      distribution.
+#
+#   This work was supported in part by funding from the Defense Advanced
+#   Research Projects Agency, the Office of Naval Research and the National
+#   Science Foundation of the United States of America, and by member
+#   companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+#   the contributions of many volunteers to the expansion and improvement of
+#   this dictionary.
+#
+#   THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+#   ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+#   THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+#   PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+#   NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+#   SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+#   LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+#   DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+#   THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+#   (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+#   OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+SYLLABLE_NET = '4,8,96;eZ2I%^StjUM?I0W4ZDB7jyYPu<~kEF9k3riCqFm3R=xE!akP^;H8&@{ma!N-F*Y~5FuzDU%RP2IU_GX_JGies<GKj8vObc!IX(6|C@!Zw3Nq=nWG<FMWWC+LIyXc-yfExMQ8uT$%{cJ0Ww}K+b10ibQn|gn&^_5MQMF(?Kr(ti7`*;G2f8LVU%=+NF|-r8AHZQf?KGh}{J0c1Mz}&ZJUq2DUo4L||Fyq6I<Uk%0kJSPG%sm8SwJMfvL#74D8T-`r@S*ZXF7_tnl;5do-ql(1T$Q;Mm4>_WizcU(mMYuc)KV&F}xwQ89~*$8?HS))i$#|BcmHO!MA=qb2`(v?m6SI+dSvA0KOl-Vm<G>9l`25{3LR?7e1suX*vQt{;170oG#0@|G_mh47yc3(=((w(L8Xt+qrVG-9EszZ9OJF3bTbfH#iZkalG@nCOzW6kvE&XFt-jY?>G&(2sYU`vAfeX>^+S-fH&8@WWW}%ATUL_2)x%l0x>s0zqt51V7j%qK0G|DuB{-wd_LE`y*4o*bhu+bm%MB%q`h;rKQv@H8@yb#6S|<hUcM2!AhJ)eIW&u^eX2#WLM)jzV6arCc&Fy61h74^n5YjW`LG!-l_hvATC$?8vNYx_;VfJ-$P`^IDlE~O52cW>p|312AfhR&{U&&%Vkla$<S#L=lq0M#1tM=SCaqqvH7?LIZ?FL&{Vt)U<*e(mFEFVxlCaz^2d>~St1-(Zhp=p@H>3|R=`7%|7A$-ya5O!#S~P$#E;Jvfj5e<>XetM<T`(XY4X;WpA~fg{JTe(Du`PxvyE7~>izQ7g(IgiY?l7J)f2kxe*{D(@zm^K9LNV4UEVLZ6BCHFgJ}lg^ZYeP)l`DiLMlmR`fv#OCORJ71%OOoI#i{bJMXWruh^p_dJ1yZZWUOSXD=l-Xu`0B#{i6`Fd8l}!>#XXma;>?gEi^c(e<>@l*sWl(zO6^9Xt2L8g)XKpR<UxeoiO#OaxkB-VXfyd$|^RluBr2_A26gO$u$En<fu^`LnEZCI<WAYQm)0VM>FgxPc1<($tDY_VI=t_6DJLoK{7?FyQBm-zAYNH&ampK3@)Lm;jfOcf~$QrE-Dl<_AsI-iLrsIH7l(o*(X3P8Z5#arYycOVJo{Z6D-uJ)3nhj03t&w)SyP4HWv9M6RM#uzAuq4D5eXoA|kydGO+e5Rw<{k(xgovQm$;TV=n8d2CJm2SS!CYho~^9T&$2S6)TH094JOD$}V0io-JoE*(}m4RV=bDYAI#1S+wG*jGrW-bTE;vgfp<H<S<4v6s{1hNwMIxfGx-`^R!zeq$WVDSuUJ55VKaZ1vFhO<1l+ODk@?z@3MHO6|Y(_IW^ias;nq1ezIpLnV#?y)Tg;8%(i!~%dr2hy(_t})h@THZ7O0HI;@>1G%HIf*eP5x+%2XsJRq;I@G;k=gRrJFnJD?7hN%NHgRFF|RjsWu(5&*Z9I)st_c8IUsI3^Yq%!0$i!KMXoG}q339J<`EieADr7q(#=rOz=fh_SZ5-xI_R;0b7l&$xt;W3daps>*^P$$-`uB^76)~#zYJe1z7(VY@8Y$_)$>$AhA2{0Y7lCDKDWRS=ykuo}@7MkL#+AJa{aHx%~$+Q_LLZmaUH!0*NVlnrr3a8mDHZ0|-5vYAEWUK?Gx~&f!zOvM^L#k{qd#QIUiLNTL(5D|Psx67L&@E=PPN-8e;3f^U0jy@QD5)Q@i7)7=VJJ>5QY{OvQ?kS?->Y(|>ML0(i79X~cdzlQ7o=-0ys#CpWUCmid@#SVB&)=%52dNBuAyPD4XCFp^^iTCN-nCcdZ8{Ufv^y(buss>m$7i6;T*OvD6CK|KeR0^Jg7dfS210l;3}Ch)G}8oAS@-I;jezHBdP^1Hy%)^wJXyp@h2s%WvFeaJ1r(HG9eE$^Cjjj#U_}jfU8=qhM_X4)hlK#p|7@|&?{st#H}u|ej;Be<*EWO8mF%^kSTyHD;`)Yax>a6b0$@+Sga4KSt+h3LouW+Z=qf-$TTM{GA-pNk)^sI@2f;E^DKz4U8=V*6fEVjD=#gpAE_9$JuVro!n6!5@UMI+535!&L@=5#F{}VBCZbTMv!>51p{_oxlp*6RQ8aES<}UQHY9df6S)fO&o2>q>2Q6qN3n{v_04?1uAe}}j3@~=FQZ7L%AgOwwHZaGqC9PO4sxV(HD6si3`!MUPb*DHi94n?VOs=0SGbDMeL@k^!kg?mX;4MC?6*R9gb~O5=AuYG7!!8-5`Ks_Q>oI()l{CdHEUk~MS+yxIN-A|Rd@MPjKQW*&K_dpQST4OUIkRIN1}VNPX0LUv=c)BCtsjuG2Bc*suCW)cCM`6kE-b4u?<@AK;-^Y1tgH^G52!7zwk6vs+c5?%&#juNF)hWbF{&b@9V~{E=A*nRzaeWcjHNIzi6<8=e<AQ3y)j)Z>8%qmzOIKe7a43Wm8_$(2rWpg39k#M7_ir^?=Wm7S0LLj%`>p9L@<vr04}1W6s**+8Za&_oHHRMkuFgz^sG}c5iEiq2`Dr%&MDb4!!*LJ=&Ka3zA4Ex1Fmi?t)iKz8?dUa3Zu}pGBsMDI4sID6R9MvG_gjh2`~UK3@SY^N~5SDnKG~-rz(1<HL?ArVJ%xP8L}xf|1p9x{HiCV!6#*}kFF!GPNER4@2}0HzcQ0Be5RGJm@HASBeL19ODg%bMl{&7`!8apAgZ)6U9eiNcdFyEUZ4i80<_Sw0yJT<d8hR)Z7vrp1uGP+)iDyX$S&_JbFN^l`Khm{k2D=7iM05#4KFP!i8Na<>@L16kS`H4S0?2!xG0?#zMxyJEHCh^Xe`SrmMm#1VlGvvud=kQXRQINfGzr|R<1LtjWpaPM=i^-3!n+DtuWyv0kX#~d@#bO?VOCTRxE5Xi>Qt>EGvVpQ?a|LS~5bjyDruw+b(G|2D2A2(=U!LT``ZK4JP#?Z?gwA?;DsYi>-k$ATKPe0J9RSk}=b!dMxWL;49#*+cNyF-Kc!D+bD=8ZnRP|wy)f%Xf;?K_^y()gswg%ge0x22`V104KWU|=B&w}12aY{X)psIOe#Pu-lGXC9W5`bQLo@Dv#Iy0aHj#K>LtIPXE6~it1$kvzOaC-3oFv8Whx4>tF-Acv#h<d?5-6uJTE0SZ8E|zJ||z2U9jJ=q%kzD{-!Og#G3~okTmctBCs|wX`l!r*D{r^p)$3l_p)oP$FMZC&@~^f!YrSw)vIi#jw9);j;vd)XR*8wK(L`L9HELbtEvDpfF`{#k14t<I<Tv!E-&ybvZdfLBr*oGv?&X-Orst&*|Uc>?=mPQ<SRKH(X06^HLQ*@hA_{n=CYG4AF&&qps8jqb*O-#UbGJ^C@+yJU?vqTxF8Ft3^H~nXsuDOzB2tSQYnhEFSYiejH+EQ88uZeg0(w0j~R=zFDVVHXSR5>CNY(=JSuy$lO;&8>6O2w2`G#*I59b_)3PMALn#oa^|XI7-?92KMx`|{butny?=o7bEHu@yPq*!}Ott5<#4X3HA*fU<;xP)a9IEp!8M1n@R<J0dGc~HQkFT$>db3-xPcRL%moI^^#xX3ekTD*oCNXU<J2Mooc%)6RO0=<`WvTqM39sfbAF!vW?6G+&RWzooA*xa^G%K{Iaw!iw`nJ+F^QUpGs54`!3$+3(DX5;QU$Aee37a^j04v<4z^=@)j4@&?-K3YYhBHqu3@C{x{IWza1gqXDFS3#_!LA1_N+9|(IIvwVx~oPp?6xr`39K+BBQLD57p$!;rZ8tTXOe5N`YbglO)1(l=BRqG7py!m9;kmULMYubC#qpJd?&CfX(0I}FDc(Kaj)2`_MTlNek$rHPcmSo7pA&5NH9CHORf|#<T9%!0w%C9fhDA>-mMcXT`5wl%QbGZkFH0hLa^MV*DwGW$1y`LTdEQ+@~WUNfi1u!g(?6tHLDFRF(Jh+=(4%7G@t1hI;7XF!6@*l%b<(1*s9v3p|2>WbhU)BHZcSz6f^{`_%MjG)-bp$$t|&{AEtIJx3NaCCM%4suqt~i{wSg-E3lxj$}FfcB`+1FFsqd^6tAtd1TIn>PqMx%GpVqxeXe^f=`Q{)`7>B6)iK00izsEUKeZbwDKy?Bm9W+*`YlkbgRx{X!ldn}R3w_XajZrtaIqt>HZbO`l`I9TEh!&1Td#>Mjwy|vB`qW`gfH`_=&b@RBC!&zG!g<dD>NFd$gYd4cQQP*wXkZa*QhkHDzu>~J~F2)P$a-DZm)>4gep@m2QFi)fUhsOd#)|4<~8jxOE1qb>ZutopRu_x#jc2?UNFclttN^xBQD4!pD5j)YOfBd`?JfW{jhMXyfND{x-6k6i84|#oG3xBZLfQ&88c-pA1t1&&M*$NvnG<SF(xw^FRolPy`|!(ek$88>My}9gQG^U=rF*l|E_AZ%_plg$S;<!im!n%#ievELagsFK&@LYLYbbhB&mO}G$h(CUa?59Brr`a&N8a3nkY)J8!k+;N3^#k6s`WQS1%?i*r`0M7c9{=O*J_*Kr9`#n6DrwuC3NI9k5!l-mY9NLpGHpj3+%dbuGiW88h3k7_A?!_o?o&gEHu-f;2U;9ymxZ>bGsKL8t&UCop%dA*Ta0-ljG&i!cK+^Dw12pEf-<-7AEuGB*A(#4u(xCNhUF53?`0fG%vNqbxhKsI#^*MJ(U5H#o(xGp3-drYj_*WU|I5+%v8%Os=3PQnjTtpRc<#L8(R)7O}!L!8hD6-zyU{F|c|yaWf$-)~u{Ho}tOBnKZO3^eaL$<s?Toz%oBA*|H8UDYBfeg)45f#x!7<XRgq(L@d*-ZLxPO&#_!DNfn+ji!Gz4C@XU{S+qK?3$W3#b})>qcPJ~ZR52bkoHdoOW-*Md*R2GyR;*GmZZBOb)+^mAUMH%l$FNi)n=+5Eo-jDC2r-~EoUw<j%&-SA3bZ+>qAY4Bb{ylen=p&C+k#;<n>JA`GBMVoW~i+!%Cc`Lz%&9Sw=s4vL^3obsI@q%&8vAXsWQVc_$~gY8Zhj(IjyI*$gP*Lr!(<0`M6NB1T0E5z_P5W@-3D!NV?IrC@hVs4YCa~Ml8&%O{>SQOt^+Mb+e>37cp0{UNC+&MzL2hU?{;e61UtoSTfr&O|||sM=jL0thCCpm?r?UEGGA;&#<!**)~Hn3pAH3{V=e#AF+qD9;rt*2CMwD1FwTHi8<t~8aWKB7c|qb*D#_mHndH!A2`{kdo(j5=P{iyCAfXE7p(v>(=)~_Z>4akM>dJH%Bx+nC$+RSCaD{?^($MhpSXUq1h}28Pcg`_zA=)b9IRC{CN{IOsV)yO<grPwSgxBe-Zlc2q_IydCa>f+s<LIRg)!K+2`zi29IU`JgtSMoXs%4GwYLv7GcB_*LNqKh;<v>mc`gnV6D|w23A8G-$gzqY_Amym`ZLq2O))pH0W^24X|33*B(=Y&JUS&V$hYUL;5UG%WU`_&=ri0fPn>%y|1&!>9W=DBP&bn+9WNy)M6#)*COA_lcCE5BpQfBMtt_{;DLRWWOSpchdo~X+II!R<>?kL+Gb63GayJ<)Q?IZoi7F@{J+V$MfixeoO&cyW3$rG*pDyS!c&sk8;4+{aaxt4UAG9$srL20QzBlMKxhMfGelvzGAFvmwWGx&i?5_(lG_nJ<m#_099kD?(_A;`ikTJxwgs{Y_D>TlIZL^3kWVa(M+^L%|+PZkPRx(Gqi7+ChtFkDsBe*lG0xWp6;xI@qG`Nl_7OT`SRxb;z7BjxAR5V$%fhe`GV6ob;r7$usYOrjux2(G?__UHR3N+I)CAIdlI<PP@bOze8H8L-+Of|2ofUb5j|Fh#V4k^~LrlkZkRH&{r>$IvfDJU}^1}hY`7$H$A#-%~GfVDTYL9IzP8n4PLtF*bbOEVxWUM*a)wXFEETc#1TU^S2{YM6Wu#j<#&7BYe{{w{c(5;1JEI5oyJbgjBE@HHALk~9S_F*QUqyR(!n4lpJ(kT)H$%`G-G7Ot(a1t2!4CM)@_AULABu(WEoD5=vQ3$|pkyt9<7@*IOQa<C999kpt-$FOQHv$P|r1}=H8Rx$w~-nWFf_OQpYNU_|fV<yTllC~o=-7V3xhc>w};<hjrEVbx1?XGLIxVRp&JT_P}04-v#$gjOK{gs-sK{j)={537O3Ap&OMXjnfWgrPPDX640uPhs|o;FLac`G8Yv^RmW0Ik!hF|>Cm!7fp;cQga63!H*42sT%?jI?_$ski4QIJ4`p8#6L8KB^xx&LY`1yR>&O?YR0d-n0R+sxV12aW8o?LLv+;FEaHqt0f95*|AQjKq)CR)HV5|MYJHSQZqELII&GF<1&b_yDXC~7p?;(HLzr|3bDE>p0QFXt|{a$U@>(k@vAm5T`<|Nz^lkO*R+8(*Q%Btc{UoY%&|r&k+3W<!X$Mn|1L>3__HvtH!%^dO{y|56EJtJEHPxUY%Jv<vohtX^ElHrUaayh`7yzzUaLo@@3ZcxaW0BBtUCEM2PpfdpEWT#&9SPf>9r!V0<CMXJ+R0(4XBJUB|07}HZu>pk+ushI45MbRkW@y(<r1g&9*hPJFW+^12AqayP+p2oHP}+s4_IL!ZN6@6S6V14KHUi-Y~JaGCH=eN;G7&0k)QmA1!;eLn&UX+b^X%6ftnABrkq7jW>TK5G?Vr5i*Oh7PJ$l12HhM3pPC|Nh&ipRkc?*j<<}h{V-0g4Y(V$^t8!14zgycZaL{Nu&lnd0J&f;i#ZIiXtXgi>bI-29JhP0emDZIv7;ljY_eOb)wtO#>o~Qw-ZC62#j;YcLak-D@36nBoiVvI$u9G<9JIl)3n>A%|Fo*Npsho;9l0d47aaGqtC#>H{<#LO0j#~GL^bcN)vfq6l&sj9m@vFEfViEgg0R7{@i^SH=9#v#1hq6W@wi$r1+<i^TD8cu8Z_Cn1+)P&a5z9Ufi_Ssny~4tI=W`A^sizre6~oroVBdEsWt^AT(jREK{p66U9lCjH?9|@)Fa@tR4%r)0zL^Vle3^N3NYWTxuo_jm^%-+el+|w_PLfaU@%0w6}PFjR61?8-M4wSX)z2r@+KQ32e{%aMK$NRPPjj-j<iHH3a>i4leEsa8L)`3)3+x$KeVQ|o3CIjPA=po%DdDr@jcNwUpzvxQn&T9;<{wEUAgA2?<)4O^|C^!>^uuQ9=T6461NIAkUJDQ95O<#iZQ`4!Y$;Q4zujCLaZ$<`6?H%urwC7(<~%7^E4B<yEU}5(lkW54YtE5rZDC)pROLM4lrE3massy+AM83j<nY?;<F*9j<DM?2RD(e*fp25sW=q26+31n0yOI{k~T0XMl!%O36&_hF}cmJNHyTJt1~UUr6}LEVLE%btuzg+dLbjKBQ=Y$Su`!RM7v78__=R1f3qaIPp5yp@go7ZH?`L)=PnB*=eX!PU9oqvBsI=7j<|riBro(SF(jg_RX5kM%eZc=;5KTm>M|=bEU?(Lt~FFPhdOQ>!7MK|xwE{rh%|n(Av7Q_fG>?V9<=c^FfjJ6s5MeHJT`JS(K?B;5iv<Jz^>x25xU(cZ#I6lPO#y&ttjIh)v+14Q#LL(LN#DC2ChD;tuPcY1~j`k#I}pJU^w+FwKRdV;VAJd3^QFVV5?XxL$&lU1Gt*5ytDQ)4z)5MKe-yQI;}~qk1-iAgE>g7f;87HsIdDa*D%|-w=RP-6Rsbv47eY(ZZ(ZI`mF6L#xMIe_#_c5k+QcYu(h$ZJh4WobS=a+)gZ1TmM#&pTdu&c)iW|WF1fF+FE}l;8nB1DsI|$a>9XFm%d9ReII{q(`>sv1iz=I?Qm%R^616rm{5gZTNU};P<1@k$r!vGQ3a_}Zy*Y<Dcsb#<X}6)GU@J?od9++H8?q9xM>MTDC9&46*tBdijjW9>5f|$;vM&6dv$1_CXe&OnB&g_`?Xe3geJ*Y}4zPr**ETN~_&5wQoHe2`TDY(^;W*>3a2+e9`7<9Zsx)LaA2C*~b+To%9<?^LFgXgd;;fIY%b|z4xG`2T6S?@http7A39-$wPp-1L$g!ug?Kr}?NGu67b~afp9HfFUIl9lc$FGXFRxHw~)wl~XQne(m!LV|?9Vrs5d$?D(S1xU}&N6bW47aVfkuhL2-Zq*ynY1dkx-d;J4z;g1zBe1NS~ZHYOSb;3nKYC-P`j8g(XYU^%(m6GLNzb3f2zzfu(#4EdNBGqEgNDrzpsO~Vl|JX<1Vu@gFJ*U5;GV$wzb@~M6Y=`FF7MNldZEZH?k`-MmR92H?(p!1vlV2jXQ}N2r#j*uP*|yCp4@yMXvQQfiUTsXR8S^qA@u<fwma5V=|_&pS0w#7`PX<q%bWq-MD!vjw!o1$1FQ2?yu}6z&A*-2{&u0#I2q$tTui$KQ#BT$}#3D$1e=A06A|r!>#cyBseEJTsv+tn6m9UYOv$AF}0&EpfCqAG_`uRw6zVlg){oF%%-F>G^r>kk+bKiqB0h+MKKID&n79l0X59G$~rl=ovf9#+_AVfSu52thcnJ4mAD8o2DURRK&$F9M=%gHSgaB<7`4+dpfp^z%(8$aqB8`k!ncRA1F<|Xm@$U2dN}Mb$TNXDMLU(Rm^XntW-~~vkEkfKX0>%O6DEADOf-QuqdiHjdbIsBfH%lD95`yVq_N+oL@Gb8XsF?|z%VQ|zqk7_WV@^}-!AgB$hRf0(zZn}jV%wfWVE}iNvy-9<ts)Z*05ADM6}R0pE0#HF|hzOJ-1LW%{joWj-&vgmawk7axjxEKQX8*k~svrSS8T16tY^e;<sC|Y_;((jXHNTx437pOD^aq=(iEA*SB6b7B{7|sW11lCN^F!v@X25__TVpsjtttU^k4dU@<AL(KWN5{<!tDzpu$Oy0V-&e6aDRWVKASM6D*ZytZ+#eJ;_khP5*`0<2%NlryoozprdIjw&RptT#^?+N>urJ2(|BJ-J_<q___`1F+q&Ca!5H_%nK}JvjX`%QlU(;IqB8cCm;w6tuoE)3HvphBaKFskor6?zus<EIPRxP&BHpv^*d-+qAN<gc-861+GUhP%h&gq%~SN0606Sm9<(iH?<fx;j-1Y;;n@<ajr<VNH?`OIJph1Hm?{m)Tw|kdNQ3io-K1a;kxxR%e0iT)-2mKXu1a}u`$myftIN-4>?OZmbpi<F0~&qvbcM?-mtwcASj8d<2G5aSGl#c7c%Lz3bkB2uC@%Yf3_yMQMA{iO}KO-`myq(jWZmv%rZQ<W3Du{3N0xzx3;jT%eJC2RkTbgm9Z}{%eB+1k+>MBCNd%*#<sdI2sm=G(4_gU;jwJDQLj0(o-2DY&NFAOq%!I-ZnQr&+Az>GODs<^&arr~A~6xIG$zC<=QNzN1veu!0I*pq{-g;p>@=Y%gf)h(8ZiSb>ntR;W39lkaIpEQSt4^V?<~MF%PzmLW;CKMnzw2zrzhMoj<@MH>@@+YZ8R7z!?x`)X1L$5DmDl(+pl4{EHiAlf;sY}2r{j*VXeNj6gu}ZKQ{9t`#Ex|TD9S>K`!jLLAt}ZjI+foJ}C?|R-#d}Hm%sO7P`^8yearM#v$IcWwq(1;Wzs@#Wk8QL%C=(=_+(G=QZRlfG>rztfv?@`7-UU04gG)XE>s=wlz|(mbQDdY(2xa4>3QsTsIW56TFtVyD(s;jV)m`mAUq{J2fM)1~nqIc)XG^eK=OQU$CAzN3Cr(iLB?WL^KvO7`VBy5je0lH8d5qM5)THX}NJY4=o(1<tl`;J2TxZSu~_Aim{q5&$$IAIy03wI<VU?7PnKYd@|!OK(t3U_AiJr4Kkj$+$205Br#jCbhOShWiX(&B{$Qh_cUEHjJJENIy6JBqp(~t?<?CasI(z6E4Q?@3@H$@-Ysmn;<rVxw=WwffifVn_O}5ju(8)Tc{AHI1Gs~*va-!J0=S|vz%kyWrLhL5y0=3jMK^x5sxOSPkh2UeKQeBy-?A;c5~}bbay6Z|t}@oKjWuktzp|*H4<2|q%rgL=y}P(JGdA!wNjEMrtgf}PU@q0QwyYqsmA10D39+Uwy0MTh-KSeB+&K^~ma$baA~qX1%(m9FfU!R~wYAJC9<)6)=($|8H>Sm^WVRr%L9s3}6}qysSh^v#4>|}p>^SYRX*8ZRp0yb;wJ*=FFEG}%gfeuv6uQ+p#k7mKO}81WuebfFUno|xQ#G)*B`nsgTdR6DATo%whc&LUd^FWH`m<%V%CZ@^1vDMEDJ!3}jIbrK^f{0<yBfJF0Jt-=ZY&-wCp#S|PPA;WH8@l`#59~W{-a(sATBkvRIp#G;k36lakMn8S2z|ne=;haG&2q_y|==!3@z_5r>gHIK`1mTI5e2CK`m&eT{%=ZbuyZ`iLfx9#xzwlB{vVdj<AdyKsYruO(bo!Pq{@l=sioaEiBP6kGV@UbhJCO`88!I@V9X`<1eNz-mTg-k33el)vuZ`{iGf`=_SIo$2mu^2s7ibCb(KPsw`bG>nu+loVrdoqOmZskvm?hK{ZUQ?>a0lvL%u-XFSI*t+6PwC^sHAW;pD%K(d{xm9j@U@V3pTQlj~;tF8wvXtmj@^{whN)HRqk;WzQ6jx=$xud~vr@3>8^$T!k6e>W1iT`MTMpQ!~f<GALmOS6tKi7c%GCbhJyTeJ7Fd$>|9ZK`E3=(*0YWV9PA#wZoHHn<+Q_NlxyZ>_*G6+3jbG%%927Apd&@;v>t*t3Eu#<6ImUM?{$V6|N`7PKfV3@{J0IJho0__W}xpsWn9_&58o)1%cmxV5UV1}&DhrZF5i{j@x?S}ahirnRx6*)-cT(5gr<4z-1~q%(r8^Rv}AUbGxEH!Yem+O1cz-?L0ANV7?_r!)Mr+PO3=%{K2h5iw3RP&W>w_ArXI4>+JW;V|GZcC(4LzB0h89Htz!x3K%F>#0DlW17scpDa=|KC4SEKD24N54OBA9;=qF)3BtUg}KqSOEfq&7`S#eRJV*cj=gR#K(Rrz`LaebWxUlXK{;Ni=eAL}TeKjx!L_HQ1G5n_POR&(bG#3@e!0adC$!45L$`6cIlbGo|G4WUi!z9}WiN><4!MUmKqy`-e7MlLhqj%$;xg;3DKC<<^)=fs?YLex7q)IMe6~n6|16EQLNO^5D>aX_iL4d3UN|nZ7Bm^TjJfbU(=IExxv8xrZX)Y6DX<f)@u@|#-7Wws8MN6t!YxIzW2Y@POQQv-AUIpG<Dbf^pR$KAa5`Ny1~U|_j<iWK#xzwTbTy~BGO)8Y1}X$Jt0!$L$UAJc6{K0MnXy+lSveTA)3CHC#yV3dOgM@pwXg{%!!*CG%rrzc;xyZ|3olPKs5>ycZ82Y_7%fjPxw(ln6s!X`Xglk*S|#hdIHw&nR<Y+AU^!PU-7GjHzq0=%MY9y8`8&I>{V=vM=)C+jU^aUzw749tjk3Tq)Gi>Wj52RE&o_Fqmm)Q{12Y#fhCTbXS~3hNJ~ZnWVz(@~yfy%@G&gFnRU;oXel%S(jWyY{gfpi#bU6C0-z0abH96xnOEs#kk}xbWu`qU`*qwBzjG#g?pEfG76SHx!e=!;_qd2-T2R6j0JvtGr$~cz0h&MJammz#2!nB<?6)2B10XP`CQ?)a#xHV9&ttFT_q_&i_1~f7-$u(pzcs2_-4m!cGsI|H|ptO`NZ8n`Sg0+h*->vyHWGUn;Ksmj&4K_o#cq9O{A+2_oi7?$YtRE_{$t{$woUydB$*3u{XEd!WIJLJnMlDUP_%<vufwSASPPktyg(=3kRJE43D>U&X{iMIK@vd|*#jd2Oi>z!ZlC(H7!Lh3rCZHrQrYK`9C8A&@K)C5NOS53GS-0;sx~)hpaJIdyz%9`wWG{uUMJs@`+P2}eajlj(8Mm7;7O>5%A|zNb?6Q)&<~1`k%C3kjfVH2Z>@Zd&=eArjBsr(DcQ8~fS1vl0b*u?8PA(&}c($lFsWoo25->$KaI-qE5Ty+y+Ost@MYWN&FEnkp47mX<sW@FU46q%vuQld4o3OYyT)QhUQ?^Yua<v7y1u;^sM6{o+q`Igo6Sc#!LNWv~Kre8$RyN11E4B`?5IA7FU$tzoi#32Oxiz4%OE4cSWwg4sNH7ewEVU0ZAh=mJ54{_+AhUlmV7ZB{*E1!n#<fnda4_PpVKvh>Gc&}v12?g!mAI9tr?<<e?zZN+lDCVtLACO@R<SfTqbv_LZ!py@{xiR=g^A>?y)aQbC@`uy#3xNSMl}>K?lns+XEGPIRw>sp)3|3cIW~qmx;Sbut1~k+pej17urRf?z$(cw+BMm@HL!3neKqZsdZ$FD11x1Q(KJT2|1(K2c`iz<nY9+M=rHs&{<v<oY%Nl<PCFs7usE}`udp90y*Vf`^EfLt#-4(=B_;<kdM_KaRWll}lq#{Zf3v|eX0k9fim=+N&9f9UEH!s6LNtFgv^lW2N3#knP_9}uQL4?ZX)nFBr8OWjShy&--?GXmZ?H78La@R!#kGX64z4ApXsn8>DX?m-{w3<J>ak-bvaD9J1UM|Q!#HK4t*A7uzAt2;O&A`syRexlY^|m;2{te=d9oxV*)!}a#i-t~6t-5hRi&dQoU&uKsWh3hBDAoyjwpLG3po6%A*r>lDKU;J$)|Cl>aYE=v$S=vGpY_Mlq;FGI;w~>k2CqH>M|#^W-a6#cd-_;?Wv`;F)~^#2C2`p@fT<{c{bH8y)k~FNVdbKN;EgJ>ak#`1SChV-KC5qBCoEpA1ooXwl9h&7%pg}6R}q^R<IMX39;%j!Zb6bS~+R6NHN{9oGyhe3^6+|F)CZLRH)&xr!7UWWUPL*Y_V!E4L2M&_bjfm`llAEHL&Y3A+o(PkgPVahpP*>ohfXvM6^mTY^+eLxuwo9cCewa#<5TupeV>Q<0SE=@v3(&G&A}#*QWZa50@V-E-aI@zAkkzn<4@=Dk(0cRkQy#Vy*ckEjBf-SUD9mEUewQQZQjOF|ru5NwzhxCZ(A$t*&e}04Pr?KDFGnUbKNS2(=QVCp2X&=r=<#_%x|4C$h$}ySCvrvo0_(;5HVkle8`}$~8N*Yqf+h95MwXg|bSq{xoAY$F8xnL#!h;T{gKh(X?SMsvl3auQpz|2)I)#K{q9~88MJEHMs_~v9SoS?mB-r-YSu;Vle0<$uJzXL$Lq0)-V{a1G8l{iz$$+4l&3nEwQH`kgzW=uDUWX2P;gh;x(ExQn3!aM6+Tu5V|<9AFWs*EiqiM^tj<79WX*MK`$A&9W0kLb0-G4$u)2>H9CYfqc+PX7c`SFNiKXc;IAvWaHtcqGAXSz9I}lri!jToJ060i2rZl}ezLx__9>7s95+=i9x+R;_LxmCj3Q^WdMn&CfH6L=$23NsP8o8wq$fZ!cC5dwtSg$ZySP*~7chb~iZ<-Bpfo-v9x_HQ;VC4y#4<=MrLMoUbv5oYPMV3aAhn>j3AQh&7pz0FH7#VQNwR;je=g&%YBInstTNm%O)*BWE-s|B0yZTxgD7n-elI(&yf6c}*0z<Uy0#K1G^yOK+%;>g^R>9J`#3c*M64#U6Sf|*Vl+QC2`erwdZG*`S(v)0=&0eOgE3mQV=NRjj<No-e>9yj1UD=%DKeC>6D997v!Lj(R5NL*K{V|y!Yv=K=C<uKBCO#oNwE2@E-)=HaUdERS)y;XgQd!=F|(_-BD5ng53))#in8;u!8NM1ATM;W__i-FLA8N1N-U5mK(Y_BU9oAc@2JzWt*|Su9j>6DBeZU>UbFGGlrG6QVI)g5_c#x*DzZx<PPs*^B{kI><+U>`(=ZXWdpI^R!?QUrg|J+#akCn?_Oj-+doqBmKegwmy0CLHG_?+`S*n1sSTJ6(W3g*2y)wlu137{=Jho6GMX{N)@h}!KnKiU16|OTcZ8a*cK(aC{IyUJncCkG%oU)O%%``4GmZfK%qp*1`PO%~`wljFLt2R!t9T<JMh%#6sL$qqP<+R~6JhPamZnl3kl`YvU8L|<t3?oi4%(NUhyC^ZX3odmtK{e(vFPtbZ=QU0(hc^B&3AZXJ;Vum^$*zT^1fe0cuQ2ztoGQ6E-74NOnH4#)p|C$O$uML%J}}m($|gV}ST;hj`?Z)XcR1Rl)HmU=r?qG>oG8GxySnK$3a)##={Cx$@~MxkKCrT|wlz?-*fcpWqcWQ|;4j`dqBT1!@hzP+j3~aY6fG?%+cc#x+_kW=X*LC~l`3bcW2Jl<p(>TFORf?uDYOYOl&rp_k~C?h*s^%CkT8?9EjI_VZZu9R`KU)CMlvZeRWO^i$FcFJ2B;x4JF^!s*)sAs(J_56(6RNi__zMHoUMtd>YKH+QZkw`KP4}$Xf+8p|0wqyJCigpp0F4(SU7XEaWhaXbfZTr+pxx_LoH1((zSB0lQ#{ifH#e<Nid5hohl44J~D%>vmyAkO|5XL<ELhz0V~Kcpe4_&r7%@7+Ojb;-!P)AC?>M7I47De1~CY&9WEg(w=q|*2p^}Xp0x9=xGMrKvM3BJSg>NJD=|YZ$FJZdXsT*1qBN$lBQ&ZgPqbb!0kdB-0kopAkT2LSr=kxnxus1miL$S;NT_(R-?6`_LN3FtXRNCuFRYHVz^`<!iZC^_MXjHxdadoPeXgu2ZmkHkULaN|UoZeEBr#X5y)hvv(=2x?BP=em88K_I>8F=8>!dC+iLGy{K(1dekS>fYZ>TJ-;jp(c@+rYA?y)|wm9o2~0I^Uiq_Kyrb*w%t>954Bog-HTj4=(gzb2q77d9IycQl$PXDErSI53%{>nV*c8?n}}mM@JcjWfM5E-v%339dXbh@!_K@-2NT5i6gqF|^aRB{k!!1hvI5fh|ZeS~6*-jWx3>qqP02nJY)FUZwx9GqRYaKsPfqJ~K)*inBAO2B`M2!LwtkFtI2xWUM<ej495rh_MWxYP6cRlrB*uNH}D$oUSz~O)g_G&8;am1uRjma;+gLY^?yUs<BTme<`Uh?xpOcjj&#`>=~G;2QUCEa4<`?1udp2U$2ijNv>rvWH0Tpi?ty)o2>;YW3ZbR-Y##jHZdhKk2M!9?J)+ntuQ+%<h0nRH!aUHgDh3E8ZkbptgLgeLbY_T`K&Cji?l_wys>d9m@VNjH#J|7=C9$fys{%Ot+9S3f3|zH;xZSsOEDuY)G$x6@HKTc8?$pV3@;HW-ZQDKAhzMLE3vYz!m1{<12AwZTdx%{G`NDLW;I7N!!$)Og156ZhObC81-f~-7N*y(bu<bw(=FDsb(m2sMlFRhZnIdh{JL>08Z;rX6Sko&(=w7RJ{>nENHHufMz?pdfi<Ho`L=hZ!6j@h_pYU}L@=MNF{vFf2{dW8BD9q=95}wPNU;yFcQj-;546ZKhc-zrS-A`?1hc3rfG0ID8nYU-k0wYi)UlGOxU;G+A}h9-gf%v>`7oI@SDaKOh&CCfe6E)-Ml7K#D>1>YAuJE5MI$LPLa(c+BruCHo+&J_VXmSm#ico|NG>>~3N6tvhA^=-H=}Sa#j_)@fiQ0*YqK(^8#Na)A+S*`A~5tUdoawmZKz8!>M^LS<Ep$cvn;(R5+({Uf;5LHg0pC?v9J3nA*dX%F0_L%pe=o^Iwef0?5bR>wJ?1yfwZ}#hOFZi39Z(qTd`R#-YkqX*tL}?C@wQIL$uGUIxpZYqpW7I;4(lY%O!v<&oeZz@h*`tqb+x@S*buVtg6o`<E&RH;jAhzE2AtaZlt!apBoMw{jtNab1APbGaT2l<Sikx6SA+SqB3DLJ+H2-ShXLkt1Tud0y1u#bg|1bd^GSbpqx7{@TWYl;jP;<Ffa%tz%!#TJ1@_+`JiE}9V(+E*s;<Y^|CQB2P}`WGAdXuUooz%lqgy$0W=e@U#nBAs<Z*DlBuUKO|VU|hbYvlyf9)mA)o%R8!@}3LNshJ$*l*povR@sK`ywhgRHi<WiM4I8?r+=v#&6z`l$@3Ppwz0{;~5ZJTOcq8LtpBY_LnTGqS6(XDbc2GbxF+O*3UIqc{~YsIdyEEViq!coR$|s;E}2C@h&QMlS9&qaY)sp|h7U7_S<*Vwo&5NGhALUbTBPu_%l*DJj7sVy-qdL$dv-?X4Fo^ek<urLpg*KsOJR+$^s#Q#hD1Gcaj2UAMxri7>FW$|%_)nJO)|W2u`lRxOsPezE&0&#@A&uO?uZFfxOwM>MJ^L@>rCC9WwnODeG{v#`LUJg^G0TQl0J|0nh*qNdR&)US-MWwAsp@GxC6(K9J9)h|6ULa?JVudpVpD5~tNV=V_TzAWA&@G)I5Wu!<nXQ>yg(Js=iovq}p6*irrAS9KpLoU*&a;l82?k@nWr7+K_WUwruk*rCw{;e*wRx$&t8JoSa;;<gAcDJ-G$E@2hw=T9MUoO)m*sVn_akBQad>k{a?=3eVimu76$Eo!*uc>Pt)G)j$fiIJ!J)tuk@3H1H;iWz$U!{Gq;V$*8wXYbg7bu1>zBOgBZ5WKIMY1Qc*DA&@L>vPaGo^zlN3aMm53!G}gE1~8Ppu!T3^F&a)hrz+)3KK`e6C`inKCjdCoti!n=u<K8?juigD*+3Y_Z-l6|w6pPBY>asj%%K{;yRk<Fo6q0IlAy6tMCpKph{dBc_X-MWB};HZUbD9586J5+!h}N3UC=OD^vy#;C_G<EpPI_p*?#=BCswYBV0JE}eI?0I=gTV6IOy(;>K+i7K9~R<RDS8=hM#KQKY5<SweFYB2mSWT7{p<0i)@{Gn#988MqJ1u*0(Tdkrd%rX)!X|I(m)-<55!ZA82aU|p_=cfp!k0x|0AS^esYBl^Xa-|n5)v7`>hOFwYU91%yQZ1w@WG$E_7bRgb-mIvpK`yVcu`H9Y=%==>0yA+j^eO)^T`85UurSr4Wvw%?fwDRk3@;5V7Omc^9WoFyOt4R@VXA*93@<1yf(mjnKQa|8ZK=R0sI0rG<t>}Az$;_06tZ<FeJoidN;0jm-zvGWzO{g=qA<>@z9~1XD5gfFn<2BNL!_szg)Vv}lPZ&uNvf<Z0WiEWnz1-2+OmzRH!_$nwVk3bOD9yQ`?0*RW-zRuTr>1Epp{%LaWrTqNTm@j#w^e=8ZoP|AFLBAgf9!Qt{DU^d^Kvc7&c+887{A-J2LLE6{%dYZ!JDIlq-RuYAfw6eXlvIN2Ii`pD&%JTew=Syr;CMy)#*@J1=LjAGApzUa;pc87>kn<PaOL0xZfj!7q(6Y_CnQaI_b(gdQrhho`SEs4;ajt}wVWt1c0wl`>MSZL(vk6DcV%>a%Sxk}5^0Pbk_cbgZ4Q?lIymXRIqR<0~|<JF~kW&$J-53$W?2C?Ny0{4|3tYcapEVXpwTBCiFo5igjmqB0OIOtyqEXRXRHG_;g5TeLf_J~eqNmM=xE-XY(xmnn-ds;rbKz^s3-f-MCiz9L+(`>7)@sIHc?)GZq>&zwfB2Cf@245pZ_(5b(qSEmoG+B5E@`Ys?dK_&aCM=Y5zhA<;86{_?apRG2o!l@*z{4xcnxGcl0A*ib?yRXQs3aMhS#4ceijWQ>!yQ@~NizDf+exfxc;V14e+p`5N1t!$6ZL9*d{j5bRp|KII?6AWyXs<f3x~$ZggR5?(%Ov-zrYgj)^fPBKyR)<-kS%$o1Ec#X$+E<(Y_J$EII;#bMljqg1SB%1iLJdX?JPwnUZ6R#10+MUjjK;E$0$v-HK!k-LZrv6GcYPFk}-`aF|1gug02IynkRp=zaujsb0{^g1u$AHlCJVCUo)_zjVDGis2|rR`K?|p9W>%Dd#toD5uKJSt}BW!VX(|7n>2Q=ZK#c^Z!t?T{wy}6wX9U6d@6gg>nL}lmoTWUmn~E>p)bKPmaqphjJ0<!pROXTA*q`u_p6&NKq62oH#3kg`l~&zZZcvrlB2Ax;;}0(Eid9N-8FcygRf$=(K0lzvM^I9(k`E*5GO9H_9WseB(P{P#WF^zF0cx+K&q^-lBe=7(JB?OTB~xjIwps(9x4Mb7NlLLoi)a=$}dW)+cjV*1TCH}Uoi48U@9CT^{U>ib+L~rfhYl-MzSogmLMpw$S>e8g)00mA+QNFT&u9Kx*iLyBCKe!fUKpg;4$Vb-z}oBPBVBihc4t1u`!yf?lY#WHKK7GJF?_5c`}<a?Wl^P;wzx6|E`Rv$*3(Rg*9F&jV6$z2CecaF0V{3_$9`qzA!?t!!cy5W~`H_rl>wG*CH;bu%<(*MzUY8#j8&+5UwPscrhw4B`<q1N3a5|{xJwF0xtHY4kte?YA;5VJ+Z?q1g?=65};V5sxGCn*ef+GMJx!g%B$}my09WM?Jj$tbg%O<EiL=6rz`%c3$Q+{39U7)$gH8SIj=RSeKFWGFQa=ZPALMb%AM)0VJso80w%Jsr6_MLMlPJJlrwEANUqYMxvrz8Tev+Y6fj#NzcT8o7Bb4Pl_h2`0wzeG0yC^Mj3m(@^s{9(maP0OsjR4^L91^ryD4_92QyPJs;}ZRKOBTG3!RIle4+>~m#yP5JhXN(tg5ahS2C-WD6l^_Jt(~(G_tub(zE<D1v1Sga4iZlUM(pu7d85;t1=$0S27zTC9?M^m@crUhA+P^8LQT?%cLwePPsHNn6?A1Q?Lm)moly^D>Y>#<}9kH+AO3ba4Tz~8aPfa2`<qxoHQ0To;nq|<Tc{8!Zl$xM6>`lMYnb|uru>9V6+vsMmE~AOE?R-U^i?y@HWda126<Q3OdoZvba69e>ViSKe)s+nJ~~R3pZdm2{<vh61h^e6Skc+sk9Ne+%vefLb$uQ;5fLqy0{0mzplM51Gu)eE4Csx!MCnBLAh4AkT!(1D>!C20XFk98Mpj2^tHn<b2n?a{<tHz13AsM(l~p!S+-m-Dz+A}HaCm5Yq+kr8Z`U1Otr4LAhh?fVx0'
+SYLLABLE_WORDS = 'c-maOTax3p)-?LAiPSjgYS_khb;GA^Zil{?9TG{AEM6o7l+>lspUhk!RsBau$OH%iAg&AdLveJm-5rXmb8`k4K?bSgG3e=dEDdF8?Ds`SOl~op8neCxs8gsHz+45I#oA4U@K(fOBZ;i#+p#O93A3p$S+~M!p4LZ;hngBH2u^V<#xT1T6G^1@D5bgiacsz9`FOYl!(U$chg(poe8JPYtQOa7gs!;J03XoIB67!v$<@H2D;|BZ5!!fb(gGO6c>;v!Td#m+mP8kSDk|U1%g;JKjP4)@wvZmnv8W#;A1V3S7f%NNs-j{5s)L&eRhTY^*-ws6f7T^xud&##$WN~t*qDg;n9AK4y4T-#%m9qIs^iC39U{-IC<A?b)rB+Ef&V$&M_0EEKOatfh1tYc_~q5V*P@>nWQ8Vm{vrb(kyTcrkQgP4P0=<)CPlTBhd03Wdts_90|9k0GBWCdUe#a5W@3cYe64mP@`$jQksnDKzFNEaP&Rn-<#(ib-MPq5uluHis)VYiKH6v0(;B)u9G&4s8N`qV=jdDpXutf0u-13iAX1PuUF#U4rVUib1zEgkW>*+^c--K#7iD?}wYV<6`b3LSnsg}^UyRL98U_bB4J9>Pm;ru;&nKnJDV!Iov01usZ98hBA5az(SwM6}xIO=*;iFXW`vr9Uw7A%XGG;o5^ZaBlpG-m9Mz6FDG6<0lwaV;m^v5#wvzf!Ma$J!8#&J(=NXWzpb9*fkKDS3k)l1jI9*NeL4V8XmQW7)qbJ60HyW+2_i;UE+xQ@xgayOo!C>o$584jo>JhC%mkBImCYVi0HU&D#MMm!vRjkJ);y2T@#qOS7r9mQWS;srh!!s!GU8&-fG)nFqXA5BavuMF5vK@ToPWh!H)k4|d3G>(4p9rGr=(Q;Bf)3fCFOQ-jjffbuym^=KPf&H;7-i!DD!QxP$=nd`|W<=BQQOpIZ*J3QJmKyQZ&`hqU=2)N(ZbW8PC?N3qs%K6QoL>Y}q3R86u8T()Wx4zp1?Jx?c@<Rt#=5vrTQ_VGIxyEGZc&lsGKgHzdDg#~=q2~V^?;Laq8B1J6H%$F;EnA;YB3%7Ev-Ao0>xot2j!Wu#rt%w4Yk$uV9_t#*C(^Lt`-8J0^lo0hmpyOg<omUx2Fj)*6;TR^2Mr_O!QpMT`{6boaF1+AYy4UI>i&9WI-I)I0(|6eUeM(y<q@e`TnIt3$-jXOD!8jkVOf%G|@??;!6@HwPs^E`MEC{&t<y$l=u~BM-?7b-s2td%o=UnH+1>KrNM%4-hah^LM~yUK`1ZhGH&EWW*@Y1^vrqyl(oe(XJ)?7>?{Y4EWb>;uV_raqCTA*vH?Mr@Z?5D0YH|lripTm)bm5g^sq_H*OONiOejKn_3Vx-Btxd{6waf<d5%E=328v1u@QaArD2o_r0tM1T(PhQ_@w##$n19^9z@1q<!1Vhe}qIs+BK{@rhP!IjrS0knZ--B)_icRkQdKVJR{1NHPg<D*177=O4&I#{qx%B&vit5L2wzHB1x{HQBU}ub&uvh?w$rj(%d?edFIwK%-s5L8H>bJB3~R!7WrE<?fKzz8*Y5TPg2<|QDq2bwJ5XI5c7;y*FTykt3_wX8qBe1b5Nz~o71B7o6|i9VzK;)ihQ0Kk@M1dHxm6R7S}qn#>x4`xAqN26b7TlOyU5!ggUe6(6&wboTujH=V#Johf8zohj)sYy}o+SIvTJbDqcp^-2pKg7_9*fDXkz;Q9XxpmcoW1l#esSgg<x1rBFT>(C0s2`6s(HqaWZhN_S!ozH~9vesNDGTbc7!c=;#l!AnTWQnYzN<z00WC!d_JUEZ3bwX~$Isxh*3D65sCTFLZ7mCEH39h1%9nx8bxm((KGR>ABiEj)qXMnPmFGU_AC2}C5R1IzeKHmS0Xhnq)(et>|9ua8G&iC8(4N259x(_XAu_V_kY&k7?MU0k)v2eE>X+pwvRHQQW(GFz;#o(*4YOOw<@^oB$Rs`R(LI?F#aFkpFz?H(~5u4AB?FKW37L8O6j#dwU$uvF=_PZvE;3zDZ$W|C$>y{1nekT^wRs>D(4Z=5WclNEOeNh1^XfZ9rNgG!6y0<p=Ejp4Wu!OVybSESS~Rn~xdEX<GTck~T&Y>WZ2lYzpNnl7+aM}B5Qg}UmXC{^}LRgVmqB&Q}fT47FIBPI8ml#!v(HMAlWDp1Y-Lshj>!dG7e?4}h7T|YH2iH4UxGR_U<!bMSt4orPjGqN(KUrJ%it0`U85iqPtO2ntEp<-bEW0A2Ox-$8&Y_jwx&b;>2!CG$Pmu^L;irbLy8cQOm%Gg|qdFGqH5p8H1=LcT>8?wjWs20$gt6o?ZNRBb?jg=&S{}=xsy94TvD@+h0*J>Cg`(CT15A%xZLzkkiVbp!rw4ZcoeS@S%FHn(5re^wDdle1CWMs4lZmyb@s5Z&e7&1=@bwOQb1`89=ur<Q)(vkvPZ)U4K(RQ<uT?sLh#3v|SfQJ8gWH0hiQZhuTF6l|j8p8^A<~fq2p$J{J$;KlxVS{jOOD3Vf&&|eEPM<tw4Tl`c_i&B%OLz63`OEg?(*sbxIk&z1VvPnx@rPQo5%9gs#YL91YjiAl2jp5MO}cnXr33s%6^CMVD3`8L<w$1L#dQfs#V^FZfFh`5LF}P_8rq1q1KJ-RZ!=#ZTiwt?K(v7WY};?HhQxW8$xQCLHL+-w%wkM0Gcps8a&hy;!>hT>{@tKs5iraKfV=D2ZMrupOwEeSRmQBB2foCT0|P%iBv<umQGxA?s;oLB@JBI7MeTan!<7&8Hjo)UtQFs*Cv->S+wIf`{9tSLA*pd6*_l9ue(a0dRHoDZ19jD|c%bu9WJp4m>PK~T)?0kIcs%%b=7f#XzfI#mb3O?2^>Ha<$@h_*yI=6e@qcsC?~aET)CL)R`ns{@$zZoApe>G65Ft?OhAL{WA>+TqC?!!frJ~d3!RG$v{N_5?1AZLekRbu=p`$ES9i>m?E_P6wk>!ph%!YHwF0MX|ETPog!?{jR#=gt3XlggeO(Xp3gL}}$uJE+oMSh2`)gd$@ba>Y5&Az362y@Ag^CMqY559E_Cc3=*M)Y>~)Rd#CbPXA!<rvM89nF;3_1UO#wz7m-?bVT;$gAvog?>~fKC(}?*%;9}E+Q67LX?Hf{QP9?M$__%rj?6K<^#$-+FvqsxM+Jio&#X6(T^bncpRUMFF|l`3=r9~7<=xi`(OH`Q8dp(V}OF{6vi3J6d|E4ieyxUQ6Diw)Csg2TF7erf(!d04eE#^#IS?HNOUd}_MFHZy7wEYHzv<k+HPF$G^nXZS#1w~RzNaKE49~+>FuEz8>Vy&z7~X9L5u7HnX{tqvC*)aD$!$lRC=~pHU@?fb<RKH9CgiMUTEyRQ6)Yw`R4BRenNe7BeJ?BdR7!bD@14_4zr;$*>X^p%ATTY0%6W_7vq->EbK<QgIG4YR*Kx~)E!E>3KqsX(~*dpFPTpt0i7=z=$(fu1A(;7#7^ih8mc}v#qnGsm$^fw%+jDtqhAVa8OrA1A@Sqs*l^ScWIiHSpk@YV$Bn8-;?<e$g@JFD$KJ__68#NfbS*m&q$!N9A4T!jl@YLf($N`+V^kPQS92VXIMA>TWk0W|#~e1`r#E`5$*&OwCnRMtkPQ$l8Cfe!EA{h}wWP=Z?`03M=IBll-q#y(q^-tefODXP2BHCmj0_ZNoRO}&uDGF*rdO^D=UcNP{q}Xy^YzBN2+;(H5?zOQf~CH-kMG&A5;|r0#=o=tyZ&9S6WSHczIh9+e3%)TeN-wF%noDwKgiN<I55;B@<Eh0V{r;I^BlV42dgz#W*&_vAEKT!HI10+|GhSHeQf)3GN!7Vou-rHaBCxt3K8%c(68~Ld(H;TpQyY#dxjeJTgB}dEMT_=vNv$wlz<tsM6IyTb*Yferks4`Dbsx73e;?t-S!$jj{cz9pn7w&mAd9!ww=On-9#W0jp`|=T&$H)CUQLvZentZj;xr0sp}Q8IHD!C&tIv%H2Ux$q9Hz%lb$bwfmu(DZ&l24H3PxOKT(dPrRM-6!(;C*OIDc?%7HUxNAx-rHVS$FmItwnj=~(s-Lqz)XU#vB<@Sx`PT;6Yk!;PUsBS6<GHrm+bo9kI1Pv#V;$6=X;iF$0m`oU6Uk&C9s*ggdi&LY<4V{OX^AjSTiH*7w>2k&Q_|{zHVAWmjbVbFw3q80)$ndi2SxC|8WMLRtrFwKFA@kPi2|$O$_v#{j;tJEI<L7?XwbCM;D*B;mI{;ea43HH@@l>1|CI;Ar(?SYUMCQn_>4nHZ?7SU4Yk$>-{&v2y=0x>5G;06GqCx-uI38S*R@l-!=fh0sGU>dU%}=wGElR)#auk=Kf@)}1=`<(8ND=-?Z>6WHX1$IhKc90nu9mERL<a0Az#qqRs8grM=c|Hyz6aJqhO}DhJIAtL1heJ3U*7%;MIy0ez)+xMgkzFd;rLK98Y<+uW3X}=nr<3|vu_De3g2zJ+%$xCCHNNDJ^RErP&1*CMY@XbDY5eN(c-rnxjcsH$WbCWxl&q~iwnen=E?Nh+{~wfO%)jOc{7ShuLx#8)=3wnd*^sLFj2VUyan15mg*4T@;Nl5F&D-V^GC<Cq*CawZ6|Ldh3AkZjerD*imS!yj&Nm90hJkqCmVsGrs$<{g>;?T_p_$NAVV{og)4KiOi>@u;p<rY4O=}x?ZKLGWl2v}(qSYw!*!Au5MU!m{xjY4$-h^($Rr-kBcj}haz3_A=+l$=#-3gMQEsBt$Y3@#YnnT<o>5<zYjaq?9Ga9twWbKMyf^gveBCSb*L{1H`Hi(r_`#e3{Gc#(-mfA-c$gdz55<u9oiTT{Vo@y49<WChi>g6R6Y0Dc4(fD7n_?rXu`o;`==Hj0`9xo2E?dn^v(QY^M5--^=odLYp)YeV+g8wlbsj?kzjnoycx$=_d6)G6dgbf*ijVkSp+C)a15hM5QMDSAjPYZbGP&tf!C1H8z2Q`_WUnk+^Ye<Wk%{BYViH0#$+j~rU1avmy7IDOHn?j7M%27Exf<j_sg(@!nIf2l2}+&4caP?N&^y-rM@m?;Ip%YDh;Gj5i+0Eja^TLQMX=l){UKJPKb=VH7NwpO0iU>1fjV>1H>w|^=faPDCc>6EA!g<?>lUl}K?8-Yh+N!r<-<nh*u=(=MDrX#h+<Q)XUkGZG$m8TL1F@T^bcfXRY@@%>g*M&ne*sH{P~(hhPS4J49j;y4N<Tf^j!f>www&ZIw-VpQHhcQJv!qVSA7^wW<7b1VS$vLDwB9-&7;zinX*aQv=lUjjdgUvrM6idhj^PLj>l^$?GGET2m4rE+0RP0ycp&fADqz?KKv}fB|btn3Xd$y#K*oOmKFb1F)O83mP9oTeJtxjDl-ekmD2HR5zazt&F1#%6w!iK#*35CpuXMJN@;mIS-lUUYMk{q)gv?V)iVoRy$N-trym+!Kw}yxQ<uX~Fbr%})7^DZl*8*ljTc-w5{H!GxIlT{OOb!)Jxx%gu2tkRqR+bhXa1rmty!?@tfYY0b|e>uQ=sS3r@w@ngFco?VjO_$n${H^7k9qA$#_wFSuPr^5y-ct%8gsO485}+c!?Z-x`ry44avS&=BPd76$WB2uRc&lVwpJkaNGphJq6oe_UK2jw_Lq^MImL+xMDB8Dvk&hYu(I{E?}dp2yeF5X=BMKq|0o`ia_M%6UUlAadYw<Qj^iiAaZ>J2=dj9b1P&$`qMGfFcu_zxLg8A?YT&)3mhMYwwa~K?S`XV#YztIlj$j{1UhhXQfP$S#<18TiV8Ume=bP~EH+iqM;05H+0z*0%gEJb$%##Zid{5d%{5129(^U&KTm3}X3hMw&NQvRqAXP$WD6I$GAWSbQnWrhJfV`wASXzK@cGQ|<zlN0X5qq7Od8EE3sp;Eg4Z|BMWv_NQgJch*!D<PsY7q%C)SeI95F(@_?gq&+11Q7?81(y>O{Ro|7^3-B<9y@S8)xnFP#^>dA&5Bs2(r*@!$W2dcHbKsY}zbNe6LpF3L$pOSm(<mk{maE;-pQTsDC^ex$e2vRDvRs{nGmes^-$7>eFXElWoZqk2m?c9YG0urTezrC2(-Tq~#?ESxi-rZM8@jkK91!<YeuE3?&Z-0Vh<WUp*_vegL%tKsSZk=EaoaGABDm$8&Je>^&6iI~6L&pp%2CSi$ORV89E4`f{iGB?U1adx@fMhW^=o|3KBIoN8OgoTwTx1v)vMg4eao0TY6<dI5|N3I#rG%$OJeLyy4xsR4Ui!;!=NwP9oFjLV|{4=W1CDke-*@`=Qxs^~!9_l3a(38&HGsv`~WRme^Gs#5dE~Vn;7KN7G!o8ug8*)mxG`<kcKC72R^jY64V5s!iW>&>tS4AyBxs*g*O`|JnRZ*t2wj7kuEH763WM+o5g~uc#;<{F%qC9youJm&0&|^_tvq$w4)0by%^lOMhNKVy8^vJ86Tx)%XmQPmZKDtrSo}v1K{H6rBj;ukh$>yxdvRVrit<X_)CDBJ-bB?-dni-hO<~2{Jsx`56GvYSpH>Sunn#7jEGbL`WSaz?kY4=*YV^I~m*DnzTQYs9;;1A~-WG%Sg9Lmb2s-yt}`<XG$T&3LZDo!^7YpcvDB2<l6rOIVMmKU7anUkh5E6&-fS>Qljlru(N7z6~BHHF?o%Qt4ApD~+e)cg<NqBSCwThKRSwm{MS@z?J4SGd%%{p$)}yN7U+8co;7ETwQ-tacW$8%^S~H5FYEq({IGqmdFp_IekBljf<P)a;J-baWh}5Pefm;^mX(KARo3&dGYVn|^zG;bfHs4*4Q~lQDDa7Oq6}kmh}{kry)?AeaqLCc{Pw`nQDPC;?|>W?^7<BW5iE!^u+dy@2_w<49Uq(X6H>L!Nv8tXXYT=wW6`d0))shkkv>vui`P6y1s`lQE;cyKt_9<Yw>o6QjtDoO~gE6i0Rm$S12QIybjJdd`QD_V(I5D{5UZV;k!QSqmN5cMF|5kI>(hIS6{=K4<;B8YqtT&IEzZ=lZJ4J`-N-0R+L>o=_U<d{wkTjd6#}`#~el!boi=1rzn8Y<AZIKeC~a6MjSoP{GX1yg((@*yF5bW5@NCAeXS%6G)+VxtDV0_e(r5k$Y4E-58vydi|?sr7y6>hv22YAfWGAEE{Q_ENzsdbBv+0pAoOJ!b$@LeKf9cgtL^{)K;KO22iE}`gz6toX&<zDjT_fg*+3PViDqw;*qjNW64G8B|{o5R2nknF#KnYzB+5!tZiKHuqS5CTNn4KQL+F2kkiTa3Y(JZYUy8cvYXf{May@;q*94p#;R+B6&T|P>MI*u58=*m<hvXxta>I7bIyeBXOXE#Un?8mxG0Wn6mVg%>@l#)kiN1S*Q2gR;FYMoOF*S5=vWMf)>jj?Zg%BQS6iK5p|+p6i|3VfLLbokfmt}6=tL|^`tDJ4_UeflV^551I-xb=a0qk=oL|vwy5uuRp9a^%lfOYZbcPrhi$j#E#jzl^!mb(*dk!x$bwDrSJZ^+Wjy21O&J=18k|}@4=x)stxn!ssxj7&M9rU!Km%TR6RJMKqu%`X%8@?0L*AUqw24h(q19RdSG^~}e3mn4Cn#E6<_hw&&cF$$8uyBl}qetr5el7X0eT60+{n;JbB~APS@%e$fpsLb}-BZKxe|nTY>-_w)uKlc)6cWs}!?U3Z5KKCXOClEG+02~FwB5M8{K1K!DjaQqp$h2v<Ow?Pjsw{lWe^Ug&KyvzLX8HNkw%ioFh6nHaJ8vrrGV3~vl|Qcv*?=}yFmC?;^?_4=>UhF2;*8q2iyN+n1t5#4^|U#34et$S^2tIi9X+$GV;cmqgKuGi7FbN8kW55<o1H%F|$@Qm9a4A`x)8dfI2z6vp%W#S=`ig<=zia4H5yH3>v%?LutMn3HB&)8TFWHpe%#Rmz}Agm12a%WsV@@!O|H$-nLmY0yX}y7*+l?d`T-ag5aA`n2vJxJiBp4dqQR;`xBzABp^*|D9%bYf?~)>n;Bn6J6{)8n8i8HS8<YWpFzG&C;2h0wRV_jx6uczRM}vfAe3sW)hBLFK-X7F%4rI9h^uiqd+v>SQW;;0dH*uLt#oA?83K_23$&_;vn$k<MO_>Dt60%|;bKWZY29^B;2y@wav3s-H*}XueHYOM`JM~-KkF2<S+YF3YxHwgww`kq0-E8~TqNq1X6^2TnS-2eBPp|766O=-`&!I1UChw8*XUOET`4)Y5XTgoa~q!niO|lWPsxhw#^nunAsM=O{={C=lW!J961P`az>HdWldp4f&nd*k);>_Pa0kJxRR+>VjuLBxp5v}^XK~YI(e4)w#kNm6m&&s9l5^(#VG;JBLU9iC@Er8<l+&Te*Yj{ZhhZb1%#1ar)&jYB&K2N!@J)uSoins6N?rz)@D1d&O-6eqt8BA~!K|_OB68<e0)%=*l_Eh9l->OhE-qR-VN7YB4bw&ypp~{8w+eRSpX}ev#U`#B6h7(XyFUEFJ)Okf7L9|wDgR#f(H-hs9bNW|Q(=i5tX9m$+Vzx`K>Az}h$RuU2@+U9RSb|VA*|=R9DTr%xi!x2kWsx|BgzA0zO*<5w;UE{30a2bItTS~L5-I)W9(im?4yO4$CE*vFAV#b31?<VdP&f><H$hf539h_B=zt7-qKmgUaT*jXPANe(bWtBCzfLdx~K6ms&2Nr7gWh8Y>im-ldO*-O*Hu<`TJasUznD_+ydAnGYsacAHye>L~|DeOsgp_h#szOsT77YCF7!>n@n9I4cExQ6SfHEGEsR{ESZhDwY+?dOMbRkTM7gANjceSnwcXseC|}F#gdAa(Y@Kzo|=u>)3tfLs!m<kR#zPEQzp1I)_g(FiO?$C-&9I|NRm^^z5a<n#p1|mW0KRdRf(~%n({l>Mpc~Ug;J=?4P+rCumlq6kzs2@QEaZ-PynDdBd!@Fs@5TDsiCnl8nGv%sZ)M|9}yc1!PKb#8l6VDBZp@kXCbS#4;CS0D|I;uYbu}mi4q`zqU_r9dNPH{FRQTq{VTMAJx!{52o!J@0BYA*ByfQr$59&bP<w4q0=JFd6=yPKQD{SxnzN>z+nb!cfBQk;Bs;Kl8l#M5uMTJ|=iyD$!xj4uc{nPT4<;vv)n5PdyVrzvAM8(11iCzw9omk799!0P9!M%1ZD{5Sb#|eyn#w^KZ-E-POjxA3k^98{?eb(P(`H2&l(XaH3@ZL>cs%GJs+)r$Tj4TV(93vg{>i}CqL*w@a)J%&RMuLj{iL#_{o5ty&dPLwk}H<$zUTtSjrPS{s$A~TwYg}>Vb9Ir)qd?ZeR(M+ia{BXl3?1(xDlAuFQ~k$h0`4i?Lu78UfKEuqWleMyAoLaUpki$JUXyP4>eARx_TkS(*l`q0!QS}g!zGdTNfRxZ?4g<i@pw~>UEDkCv=cXE}W2uL5F-+lAv$si344-ZQk^t|F`U;9J&{#@&k&ophMgwE*-tIJ;8O}I4j1Dwt!Hv=KrE7p>>Fe9JQ!zm@<4~d^)p4*4BslVsR$pmV^GahQ6q}F~dvBWHoPyYSK)<Jy<O=<uX$M=R8J`%`8AO3je-|qRqs~G4V9e`AdgnH<0(J3LPrSCzGL@j>t}8bJDsYa&D_)n#6afs$*k%I^?K{*7L6Ogip<tJR|)~T>4QLOK}Nz1rLS0i73K#!PP;v7N8;__qJT7E*}3kqN4tyE@$nE3i1Xk){UaNs9j!f0dmTO8|im-Q;ZWA2Gd|RwU#kA_0pfl_VsRr(czS8KFLs-pGJE95Nos~rxPisEZ7jj){Q$TYIkH02hgyI1A2Tdapb})AOs2mH`?Agy9r({4a2W~0>B2;>!w1D!F0@op~`epfBTcp&p+$hO-nzkbC%seDUb-0Asg&H3409&bw<5<_52#GQ0bCb8Sh2IHFWTUqg1tn$lVo*otY<B{694ekjq5|#8w&Awi=X>^a)y3+{{`cK@F>+nj3~$*Gepf?z==-kf<^4+O@@%&HGA}daVnwm04e)U&hpH<DobSIelj2X6Tv>bw)X%71|^^ry!%bZp$cEBD0Pomjday8-wU%&*Q_^58$HynrowIzwzy?_xe^zB`b}OwY`=&8bkalmD$6#`xEKR$UST$3AY2xOV1qZMlIO}awL%Wtf_g-N><A|@szE!McoIHp5s}Ks7-T%LA+D)s+P2EYlNhDA3a4XE@u;$P*t<eLYX#l<4zyaNx6&b&{cd#t4$pT8TO{1Wba(shg`JDS|s}!IWr7gmv(|K+}K?6bO)vDxcMfc)R~GlFhS|bq&+q?TNZr|B^(N}8`B${?9tOETjxZN;+iWUMsxPk{1ZmzDzx^!7itqP2$x6K>J>mOImXFZ=bQ;P14Y$^3nd6q=iHF-uoW{)93c~hH~`gh>xHZ37`ySfw+WJ(({;3n@cyPJxt2!1`^q+gs0<yiUd0a;4TGFC<DK+D2??$2#psnsM$BjmN`o}%6a&RhVnf*|#!`~}R=dRp89*$77Q?2rus2#%)@X$Kvqlx%Q%fgrR(!a(>QMg3%t(*i*X`6$X{3vc9RuLmUJ8poKq&K|G`^in3mx@}4<l`6w0hTZA4E09kcb`i#FW8|_ogcD?s`<dF*|&qr$h%Iu0b*TvPnnX0W|}2boW*aJQ4=I+M_1-LAt|?Cm#J*Ds<By)Vcy>VR9_SlG0#?)Tmc9%Ve@RFP)<S*D)EGGZ$Ow0j9;4uo+{=<Bn(&yWkX{v?w3>+;;i3Me>|kVNv5wgPDs|jH<l*y5{;zAcZpDuxay+>M`%yV5)-Iv{(0_K37XLniT^It&3_43|kRBTcog$MO+QtA_v@J?=1P1Wt3`mSaW%KsYO`=3-iflJLEaJ969yMuD)#*MOzC3Cg~7ZCU?2OPR|)9lp&8-Jgtmc<^x3C@o<oR{8Z?{WHE>oEG`!koq0r~wZ`!CR1RIC8qz~_qr~LrfI_8D4V9*5LFRpq`b)v}YlcC%))oGuo!T`js%pugxF?YZMm95jxRLhBw#TZpR`%JHb@7w`{6x7l>vZbWrrUg_OtP|<Po^u~oEZ1p<N4`Sh#Pr%nr&es{cOH8pZTXJ{?jY|r+0kw<ewN1<M^z3`T5yXw|}zDPR76gyJCK#%GxlSq$PvtbA9epQQx?7&GKim<0n9DXhZF=G&z%-`O}7lBvo1qzY@iC$|J!W(-3yneODeyEqd3>TeCjtxKUIOwDR2~JZQqKc>`{Bw^oDQU!I$kEdQkmJ&QGf|6bPuoVaqRIh9C{w{zJcP;X_+zLVgw`||bwc3-{~{G$f`^6jr(9qfz4G5+6P6QOme2F-MUEEWpxV4-s27E+Q_OvE(*ZxMbIu<hB^YX^4gzlIhvKSL_QaAty{5~Lm3eupg01jLP_LqVsE2(<TMWvGczKDu)tx)nKSR|g&o6I*sU7|^I%05Gv-3(?%;Sf!qZr74IS909H*X*@L}UObnGq6HGvuyRTJu+6NXF-57zGa@{wGqxh7Og@?vI*_?sHj-bK6>UzbwK=7>UL951xX(H|isZsw;449Q`rl&wv%?FKC-LD4`cmOc7#i&ethw`I9b$q8K|0SQTK1JOk;q2@wd%aYM$+@P`=GXwtvZIO)x7h@%rMxRlv=U4tjHKLCL#$cmcBNXW*pg32R%OAoedwdU<w@Z`0^L>XUX>b%ILdl{G&X2En@+RP1)mNS+@<tS334`32>IDBA99#=9-d?U}=pQSFtlP%kID#>n|mIg#fG*H$WDh6Hu2!gIot3d9)gUqZoCmrMw0&(z8EaB2O~*xx&2>NRZNC8jl}kWR~-Yp6;F`yD@K$%#aJuv=c6Y$whHbs!6IPr{1*EuP&oCbEV|LGTH}m#XErqqY0>^P&xALTVY~eCUoUyJvA<}hr)!}kAb`D(J4ZCafkM;**8SQZo`$4k>V6s$tfgvNPDg4;DEC`@+2h3j#I+{D0k$P1^VWcE;&cF(q-qWS7sRlW-JtTI^!yy1;E9kkQa^{X~a0V#jP?(pWiw%JI=$^Z(4cf>N6Mh0>9@WaaZ3tevN{IqUszToj&!BUHg{(Mt8N<nI*16mUh~>$6h7Bq1S*Iw=%;>^Uvs7LLZs8T%V-S#vgy|Y|Ap+$c-Tpks}LqvsOgnWmc@D5mA&;o?D%G_Bf3P9@~a41RdDsR6%DQs6oQa23)>F<?`H`TE!@5wYgi2XFal?NJRS~ug5;nMnEB?Hlbsnprq#BnGLi%3MHbsq{JoCXo!qWP%V`MOls0N-sS8_6w$@3F{2XBzSedL@;%aIs`LQ0z5DtFA?Kp`v0f1&Lyb=%+D%iTUbCCR(w|K_((uSyyFugQlaJ>;(|x)iNMHW~NpGG$ac7EDCdHhW*Kl|`&NgWU?qii3XlOLfdvM$*!@c$g^p2QUXSQLp@(n1u3nPUfH=i2E=5!@=+x7wh-;U<lxNW1d1$9tS`?xuu8oLsOa6L8F7(Q)|nvO^RK?Q71U%eVT_LO-Ta7Mjs=Pa@#zHA?~aarI7HI;`<(IksD8T91)=ELS07ichp1r{*JLlSvdAV)XcpZIgC#QoVdiScux+;rgp@hlx9i)TENqOAwYy7j)5=b~S1XNZm&a$HaD;*XKF3&?&!H|lcs4MiRY@r_wJ<;9F7TF$r<d{F9gC80yT9H$Un;!$TU*X6pu{`>~LX5YDQcx0JNS!t#Wj873JX<~<yDvzXe{GNACk&tPruXbZwPFy@3=3tF0cj&-(oJ&TPgc@ACe?h{9bvnrhE0}WO;Wl;{nY$HL$+j4TXSi{qiJP+F@3^0-RVEU&E9yNl5+quwBO2H3^uj1ND3fVK0L@EAdzr^}u4o2(Q|m(}iq1^(JNwJXv*kp!2u$Z0a1aP@H~+9$Q(dS=sz<~WRY+CMKiriD6*-+MAN!UHzk*{#HI2BS)!jpsQ><B<e-NG@&;76NN5w%%1Gf^!Q6}w^F;2u2vEflV)-<dddye{#_4g0tCd(o}I<0Hh^u7DB#3E>$NzaT+E%Jm0)Y)`4YF43g_h7>VQ79QX9{B{tv)cRM>g#6DO6Av=dUrY?R;VCWPpsNc+^OqN3yDU~Hu9o}T<JwbKY=S^H>QUszMl>}!2DEnb6yp7I(SWqoQi(D%0(ex>E}fq5xwTwKL$kGYDva~KNTEGJ#llD{2m{M^Hv$3*hD}yJLwq3Mp!vPFV$Yqrk@ixx)hLq$^N}|MI_-K%D%`<Bz3I!S-Fa%2XK^6$=u4zU{5@e&d8O$>yvF<1Ds=iSxm38E?=6BBry&boDTb9e!rG5*dMqi_EczI9OjTCfBnVtkNE%fm3#Akt?@$;?U0%iXEmG-hCJB>hu;kE9JgLpa|FR1744iL;5yi^8-3`dnk$DX-Qlk(RiaOVH#6mjFwaw2t#ER|KvrwHW!XQYnU7&v(F~+^`iN$fVlIu@C5}*?Y|84C=c_W>W2v)Q;`$;5ewJ2`lER$KQTlDe_@{NN^Qqwx^3rFOUxqTIQ-)wL^QEz#%7!yxpgcxpW`F<09KHAeGQZyxshX%ean~95oRWoga~XJK_V!}1#UWQGjj|IeKCX=ty{Q#FvBKnx@=D+!b*!$WvPhtaBislPGrQ*|WsSC+yp8;ydT!gMp68qk_Eh<**L?VihjK%{gec1~1Gh4+Mb{vLO+=YVu7vWSgF)J@V-2#y{`?7|t4>lSfyk4Iqo<NuPIe#(cT9rri#tFI@d&IG<I0?Zk!g57r>}Fx*!FY%rfh-EGN)9v?a5}MP8ypjR%DtP6KQOd4VZ1UJ>lbc?A^&zw#-mx#2aJL9oV}*jRzDgk>XNA%w@SiPEh$93yHJ9A4!E|l<7L?D)t?44yM%r1ffY?<0n#82O~SIQl&v{QQJ&}G=V!1{~t}Z2l-}E0LUo@?Tx1ks<~gkp|gJqm92z7o!JJSI7E61I&}Sn{K-9dr!ZIgjJ%K$UHhYk1dKQlRN9m97<qsxnUkt68i{WWnQ;8V##x0(&a9_tLV05(WyU-Ta<fNmuL1&+-JRIg==QZ-n#z%rNnmO$fr$6j8%tM1rhZ8J)&;^`$qD|`xh!g`Jnk6}G)Qsc=^lEf&Wt+kR9=j$J<`b<&dkkNr#GI$-F&{UDj(jnJ3kbGKWv8oln>O%h$m5vFGMC4gtf9j-2NY}bM5k>SJacL9gAFDncF|`$7*P;V`QV{^lJKqFLGgdu<Y2O7eH4Zq;l4HBZI7FF4{;r`VGyrHWgh%-g)wgzvSm{_CjZBHf3T8?3K~fa8O&aQL{T5DDDkkHj|aGf4DJbA@Y58%pR$sh}J;ZWVApBRv6ol#uigK0+(ILT)wp|J+YDMEN*!*0F9#FpL!=3P^f47PNex%E{cH<*^&5odLD2A+S75rJlM4$%M}n0k5HAEi9Q`v>lQbbw&!GJzi>?U1kM9?i-B!;S#^m=vz<!DcBv`RlZ|1WG=_Cj5ke!t_TkF2xL{;uqkQ*XYJ&LeAXAk?`N8=xcr*HuhoF;Lo-XtDzf*Z;W5l~f=u+M-43ZD%Ih9<d$oMO@L~VEaptSfK!qxuo#+e#23aC8JUkY<a%UfqSuLYuInM4#C08g0aJI0EYG)8O?0rdNxc3^sN1r@wbsA&&zLxs*C5CxPHKo+`Xrv|i=ZmB+C#<f^2gv|Ef=@jbem_gy_72ZC{70-QlEZ+w@vz@lt7LqE2-16IMI=p=zwn^HXInRC~p7kL-B9l1r=uTq85n*CJ=kH0A_+>okIlhOR@QtEpx?lL|Qz`~X-nIOi%DHaz4G^>YrX*fZ)V5kb)!Mowz{1W(d*CNU`woI$MS9J0&4?K(zmxQeT<w}yJRLY|OatVNmK((v1uI6c;drj7m5=Hn0WSPzZd~@<u&_{u*irDH)ClBa$(CnCw^rY^#kI|9Es*cmR!(1A1&YwZ^Kx7)Nagx@rFQwl%B>FzzvQsDvx8c$9mO}gLtG7Nihn#~1pgN?I&PI++qi)W6PhbNTW!*BDX>C$Na2ee%XEuI6tyP-pTxmGdX&!z<0Q2$a0W9W-h_mowVxjQ{ESobdA~rbU7U@uOc~5cMYiMjk35ejJv9tV;O=9#7o;6Jh-$c@skyYbb?4K`)Y$Ad!pLYs+c|bzU{|Lv=Qa!vc$A9559ZB)xyR7n#e+hzE5mR#B9GbOne<8O`~g~ut1V9?gtdQK2%2rP=W3YUZxr7d`{)iFl&+b;Wp49rb!HOOWeHp;)pn2=uG5Z_%XTrArkObaX7kP3dzUHCpfbwS9oPA21e{wyijDAtMCC?rR=CJT?{G;YpTKD1og^~595{2#<1=_LM<y{FNiqnuH|K>wtxb0u%=T!`{>?fni;oslEjS#f!_y0uf3KcbJ;4-36wtPBdjh)&z>$YDs($ig)qQ8L0*t~=%k|rgR0{gVlyTLg;WHAA^nYC-QnY@W7%<ACEyvmyYAgeIjv)2lNZhP&#xXacpl6SC^vTV8RKr>fMR!VMxDEM^7?%}-MeWRQ{nge5v?EWH<}tzV)D-G5w&Qvo3fQC3flZ(&xNN~mxCsiCVIB!+$8c;=8S(tWpEPtJ<ntfFt{dI+NHROO?YF7uk#oNu(X!0i0{`2$KX+}=+PO9y*{f+ojVg}?Kkz_qs5M8f+Mt!V-1X{LKs9sLaVUfbt#av08#>M@P>^o<{#a{8I+^1QHQI>W1|Buj29$=I{6-GbRXA-}&tBe`4Ab`b!yOD{#ZK&K&!JwEYNKYHYfByiq#L$cp2+@i!bdHvQCx2%ERs;!e<BI0`vdPu04xVZ2af`vh}c4)=Su5V;s$k{mW#ET3~cjhenP)tOY6*#RFgn$C9yHofOZ>hf1>i_`7qLElE}VXZA@jO_Pn&}O@>U8Ox9O8s=P4-BT^oThI1w-+GwUmn#2pPK)fy&R8gM}UKMBLy5i_XG^)Om7x{K+BpQCAGQQcxCL1$D&n29B<^#U%k6g$n!WFf$vv2f?Jf~Z#d}*{+)Np;=op}n3s9XbTphAq`;3jn}QBliO3EJOk?C!Nsm)yRT61P;gQb1;NZHQ<g=&>4%%Bs;MW}&_4n_H8aW@cM-p&Kn6F-EVsH(IK@qm+>9oSqhSO;%-FGn_5!Y4qw=y1tQa4QJw7?sl+*E#)dFg`rLtd%46L9II~AYj@{OFTW-B%YR$ABta^Je?_x1alQhqK8(dXk2`45eT8&HF&xHBX<cQ*yWV)OB28V*@3~UG<tb~NU~jqWT%%uYiI!ir1eeZofOaKx#6@!<Ml}&6a<k;n75el>^g5q;IS8Z8q17c(HbW!|P2zn7gV>riR_f&SLkiQoL<P%bsA{aPUgszgztbT<+Vyy?PRW~cV64%RDXLP62${T?8EYwlX_ZY3%|dGK-W*!EhpR0oo-f&!9Bv+Yrd(TUV`p1NF1h5r7hIT}QCX{8(CA!Q=auY|@q0=NlpO9^*<<&c`ZzH8ZxKI=4h_=Xrd3<EWc%r;F%^(mi#OYkkkHfk9nsPqUU=8pW7idjBNbGOQX9gFN-G5wgaLyECTnJE*bFtt1C)l>BM~D!+5AXS^jZ?XAx#2EZJW_M)mf;PKseS#Jh9(JoK4>v%u<jcyFv|?K}%D40O>izS;UT!&P;74c%wdM$1WDtlc_;2_@OkFG2|yH0g3q_izt(~MocsD9q$PA7r5E$Wcsdn=Ph0xQn;Biyzpa3&C_PgCc5nkWISpOZKp0<r<>q<B4?tBp37{wBpMtI!fU7Zx%Zio1%XbIJc%s|-k90D;O*ywRb$T<6#Q4Fr>-;rB&TWcuDA@ef3fBJT)(RK<580{Jc9?4Z>SqlZoDJm5)uQso_lG$`by(_3S`W2Umz;o;U-_BO?B$L9?FYkmvdMo?{&O1sg&8GFlj;*@Qr@zih+Xe-R$0m&PGqW;(qWxgF<sZ^l~l}84Y#=W>@gC62GD{#lHR~b!JIHBQ;2!TRm&-6CSqVOhjMx`!8Yl`!W33{r>9y+I8-5wACkIwO#Z<#>M!=f6GI(*>38zZKh+hxT8?Rk|n~^txU?1N@tAe!lHHFD<j%GW9t(|`nE_fo2jUfb{Wj4MJ2^Z%HH|a#cU<<ic&F7Xdge(Y~ikZwm$Rh*PV+sjPYb)u{}R{=`2S$p781zMLNtE(7FqUNx+oyjma`Vs}7uLqNO|P3Y40Br$FaA8zb#pf1>o<HQOke(JrGN4Nfq>nabFMP{4%}KsgeXPYj*0@f@a&m{FMhlwYFiQ)hvBM@{8;QZG+F-Wao`vxV&F`%YRn&~ZEBzEC(pZGA#Te&$+jUw@)}UCXuz-xcUtH#h-RoZbAUhx59WYvqv<KWD2t=N7e_<Bd;^eRQnK(JAO+GE$)i*liaZGsELvpkT*l*2QpSOW;twDC$tAr7r3etOL*8HroXj^6iYG^Gh~^K+Fk~2X|N;T{h+gt3Vz`ItzJpUdOo$E_2alnN63!i@M}~@b==*8m9g~{1+;H|1>h-f`U%d`35rd*>Itt3Zmw(*&l;4Bd5}S|LynP@4i6Lyj_Fc`QxGZ7f@A_MOT9NRpK~96{~JfW-XK*&kyK6bf*h)0Sf?x5((M7nh$M;oZ|j=HX}T>8fq+#5ZqLm`5219Fgd|TDSave)k`t!EL7fF6xLNp9U3~7px^y}cin#is~zO>Nq;Ee5R=UhcH#I78|QF5?%7LO37_y7IDAIXQCNVR=46p)OFA(OyqRd%<x^64)>P#N;oXik>egfApNz2`#(kjl5vFGXgQw!+<<7LFE$PKN-W{6tJF5n*PTsAHlntRr*HI<VkoGxA8D28$<wWi^g3L$mP831!oedypBZm<)?8&9hI1+)el6d%(AqCiuoA8!5MTh45I$l}Wo8FB%2oOTm_=oH1w6pu73pFGgZ8Hz^MigXQlgk^Tr7dI23kRNzrHs-t`e8zyz(kinX<F0WHM2lB8PB#~9+=!k4QaT)=(9Od1(j=>cHQ@y5rs^ZcrI3#Jh#OB{`Xg;$+h6W>dH!_mbi6=By}#Shn(N)!7Rn`X=z!kgg7`Jb#%+hMR{<q%AYZPIHw%o3<N5bq>@v#_~cSsaXMSp)Rm`GT1rcWQUiP)7e1#9{}ZtTra{o@3Cl+EGaB^A*!;GzSu6Wo)$1CD?&=@R|5u(2u8%Up6uD|=B!e;?-_*>O)9E_{z(t%;`C+!gPpB-MiNZNuI#k>=oNGw(U8%68gTk6Kn<2fs7yQF$uMtncP%i9$bbCmd1%bD2awT=Q=NfkAi@om2>OR7vHz8jh*=+=afDNED_F>+mOW_Mn2D+UNWwW!)d>$g?2;q$dI`2;MJpN1;e)+odRYOq;aAKL^r6vQ%HZsBYY^()ki{`n#*Y1IQQZ*N*<<2@X+RV!s{1^NkBresmwclxLk#~;=X!~a8{Q4Gc96!Yn&)eCGey?6&Pnpnrgl%vjTzPQz+&t%5A%~eakoyV!3Jn1mLzsA0AT*q`^;&fb)gK!nS|y&^0#<T38pM{Ul9Y3!p1Yqey3Mj`HcFScp^I}hVzvQ}bh&1R1dX~@*XxKP^jp!qb7F&cY;$s%OH;HgBh%6ji+LKSCucG|c`FUCOw^(Fem-jMHlyrjMw=D#w*`tvdW2aR%-hOeH24LE9tj-G7Pl?Xpq}$#MD1u=$xGTO6Mp`*S!mT5OWe?G@7+8H(>~E`*)-xIm5$L=^BPEt-}$HI*KBIbYVj6>jt2Q;CC_1VBQ0Dz@>NcP*cUNR@r^cj63CR{XYESv`H6nX_p3f>68Fd=bGXvQywcV`SK9h*r7fCG<ky_IiO1v+U3E3W={w@$my#V&Ma5EB4&>=Bh0auxpNkf?j@(48gtGlRN?JU!O?0Budfc+<cudS;wKnJD-{?E~nC0Sh^e;6CMwT`FT$*FIVk{39_M7Jh&Ws2S!k3rr3RQ`)F5*Y<;;jDsmq*zPCH^<gBl!Ps=l^Aa(_DRq7wNg##vtoQQ%yG)85>hgx0tD2KuBaG<70ddYx?hh?R+{wNS8V!!xd;9WS~mh>7b#To&W2XZ_x1`6Lu50$vEG2U+lESnhG6JcR)#zcy^lq@gmctGk(D$Cz?eLb_Rt1yWaKXsN>Q7t(ZU18vy&kLe+DG5seeKwL>gNv$XKGwVUVVPyT`I)Nn__f8fVE_qM<Dh7~T`B}v?XP8N<00o?}4o}$?nb&NWwJj3XnN8&?mTa*q!uPYkfi+;3I9^MZeE|DrPJv#^Q%tr6Ld_H8<X}s^n+!XR|)`?NT-a}=<dp|_Y`@ZYE?{P&1Bz?s<zw73_EA8tBRv1uBF6M!uJnR*Uy?ieoj;G?k^PWBk6C4_s#)dh#Xj)^0B>H-wZCxj`EuM{D$Pcr18u%51IfN>Z$w0HD`v%{gcBCTVH}*erIC5v_>fP}W)^|3@1<g^ssq~3QU6Tepm`F6yoRKyy7T9}*dPi=1Z|<7D<imT~{pZ&|cJDeG_uVr}{NWCnnxk3Vg#_%s3FlV5u}s(!|K}Sb>&z>8rWG0Q#y|qQ=TZxUh7Xa|ri^@AeXw+9<m-V!3|fgnV3Y<nfA44O%ED05%A-B0$Q}=kW)cPnp*mfX3{AkhZjw?a3g^Vpk@paP<J&Ao%($7z$Wa-TAt|-nb4rdo-ZWJ+oM)chpFtm6qRKOIM3ut(c^`Fv<Vp~&yscfTUxXaJedjhX?JV6`BF&fX8MD=&?^hkQ{Z1L--9l4(EwSSji?rM4`Ox=rkYx2<a>a*KhOyL<O9n#4OgZX;a$=bnp!r_@KqW*QoYs8j+0k>d(UkYHgy(xMAwX0OoH849H`7qm-zVv~-zh^&?AY@Ij%GZnPe0h~DD+8-V}{~16fU7c0d1Q-XCsD!dz+w^BZ@7$jAKc|J{D7;)*K+vK@na$y<{!{>PhA4$Y}uL(s5-0_u>ylxuUF0uG9Y$HFH0pULYByUJ^Po+;uS^RcirPn}m(<r8!TBg7Fr4BJU_0xaJNKJQN{!kcL9rNdU3<;If>7%gyDJL~Fp2=l-LOC9k<GPsL>5u@+MX1vI+JLL9^R!Fbc)=}_qM0Dw(_fyi~$3V_S^$9^D*7DFr}c8wt9Z-k@}eptGY(8={^|6x1Yf8e+l{4DjA_rg?tz}=aTe9jt{YB=xy;OU)zRN=CNWIZD-++h!;esHRdQP((4GXc5XY_KIQL*C^EMAHTpO5@{96+IuA*ib*7q>|n?X!B@1YHUO3h|}f58*)k6^`X}@uc64y9m{#Ra1cbgdcPuLm^O7b+n@tKpnk|9%@_};l?R0s($j<6XTUD5e)sN1dJA#r6_lmfe<pHyS>9AT?>N+r{{cM$eg&^xQqEZ!EdPcKIG{s0{1zf&q${{wcz~QVbdVSN*>8kScUQzQBw7etJfadUftDH!dE{wO@SxDH*D_KA>T{g?iH9;9(3Lz9F;FJ<cB;7e(&?NA9_a90Mvpgih~$aob{_|K<dZltZ+aeiO_+)g1`<^-U0u{oAN-AL@rHgMIJiYbH@4XQ@y8##fk#i9%Hg(wmlE-K3DyOu-FQaoF!I_ckUu8&_oVWZzH)AA`0AU=RF6V1>r!w6RZfLBQzpWj2K|RQG+gor<QNShQN8Qt5J}=gKu>@QeF~L#)3FeN01Kx%ItF*nj`uAZ&|VY2F~^2xc_(yS06d&K-ugHMO97NeW;lV|9!k|KJir}oH!z?8xpx&H-j;}Hc&DT1;H7YOji}uYgPmat{iuVCppW!2?4_u{1n!6H<OC1R8UhbHq);lRmX%DGWrIApAk3=1z(Zcg*)uZHv{vjYgDl@4+$J(`%!`F1=*B6)17(iRmdwoO^25H=YM$_54*BEHufOevcwp^fHv<lND>-p8Y|2FqPkdIXQL}7>#92u`yI0j-H(){I8gs&Rvc+)}sCF6?NNN!dp2jdBbkRmOhdiY}XiQ^>sN;3O%@7~^2kLx_0rc=5Oz)BxDGz03hqw=A{T=eaP&S<kW9eqC-XF@W?+50NvgZ=ap&XbQN@O6`pXJ0;G*@H}D8n5JFC^Lx=&6rO20eSsJwNxq#Wca;J9Emtm>-9Nn6{MSHg?Wo4tvy;`@lad*N<>T3pMg!z-t7$bSbppc6<riILLKRi7HAB)j$=oL^VmHr#feW_hRza5ujH0j=UT~TJ9mXqc=9q{u6!4=BV3<C66E`;{XSNg4&J;jj#9+u<<7jsi=z{S&?0G=tr*89l56NsOKTuTb<#CDp}BufQ$|Ou3g70405H-n$62tsB+P+z_B>lLWV~4Mgg1GL2JVz$rT;%e*Q#d5k1cQPRn(N1a@zU7Ni!5h-#Bexot!;jz!Pez_FmL1%p|GSs;trG?*`pL+d{S{V~VK7_y06LfPU0u11tNlbr%I^4_of@}%#aMyWb@+0Oar5lzO7<e0R~0&{fn?ZJiXwRfYg`*Mp27gRBDC&X7R7I_pF$*t!ci*kbwR0On*G6B%CA6Flbqdl_k&@zmXC)!JQ(KSosAuMcQ$Kt{p(1-`y)`G_AsoC$|ia)<dkvEqvhN5rDEQelnZs3?V2aY+)Y`O7R*fP=4ZoMMh%u-O;qvjS^Bp{73Hsb9d^Zl&tykHMETKuHSqLg*>#W5%g_hk@WK4_Tqhdt^PMT_EmfecTPeJrjlY6ryvg%PQ0lEjpc?Z6M|ok|){4tCkZie^3mL}XqcaV4%1ooFwb3@AX1hkOmL&ZgrUbrQ}7embm<2iSS7^vaCH4sZiHT@Sp{(wIdn06m(qxUbg_JZajv!hYW_Nd@O|Pn>!J{m^_nZ=tY*e8=KZ$OnLx>jz`_?TBC6y}kZ||6jY&*$ofClQM6<)jcC06o}@g=omYIJx$QdqWUOkbW<OevzIkh^iJWKtF#LTXo>GCE8FPlaWZ&p9M6Lg9_Zw$xZdc<$;KjhAv|xAB;me301wpzwuJ$g?-97RV04}A^l;BJO#YY)p6l~+Qd@`vJ->*PdZgw7yOLbtS+O2)QwASbU}Cz-Oj*j@+<rhj8Yv0PbZFKy+l&BwC_2wIT|JLdXRb#xtXGt?V%sCX5kBJ~Ix@)dD`Hl(-fPr|2~{pgSypDmH*z6Fdozdae8~a0XdNR-;PTGmNoCDKyHLG2MTAuq?h>Ta;OvU}kW}b71YOpAcB_Sfo~}*t_-tccD$VZVc{1Uck8K{=uqdl&QSNAm1^^hzoQ1A!3Dwx~jszVrsNVl*J&aKUJ)=KxgiXzY8XXax+qX3p{;0dGMqf3&{emVn<RlGbL$=n!jEu6@u$MQQe@(tEgADyit^j;eg<{q4O;j6N!8`hnEh}VHidMkxgGW%0c4GACr@$ky5D5oLJ0oWqDwb`?{AhI)tXT_4gjyTILpXSh0MX{n$@<0VHGEF*L^Q)ma#cE_Jzf16G`Ru7t2y+Rwq|k@i>=KWxrl-ZWyqKQEzdCnwTe5-2i}%EW|T=@|2=w(P<8-yZB*tK-#ud0mk(AbJblwE1UL6!rK6h|?elNCtZ(!xVrU21mhRr(UZLU0-yYs@(<nQwZ{VTuba9=>AGdjYFs4MP2Cl|NpCWH_8-q6DkD<Ao_?)AqFiUvj%mGH)ZSJziF+}tT(H<_{SF(K0D34sOI6y5DL|B{y7YRvatIAv7Rf7ej&75;|m^J%Kv{*R@B><OzbLQsMeCBkM?a+%z<D~7SYQP_)otwXz8Y`n=lCNt^c)t2%DaM7}v~cD*M9|*Y^8|3nfaoN&X|7zYV|bkR#qRBI&p*8@D;|~aNP1=Kva$=TNL(h-J(z%Hty)&sAVXEoC>^EjvN5w<{;sa0=3*9@+sdBSuD&%-`$18}L276oP=*gq&4QqS>eMYV&C!Wi?b-aKNt+$8D^jeyu)8ppcGB}$CYux_F}b>29tskYviyOzLpRco`wPb->fQ8mM6YEkUJlc4Qtx3>?*VE{1!4u%G5jFN3ZyE6%u`m8!HC>N)GcuB_<au*G89+d8)-y%+U4YH(O`?hL3!Z<>lM)EA1CC(pcRuyuh!dt<}W`zF$cI9r^v(x@mH<@^!zM9^KP{~IgiN)`cxb$lJz=fP;Gt@1_gR5cnlf{&(Q+bwz?9efsjr_Pnx|6F`vm4`lObT8VxCdyy-)E#2kUs`BUN0z)lAW9@KEyj@p<80Xo?PsVJdTxql5d8S}&&z2J5=sJ>BvTC`Gxd0Xj4O`s&Pl4NXVK-!@1;|>e-q4BwB0t=xQdV$aurB<k?vrhI0)42hhX`c?V-s?kn(G5ZKO_R1zN=-84S`Z*wM`jsb9@g<AdS*TjVF?&0K$Pc3>_PNK*r6pjMk;4?;ljfyXS{2)Q~3P$_u0Piy;Q^xjjo<u316egOV|ee^8r$T!OI(b4zISGJhKa`qZ2{LAZcgG#9QdffvGSTi`$Tn&rPYLBK^p2;iS!*mqPgjRK8e8N_a8kL3Ti|ndFt!nSEz_L2AbqF_R#U&aIUP?fsiL)}0+Kb3DvfeaigEaUA4~fXTyQOsNbsk4EI>WfwXX*Vu^Y%W%ysY2_@NkgSibjupwCgYgUi)*9fN5Sg^abQESwy!8UWO{B|4%qk`7ML95Xo1im8G|tR<VBGYuD3F#=94Zo=^p3abAF%hL7o2&94u^|ehDALz(%~SRgW9(#pQN9Wg-@q%8bAcdgfSccy_)O)K7(U(^wV}F@>JMyA;4r_n>}=rxr>|3E3Jk0@k@T8{3r<@3f>30F+tfU6@}_EE-a*~=Ku}Wik0@<DjpqMg=*_b{rs7;noOyvzMHWzGd!wmO9m0zaMmdGl$!vBm)m*UK4@n|*7lh%I$RlO=lD#T%pi2`dFUjywz89~mrsjTR_r1)E6Tvu<CB!7s=b8=bP}F!tS>J*kYQrae9GNoqH-<Ku2Kd~CTC8(H{DKAn2P&ewZ#urdp~$yl9e+}>;oRWKVdrT3+;WGxW|erK1=`^a4H@g8{+$qaQCiKsyrUffQkH7gIHgWYEoYDE9x^6_4OcWdZt0-Sq#(b5v7GIxXIYPoL(zt+t;e##PwdRV|ju(8e3y|yg{#3BfHSRaBlX7qX4-V{X(``uT^Xc14k$exxzhA07zxps+_5@axpPxdd-(@tR#{3g~<S~n+WjAuDy$MW?p2}elxKT1%TageL+(y65Q>~AiKK)WRk<{Nqf$O+OavkwvCeo;Y&8@RwLE^uc&&t@CGC(8d~0LBvLj~d$xu`)Jd<l)MR=cR)_M0)5N&_P4epWI&zITW6Xqy*DO1{PH>tdrqe5%yfb%JedUE$rYe9JZY`f)Ey8)eFF;2}Os_Y0klMG(@lBy2q{$U*FnPg-##VTozE!lm+LLFhO$|r1xON4t%|A&j7c?=gEC;>uZNwp?g?rm|%n})!g@)Typ>idXLA#;?BWA?Z@<J%@k`P^6@UnM_0Z*Q!(TyHtEZFE9Xx@_tHc|KPsaM~_2$6dNpot2Kj~0}EU(yw%3-X*Bb=WBoS?U3)Y9MEvIu5K5+Jaj>K)CZ=$XZ}MAQ>d6t!90IxX^6@Bw8D{62+TV&J#3|&-EIOqLw$9=pA!{vyp&wM}L)swLa9drP=)G&3`nb=AMz4mFmbI(klgQLwjhxaRK?vyZYpaue~k*B5y{)qAG}k<C!F#@K3gw+jrVey6Y9ln}}tQe8B>ri9B6gQ0hT6c;=<Wl6N~Ue{!f|X>#L9ZXCbM^mpcvfA}xNj@&FZY1zN_U@BdKw(V>BwS>U^_4nOZbYUl7JX*vjyl6&42GUoRuBy%VMd(4tg;{g4nlaUlJs+!i0Oe|IAqvWi+0!tO2!~!*Vh@K#YoU!9iGc$gB98rO35cI{DQoRu)_Hrp>7N!BGbqfUjm57hy}ss{BV~Wj#n!fy{S!}F!(EvyPQJc#TR8B8`zSK<bu=5a+;B_7<n?hXie4q$Mvx}oc7L-=;dxL<l!0{<>=+L&$FTSxoVL26HLSn0X7}hfDJDiP-;mx$EjGrtHA2M})LLdg4tI{{fS~JdtKoQv>!c=?8$VU6@K{$KfGM)FszF7!h$&xNCy-l1qo5HqCvD`|m|SD$$v%oRbb9I!OUWBTK687J77b55X-m%KZ*ptqlqN6~vJ((ZL@VB0lWF1L#$f^n6DO~D>BFKJkD7@!d>D=yUb4AjT)3GuD`pcrlL9PeuahcUOB3-dhWeD(^=|Ctlc~M>>B@plXCI!PcNBcqe6lB+kH+8FX2|LRT{d)cualTI-c4MCU>$HS#ysXim_`du;w^?7QADp)4lmpfNZ*#l@f0~%<Li0|Wa>@(53akXeh7j|Jsproq1(y64!qQiOZF!omZD5J?Y@4+OQASYnI<N(9q0hKbFt{e!%}#sjS<O`L7U=;JnRL4aD)~D`Me@yG-wkkzU-{k;v6bq6&Bvr3k_VLz?V@&luYJK_~O`bFOtaU2YY52P}|v?73Is!&X=)DJ>M{&G)p+~!dc2CKwB6}X5#~y=%LSz6e_ZOg^u{r>5e2&T@M6gS`Zh`mb#Tvj0$VhB=TVd6-8Og)5Y=rk0#SKaEq3iifEp}UgF8UMpou**pIXglVsnG+IKJc`xo^M?X)f7>grhu$x{~WOGNTJq}jSrGrlVKoOMq<VCMN56VC+9HBHc%J|K(yylAyzXZ38YZs0ME9CXt*sL8G!;Cdz-mC&hzR3%s2Ed&6|aZ&g00xunJsup40$170}qbyp*hNx^&^lgI)b^g@nOR>0bi>;7=ZX}(#BortwCX1<L-L8-p-7huioSq~>AuK7t&l+DAuC*fn+V~#?MZ;Ambr?oNKd;zsBpJ&fS4R7Ept|aLfjiGz`o!thXI=YQ%M?MUP{Cl=R{8lFEgZInpTtbnmnY`Ov!yf$k6{z>^NOtzd5{`T6_YLO(uSM2^Ap8Ti|xK%T)X@FCnT8fh^6m;?WVtWU(;{jcT@W7JL;VUKW5A_S1=_i0G^#QX<rowS{TthzLW>LqH!;IS{k97{fDE0-C-j%(({;i-b(-)bCxXMi>}btP*IoZP#{$0SaAaxu#N6c{P(IHS&rzI=NrkTv4heXNz|Qm^5IlYN9OHv=Gp839{Drz;#xM+*Wd$H)-Xs1*yC|>w3ny5Kn_}Tx)LT#8SRLyiI;6=qHYmkRP=C>Ic4rLy|RWB)EVi5ZcI0LS@pufS%bVXGgK#ljJv#jFsGIrh$MN)PM(_fb`Z(5=QRx_htKvr!?V_SR;KiNA1-X@_bfmJoyiY6ztryqdl9>D2-wV%i@p`b>z|}E6&MzIr^sCJFt@qrPkX3-!effHP-8fH8X;g(M_IUW{CqB$s#Jqi9eBJFdRYv%oD>8J3sH+}PKnKB<ifIz(e6AP=-6z!Fi;cpGDKUb7c@kO4o)C*X)2IsAsegB=d^x|E?yEmQ2|;I=S$EoeQ0d-S!CvUe#SVUu<dP;J#7P74^8`j^q(#KWZTc#m5w8Ppx1no@=BlXnbzLE#^=k-k&N#{nRMT9CX7pCw6?MqZ<Gr^=ax5|&xbwtqR(9Sa4bIDjWqY!zSU?S<~4)N%?s^2MzRhcoY{<^^vunxj#Qxu*DDlr&A!_woj7~-s0-^i+vaCfQUmF?1$Nqy_b$y1#R{tUULDJb4tF>wB1aeqIxcl~q4+`dJJon&r+9vzTR%6YqteWEh`jhqCNn$r^l$4A&fM|M(Y4v#pSN?)np20-xaaBoAnUcyGpE+m?%S_#yKjio7P<0U>yQz@wIM>e>LjqaEx8hS_C<T(Cm7Nff8gi&!-ROq127DQue8dkV=;Sjy?~mJGYqp)Ho_v7hF%I}PE+-Qj`yE^=lb2;`;IAzK9UqYA9(Vnf$8bNiZ`C_&Rs1_BQK3C*^Dz<M%-$&&mgCgTuuf{cXb0(Y-O^tJe*V=Px@^L9rH*y;JZW7NujlH<fZKsNvWaZIcUwrY#Tw)xv|m*fpWdAotoUA*qEF`=y>N^64%uNB%kvfbXlqdy>W3a7cFd@_M;XQ%sMn5!Jxz>t?OF`J)TA$_X?upMM=DCS%-$m-t5dSF-J)UqnePPA?O@O9##cW)*U&?M%EnJv0h0MyA<_`GRR^+jTS9~+L#^(+x<CPe|-)=v=Q;!pWhiF>!%XE0Upj*_oG5KDw_}PN0`e#Y3W8LjO>!_I#gy-R6aaYZ7%IxYa#0a!*=)Wza7sqHh|YR&#Oqj-6Hpu%zMuD&U-g=+cZgJmtkg`wu5YrXxQ7}*th+kUv}Z8ZVIYBH`<fjxfLb6v?aU@FCB{u`{Lons*jBL*zgj`_8{m7X%$;arjwJ4ZiEU2JmJYn;V{^=JqT<aQ2B-8FZ?<51r<_sIQ%Fo7$05DWleON$Hy{UN0;LaY_2-)VIxZ`i_?L_sNu+^8i7V@%7mk4z`~Ky1FQ<ZQB~zd10z9KnM-}iI+Ht}v^6fNFH}ym2r|j`ldl_N%6hOehDDAo6vKFX-bxv=y5P17bSEu42hJ=*^+*6B?;cCUbu2&B?089q`IkRI_oxPF$-RErogJ?!91UsM@VJK1jJizX?CcsA1h9#tuJI0BD;t`mJ{IkK;+kvR<?GtQudln1?{Ey<tK0BU2^5IWnq)eNfT4x7bl3~?q+)1iuZweoWv6Fu>W=wTpa4-!G1-l_3+n9g!>gR(3tm?KvkQOh!a%7w{K1do(oAsP2MeWWy-t$}nnj?2mfLZ?{y<yE5j=4Z0_spUK(2LwDk;+d?@kCQs}K?{s%KW2wA4q(D>{PC#em(pJ`~(P5VV<vP=#qCYG@ucp`{@!a}-qI2gj>I&O$SV52>^RNoxrgt{FU^Lnj5s7f$j^eaSk4`?NC_$*N_8kU=?C$CDYkDwq@LZKJ+H$RajsQd^g0r?|r*jvCi|$G3fUE&8)I-|;Af2=T#spVMybg|cQvrqm6-=u|Rde=7A>=#yR67PRw;XK^qQ0bE4XMRk>_%{93wDv>qcg{A0^h=+1_z7}o4+w{oGBRUbGWI~}SB2mg2!sLAQ{6k#IAX|tJ1PGP18&4Uz?VF`2KwWgtAh6A-i}W%+O<4Lt?@iybKdd!KN<`lHkPS{vCi$zt)Fsc>GH<0x%(6m8P$r0!o99w##`6t))148s66DYOX7?wu!sURzD3yk4q{4*~fE!PnxfE5UsfNqJ4bZhVl6E=x5|MJ@DdP|_WmJsXly_lc?+BVA;VSMzy(h3RY5enI>&^fFvd(qeZCtt5|Men%4yMDLF!65oS#Iv$%AX#(P!~(0Xo8X~J^h*AERb5x8TLX=Kp+T$AW#Jqs`|+mT3=-I#(*a`?a<8>qtsLOzF8TlCjPC9ayzdmab^jeFmj2PRjZL=G&jQ9i8$I2pl(4bO6nzcKscZKoPnPqppm!9MB(B3f}QZv)HWA8!xM%J0KJVPon24G&bAv5wA|W<`h&08glm&N%&>`A!7u1x*1+k}Pms(5I8~fFuD)G}oZ}+h$%-Uz=-N+_B3{<7@n176KgIkDTVBvq?&7|F&%+oud{xneY18mvw&67UwC&mb_xnih0s0!7;h2S^zWC+2vZ0LL{!|=t_fay?mP@he5bKb}kreO!cD6!Lzruq2ih}R9-QHt~kqpZ(B;uRUq03lyi$CzA)0eAFEA}~nM^hn;@Aj>xn!dCNo4&M7hMpBv4&zLKnwMMaB=qcs-kd1_Wm|ZKWJhIhxcQ99%1y*j(x>cb$7x#!F1?+?J>=vdem})8r|BnOd3Ml7=xn)YFF^L;Pp8lRbb7m2=<%OJ*gJ@;`pDMjY<;d+@6ZJfkz>d?1~cou7eyS_@iQ$I*NzUp1a=L_T&FR@7va5)a2q5AaVd8MQK(}NH=VbYdWkN*1*5*KI!#x^`bMv^ih8uw&ze!BJQw@u`JiwI(Yv2>rr!JIJq9XKqY~)S@_aW}_BrC)*yc+XFM~K4u+5aX%TaD??KvTjbU305u9dmhdRzch)cS1MU3Al;A8b_iBPOzd*#rv%67ljmP{ARWQO#ScJ=WR^H?;x7S58V3iqbE6xj|6Ft2(%AAwDnq@i3J=<hYqc(|dlL3?ubcY~x;yzkj^e$GC?&yxrIJ_>NSNSGhs0f5#D}hit)6rkT-~$QM-*y=z453TGIjeq$5w%2c`AX5ZGMDIMqDhQZlhytMv`HG@T%hU-yqP%!#qdDaZUYFBlQI~q^DBt?!H{_%eb{;0{J7*^t{f_A2r2EFtTLzF|6^*{ezu~OV+k2U!=yw-Wmoe@B9gtsIVLMF)eya8eweP-C0<p~3PWvJM%*8b=Z*C<<r_krQI%5&p{x=%1UV^{s0=-<8sB_5F!K0h}Wq9Yzgtc1sUcK`0!+iXI_>ptl0Hncx1Cu1>v6{e+nydR0f7G-7Ll+6Xv5tHoL5D46|rrmQ~fhk379~-r2Bi4RUUS`zSx4J1=mqFU9+Dv#eVVolfaV+k(Rt5)iYmN83r;1(_q(QTnA3k2iDTC$7zwr#^>r)d{_5d7&+wIXn>GMW+@7GH5Ic)9-aM}zI_D>j6tN0wM9)nS$KbjREbTt$$P41o9YNB5v#r)M9Me3D>vocU9dke-VQjMEKwsj|bEK_mz_f@)a#%gzq_w#xcFS9h~;@E8@V6u|hW3;DTcqJE}7;x<P8Z-FfJR_R1nUc_kg9h<C-Nn<yxkWv$ibRXW{n-bvgS4gtRXjHr^D<rAgmlzfHKMOKr*gCa^@a(|!AVg%OI=<ZkWOV4Fz?jJUwysbA3dVfht3nlm2LIzioYJ=uwE_T&Aq-p#TQs}=C9h$falH7sMV0R@Y3qk(d)AWH@qnq8+Dp928kTIAjE^>sQ!#x%reXFZy3pGTn<wS8AlD4dHZyR=6mZ)A3|F1Bc6mdj%t8%zX4rK65sbLwMDoyDbG!MoocWceY#~0cgkVc8F8V+jU$6+02e-ZJuqnL`VC`DT|SW8TMRqagAua(qkuWD$8|A0>tqH7n~4%4^#ZTW_9NbfhHG)sed4qJ6!9H2c(@gB>@T$w;GWmUJAY2`>vwzHG+(Y71HQ(P!6pGr5>#lvS(MsTe!hnUulP2AfBZJl6uHJBn#L}^{?IHo6q~sd=mTb+=!aD~)-&}uu37%As;VEJx=o{3FqC?A=XvP;6dj4JP8R)1zp(Bp5UlA?YE*~S879+fz2{I&ig1oN3JdI#c3G=pg04oHM=7V3UNRKEm=g;6#VOs`RprT05@a0n24lu)s-QX<4kh!Qt=u4LQ9V;<3)6QKa4n|MUL*MWRGLPNDaORL00f1Z8^pA4GS!ec7-_zyP0{ahXP8i2kNLV)w7;=$bw4t>^E=8Nq`dTf4K=S7ZgfJvte#y?f5N_Hy_wuy3U8}@J_?|SeO(#3Meq{il@DMg0SdkT2}jdRmH>r9km9iOu^Ii?`fzL#L1--54>j1AruD0KXUoWi-8rNlZv|s(w8x{%5w2<~%o2%qt@U^N;k8`XEVuNj(8Mwx>_n_jhw`Ct$%;xpGEe@AnMhTWs@}>q>jV(h5|0BdvCgw0<~^OtjT*E1w(id;(d^l?^eAQ1Jblxtz0c80n$Chl)BP;Q;)c3>-wdf?!BxP*Xft>btQWJn^ijka@nKJxul|kq?+CSP@CBnJyB3c{z8vwlvuq3My&T%E)YD+6?nj}vTKqunR8Tt@uZ`&N)XebXAH~mwgkfj8VNGo-x~ho4ji@#trUCU#!7&)yAI)~F$Ntf@O5`xzj~hpit%<7yPF<3Okfl6aS&pybytx+RnG6k&_TyIN@dIQ}99W1OgWT(mYS?YBz5FyiGrZtW*xnzvdh{YC+YSRe%mf*?gj<51fCZv3<)PtZU5!=|<e)v_rtm0&It!Z#qUbwpPH*JIW8L=^082VvAOD2+MA#f$vmA;l2D|H`8YDE-@@I4EL!5wuAnsyYkBEI<48^V}xp)UH4cGw_#kkWDM(%=;>a#RK{PQ7#_9DXix<r=FNAEJAdEby{3cuw{6VU+2RFH#H#GL`nR($6q0^o#ljzvDV+hw9{$^e#c!MJLU+@q~xC6CWuBCV&n&*4vneg2wQg<AQ^C6S=qniDu+;xr#b5Mt~)L|0c#e7t7Rn(H+wRBrFFP~SeXiN~hhxe@~>aPV9Bbt`@N-&^UCP<1oloqCl=#N}4G+%f#(4n=dOw>2yX4MiNB#`TO9g9K_f>&I_;pw@qM&T_SNRW*B}-RG(pj}v7y7{YCG5H2$a=_4?_RYqg`MpM>M$qnqgvVn~9)P^sjWb`CfrQ8~CoFel2^uydlZE?Od8Xrjwp7I37abD1Pn&A>*EcF>y-9+~W(Hk@1fpxX_js#M6Y5j)Ll}ekJeuHR6!zez({fy)O8k8=r$xlLkJ0(8R9Qu{4kzTG-k1fr_2k|ZP;)Vdz5Tu`oF9&2=#RF&L7ngaS2{_{^I$F88qKPn|L!BKK8`~(%5KDRx`<kCX+;WIzl8mCTAuo;qn`4Gs4+tiH7=W_}aF(q1`U!qc-usSkeb`U<*I(X|KxwYIHw<9<^tY~0nYeiXrf5+Fadb~`AUMUfUOvR_k^`Ql_0n{Z_{mqYEQ|*x2T^FUfkvZ?KdUm;{sC1)4Iagcw+3TbPSlTPGy(IR6Lf3ENIHEeJNgf_p^jztS{fi)6i1~wOY)lTj7Z#j86MBASrvO|JuR>+$?<A$6Mc=6j()CckIf09Vu2K%9kff6pw&epO*@0_gk1lO_A|^+a*Uuji)+W{f^Q<a#%ojtu209Y6|!#Is8F}{`+@QreO`E&&bK(a4U&Ic`q#r$uE5JbR9z-}r*ljqyU`*VJ;F48uiJy4-D4C6iVs22&Iy#OrIyXtx|1-&nMDOgW-M|!+C|&johlT+QkjnJjQkDe#5BWb-3<3LcI&p4E#hJE-!23}90J3zVm?eMSYFoA2PE3;nO{oOuX8^NWmE3V;af-qk34MJTUSuGcZd0og@vGzkFe}N2*xmZF<?NXWROU4RxKG~mWfp|ta@+S8S<g1&sT1hG_G#;y!D0{srV(9K1JX7mwZ#UkuSg!8&X(ohGW9QeW#&@O;_!z&Gf}N<|hO#O{ZV-c+|x7Xj*Qkgz1;6n*r_Gq}+f_%Av1_kEMw(1(PD?g(ViYwhx6D@UuVbSYze~&MD*s|Dc&Ieqm?N)4>dj!LRpzE6*cb0=i+Szi{32^u4%yoOpKrMuMgp{0)4?5v}3S@)i$EOkt=aF&b8DFXeG!>4w(%;ISmG6AX(9ET4<7a{CCTacJV`H2!kB1G*R90ocT(4V08PWRs4AwY7$7$A*H5hgbkF63Wf+j)R~iH2E43OxU^_s{i5wA7#PJC+<f;wKqE!)4qJBH2u*GWM$`3)L*^zP+vWmSK^Vl1}?3%5!X+cYpb#OY)MyQwYSHxs5PwJ1oz6{dWEAW+Er}tHbS2Bi9Pp^-<6?Wc}lHU404iTYlf$K&C--bZbr{~vnfL1U+~nK{C788zv}y}!)^HtsGUA?d)ga9BTXbb7B>37H`)@%e;h#O+3LeNB#QcM$H_d&4EJCRGMNmUdKGW1zP!D%4_8hkm5k>Tq8=0Gc49hhhZJLD9{V(rYzFg{LZ=zoC<GuJ4T3sJhFqo@<9Y!dqSh%MPW&$-MLizE7_4OYEn5T!kPV5MvOqFi@tNnD2>o|66Y9OE2wPG|o5oba9dYBLDY1Tphsg=Jh1pLSu1mAP*JbHw{VLbETN)Z`;)!IQQ}Kk-*U(_VVqi0EXhIMZ@w#{Y333C8w!8%sy@3Wv-80sNNDL1gP!D|#yTlOl2Mt#HDeBfJPu9gAuq3HGOIDwUWsL^ruxwuS;^S3FaQk?b{i#?aB;gd2a6$%7_$E(SI3du0t4}GRI6+WFh`g6j%2t4y@<gMI(H02>?x=DtG)Ve*x<G81hz=E+0|;|zG8~c$ltL78%2wpEYN$tPnN#tOK}hkJB0JW{Ag9>SeZ#%6RYL{nBdOT8>w!KZG_ZvZXw=n~3#^ptkIGh(i}i!%?+aBvavM~}lT9)!toEqzq~h$RDPnGeCQ0f`(Ah<wua!xCDTBl#pX=-QHiIq`=bQH~@HrbsP=sE=XQaa04I;H$<<i)QJOIHr=oC+NWEps>pgAwHxj?t#lCVYvtua|5u-^^!k+$znPujIh^=(s8qc{;{I%FC-UXjj$y|k(uw^<))L-D=5d)%F|VRV53ySl3`qX}MEnW5kmTKEDddXx{eE0Ut<@$f9}g&5uko<T|QY9ci4ip_W(@DG=4_1R(P4!CNz)g+)Q!uj6g9;9K`;fHdo+}0Q0!xTdb$9)MSfBWR8xwFnG;%`xu%N~XA^>})=NX4?<tEXu+b%Q?rUY~=z<CFfoT=K&vbci^A7_BD0lJ5|r5#Ds0$ryB(Nuqf`=OBHM!K8#A3j}8!;2cRsyPJO7?dGK2^lSdD;)pWaA8~m*#Vb91R1^!wraMf&@zAymcKW@<;t>%HKZ)uQAJraoscaa^2<=)>*NR)PbJ)+3C{7$!&R?@xlqr0|8&0@-1K+D|^X=;^;k7<nK7Yd$KXw<ZDhKu%Gav@w0D0jJWVRAu-_&muRc+QEQ3C_lKx0dp>zZL;47~Z>HRnTd+r3c~bdGA@8sDRNo=;39f{$W5HQGbtR7Ry6?vaJMG14Sh<vTx08?^@2`RXGAn&06O%Z6!FZO##A@xhETGkioboXtk~FR}C~>WmlHLef!n_5fjCRbj(6Z_wJ5k9$+Yy@_~I7e#)>*69_)u71x~KfFSht4Z4yFlMw5n19PZAR`8FsR5|zU~xvYy6jsv&472GU;p;oH^shD$7W|vG=OgwK=;C5<`%-Cu8AgqRUlJa;9W7H_mM&y8iFaqOv&qQBVF>t0WN_7C}crAu!u_<zqS)~%IaZ{(||VW0Ogm-DIy513EIuj_S@!E2K+L6uosxA-)R}sOdGsoDyMl7ts_DV#}N6bd88`LatiFJWs6rTs)jL&<h6ukyZ6cByF$q&i6f7K&*Ib&dEI<NQ*LyQ(C0={X_Y(?)%$n+A_eRkZ)p)>!YVmKzvn>r5Q!FvkI@zvp8!n=xPG)!0^Pv=lMn|$ASWu<eTy4(3AUaL>Kf+=-SXZAjJ_^G_gWPbC1DUx!534q&YaQS#Si-<EiepI1%`Og;l7G1*%TCIMqk+Z0Sq%iJH%&~#X-|}TO{1QiY)AwYX1_<FYUqBL9(ET-F*M*ZrlDve_T#)ZE0Q9OnF3a+9cd9OAy2M_{m}Svog(zJ|mnC;z*dHr`cnkJn-Gi2pg0-1oAcA{t&zeN<@W8IPNtn^D`Z=tT8yXEgbj~pL|!0T?>f$!Jz(KGgEO08X5Ws<6_2YLSJM$rTa!!02jf*XYFFje!e5ic}friu<eTND<XfMA+~#)4qTuSSa14p<j^7hlEyX@?t|m5o9R%QnL1R_|3rTt{W0Ja(^~o<Y#L<hdR9YB9U0^_KNRPgw!Slk9G8vrA>1jn#kfodGD&pu*e-FL-g3z2jRROUU`lhlOmIKr6xaUyy^SP32vc#!hr#-c(0glt6oTzvX?^3<oS|z!RA_KQ@39`0Di~<CXcEe7cmTo4qNr6$6IMjrSE_Bx)&TT`+zW`Ewi(gyP@q>)<#(=C&T!Nrh;<pNP}$*Bs_gtd$j0S^{CjF0GHxBq2iHC{e3aa1mv?%T`2XFtHuy@=`7@W;z)5L6HT#aP{#mV5dRHb@F>+xW3oTnov9RWth_#g(q4qBmJN^@6zCBM-Yc6MK2e}FFYGs^U7Pfo3<b{o-4z*#+PoO;ci3j_nH7zoUcyQt9w7d3WgMgl_GncBDb!tuVDlYIp=ZWa1Cv%x6)syEup_A({nRF3GB*HPmHV8$ZvTm$_$+3&j5xz<cMG5xPf`i>_6GW#KhyobwGTEDwXo2rkMUKiDs`$O`zf<nVYuWQ&&yz;JP}rwU=a!*c6oXQbp4Cp=srRf*B}r^O;glV>4a<_JW64#`K(D)CR>;Tk-cWVvic_316&lQLbQR`fjZhe)acW!lP4zl-BvOsaW5Q7fa*C-_tG7uV#RjY8B|D>1I56Mo?)9#qE$Uqu@=aGf&t*bas86d3$;GNs#LrvLFhRe}DO@|D{RI6h`v(x-QH{}U=d3R7VfDqk6PdbdMh5K`*;~}&W6&@0ixt)<5J``NS4C4a`?c<#o?5P<(3kKFl2Fmyn5PiBdi7~WY4NQVw^xfbLIAJrfhXbUqlO&t`GUYpx5#p@h|;bN(h;$<1GJi;RtN`h_hyL82fT+OXJqCThap`iduJH(j&Sl4PGYZ1tW@_#pA!9|(F4w8=EgtAoc~#lXsRSHQ>9+aq1|`QXiDVt$c#utivUu^ify3Ud_*4y%Tr&jPImYvg!E8O;1~-mid312>NQ<s6FymsK6zbAp&rErN{o!qSDi+5Fa*p6qqR)Hx6sE|-RG~`+RMrphcc2?VY`X)d)4J1#-O%L2{|UOhV*B<e{|8<WAUr$ZFHrKdaFOhYNe8gSQ`ah`@?c<KSAmt(ZZ8+KiJ8zXmf0tz<ZpMUAx7%ADS9|+zJ%gwno_q9gEEEp6&;Dwa{wxA-go_`)?QDzUlw(i*I^Mqn854SP2*{=#L(H32C^|ETzK8JUZfC=>-N!@KYwbLzzR20^{lDm`f=3`>5EMB}zPhgtj(XxLXzt0bzk36ifU}9N2MT8`GPkF{+JbnWqt3u_km6(uh|@hoPcAL;45Ur0g*-UikNN_myzp#uBf0;J*3?t96K8Z08x5V4EXL@yhbYp`59o&j?WdamY)DIj!!d)XavCrQLNyEitRVl=Zmm=cfs?ZMxnvx8B;moa$x|xFWk<jIv{FYxq2LoFJ53Ho&TnMl|`i@q2wBZ_OjW8_kPLW6h{OPG0AYP~9-#RvewIdav@ZHn&;MIBXypom`gydl2HQCbwd*>Gx!~jL~XBE*k0cvW()gFK@hl9NCMB$MaFiU=A`~PRQ%uX|(@clRn6p$(Q`=xN%n=GDncX^rOEoqbX&&-Zv_vZx7YVmue3E>Q^_^hw$YEysV<GRt*;aI5sOdR1??2ZoD%mHL`;cD?x%;adXmAerqVF@Q*0Mvp4JcWV~>H730D!XSfHW80=v(;4%PYv$0GcG;$k~cj5|ecm#4tD*gTD2F58c0X@3OM~zdnw<dmSaB7}z8dNmMyVjOYZXul57r16WEPjy%M`<4V8~fLWc=&AabbN;5Ff0g#HC=l6eP-Y^4dT1va-`9W&%v02IgvDGjLz+mm(lo0O@8Y5;6%heh|OLNE`{xEmlq>VGkkTfA(W2(@d@VSbu)5=Q21`9B<ML-UUJ0EG(qk?j`<_LHH&Y}Kl#%GDO92V{9}<G)<k2ad3>$ywkADnLJ2a)suL*uExaKas!h4S)?{#>WMNYbzNY=rk<w~*LgD%q5a-s?!<z$yF21(jPp0v6A7PtG<mz*-e$JIl5?f+v>EN=)3u%ls%gZl^71OfYa55|{`^n`;dTm~%52v2q_zmYQ>765WD(O|7i~aJr7>gCBAZ$b0XD>d%1V%N}Nn_m$%$nw7u`O}@sd;SQDBNL+%&wusk(IG0PApyP@50Y|{?Xr^5;zMH<O_Gga<HOoBm^PV0I^R<Qu=7SK!jqMF0AN}lRY5JSZr29Yru1z+IqK3jym&%#!u)={N5mxW6-BKpkGD}R3vOF)c3utvDep8JkDwq4h7$~CR`5hGZoj@VWN~a`|S?n%nHR)3@ci$dqvXfTBR1lSTpi7+fnWq=FP`!-h3=-l<X)+>{*$K>mLXDG~b`CaXuDI_Z2x~J4SSD;fY}d4z;gg5t1C^c&&Xgz%S>gAL?fn5esF1t~Gt9YVqf9#kYlc0lYSj-Z38eqz}i26C`*`?WWEFHusz3ZRwZJ^5aRpg=IuL@LR$r7(Q4^8&M3{As4~*Uo20+N0biRAruckVT~rg#C-2Lo-cOu05o$j=#6ETDaX<lhyB85=-*R?lDx(QVOB(gY%?Vb3d~0yW$>mBQ)5i6LgUeQ85%lhcu*eEOw;F3gHjy7f>9yg&uJQaL%pOw|8p@OiY;H60N+ro)j^PoXOPnfS-x|$7%}t;{af>(=$~81BJoeBm0r2d)K`@&3>erlU{20}$_D*1r%b@758e=NeTtbiQlxc;;}BuW1nUJ8;+$<hSR_Kvu`mi|SU8lD2rd)N>GQCNmbE^I=GQo%P1JU1zwq?pqrb$14DI|ww8YTj8*t2t>nMT_0@)#T81YR&>s_W@6g!nV)<JWjaKF&YDt^DrW+;hGKc{%X<%6>RI{Q7A&o6P$r^&R^CNzvoOWlY6FS;k5;<Z=Fr1l-WH8&o@eB<aNl4X~HpTKs&#{(+Nc*YAT7DN<<$_rNy)o!fZU97pG#u99vi?NdUGnBg-(6X$@u($D@N>*!zIygWy@WvzeKC*&@CtWdK<M-Ai)WSfo2ua@KvuUg*##YF_7RKxrVXV$uwQY5&(v_{U5p_p~JUlNAzF<<{7_*Ul(XW%Wmp{M$wivNiDrO|pWbnNViiTLGYTg=u=c8s7@f)MYv6y%2)6(VFXB&b5G;Z<wVr@F8)nWuHFaM4xkTcrhy4~-h?w;K7TH6zoX4+7Vw?!tbF$gftbQ#6yQKN3Na;`o!afRqF^)ULRTn2s?O?S44CE)?zI%C}wL#t=H+Cm{j(~~D0%*bQr2b5BA+s?pGd8ZBQhn3>TYzt(JvuK>^nJk`-b#5JIPX+5BTP0nW_0=JsU?h{^EQ&?q12#-Y%vzw9G684VR#~avQ(^Yn3MDLd>a>;LfdnUZBcRjh!|{dE<zi>qH0@doc*Z_zVq~@fa9>45-ly*sx$Bkb88lLCD77seY+4hqG>zWs9Ic}4Fn*)cLts3O%t!@wMznwZAf*K&=vTtd3w;LBU2r7Q{?+>S4d>(!P84&B@j`^HbA%MjB~$=|)g$N9tRg0a2w%83wl3O<y7`O%zn}EbA6*@XO6><D!mfh$_Ru(LC|Jj_Ps6WSRvXa+^g*r>eXOpg#D-N5h;MBXM+Dbb(C`-ZMqF{L`RIn_-dX-<Q<<9`(FMX@ss2owjqL^SZJ@<9s%YJ~37zLmRa|pfpFc9;SsRTIcmQ3DH+`@dKG+*ZA;)G|=gqt^uNH}(V~kX*+b{a|6QrzR$PNkx$FFud_6d?>#NGo%hE3wJd2)k?F8ef|{}SE*@3@MQOmdQBI$Bq3T=wmb^ZXgm?SvBDY+e<CooFNEsh^r_8vND}j*G^ws0jy@^@QvzEr@<D4~(i9a8>n!?3Jq5(6r`3L|6%cloQc?ni3PKi{?LS{z&)_b%JJJFkCmfy5b0Z^WTf+)SO`koAavZ)+^kr2&={fTzBbxd^1z3*x_Y%Z$|DD)}tzhmjap>bFO(6QP5lUrY3b*o8oAtV#9oZT9I2^p}Ao*>1;b@HG)7x@$WZS-(O-Wq9=`4e9DeY2RqwbBKDC0V+=k`HybP$jPh}ea&Ug5cbc2MgXg^0F|IY;PBIYoMA2++IQ-S7w#>1;J?qwPqQhj|NU&_Tz8^LM@^-d0s&|q4;}$Gz(@n>oge<{x-qd(H!!t#uJSik!@U|^4zMUDS29Jjq-zfP_vd$ZGeG|s8tIkd4C4nGZ-EVO}s!zXR-<LzRP0ulG5q;O{T^i*SUI@B<vABI`Y-%E^=e~WEq@ka%z`Vm)5yKQ~8$jLjh9U0T2fx5rD^yn|M6DO<w6*cZfx4eHdv6#5x@BXHI1($)OYBY<4$Gipn`za}U~l9fIGes`KE85QeZn&U$<qeHj8cYbz~RTu2S#om4JMx^>Z&){2vqZ};ExXftvGHS4iV<G;jvm8;ag*^S&_)U=?{!mkLH_ZX^yXGAZfhYPBH)ZO~E(*J``ZEf?q@Pqd^I*`RAe$eC9Dj_wYQbpfA-~*F$wWE$+qUrk4~%uQ`AkXaf6;bai1@xq9>XPrfsBkcgE{y;Fm9L%H$|zvK)rMknAghnnI=nd)8AY03M;ad5Hqt{RXf(tEZQcE`hYT+HJCVAQPW_!IC&VZdEH!n!KcT65rrN9^#ycW(og?GCVAm1n0gOi0wukYO*wuPsw!;2xJo0kckFj-0W48Tekhbp+oCRg-pt%=d!qmiiv04{Zr#?Kz=yzVcj2{1CmYd_)vYP*e=#Y0^f#+9ps2p6f(!1)359cN;Rj<8Ye$+r0JJfW1)BFhB$vqJi09;ZYLDPimuF>TR3n-x(rL+_N*NO#P~FKM&~E+{;b&*LK%%8}86%q<prv>ft31E)e>h$=(zL+E8aV?0^_)vLkcB?cr9vXdQ{GVN?KX=QN;6GPNOoz$^OZgubLV?mj^$zfM%xU5PN6#Pis?KIcxv{n*7;96h;*wIz|0EvADmmCqYtd5`s2=!$l9ZVVRg18^?c_Z!PKXP7}l>1;L=aA%4tgD{*`uJAjO-Z5up?z&f-R=gf`44eP=YU>p=sQvT^l-M2P<p5d1+P)zfyavP1Z72DI9n=jx;N2%t?igJdOq7=+r36^>uX@9sPp29Bt%};z${WRXz7r;^?$sV&XwY!wIstObr&$DXipQ@SFLs5W4Ro`oV`Hy#2h8u0hPUIy1qKiNV4(Jie$oV-v`07dpVc4ysh21uSu<PXI|Xpk-d@Zn@a3J>y%CAloV!=)<_TW$p9)4_N{1T#q_ZJLU@EbEfWz*4^|ZT|d-d8_d<9^g@P7WSRPXy;@=RzoL~pG3Ul;eQ-o7<+g(Rvgb#mA(bV@s1o!5hyDb7aOr3`O=!m2{eoAWx_y&giN9^g*t9WD`zn0JIN7|**T6>5bbp-=bWP1pw>U>^mHw%~!_OrUrDU@P`fY-6AFQM6cbvBvL1+2LVD!xzZ|M|f<(tH8p_gF(2SZLNm{5dCej^~XJ`eaT&_lm0>Dn7u8{C^kmfCp)P?BhY7NPRV#+pFn`UIFS=ejSum(-o|*ScC0OD$`$6QATL5Zqd#zxQx6j*lh+$Xejf?b^iUpX%R5$?h>h*Kz=^<ToFc+n@dV5dI^t$GvQbLlYjQiQ$)?D49pki>L6r{q`Z0Umc)(Yd-F`fLg2|W-&xg2OpWS`nTTR!Xi2UI6PxxXo^rHHV^cg&CX!KF;KVC~UPkE3)@sKe8Kv^B+0#O#4jGaD8^@5`Y39DttD?)2F!WJ^D8X5{WZ8JSVQ<<|Tci0F1!2QE36(K%7@ZR<}H9DWyC2y?6`}3i#E(_!n;!G#F%MsLLoOcsoA@spmPM<2VoBW7T`BA>D%RVqCFPV+{KlyOlh68b*BW{*weh7hhh-Ewk%fnyKrhjjPXrOv{m6%xmE!FWZV!`;KhV$!S>;C-J)FiK~qW)8UiHt+b*Ou2(AF-DD$Sb9enu&j~==nHQ(O4SB#r6yjjhv39uy-mn=5>XDY{?mQu3I(wXn}$FC+HZ8B9BA8BH$rtjsxz8*!gp*?+A@cG`cD%;V<?R+=DN3bJR0h#)B^j(G%Nd5=F6Wi$=pkW5v4OE&;Lo{is@hO<`^5QMu;TelOYnajf_g`=mjuI&XJp7TG8yO!Lt`xe<hX_4({sMZm7|*u}iW8aI2G8&=Z<+I?Yr4y47mTyf^XKV3NRO0~Kj%LSqmf>><<?fe>8d5Ce+nmTK%Q|1V7w@U4%=}q^yrKv}}Du$yfvF7O#g<|jW5sG(PgHV2W#DS8>*IHb|1`BuroxNWF8}F+AzF{vDdMxSI*Z*>_uFt)$tn=Q^<62{+1%m%XsNV(DLqI)jTCa)CD0FZXJ>^B7M?G?AB#1geR<nI*4z;tv2flK**fN??3g|Y^fF!Xomht}@US*1ftcRDv9$p(@z-op#6Y^-H36`BdcHY>sMnnp-pQv8%zw|&q<M>mMV)3ta{d4gz#>1cR1wSj6xPBg2_2OU0)%DpZ=_t$zi*>vB*QiT=qSgES0w?|a`_$Es#j{vEajAY6TCXJ|5nO8}dg1k19EcPL@)eh&iW7xEjaLvhRSmqeIsx*mD5YLgD^XO&)pyrwZjH|L;+F8@Gd9mvqrc_iDJZ^Hf4+IEi5+`O){B`yGUB)fjR9td0_xe~$$0b(yQ9J*k!^*Yq^G*OL{^TgihOmX*{aT^D%x_OHWMmuV4CoNrO_4}cTaunjk@|%SBXu0>Qy~?Ps{H6QSJRyLG{+FDbHFzUwQ4%dVgfID^nFxA4&&Dg{N3Nf2!AP4#n}=Y!5`xPk++#*O~$CS!>28JVnQS)*QAFOZvR3;cP@4B54VF8yvL$S>3}STW}dL@jS)BKUuMVssPm1pUq}f^{Ppuir-2S_BEQgm47_??P8ZFLS<^s?TEd>XM<X{!c!fgU4*>8d|SNo>C%_jtdFG#b`TxvnM_r7rtg#hRsN}(f3iICTKPcut2lkUVrY34eIGXoAKkCjQs3*VkkB<2i`Tls(c5G3Y9#`3?04}hce`x$@(sBM?p;+hYx5Y2l>lf@@uDMZP?*EEk!jsn!J+(qq;J0t4O_M^W&^a*^@JM!7zss34e6p{^VVFG0XNH#r>xNW`O0<SsQQ)tD86PtimwVL=jBuEgxt1P##*eD!f7RGMkzzJd5CDQ`o^-%;?-mi*sliz+esX1al8CKs_t?|'
+SYLLABLE_ONSETS = frozenset(
+    "b c d f g h j k l m n p q r s t v w y z bl br ch cl cr dr dw fl fr gh gl gr kl kn kr ph pl pr sc sch scr sh shr "
+    "sk sl sm sn sp spl spr st str sw th thr tr tw wh wr".split())
+SYLLABLE_UNSURE = re.compile(r"^[aeiouy]+$|aa|ii|uu|yy|(.)\1\1")      # spellings the network was not made for
+_SYLLABLE_READ = {}              # what the two texts unpack to, by the texts themselves
+
+
+def syllable_knowledge():
+    """(the network's arrays or None, {word: its entry}) of SYLLABLE_NET and SYLLABLE_WORDS, unpacked once. An entry is the
+    word with a capital on every letter that carries a syllable ("sOmethIng"; "_" for the apostrophe of "cOuldn_t")."""
+    import base64
+    import zlib
+
+    key = (SYLLABLE_NET, SYLLABLE_WORDS)
+    if _SYLLABLE_READ.get("key") != key:
+        net, words = None, {}
+        if SYLLABLE_NET and np is not None:
+            head, data = SYLLABLE_NET.split(";", 1)
+            half, dim, hidden = (int(x) for x in head.split(","))
+            flat, at = np.frombuffer(base64.b85decode(data), dtype="<f2").astype(np.float64), 0
+            net = [half]
+            for shape in ((28, dim), (dim * (2 * half + 1), hidden), (hidden,), (hidden,), (1,)):
+                size = int(np.prod(shape))
+                net.append(flat[at:at + size].reshape(shape))
+                at += size
+            if at != len(flat):
+                raise ValueError("syllable network: wrong length")
+        if SYLLABLE_WORDS:
+            for entry in zlib.decompress(base64.b85decode(SYLLABLE_WORDS)).decode("ascii").split("\n"):
+                words[entry.replace("_", "'").lower()] = entry
+        _SYLLABLE_READ.update(key=key, net=net, words=words)
+    return _SYLLABLE_READ["net"], _SYLLABLE_READ["words"]
+
+
+def sounded_letters(tok: str, net) -> list:
+    """The letters of tok (a to z and the apostrophe) that carry a syllable, by the network."""
+    half, table, a, a0, b, b0 = net
+    ids = [0] * half + [27 if ch == "'" else ord(ch) - 96 for ch in tok] + [0] * half
+    x = np.stack([table[ids[i:i + 2 * half + 1]].reshape(-1) for i in range(len(tok))])
+    out = np.maximum(x @ a + a0, 0.0) @ b + b0[0]
+    return [i for i in range(len(tok)) if out[i] > 0.0]
+
+
+def cut_between(tok: str, i: int, j: int, hyphens) -> int:
+    """Where the syllable of letter j begins, after the one of letter i: at the hyphenation dictionary's cut when it has one
+    there, else at the consonants before j that can open a syllable. Of two consonants after a sounded vowel the first closes it. Pure."""
+    inside = [c for c in hyphens if i < c <= j]
+    if inside:
+        return min(inside, key=lambda c: (abs(2 * c - i - j - 1), c))
+    a = j
+    while a - 1 > i and tok[a - 1] not in VOWELS and tok[a - 1] != "'":
+        a -= 1
+    run = tok[a:j]
+    for k in range(len(run)):
+        closes = k == 0 and len(run) > 1 and a == i + 1 and run not in ("ch", "ph", "sh", "th", "wh", "gh")
+        if run[k:] in SYLLABLE_ONSETS and not closes:
+            return a + k
+    return j - 1 if run else j
+
+
+def spoken_syllables(tok: str, pyphen_dic):
+    """The parts of an English word by SYLLABLE_CUTS "dictionary", or None where version 15's cut stands: outside
+    English, for a stretched or chanted spelling the dictionary has not (niight, aeiou), and where that cut has as
+    many parts already."""
+    if (SYLLABLE_CUTS == "off" or TEXT_LANG is not None or len(VOWELS) != 6        # more: the fused path's phones
+            or not re.fullmatch(r"[a-z']*[a-z][a-z']*", tok)):
+        return None
+    net, words = syllable_knowledge()
+    bare, skip = tok.strip("'"), len(tok) - len(tok.lstrip("'"))
+    entry = words.get(bare)
+    if entry is not None:
+        sounded = [k for k, ch in enumerate(entry) if ch.isupper() or ch == "_"]
+    elif net is None or SYLLABLE_UNSURE.search(bare):
+        return None
+    else:
+        sounded = sounded_letters(bare, net)
+    hyphens, at = [], 0
+    for part in pyphen_dic.inserted(bare).split("-")[:-1] if pyphen_dic is not None else ():
+        at += len(part)
+        hyphens.append(at)
+    cuts = sorted({cut_between(bare, i, j, hyphens) for i, j in zip(sounded, sounded[1:])})
+    cuts = [0] + [c + skip for c in cuts if 0 < c < len(bare)] + [len(tok)]
+    parts = [tok[a:b] for a, b in zip(cuts, cuts[1:])]
+    return None if len(parts) == len(syllabify_token(tok, pyphen_dic)) else parts
+
+
 # Pinned by `python align_lyrics.py --self-test-syllables`, which needs nothing but the standard
 # library (every heavy import in this file lives inside main), so it runs without the venv.
 SYLLABLE_CASES = {
@@ -838,6 +988,52 @@ SYLLABLE_CASES = {
 }
 
 
+def spoken_syllable_cases() -> list:
+    """[(what, got, expected)] of SYLLABLE_CUTS: off says nothing; words of the table, of the network, of neither."""
+    global SYLLABLE_CUTS, SYLLABLE_NET, SYLLABLE_WORDS, TEXT_LANG
+    saved = SYLLABLE_CUTS, SYLLABLE_NET, SYLLABLE_WORDS, TEXT_LANG
+    cut = lambda text: " ".join("|".join(spoken_syllables(w, None) or ["-"]) for w in text.split())  # noqa: E731   "-": as before
+    try:
+        SYLLABLE_CUTS, TEXT_LANG = "off", None
+        cases = [("off", cut("something"), "-")]
+        SYLLABLE_CUTS = "dictionary"
+        if np is not None:
+            for word in ("something", "going", "nobody", "couldn't", "love", "universe", "pretender", "lovin'", "'cause", "zzz", "'n'"):
+                parts = spoken_syllables(word, None) or syllabify_token(word, None)
+                cases.append((f"{word}: nothing lost", ("".join(parts), all(parts)), (word, True)))
+            cases.append(("the shipped texts", cut("something going nobody love universe pretender maybe alien"),
+                          "some|thing go|ing - - - - may|be a|li|en"))
+            whole = lambda text: " ".join("|".join(spoken_syllables(w, None) or syllabify_token(w, None)) for w in text.split())  # noqa: E731
+            cases.append(("an r that opens a syllable, and one that ends it", whole("direct directions siren fire tired hour"),
+                          "di|rect di|rec|tions si|ren fire tired hour"))
+            cases.append(("forms of such words that the dictionary has not", whole("siren's misdirection direction's"),
+                          "si|ren's mis|di|rec|tion di|rec|tion's"))
+            cases.append(("spellings nobody can look up", cut("niight aeiou zzzz"), "- - -"))
+            cases.append(("not letters", cut("caf\u00e9 \u611b '"), "- - -"))
+        TEXT_LANG = "french"
+        cases.append(("another language", cut("something"), "-"))
+        TEXT_LANG = None
+        VOWELS.add("\u0254")
+        try:
+            cases.append(("phones, not letters", cut("maybe"), "-"))
+        finally:
+            VOWELS.discard("\u0254")
+        import base64
+        import zlib
+        TEXT_LANG, SYLLABLE_NET = None, ""
+        SYLLABLE_WORDS = base64.b85encode(zlib.compress(b"cOuldn_t\nEverY\nlOvIn\nmAybE")).decode()
+        cases.append(("the table alone", cut("couldn't every lovin' 'every something"), "could|n't eve|ry - 'eve|ry -"))
+
+        class Hyphens:                    # a hyphenation dictionary that knows one cut
+            @staticmethod
+            def inserted(tok):
+                return tok.replace("maybe", "ma-ybe")
+        cases.append(("the hyphenation dictionary's cut", [spoken_syllables("maybe", d) for d in (None, Hyphens)], [["may", "be"], ["ma", "ybe"]]))
+    finally:
+        SYLLABLE_CUTS, SYLLABLE_NET, SYLLABLE_WORDS, TEXT_LANG = saved
+    return cases
+
+
 def self_test_syllables() -> int:
     """Checks syllable_count against SYLLABLE_CASES; prints failures and returns an exit code."""
     failed = [(w, syllable_count(w), want) for w, want in SYLLABLE_CASES.items()
@@ -855,8 +1051,12 @@ def self_test_syllables() -> int:
     for w, parts in lossy:
         print(f"FAIL {w}: bad split {parts}")
 
+    spoken = [case for case in spoken_syllable_cases() if case[1] != case[2]]
+    for name, got, want in spoken:
+        print(f"FAIL dictionary cuts, {name}: got {got}, expected {want}")
+
     total = len(SYLLABLE_CASES)
-    bad = len(failed) + len(lossy)
+    bad = len(failed) + len(lossy) + len(spoken)
     print(f"syllable self-test: {total - len(failed)}/{total} counts, "
           f"{total - len(lossy)}/{total} splits")
     return 1 if bad else 0
@@ -1704,7 +1904,7 @@ def fmt_ts(ms: float, bracket: bool) -> str:
 # Whether a line of timing.json that was placed without evidence carries "estimated": true (every line of
 # --vocal-mode estimated does). False: no line carries the key. The log and report.txt count and name such
 # lines either way, and nothing in this file reads the mark of a written document.
-MARK_ESTIMATED = True
+MARK_ESTIMATED = False
 
 
 def write_outputs(out_dir: Path, stem: str, audio_name: str, lines: list,
@@ -1927,6 +2127,8 @@ def assemble(lines, per_word, voiced, offset_ms, pyphen_dic, n_frames_total):
         e = raw_end_f
         while e < cap and e < len(voiced) and voiced[e]:
             e += 1
+        if SYLLABLE_FILL:
+            w.letters = [(sp[0], sp[2]) for sp in ws]
         w.start_ms = int(round(frame_ms(raw_start_f)))
         w.end_ms = int(round(frame_ms(max(e, raw_end_f))))
         frames = np.array([max(1, sp[1] - sp[0]) for sp in ws], dtype=float)
@@ -1937,7 +2139,7 @@ def assemble(lines, per_word, voiced, offset_ms, pyphen_dic, n_frames_total):
         base = 0
         for tok in w.tokens:
             # An authored fragment IS a syllable; only unhyphenated words consult pyphen.
-            parts = [tok] if w.authored else syllabify_token(tok, pyphen_dic)
+            parts = [tok] if w.authored else spoken_syllables(tok, pyphen_dic) or syllabify_token(tok, pyphen_dic)
             off = 0
             for p in parts:
                 seg = ws[base + off: base + off + len(p)]
@@ -2299,7 +2501,7 @@ AUTO = dict(
 # engine and the fused path keep the values above. Keys: "NAME" for a module constant, "NAME.key"
 # for one entry of a dict constant. W2V_SET False (0): nothing changes. True (1): W2V_OVERRIDES. 2:
 # W2V_OVERRIDES and on top of them W2V_OVERRIDES_2, the dearer pause inside a word.
-W2V_SET = False
+W2V_SET = 2
 W2V_OVERRIDES = {
     # the mask: the model's own letters say where someone sings (the mix energy gate says where it is
     # loud); every plain lyrics reader takes it but the letter cost, which does worse on it
@@ -8239,7 +8441,7 @@ MODEL_FILES.update({m.key: m for m in (
 # converted_tag); and the half precision files are deleted once the written one is checked. An install
 # that already holds the shipped weights keeps them and runs version 14 as it is (converted_in_use), so
 # output changes with "half-download" only where the shipped weights are absent.
-CONVERTED_WEIGHTS = "fp32"
+CONVERTED_WEIGHTS = "half-download"
 MODEL_FILES.update({m.key: m for m in (
     ModelFile("w2vbert_onnx_h", "w2vbert.onnx", 1_503_681,
               "6208b7d0a55a4c55548378b5c163cbb422ab55480bbee8cf05dc766c09d14dac",
@@ -8271,7 +8473,7 @@ MODEL_FILES.update({m.key: m for m in (
 # CONVERTED_WEIGHTS (processor_graph, w2vbert_converted_files); when they are there and fail to open or
 # to run, with the converted weights the install holds, if it does (int8_run_failed). Output changes
 # with True, on processor runs.
-PROCESSOR_INT8 = False
+PROCESSOR_INT8 = True
 INT8_FAILED = False          # set for the rest of a run once its 8 bit files could not be fetched, or failed
 INT8_TRIED = False           # set once a run has its 8 bit graph in hand to open it (processor_graph)
 CARD_FILES_FAILED = False    # set for the rest of a run once a card's weights could not be had and the 8 bit ones took their place
@@ -8346,9 +8548,9 @@ MODEL_COMPONENTS["aligner-onnx"] = converted_model_keys(CONVERTED_WEIGHTS)
 # DEMUCS_ONNX_FETCH "setup" (version 14) fetches both at setup; "first_use" fetches the published model
 # only, and the converted network at the first separation whose graphics card passes webgpu_probe.
 # Read here, at import, because setup runs ensure_model_files in a fresh process.
-DEMUCS_ONNX_FETCH = "setup"
+DEMUCS_ONNX_FETCH = "first_use"
 MODEL_COMPONENTS["demucs-onnx"] = ("htdemucs", "htdemucs_onnx") if DEMUCS_ONNX_FETCH == "setup" else ("htdemucs",)
-W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 26.0, 2.0
+W2VBERT_WINDOW_S, W2VBERT_CONTEXT_S = 18.0, 1.0
 # ms the model's word starts sit after the ranked start, by the word's first sound (median of the
 # words within 150 ms; ref and auto agree to within 2 ms)
 START_LAG_MS = {"vowel": 68, "stop": 42, "fricative": 36, "affricate": 36, "nasal": 45, "liquid/glide": 50}
@@ -8610,7 +8812,7 @@ CARD_LOGPROB_LIMIT = 2e-2
 # (memory taken by the game, a busy card) decides nothing for later runs. An error (memory, a lost
 # device, a session that does not open) and a card between that speed and the bar are never kept. A card
 # that passes is never remembered: it is checked on every run, and a pass deletes what was kept.
-CARD_VERDICT = "off"
+CARD_VERDICT = "refusals"
 CARD_VERDICT_MAX_AGE_S = 7 * 24 * 3600
 CARD_VERDICT_APART_S = 3600
 CARD_VERDICT_SLOW = 0.5
@@ -8926,14 +9128,14 @@ def demucs_check_audio(rate: int, n: int):
     return ((wav - ref.mean()) / ref.std()).astype(np.float32)[None]
 
 
-# Separation settings. Every default is version 14's.
+# Separation settings, on since version 16.
 # True: on the processor, Demucs runs inside this process (the model loaded once, the vocals written
 # alone) instead of `python -m demucs.separate` in a child. CUDA keeps the child.
-DEMUCS_IN_PROCESS = False
+DEMUCS_IN_PROCESS = True
 # Remember the graphics card check's verdict in the work dir. "off": check on every separation;
 # "negative": leave a card alone by the same rules as CARD_VERDICT "refusals" (the small graph first,
 # then only refusals that last are kept).
-DEMUCS_CARD_VERDICT = "off"
+DEMUCS_CARD_VERDICT = "negative"
 # DEMUCS_ONNX_FETCH "first_use" (set next to MODEL_COMPONENTS): how much faster than the processor the
 # card has to be on the probe before the converted network is fetched.
 DEMUCS_PROBE_MIN_FASTER = 1.0
@@ -9616,11 +9818,11 @@ def self_test_lag() -> int:
     return 1 if failed else 0
 
 
-# Start refiner (off by default: version 14's lag table runs while START_REFINER is False). A
+# Start refiner (on since version 16: version 14's lag table runs while START_REFINER is False). A
 # small network reads 7 frames of the model's letter output and the mix's energy around each
 # start and moves it to where a person hears it, earlier or later. Fitted on ranked maps whose timings
 # owe nothing to any aligner; the weights live in this file, so the copy a player gets carries them.
-START_REFINER = False
+START_REFINER = True
 START_REFINER_LOW_MARGIN = True   # also refine decoded lines flagged estimated only by their margin
 START_REFINER_VERSION = "sr1"
 START_REFINER_NET = (            # the weights in sr_unpack's text form
@@ -9946,7 +10148,7 @@ def self_test_refiner() -> int:
     return 1 if failed else 0
 
 
-# Boundary head (off by default: nothing below runs and no file of it is read or fetched while
+# Boundary head (on since version 16: nothing below runs and no file of it is read or fetched while
 # BOUNDARY_HEAD is False). A small head on the timing model's own hidden states, which the letters
 # are read from and which every run computes and drops: a linear projection of each 20 ms frame to
 # a few values inside the model run, and after decoding a window of them around each start, with the
@@ -9959,7 +10161,7 @@ def self_test_refiner() -> int:
 # only read on the forms of the model it was accepted for: BOUNDARY_HEADS names them per file, a file may
 # name them itself ("forms" in its meta), and where both do both must agree. On any other form there is no
 # head and the refiner places the starts (boundary_head).
-BOUNDARY_HEAD = False
+BOUNDARY_HEAD = True
 BOUNDARY_HEAD_FILE = None          # a head file to read instead of the table's (the bench)
 MODEL_FILES["w2vbert_bhead"] = ModelFile(
     "w2vbert_bhead", "boundary_head_bh1.npz", 131_236, "b4a1005a991e24d9c88fad6cfcf9ac4ddd38e3bfd239dfc32fd88d0c75975b22",
@@ -10227,10 +10429,11 @@ def gelu(x):
     return x * np.where(x >= 0, 1.0 - 0.5 * tail, 0.5 * tail).astype(np.float32)
 
 
-def boundary_shift(head, bfeat, chans, lp, frames, columns, facts):
+def boundary_shift(head, bfeat, chans, lp, frames, columns, facts, with_mass=False):
     """The head's shift in whole ms for each start: the time, relative to its raw frame, with the
     most of the head's distribution within `tol` ms of it. chans is sr_channels' answer; frames,
-    columns and facts are refine_items'. A frame outside the song reads as silence. Pure."""
+    columns and facts are refine_items'. A frame outside the song reads as silence. `with_mass`: also how
+    much of the distribution that is. Pure."""
     a, b = head["win"]
     n = min(chans.shape[0], bfeat.shape[0])
     frames, columns = np.asarray(frames, dtype=np.int64), np.asarray(columns, dtype=np.int64)
@@ -10239,7 +10442,7 @@ def boundary_shift(head, bfeat, chans, lp, frames, columns, facts):
     grid = np.arange(mid[0], mid[-1], 2.5)
     near = np.clip((head["tol"] + 2.5 - np.abs(grid[:, None] - mid[None])) / 5.0, 0.0, 1.0)
     silence = np.array([np.log(1e-5) / 5.0, np.log(1e-3) / 3.0, 0.0], np.float32)
-    out = []
+    out, held = [], []
     for i in range(0, len(frames), 1024):
         idx = frames[i:i + 1024, None] + np.arange(a, b + 1)[None]
         inside = ((idx >= 0) & (idx < n))[:, :, None]
@@ -10253,8 +10456,11 @@ def boundary_shift(head, bfeat, chans, lp, frames, columns, facts):
         logits = (u @ head["O"].T + head["o"]).reshape(len(f), -1) + head["B"][np.argmax(f[:, :len(SR_CLASSES)], axis=1)]
         p = np.exp(logits - logits.max(axis=1, keepdims=True), dtype=np.float64)
         p /= p.sum(axis=1, keepdims=True)
-        out.append(np.rint(grid[np.argmax(p @ near.T, axis=1)]))
-    return np.concatenate(out).astype(np.int64)
+        share = p @ near.T
+        out.append(np.rint(grid[np.argmax(share, axis=1)]))
+        held.append(share.max(axis=1))
+    shift = np.concatenate(out).astype(np.int64)
+    return (shift, np.concatenate(held)) if with_mass else shift
 
 
 def self_test_boundary() -> int:
@@ -10427,6 +10633,264 @@ def self_test_boundary() -> int:
     return 1 if failed else 0
 
 
+# Syllable fill (off by default: nothing below runs while SYLLABLE_FILL is False). The cuts of syllabify_token come from
+# spelling, and its dictionary never leaves one letter alone at a word's start or two at its end, so "nobody"
+# comes out as no|body and "going" in one piece. With the switch on, the places where a syllable of the
+# aligner's cut could be cut once more (fill_places) are put to the boundary head: a small network weighs
+# what it hears there, the letters' own timing inside the word and the spelling, and a place it finds likely enough
+# becomes a syllable start at the time the head gives. This happens after every start is placed, so no word start and
+# no start of a syllable the aligner had already cut moves. It needs the boundary head's features; words cut by
+# hand (hyphens) or by the rules of a named language (language_syllables) are left alone. Fitted on ranked maps
+# whose timings owe nothing to any aligner. Meant for the cuts of SYLLABLE_CUTS "off": after the dictionary's cuts
+# few places are left, and of the starts added there only 6 in 10 meet one of the mapper's.
+SYLLABLE_FILL = False
+SYLLABLE_FILL_VERSION = "sf1"
+SYLLABLE_FILL_MIN = 0.3            # the network's answer from which a place becomes a start
+SYLLABLE_FILL_ROOM_MS = 30         # a start this close to the start before or after it is not added
+SYLLABLE_FILL_NET = (              # the weights in sr_unpack's text form
+    "58,16;"
+    "5y8COdQzIh7/IukfziktI8EScRx3FyIiIh4uL58iTx4QH2YSAAAAAAAAAAAmNBE03zGIHIMwCzFECBo7oCk4Lx0qjTdzNys6zjpV"
+    "NrQ4ZTZtM50vAzyiNxM+/jnPOGE0SjnBtWgoXi28LT85oTMHwe67lihDNb434TbwLG4vmi2pMoUvZio1LGYq9i7wLA01Oy8CLUwt"
+    "ZipmKmYqZipmKgM39zYxNkAskjXUNWYqDTWQMhA10zItMo4xuja1NZQ24Dc+ONE0OjL7OwE5eTwdPN8w4zgiNjk2azA1MP0u+jhN"
+    "Nxg6UDvzMf+mF6xqr3C3ty85tzOwbrfzsccuk7KAKB+lDaxzNVCyFStILMI0eDewrOw00jSgMPiuhbMxrGKxoKeXJzG29S2Cp/uy"
+    "i6/rtPosqiKCtoUueS4yL0MxUi1lllQoRrT8KCaxz6fJrS2yD6UttIqu+K4/s+SuBK5mscyvz61bMYO3pTCdKQMviqkaMXud667Y"
+    "LT6sphXELwEvl6VorQawviqaLAizR7C5I3StJ7UosJK0IrVFrUguXywiKfQwNa7XtSmqaS8ssCUwcDCbL2ctdh3noEguLzI1rR8o"
+    "PapbNm0utanUskAxu7KYsUe1h7GRrpgwj7UJJb4phSgDuPCuzyHxsrGxUK2RsfCtXLD1sAq0na8TrJmxNK6EtDywK60KuEmu+qOA"
+    "Lw+wtiYdso6t1yT/sJmot6uGoWEn0bLdrPml4ytisiixla89ql+z/qbtsYOxHadGoY602yzWlI+l+baQNmEyBzPOLKknGa5SLCUy"
+    "JrHdrQi1s7RkNAisrDAPuHyhqaz+rTKwBy1SKfisNaqoqP0kazDFLUkjvy+ArBUoOKmWuDe38bVSt7YrUbdlMag0YCyNroyyQqQa"
+    "OOCybqYrMq6uhLN4r8MxLKTZHJovgaqhJhgkDjBxMQK0RbGNLr+sxLExsp2yHLHZsy0o1rVDpu4iV7ElMBonxS0brrokzzJEK4iw"
+    "ezScrNGusjC6KxOyyqqVrKiwdDGgKpuqzqilLaI2MSumNTazrzHrNfcevrCyNg6vWLG6rOOuPK7ruKupqCL8KeapZ6ifJrMqJijj"
+    "ql6o7CtoIRUslihNKQcfSKdGq+Ge+BlsIDageKukq10oaSONK7MrLKRaKMWiyCsTJicecBflqeoq26q1qfyh0Z6sow6r/KevGjAp"
+    "tR6rqPIqO6nFnZqo5KQooWihN6pvKg2oT6b7JYkkVak5pnArc6D2q5yti6ytqVOSnqz+M60sei98Lq8qcqsvMN2w1a9uJLksdy1z"
+    "ruQtAq1/sVw1Gi0pNXYsmTW5txa18DT5qg6zUC6Vp3oxTrYjNHguyrVaqyC3+bAZsA8sFjGGNYytgjAatr2w4Y+uHeiwlrKlIWSx"
+    "Viuls/qztJv3owMkVq/OqsSyazUjNVMz8DGRMJUsCrZntC4yoDHEshgMsDELs5QvvDAWrciwpTGJrVclgLP9MHc0l6zRrdk0qSpR"
+    "upIshayBrM2wPK1MOD+mi640sO+mg62nNIQ0vqiUIdk0rasKtLOqRLDLNGywfjgAKnKy1SqypSCpRS6Mr/Q48zQrsnu24auerV+1"
+    "9qVhNTi0cp9dLrkrw6xUuHqeurSXs9Cm0CjFvFq0erRFuh+1E7Ioq7W1IyrMMy8086wLL7Gr2CvqpwIzLKnENbC4IDAgNJwnjLid"
+    "KwMxLi7ysXAy7LOXq/qrhqXMLOuvqraSNVW0sZWAMAIyADPUM4mqkhSYtb6rF7UzuNqrFjGetJqnJa4XtqW1g7WKNtktJDEYpJOv"
+    "lhjEuDg2KSz1LlErUy9GOkqt6jhVOJg2eZ/TtUCv8ahbtWAvBDW1Mls2jxqhMkg0XbDXqG2x/yUuMm8qXjHqtX0xYTSVu9GuLbik"
+    "KT+zrLYkMYCtrLNetX+tkTTmsGOgkSlvNBIyBjK5rtMpF7ZhL+EpXaxksaGqQLcnsKKzCbUHMnMicK20N+0lm6rqtK6vlzQ4nJq8"
+    "qwzqI020TbdeKQaunbwPrI+vbKwksCa5YadovOu03LhEqZOpdL/SuOStNL/zutS8brl1uGguBbx8MPG7S7tWupCtgq43vOC5UyzG"
+    "u1GrCTDWpnWu1LRfMIovBa2hL2kxe7UrLqesZ7AUt+AmfzQbrrsto7GPrX6xq7LrJ8a0JLIBr1G2pjJeswu1pqCvL24xKDTIqmwt"
+    "katwqPc1JC2bs0UwAC5ErGC2NrXQKQocbysXrS6s7aGspJEvk5+ZMV2mXbVaMLazNLVgtyqxBThXsruuvK8mNzGrdbjANNmx9bPh"
+    "Ois5zqYZM6i0gjN+tL04SjpbNRSwkDbQNG+ffjKLtrqvirH6vBi4IC7is6Kwda/prZ6wmjhUNWK1Iyw2K8snjTIaK2szyTHtKqA0"
+    "Rzalt82xWa0MO5I4qLcXMccreKgDOJEuJzXGMDgsvzhFtJOINLAWJKYsey4Jo0USNCZqMlyubTQSMM81aTDWo+0y9CpRqbEuvysb"
+    "McYqd7DGMUmn6DWCsOCcmTI3Mj6uSrbMrjm1WSzYNfqrLDCqt8+s0ypZsq2zEDGkNyas7KzGpgu9fyzit3G0e6wCuIiqabJptZIg"
+    "qTRGMGe0ciQeLKAs0jTlNZSxTrUvshm3Waw9uOC0pzRSJz0qGLZYs7gpYbYNKDGkeqG2NvewfTEHuG+xYbQpNUE4cLlesFmznLY/"
+    "sfww1a3hrluufjIis/kyjq6JNJgykTPrkDa2LjQeNVMnkqz9J7kjbq3GtLkxzK/Ytdqtl5uNuhwlJKfXrm6d9jHzLOcwXR2vuh40"
+    "b6TaMhkyNLMCswO45K3Mpia8DzlDtUq1AbXVtg81AbaftXS2BrixuOczETQJtZ61qTXWtagj"
+)
+# ---- syllable fill core: begin ----
+FILL_KINDS = ("runs", "silent", "pair", "n't")
+FILL_PAIRS = ("oi", "ia", "ie", "io", "iu", "ui", "ua", "ue", "eo", "ea", "ei", "eu", "oe", "uo", "ye", "ya", "yi", "yo")
+FILL_ONSETS = frozenset(("th", "ch", "sh", "ph", "wh") + tuple(c + "r" for c in "bcdfgkpt") + tuple(c + "l" for c in "bcdfgkpt"))
+
+
+def fill_places(norm, starts) -> list:
+    """Where the syllables of a word (its letters, and the offsets its syllables start at) could be cut once
+    more: [(offset, kind)]. "runs": between two runs of vowels, a single consonant going to the second syllable, a
+    cluster split before its last letter, or before its last two where they are said together (FILL_ONSETS); "silent": the same where
+    syllable_count takes the later vowel for a silent one; "pair": between two vowels that can be two syllables
+    (go|ing, ru|in, not qu|een); "n't": before that n, and nowhere else in that syllable. Pure."""
+    out = set()
+    for a, b in zip(starts, list(starts[1:]) + [len(norm)]):
+        part = norm[a:b]
+        if part.endswith("n't") and len(part) > 4 and part[-4] not in VOWELS:
+            out.add((b - 3, "n't"))
+            continue
+        groups, count = vowel_groups(part), syllable_count(part)
+        for k in range(1, len(groups)):
+            end, nxt = groups[k - 1][1], groups[k][0]
+            c = nxt if nxt <= end else end if nxt - end == 1 else nxt - 1
+            if nxt - 2 >= end and part[nxt - 2:nxt] in FILL_ONSETS:
+                c = nxt - 2
+            if part[c:c + 1] == "'" and c + 1 < nxt:
+                c += 1
+            if 0 < c < len(part):
+                out.add((a + c, "runs" if k < count else "silent"))
+        out.update((a + i + 1, "pair") for u, v in groups for i in range(u, v - 1)
+                   if part[i:i + 2] in FILL_PAIRS and part[max(0, i - 1):i + 1] != "qu")
+    return sorted(out)
+
+
+def fill_facts(norm, starts, c, kind, letters, start_ms, end_ms, next_ms, weak, shift, mass, own, energy, column) -> list:
+    """The network's inputs for one place: first what the spelling says, then what the audio does. letters: (first
+    frame, probability) per letter; start_ms, end_ms, next_ms: the word's raw span and the next word's start;
+    weak: the line was read weakly; shift, mass: the head's answer for this place and its share; own: log probabilities [frames, 29], column:
+    the letter's; energy: sr_channels' second signal. Pure."""
+    size = len(norm)
+    a = max(s for s in starts if s < c)
+    b = min([s for s in starts if s > c] + [size])
+    before = norm[c - 1]
+    x = [float(kind == k) for k in FILL_KINDS] + [float(kind == "pair" and norm[c - 1:c + 1] == p) for p in FILL_PAIRS]
+    sound = first_sound(norm[c:b])
+    x += [float(sound == k) for k in SR_CLASSES]
+    x += [float(before in VOWELS), float(before in "lrwmn"), float(c - a == 1), float(b - c == 1), (c - a) / 5, (b - c) / 5,
+          float(a == 0), float(b == size), len(starts) / 4, float(norm[c:b].endswith("e"))]
+
+    def span(ms):
+        return min(max(ms, 0.0), 2000.0) / 500.0
+    at = letters[c][0]
+    t, t0, t1 = SR_FRAME_MS * at, SR_FRAME_MS * letters[a][0], SR_FRAME_MS * letters[b][0] if b < size else next_ms
+    heard = own[max(0, at - 1):at + 2, max(column, 0)].max()
+    here, since = energy[min(len(energy) - 1, at)], energy[letters[a][0]:at + 1]
+    return x + [span(t - start_ms), span(t - t0), span(t - SR_FRAME_MS * letters[c - 1][0]), span(t1 - t), span(end_ms - t), span(next_ms - start_ms),
+                span(next_ms - end_ms), float(mass), shift / 100.0, 2.0 * float(letters[c][1]), max(-10.0, float(heard)) / 5.0, float(here), float(here - since.min()),
+                float(since.max() - here), size / 10.0, span(SR_FRAME_MS * (letters[-1][0] - at)), float(np.log(1e-4 + max(0.0, t - t0) / 1000.0)),
+                float(np.log(1e-2 + max(0.0, t1 - t) / 1000.0)), float(weak)]
+# ---- syllable fill core: end ----
+
+
+def fill_rows(lines, log_probs, rms, dictionary, offset_ms, bfeat, head) -> list:
+    """[(word, offset, the start in ms the head gives it, the network's inputs)] for every place of every
+    word the start step may move. Reads the lines as assemble left them, before any start moves."""
+    lp = np.asarray(log_probs.numpy() if hasattr(log_probs, "numpy") else log_probs, dtype=np.float32)
+    timed = [(ln, w) for ln in lines for w in ln.words if not w.untimed]
+    found = []
+    for i, (ln, w) in enumerate(timed):
+        letters = w.letters
+        if w.authored or not letters or len(letters) != len(w.norm) or (ln.estimated and not (START_REFINER_LOW_MARGIN and decoded_line(ln))):
+            continue
+        if any(language_syllables(tok) is not None for tok in w.tokens):
+            continue
+        starts = [0]
+        for s in w.syllables[:-1]:
+            starts.append(starts[-1] + len(s["text"]))
+        next_ms = timed[i + 1][1].start_ms - offset_ms if i + 1 < len(timed) else w.end_ms - offset_ms + 1000.0
+        for c, kind in fill_places(w.norm, starts):
+            text = w.norm[c:min([s for s in starts if s > c] + [len(w.norm)])]
+            gap = SR_FRAME_MS * (letters[c][0] - letters[max(s for s in starts if s < c)][0])
+            found.append((ln, w, starts, c, kind, next_ms, letters[c][0], dictionary.get(text[0], -1),
+                          sr_facts(SR_CLASSES.index(first_sound(text)), False, gap, len(text), True)))
+    if not found:
+        return []
+    chans = sr_channels(lp, rms)
+    frames, columns, facts = ([f[k] for f in found] for k in (6, 7, 8))
+    shift = sr_predict(sr_unpack(START_REFINER_NET), sr_inputs(chans, lp, frames, columns, facts))
+    finer, mass = boundary_shift(head, bfeat, chans, lp, frames, columns, facts, with_mass=True)
+    shift = np.where(np.abs(finer - shift) <= BOUNDARY_MAX_APART_MS, finer, shift)
+    return [(w, c, int(SR_FRAME_MS * frame + offset_ms) + int(s),
+             fill_facts(w.norm, starts, c, kind, w.letters, w.start_ms - offset_ms, w.end_ms - offset_ms, next_ms, ln.estimated, int(s), m, lp, chans[:, 1], column))
+            for (ln, w, starts, c, kind, next_ms, frame, column, _), s, m in zip(found, shift, mass)]
+
+
+def fill_chosen(rows) -> list:
+    """[(word, offset, start in ms)] of the rows the network finds likely enough."""
+    if not rows or not SYLLABLE_FILL_NET:
+        return []
+    net = sr_unpack(SYLLABLE_FILL_NET)
+    h = (np.asarray([r[3] for r in rows], dtype=np.float64) - net["mu"]) / net["sd"]
+    for k, (w, b) in enumerate(net["layers"]):
+        h = (np.maximum(h, 0.0) if k else h) @ w + b
+    return [r[:3] for r, v in zip(rows, h[:, 0]) if v >= np.log(SYLLABLE_FILL_MIN / (1.0 - SYLLABLE_FILL_MIN))]
+
+
+def fill_syllables(chosen) -> int:
+    """Cut the chosen places: the syllable that holds the offset ends where the new one starts. A start that is not at least
+    SYLLABLE_FILL_ROOM_MS after the start before it and before the next one (or the word's end) is not added. Returns how
+    many were. No other time changes."""
+    added = 0
+    for w, c, start in chosen:
+        at = 0
+        for k, s in enumerate(w.syllables):
+            if at < c < at + len(s["text"]):
+                end = w.syllables[k + 1]["start_ms"] if k + 1 < len(w.syllables) else w.end_ms
+                if s["start_ms"] + SYLLABLE_FILL_ROOM_MS <= start <= end - SYLLABLE_FILL_ROOM_MS:
+                    w.syllables[k:k + 1] = [{**s, "text": s["text"][:c - at], "end_ms": start}, {**s, "text": s["text"][c - at:], "start_ms": start}]
+                    added += 1
+                break
+            at += len(s["text"])
+    return added
+
+
+def self_test_fill() -> int:
+    """Pins the syllable fill: where a word can be cut once more, what is left alone, what an added start changes and what it
+    does not, the switch, and the shipped weights on fixed inputs."""
+    global SYLLABLE_FILL, SYLLABLE_FILL_NET, START_REFINER_NET, JA_SYLLABLES
+    if np is None:
+        print("fill self-test: skipped, numpy is not installed")
+        return 0
+    import base64
+
+    got = []
+    for word, starts, want in (
+            ("nobody", [0, 2], ["nobo|dy"]), ("going", [0], ["go|ing"]), ("queen", [0], []), ("shouldn't", [0], ["should|n't"]), ("don't", [0], []),
+            ("struggled", [0], ["strug|gled"]), ("mythology", [0, 7], ["my|thology", "mytho|logy"]), ("abracadabra", [0, 4], ["a|bracadabra", "abraca|dabra", "abracada|bra"]),
+            ("maybe", [0], ["may|be"]), ("love", [0], ["lo|ve"]), ("the", [0], []), ("nevermore", [0, 3, 5], ["nevermo|re"])):
+        got.append((f"places in {word}", [f"{word[:c]}|{word[c:]}" for c, _ in fill_places(word, starts)], want))
+
+    def flat(answer):
+        """A network of the fill's 58 inputs that says `answer` (its logit) to everything."""
+        return "58,1;" + base64.b64encode(np.array([0.0] * 58 + [1.0] * 58 + [0.0] * 58 + [0.0] + [0.0] + [answer], dtype="<f2").tobytes()).decode("ascii")
+    still = "39,1;" + base64.b64encode(np.array([0.0] * 39 + [1.0] * 39 + [0.0] * 39 + [0.0, 0.0, 0.0], dtype="<f2").tobytes()).decode("ascii")
+    k = len(SR_CLASSES)
+    head = {"win": (-12, 6), "tol": 30.0, "pad": np.zeros(1, np.float32), "A": np.zeros((2, 5), np.float32), "a": np.zeros(2, np.float32),
+            "E": np.zeros((2, 11), np.float32), "C": np.zeros((2, 2, 3), np.float32), "c": np.zeros(2, np.float32), "O": np.zeros((4, 2), np.float32),
+            "o": np.zeros(4, np.float32), "B": np.zeros((k, 76), np.float32)}
+    head["B"][:, 48] = 20.0                                # a head that finds every start 2.5 ms after its raw frame; read within 30 ms: 25 ms before
+    lp = np.full((200, 29), np.log(0.5), dtype=np.float32)
+    lp[:, 1:] = -20.0
+    rms, feats = np.full(200, 0.1, np.float32), np.zeros((200, 1), np.float32)
+    dic = {c: i + 1 for i, c in enumerate("abcdefghijklmnopqrstuvwxyz'")}
+
+    def word(text, cuts, frames, start, end, **more):
+        parts = [text[a:b] for a, b in zip(cuts, cuts[1:] + [len(text)])]
+        at = [20 * frames[c] for c in cuts] + [end]
+        return Word(display=text, norm=text, tokens=[text], start_ms=start, end_ms=end, prob=0.5, letters=[(f, 0.5) for f in frames],
+                    syllables=[{"text": p, "start_ms": a, "end_ms": b} for p, a, b in zip(parts, at, at[1:])], **more)
+
+    def song(**more):
+        return [Line(display="l", words=[word("going", [0], [20, 22, 40, 41, 42], 400, 1000, **more), word("nobody", [0, 2], [60, 62, 70, 72, 90, 91], 1200, 2000)])]
+
+    def heard(L):
+        return [(s["text"], s["start_ms"], s["end_ms"]) for w in L[0].words for s in w.syllables]
+    saved = (SYLLABLE_FILL, SYLLABLE_FILL_NET, START_REFINER_NET, JA_SYLLABLES, TEXT_LANG, globals()["boundary_head"])
+    try:
+        START_REFINER_NET = still
+        globals()["boundary_head"] = lambda *a, **b: head
+
+        def placed(on, net, **more):
+            global SYLLABLE_FILL, SYLLABLE_FILL_NET
+            SYLLABLE_FILL, SYLLABLE_FILL_NET = on, net
+            L = song(**more)
+            place_starts(L, "w2vbert", "aligned", lp, rms, dic, 4000, 0.0, feats)
+            return L
+        off, no, yes = placed(False, flat(9.0)), placed(True, flat(-9.0)), placed(True, flat(9.0))
+        got.append(("off: the aligner's own cuts", [s[0] for s in heard(off)], ["going", "no", "body"]))
+        got.append(("on, nothing found: the same lines", heard(no) == heard(off), True))
+        got.append(("on: the places are cut", [s[0] for s in heard(yes)], ["go", "ing", "no", "bo", "dy"]))
+        got.append(("no start that was there moves", set(s[1] for s in heard(off)) <= set(s[1] for s in heard(yes))
+                    and [(w.start_ms, w.end_ms) for w in off[0].words] == [(w.start_ms, w.end_ms) for w in yes[0].words], True))
+        got.append(("every syllable ends where the next begins", all(a["end_ms"] == b["start_ms"] for w in yes[0].words for a, b in zip(w.syllables, w.syllables[1:])), True))
+        got.append(("a word cut by hand is left alone", [s[0] for s in heard(placed(True, flat(9.0), authored=True))], ["going", "no", "bo", "dy"]))
+        JA_SYLLABLES = "long"
+        set_text_language("japanese")
+        L = [Line(display="l", words=[word("kokoro", [0, 2, 4], [20, 22, 40, 41, 60, 61], 400, 1400), word("moia", [0, 2], [80, 81, 90, 95], 1600, 2200)])]
+        SYLLABLE_FILL, SYLLABLE_FILL_NET = True, flat(9.0)
+        got.append(("words cut by a named language's rules are left alone", fill_rows(L, lp, rms, dic, 0.0, feats, head), []))
+        set_text_language(None)
+        w = word("going", [0], [20, 22, 40, 41, 42], 400, 1000)
+        got.append(("no room: not added", (fill_syllables([(w, 2, 429)]), fill_syllables([(w, 2, 971)]), len(w.syllables), fill_syllables([(w, 2, 430)]), len(w.syllables)), (0, 0, 1, 1, 2)))
+        moved = [fill_rows(song(), lp, rms, dic, offset, feats, head) for offset in (0.0, 0.0)]
+        for ln in (later := song()):
+            for w in ln.words:
+                w.start_ms, w.end_ms = w.start_ms + 500, w.end_ms + 500
+        shifted = fill_rows(later, lp, rms, dic, 500.0, feats, head)
+        got.append(("an offset moves the starts and changes no input", ([r[2] + 500 for r in moved[0]], [r[3] for r in moved[0]]) == ([r[2] for r in shifted], [r[3] for r in shifted]), True))
+        SYLLABLE_FILL_NET = saved[1]
+        net = sr_unpack(SYLLABLE_FILL_NET)
+        got.append(("the shipped weights fit the inputs", (len(net["mu"]), len(moved[0][0][3]), bool(all(np.isfinite(a).all() for l in net["layers"] for a in l))), (58, 58, True)))
+    except Exception as exc:
+        got.append(("no exception", f"{type(exc).__name__}: {exc}", ""))
+    finally:
+        SYLLABLE_FILL, SYLLABLE_FILL_NET, START_REFINER_NET, JA_SYLLABLES = saved[:4]
+        globals()["TEXT_LANG"], globals()["boundary_head"] = saved[4:]
+    failed = [(k, v, want) for k, v, want in got if v != want]
+    for k, v, want in failed:
+        print(f"fill self-test FAILED: {k}: {v!r}, expected {want!r}")
+    print(f"fill self-test: {len(got) - len(failed)}/{len(got)}")
+    return 1 if failed else 0
+
+
 def place_starts(lines, engine, vocal_mode, log_probs, rms, dictionary, song_end_ms, offset_ms=0.0, bfeat=None):
     """The start step after the first validation, called by main and by the bench harness alike,
     so a switch here holds for both: the boundary head when it is on and has its features (bfeat,
@@ -10437,7 +10901,9 @@ def place_starts(lines, engine, vocal_mode, log_probs, rms, dictionary, song_end
         return None, []
     head = boundary_head() if bfeat is not None and START_REFINER_NET else None
     if head is not None:
+        chosen = fill_chosen(fill_rows(lines, log_probs, rms, dictionary, offset_ms, bfeat, head)) if SYLLABLE_FILL else []
         moved = refine_starts(lines, log_probs, rms, dictionary, offset_ms, song_end_ms, bfeat, head)
+        fill_syllables(chosen)
         note = f"start refiner: {moved} word starts moved"
     elif START_REFINER and START_REFINER_NET:
         moved = refine_starts(lines, log_probs, rms, dictionary, offset_ms, song_end_ms)
@@ -10848,6 +11314,7 @@ def main():
         **({"start_refiner": START_REFINER_VERSION} if START_REFINER and START_REFINER_NET and engine == "w2vbert"
            and vocal_mode == "aligned" else {}),
         **({"boundary_head": boundary_head()["version"]} if bfeat is not None and vocal_mode == "aligned" else {}),
+        **({"syllable_fill": SYLLABLE_FILL_VERSION} if SYLLABLE_FILL and bfeat is not None and vocal_mode == "aligned" else {}),
         "aligner_version": ALIGNER_VERSION,
         "anchor_mode": mode,
         # only when it ran, so an aligned run's engine block carries no new key
@@ -10929,6 +11396,8 @@ if __name__ == "__main__":
         sys.exit(self_test_refiner())
     if "--self-test-boundary" in sys.argv:
         sys.exit(self_test_boundary())
+    if "--self-test-fill" in sys.argv:
+        sys.exit(self_test_fill())
     if "--self-test-attention" in sys.argv:
         sys.exit(self_test_attention())
     if "--self-test-demucs-card" in sys.argv:
@@ -10947,7 +11416,7 @@ if __name__ == "__main__":
                      self_test_dup(), self_test_vad_mask(), self_test_w2v_overrides(), self_test_lost_lines(), self_test_lean(),
                      self_test_cache(), self_test_fused(), self_test_espeak(), self_test_separate_only(), self_test_ffmpeg(),
                      self_test_model_files(), self_test_gpu_fallback(), self_test_lag(), self_test_refiner(), self_test_boundary(),
-                     self_test_attention(),
+                     self_test_fill(), self_test_attention(),
                      self_test_demucs_card(), self_test_demucs_switches(), self_test_card_verdict(),
                      self_test_files_when_needed(), self_test_shipped_weights()))
     main()

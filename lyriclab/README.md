@@ -9,14 +9,19 @@ repo on purpose; nothing here touches the game build.
 Since version 12 the letter evidence comes from `mrfakename/w2v-bert-2.0-music-lyrics-ctc` (MIT),
 a model trained on full mixes, read through the same decoders. It aligns the song as it is: Demucs
 still runs when the environment has it, but only to write the vocals stem beside the outputs, and
-`--no-separate` skips it (the game installs Demucs on its own, see Environment). Word and inner syllable starts are moved earlier by the model's measured lag for their
-first sound. Measured on independent ranked maps, word starts within 200 ms (version 11 in
-brackets): English, 35 maps: exact stamps 95.6 % (94.1), plain lyrics 92.7 % (85.3), words over
-500 ms off under plain lyrics 3.9 % (10.5). Other languages, 24 maps, through the bench decoder:
-stamps 95.0 % (91.8), plain 85.5 % (80.9), with single maps much worse under plain lyrics (a
-romanised Cantonese map 99 to 42). Not yet measured: inner syllable starts and sparse stamps.
-`--engine mms` runs version 11 unchanged, and the aligner falls back to it with a warning when
-the `transformers` package or the model's files are missing. Details:
+`--no-separate` skips it (the game installs Demucs on its own, see Environment). Since version 16 a
+small network places word and inner syllable starts. It reads one layer of the timing model, its
+letters and the loudness of the mix around the start the decoder found (`boundary_head_bh1.npz`,
+131 KB). A second, smaller one inside `align_lyrics.py` decides where the two are more than 120 ms
+apart, or when that file cannot be had. Measured for version 16 on ranked maps left out of the
+fitting (version 15 in brackets): English, 110 maps: word starts within 50 ms 75 % under plain
+lyrics (63) and 78 % with exact stamps (68), words over 500 ms off under plain lyrics 5 % (7.4),
+inner syllable starts within 50 ms under plain lyrics 73 % (43), counted in words cut into as
+many syllables as in the map. Other languages, 31 maps,
+plain lyrics: 79 % within 50 ms on the processor and 81 % on a graphics card (58). Single songs can
+still go wrong under plain lyrics. Not yet measured: sparse stamps.
+`--engine mms` runs version 11's engine, and the aligner falls back to it with a warning when the
+`transformers` package or the model's files are missing. Details:
 `bench/altmodels/RESULTS.md`, fourth round.
 
 ## Quickstart
@@ -34,11 +39,16 @@ cd typebeat-lyriclab
 .venv\Scripts\python.exe align_lyrics.py "<song.mp3>" "<lyrics.txt>" --quality full -o out\mysong
 ```
 
-First run per song does Demucs vocal separation (~1 min on this machine) and
-the emission passes (two int8 passes by default, about 30 s for a 3.5 minute
-song at 6 threads); both are cached in `work/`, so a re-run after nudging a
-stamp takes a few seconds. Everything runs on the CPU unless the environment
-was built with the CUDA wheels (`--device cuda`, which the game passes then).
+The first run of a song is the slow one: Demucs separates the vocals where the
+environment has it, and the timing model reads the mix once. Without Demucs a
+3.5 minute song takes about 70 and 112 s on two processors with 4 threads, 25 s
+on a Tesla T4 through WebGPU and 14 s on the same card through PyTorch. These
+are read off a line through the times of eight songs of 1 to 5.9 minutes. The
+vocals, the model's letters and what the start network reads are kept in
+`work/`, so a re-run after nudging a stamp takes 3 to 5 s. The model runs on a
+graphics card that passes the aligner's check (see Environment), else on the
+CPU; an environment built with the CUDA wheels uses the card through PyTorch
+(`--device cuda`, which the game passes then).
 
 ### Outputs (`out/<name>/`)
 
@@ -47,7 +57,7 @@ was built with the CUDA wheels (`--device cuda`, which the game passes then).
 | `<stem>.lrc` | line-level LRC; drop-in for the game's current `LrcParser` (incl. trailing end-marker) |
 | `<stem>.words.lrc` | enhanced LRC: `[line]<mm:ss.xx>word …` + trailing line-end tag |
 | `<stem>.syllables.lrc` | enhanced LRC with mid-word syllable tags (`<t>spec<t>ta<t>tor`), normalized text |
-| `<stem>.timing.json` | **richest**: lines → words → syllables with `start_ms`/`end_ms`, confidence `score` (0..1 acoustic margin), `prob`, `estimated` flags |
+| `<stem>.timing.json` | **richest**: lines → words → syllables with `start_ms`/`end_ms`, confidence `score` (0..1 acoustic margin), `prob` |
 | `report.txt` | QC: per-line deltas vs hand stamps (if present), margins, voiced-onset %, estimated-line list |
 
 ### Checking a result by ear/eye
@@ -65,16 +75,18 @@ audio there. Words with dotted red underline = low confidence.
 ## How it works
 
 ```
-mp3 ─ffmpeg→ wav ─Demucs htdemucs→ vocals ─16 kHz→ wav2vec2 (MMS_FA) CTC emissions
-                                    (--quality: 1, 2, 4 or 8 passes, posteriors averaged)
-lyrics ─normalize (lowercase, num2words, dict chars)→ char targets
-        └──── banded CTC Viterbi (char level; the version 6 decoders) ────┘
-char spans → syllables (pyphen + vowel-group fallback) → words → lines
-           → end-times extended through voiced audio (RMS gate) → LRC/JSON
+mp3 → 16 kHz mix → w2v-BERT CTC emissions (18 s at a time)
+lyrics → normalize (lowercase, num2words, dict chars) → char targets
+emissions + char targets → banded CTC Viterbi (char level)
+char spans → syllables (CMU dictionary, pyphen, vowel groups, kana sounds) → words → lines
+           → end-times extended through voiced audio (RMS gate)
+           → starts placed by the start network → LRC/JSON
 ```
 
-- Emissions are computed in 30 s chunks with 4 s context and stitched exactly
-  on the model's 20 ms frame grid (full-song attention would blow up CPU RAM).
+- The model reads the song in pieces, because attention over a whole song
+  would blow up CPU RAM: 18 s at a time with 1 s of context on each side,
+  stitched exactly on its 20 ms frame grid. `--engine mms` keeps version 11's
+  30 s with 4 s of context.
   Since version 6 several such passes ("views") are averaged; see
   [Evidence tiers](#evidence-tiers---quality-version-6).
 - `*` wildcard tokens between lines absorb unlisted vocals (ad-libs, extra
@@ -107,10 +119,11 @@ char spans → syllables (pyphen + vowel-group fallback) → words → lines
   its SHAPE says the model heard nothing: most words sung one letter per
   frame (`crammed`), the whole line under 0.6x the song's median time per
   letter (`fast`), or a stamped line whose path opens 0.8 s or more after its
-  stamp while running no slower than the median (`late`). The replacement is
-  paced at the song's median rate from the stamp plus the song's stamp lead
-  (how late the confident lines start after their stamps), flagged
-  `"estimated": true` and logged with its reason.
+  stamp while running no slower than the median (`late`). Such a line is paced
+  at the song's median rate instead, from its stamp plus the song's stamp lead
+  (how late the confident lines start after their stamps). The log gives the
+  reason and `report.txt` marks the line `EST`; timing.json does not single it
+  out.
   `python align_lyrics.py --self-test-garbage` pins the rules on synthetic
   paths; `--self-test` runs every self-test.
 - **Sparse anchors (version 3)**: `ref` does not need every line stamped.
@@ -123,20 +136,24 @@ char spans → syllables (pyphen + vowel-group fallback) → words → lines
   pacing prior of the lines around it.
 - **`auto`** (plain lyrics; version 6): a duration-aware banded Viterbi over
   the whole song. A first pass measures the song's pace (frames per letter,
-  from its confident lines); a second pass charges gaps inside a line, letters
-  skipping their blank, and voiced audio the `*` between two lines swallows,
-  all at that pace. The `*` charge applies only when the lyric sheet repeats
+  from its confident lines). A second pass uses that pace to charge for pauses
+  inside a line, more inside a word than between words, and for singing the
+  `*` between two lines swallows. Since version 16 the `*` charge of the default
+  engine takes where somebody sings from the model's own letters, not from the
+  loudness of the mix. The `*` charge applies only when the lyric sheet repeats
   its lines: a sheet that writes each chorus once must be free to skip the
   unlisted repeats. Voiced audio after the last line earns a small bonus (the
   lyrics end where the song's singing does), guarded against squeezing lines
-  with no evidence. Lines laid out by a fallback, and lines whose letters'
-  margin is under 0.08, are flagged `"estimated": true`.
+  with no evidence. `report.txt` marks with `EST` the lines a fallback laid
+  out and those whose letters' margin is under 0.08; the log says how many
+  there are.
 - **`none`**: single global pass (diagnostics).
 
-Both version 6 decoders are bounded in memory and time (linear in song
-length; under 300 MB and 30 s for a 20 minute song) and never raise: the
-stamped one falls back to even pacing per section, the auto one to an even
-layout over the voiced audio. `--self-test-spacing`, `--self-test-late`,
+Both decoders have a ceiling on memory and time, and neither raises. A
+20 minute song stays under 30 s in either; it takes about 430 MB with plain
+lyrics and 60 MB with stamps. When nothing else works, the stamped one paces
+each section evenly and the auto one lays the words out evenly over the voiced
+audio. `--self-test-spacing`, `--self-test-late`,
 `--self-test-band`, `--self-test-dup` and `--self-test-even-letters` pin
 their pure parts with the standard library only (`--self-test-pacing`, the
 version 5 name, runs the last); `--self-test` runs every self-test.
@@ -145,13 +162,14 @@ version 5 name, runs the last); `--self-test` runs every self-test.
 
 For a song whose vocals the model cannot follow (screamed, effect-heavy, the
 Shinigiwa class), the mapper can choose to drop the acoustic path entirely:
-every line of a stamped file is paced evenly from its stamp plus the song's
-stamp lead, at the song's median letter length (both read off the stamped
-decoder's first pass), and flagged `"estimated": true`. It is a per-song
-choice, never a default and never a fallback: pooled over the ranked corpus
-it scores 60.66 % / 56.02 % (exact / human stamps, `single` evidence) against
-the stamped decoder's 91.69 % / 90.58 %, but on Shinigiwa Satellite it goes
-55.0 % -> 75.2 % (exact) and 51.3 % -> 59.3 % (human). It needs stamps;
+every line of a stamped file is then paced evenly from its stamp plus the
+song's stamp lead, at the song's median letter length. Both are read off the
+stamped decoder's first pass. `report.txt` marks every paced line `EST`;
+timing.json marks none, but its `engine` block names the option. It is a
+per-song choice, never a default and never a fallback: pooled over the ranked
+corpus it scores 60.66 % / 56.02 % (exact / human stamps, `single` evidence)
+against the stamped decoder's 91.69 % / 90.58 %, but on Shinigiwa Satellite it
+goes 55.0 % -> 75.2 % (exact) and 51.3 % -> 59.3 % (human). It needs stamps;
 without any the song is aligned as usual. In the game it is offered beside
 the import and the editor's "Generate timing", and remembered per map set.
 `--self-test-estimated` pins the layout.
@@ -279,9 +297,13 @@ runs on the CPU. The view count never changes silently. A view that fails
 (other than the stock-grid stem pass), or whose emissions are not finite, is
 logged and the others are fused; a stem digitally silent in 95 % of its frames
 fails the loudness-levelled views that way. The timing.json `engine` block
-records `quality`, the `views` fused, `quant` (`int8` or `fp32`) and, for int8,
-`quant_engine` and `torch_threads` (the count that produced the views; a list
-when the cached views came from different counts).
+records `quality`, the `views` fused and `quant` (`int8` or `fp32`), and for
+int8 `quant_engine` and `torch_threads` (the count that produced the views; a
+list when the cached views came from different counts). These describe version
+11's passes: the full-mix engine always writes `fp32` there, even on its 8 bit
+weights, and adds `letter_runtime`, `letter_variant`, `start_refiner` and
+`boundary_head`, each only where it applies (a run with estimated vocals has
+neither of the last two).
 
 ## Model-swap bench (`bench/altmodels/`, 2026-10-06)
 
@@ -418,7 +440,8 @@ costs 5 to 11 points corpus-wide under human stamps.
   16 s instrumental tail attracts desperate DP paths). Verified by greedy
   decode (`debug_decode.py`): those regions produce zero character evidence
   on both the vocal stem *and* the raw mix; no aligner can hear what isn't
-  there. That is exactly what the `estimated` flag + stamps workflow solves.
+  there. That is what stamps are for: with plain lyrics, `report.txt` lists the
+  lines placed without evidence, so stamp those and run again.
 
 ## Practical recipe for type!beat maps
 
@@ -432,8 +455,8 @@ costs 5 to 11 points corpus-wide under human stamps.
 
 Game-side integration: current `LrcParser` already reads the plain `.lrc`.
 For word timing, either parse `words.lrc` (extend the regex to capture
-`<mm:ss.xx>` tags) or, better, read `timing.json` directly; it carries
-syllables, confidences and `estimated` flags the game/editor can surface.
+`<mm:ss.xx>` tags) or, better, read `timing.json` directly; it has the
+syllables, and a confidence for every word and line.
 
 ## Environment
 
@@ -456,13 +479,21 @@ Demucs checkpoint; torch 2.6's `weights_only` change does not reach the way
 Demucs 4.0.1 fetches it. The CPU install stays on 2.5.1. Python 3.11 pinned for
 wheel coverage.)
 
-A stage that fails on the GPU for any reason (a card this torch does not
-support, too little memory, a driver fault) is run again on the CPU, with one
-log line saying so: `on_gpu_or_cpu`.
+With the CUDA wheels, a stage that fails on the card for any reason is run
+again on the CPU, with one log line saying so (`on_gpu_or_cpu`). Without them
+the card runs through WebGPU and is checked before it is used: a very small
+graph has to open on the card, then the card has to give the processor's answer
+on a fixed clip at 2.4 times its speed or more (1.5 times for Demucs). A
+software adapter, wrong numbers, or a card under half the processor's speed is
+remembered for 7 days once it was found twice, an hour or more apart. A card
+that fails in the middle of a song hands that song to the processor.
 
-`setup.ps1` / `setup.sh` do the same (the fused-evidence pair best effort, by
-its own call, then the model files through `ensure_model_files`) and, as their
-last step, write `.venv/.typebeat-setup-ok`. The game treats the aligner as
+`setup.ps1` / `setup.sh` do the same: the packages, the fused-evidence pair
+(best effort, by its own call), then the model files through
+`ensure_model_files`. For an aligner install on ONNX Runtime, the kind without
+the CUDA wheels, they first look for a graphics card, with the very small graph
+alone, and fetch the weights for what they find. Their last step writes
+`.venv/.typebeat-setup-ok`. The game treats the aligner as
 installed only when that sentinel exists; a venv built by hand without it shows
 as "Repair" in the game's settings, and Repair keeps it (writing the sentinel)
 if its packages import, or rebuilds it if they do not. The pair is not part of
@@ -484,30 +515,68 @@ the editor's vocals waveform and an import's isolated vocals, and which runs
 full mix and writes no vocals stem; `--separate-only` there exits with an
 error that says so.
 
-Models cache in `%USERPROFILE%\.cache\torch\hub\checkpoints`: the version 12
-model (2.3 GB, in a folder of its own) for the aligner, and htdemucs (84 MB)
-for Demucs. `--engine mms` (version 11) uses MMS_FA (1.2 GB) and, on its fused
+Models cache in `%USERPROFILE%\.cache\torch\hub\checkpoints`, and what the
+aligner fetches depends on the machine. Where the very small graph finds no
+graphics card, or only a software one, it is the timing model on 8 bit weights,
+590 MB. For any other card it is 1.2 GB in half precision, written out once to
+2.3 GB (3.5 GB of free disk for that moment); the 8 bit weights follow the first
+time a run lands on the processor, so also when the card then fails the rest of
+its check. An install that still holds version 15's 2.3 GB weights keeps those
+for its card. An environment with the CUDA wheels, or one without ONNX Runtime,
+takes the published model, 2.3 GB. Each gets
+the boundary head (131 KB) with it. Demucs has htdemucs (84 MB), and its
+converted network (174 MB) once a separation finds a usable card.
+`--engine mms` (version 11) uses MMS_FA (1.2 GB) and, on its fused
 path, the QMUL weights (57 MB) instead; those are fetched only if that engine
 runs. Every file comes from type!beat's own mirror,
 `https://dl.typebeat.sh/aligner/models/` (its `NOTICE.txt` carries the
-licences: MMS_FA is CC BY-NC 4.0, the rest MIT), and from the original host
-only when the mirror fails; every download is checked against its full sha256
-(`MODEL_FILES` and `MODEL_COMPONENTS` in `align_lyrics.py`). Each file goes in
+licences: MMS_FA is CC BY-NC 4.0, the rest MIT), and every download is checked
+against its full sha256 (`MODEL_FILES` and `MODEL_COMPONENTS` in
+`align_lyrics.py`). The published models have their original host as a second
+source. The converted ones and the boundary head do not: without them the
+aligner ends up on the published model, and on the smaller start network. Each
+file goes in
 place under the name its library looks up, so neither torchaudio nor Demucs
 contacts its own host. A file already present is kept: setup and `--update`
-hash it in full, and a run checks the big files' sizes and hashes the others.
+hash it in full, and a run that loads the model checks the big files' sizes
+and hashes the others. A run that still finds its song's letters in `work/`,
+with what the start network reads, fetches nothing for the timings; letters that
+version 15's timing model left there are not used. Weights nothing reads any
+more are deleted: the published 2.3 GB once the converted model is in place,
+and version 15's converted 2.3 GB after a run on the 8 bit ones, on a machine
+where every check for 7 days found no graphics card or only a software one.
 
 ## Known limitations / future work
 
-- **English-first**: syllabification is pyphen `en_US` + naive fallback. For
-  Japanese maps, romanize first (pykakasi) and align romaji; MMS_FA is
-  multilingual, and a typing game wants romaji anyway. Wire-up is ~30 lines.
+- **English-first**: since version 16 the CMU Pronouncing Dictionary says how
+  many syllables a word without hyphens has (`go|ing`, `no|bo|dy`; an `ire` as
+  in `tired` mostly counts as one), when the song is given as English or no
+  language is named. Words it lacks get a guess learned from it, and pyphen
+  `en_US` still says where a cut falls if it knows one there. The older English
+  cut, pyphen `en_US` with a naive fallback, stays for words it already cuts
+  into that many parts, for words the dictionary lacks that double an `a`, `i`,
+  `u` or `y` (`niight`) or are all vowels (`eoa`), and for songs given in
+  another language.
+  Two groups have rules of their own when `--lyrics-language` names the
+  language (the game passes the import's): romaji is cut into kana sounds
+  (`ka|set|to`, `kon|ni|chi|wa`, `mou`), and romanised Russian, Bulgarian,
+  Ukrainian, Belarusian and Macedonian on their vowels. In a Japanese song a
+  list of common English words keeps the English cut, and any other that reads
+  as romaji is cut as romaji (`ga|me`). Lyrics in other letters than Latin ones
+  still have to be romanized first (Japanese with pykakasi), which a typing game
+  wants anyway.
 - `auto` mode can still misplace lines when near-identical hook lines repeat
   over sparse evidence, and has the version 6 failure modes listed under its
-  accuracy section (voiced intros, abbreviated sheets); a low margin marks
-  such lines for review. Stamps (`ref`) eliminate this class.
-- The syllable-even pacing prior of `ref` splits syllables with the
-  `--language` pyphen dictionary; only `en_US` is benchmarked.
+  accuracy section (voiced intros, abbreviated sheets); `report.txt` gives
+  every line's margin, and a low one is the place to look. Stamps (`ref`)
+  eliminate this class.
+- The syllable-even pacing prior of `ref` does not use the CMU dictionary: it
+  cuts by the `--language` pyphen dictionary, or by the rules above for romaji
+  and romanised Cyrillic.
+  `en_US` is benchmarked. The romaji rule was tried on 11 independent ranked
+  maps and the Cyrillic one on 6, 3 of them independent, and neither was checked
+  on maps held back for it. Cuts of their own for other languages were tried on
+  13 maps and left out, as the results were mixed.
 - Word *end* times are heuristic (voiced-region extension capped by next word);
   starts are the reliable quantity.
 - `debug_decode.py <wav16k> [start_s] [end_s]` prints what the model hears;

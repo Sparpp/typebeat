@@ -5,7 +5,7 @@ This folder is a copy of the aligner's own repository, kept in sync with it by h
 - Upstream repository: https://github.com/Sparpp/typebeat-lyriclab
 - Upstream commit: 70b9965 (branch claude/cool-tesla-yaiby3, "Aligner version 12: a full-mix letter
   model is the default engine"), applied on top of this copy's own changes since 1e4d76ee.
-- ALIGNER_VERSION: 15
+- ALIGNER_VERSION: 16
 
 Changes made here and not upstream yet: the mirrored model table (`MODEL_FILES`, models from
 dl.typebeat.sh first), version 12's four model files in that table, the install COMPONENTS
@@ -32,6 +32,16 @@ And version 15: setup installs exact versions checked against their hashes (`pac
 `torch-cpu.lock` and `torch-cuda.lock`, made from `lock/pyproject.toml`; uv 0.13.13), an update renews
 ffmpeg, and `ensure_wav` lets ffmpeg read audio formats only. A sync from upstream that dropped these
 would bring back what they fixed.
+
+And version 16: word starts from the start refiner and the boundary head (`place_starts`; the head's
+file, `boundary_head_bh1.npz`, is in `MODEL_FILES`), plain lyrics values for the full mix (`W2V_SET`),
+18 s windows, 8 bit weights on the processor and half precision downloads for graphics cards
+(`PROCESSOR_INT8`, `CONVERTED_WEIGHTS`), the card verdict (`CARD_VERDICT`), the deletion of version 15's
+2.3 GB weights where they are no longer read (`retire_shipped_weights`), syllable cuts for Japanese songs
+and for songs sung in Cyrillic (`JA_SYLLABLES`, `LANG_SYLLABLES`), English words cut by a pronouncing
+dictionary (`SYLLABLE_CUTS`; the notice its licence asks for stands beside its texts and stays there), no
+"estimated" mark in timing.json (`MARK_ESTIMATED`), Demucs in the aligner's process, and the switches that
+only save time. Each is a constant of `align_lyrics.py` whose old value gives version 15 back.
 
 `ALIGNER_VERSION` above is the value `align_lyrics.py` declares. The game's tests
 (`LyricMapImporterTest.VendoredRecordNamesTheShippedAlignerVersion`) check that the two agree,
