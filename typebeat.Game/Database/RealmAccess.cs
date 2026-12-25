@@ -181,8 +181,11 @@ namespace typebeat.Game.Database
         ///                    existing set.
         /// 72   2026-12-24    The editor's paste, paste timings, clone and find moved from Ctrl to Command by default on
         ///                    macOS: rows still on the old default are dropped there, as 56 did for the typing gestures.
+        /// 73   2026-12-25    Scores set by a client from before the 300000/700000 score weighting but stored with the version
+        ///                    of today's (an imported replay always got the latest) go back to the version before it, so
+        ///                    that BackgroundDataStoreProcessor converts their totals along with the other old ones.
         /// </summary>
-        private const int schema_version = 72;
+        private const int schema_version = 73;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
@@ -1602,6 +1605,19 @@ namespace typebeat.Game.Database
                     {
                         Realm realm = migration.NewRealm;
                         DropOldEditorClipboardBindings(realm);
+                    }
+
+                    break;
+                }
+
+                case 73:
+                {
+                    Realm realm = migration.NewRealm;
+
+                    foreach (var score in realm.All<ScoreInfo>())
+                    {
+                        if (!score.IsLegacyScore && StandardisedScoreMigrationTools.PredatesAccuracyWeighting(score))
+                            score.TotalScoreVersion = Math.Min(score.TotalScoreVersion, StandardisedScoreMigrationTools.ACCURACY_WEIGHTING_VERSION - 1);
                     }
 
                     break;
