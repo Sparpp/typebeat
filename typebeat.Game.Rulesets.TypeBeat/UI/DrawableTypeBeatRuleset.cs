@@ -219,7 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             replay.Frames.RemoveAll(f =>
             {
-                if (f is not TypeBeatReplayFrame frame || frame.IsConfig || frame.IsConfigExtended || frame.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT)
+                if (f is not TypeBeatReplayFrame frame || frame.IsConfig || frame.IsConfigExtended || frame.IsConfigThird || frame.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT)
                     return false;
 
                 // The presses that finish a reading go with the one that began it.
@@ -591,6 +591,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // key handler is its only reader, and every replay recorded before it carries the
                 // pairing-time stamps it was judged at.
                 KeyTimeJudgement = true,
+
+                // THE THIRD INPUT ERA (bit 0 of the third CONFIG word): a held letter's release slack in
+                // real time, a backspace into a finished line that stays there, and a hold that opens a
+                // syllable late judged at its own start (TypingEngine.InputEra3 lists them). Set
+                // UNCONDITIONALLY like every era flag here; every replay recorded before it
+                // re-derives on the rules it was played with.
+                InputEra3 = true,
             };
 
             // The fourth Japanese era (bit 5 of the second CONFIG word) is NOT unconditional: romaji

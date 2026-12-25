@@ -24,6 +24,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Input;
 using typebeat.Game.Rulesets.Objects.Drawables;
+using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -699,6 +700,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private bool[]? liveExtendedEras;
 
+            /// <summary>The third word's eras, on <see cref="liveExtendedEras"/>' terms.</summary>
+            private bool[]? liveThirdEras;
+
             /// <summary>
             /// The feed's position in <see cref="activeReplay"/>, and the backwards seek it may be
             /// part-way through (see <see cref="ReplayFeedCursor"/>).
@@ -753,12 +757,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                             feed.Settle(engine, activeReplay.Frames);
 
                         liveExtendedEras ??= ReplayEraBits.Capture(engine, EraWord.ConfigExtended);
+                        liveThirdEras ??= ReplayEraBits.Capture(engine, EraWord.ConfigThird);
                         activeReplay = replay;
                         feed.Restart();
                         replayAccount.Begin(Math.Min(Time.Current, frames.Count > 0 ? frames[0].Time : Time.Current) - 1);
 
-                        // The live factory built this engine with the second-word eras on. A replay
-                        // with no extended header (or none at all) predates them, so clear them before
+                        // The live factory built this engine with the later words' eras on. A replay
+                        // without their headers (or with none at all) predates them, so clear them before
                         // priming; the headers below set them again for a replay that carries them.
                         ReplayEngineFeed.ClearExtendedEras(engine);
 
@@ -780,7 +785,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                                 // ...and the SECOND header (backlog 347), which the recorder writes
                                 // straight after it: the CONFIG frame has just cleared its flags.
                                 if (i + 1 < frames.Count && frames[i + 1] is TypeBeatReplayFrame { IsConfigExtended: true } extended)
+                                {
                                     ReplayEngineFeed.Apply(engine, extended, clockRate);
+                                    primeThirdHeader(frames, i + 2, clockRate);
+                                }
 
                                 break;
                             }
@@ -792,6 +800,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                             if (frames[i] is TypeBeatReplayFrame { IsConfigExtended: true } lone)
                             {
                                 ReplayEngineFeed.Apply(engine, lone, clockRate);
+                                primeThirdHeader(frames, i + 1, clockRate);
                                 break;
                             }
                         }
@@ -824,7 +833,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     if (liveExtendedEras is { } live)
                         ReplayEraBits.Restore(engine, EraWord.ConfigExtended, live);
 
+                    if (liveThirdEras is { } liveThird)
+                        ReplayEraBits.Restore(engine, EraWord.ConfigThird, liveThird);
+
                     liveExtendedEras = null;
+                    liveThirdEras = null;
                 }
 
                 // THE PLAY DECLARES WHERE IT BEGAN (see TypingEngine.SetPlayStart): a play can start
@@ -865,6 +878,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (replay != null)
                     replayAccount.Note(tickTime);
+            }
+
+            /// <summary>Primes the THIRD header, which follows the extended one directly, if <paramref name="frames"/> has it at <paramref name="index"/>.</summary>
+            private void primeThirdHeader(IReadOnlyList<ReplayFrame> frames, int index, double clockRate)
+            {
+                if (index < frames.Count && frames[index] is TypeBeatReplayFrame { IsConfigThird: true } third)
+                    ReplayEngineFeed.Apply(engine, third, clockRate);
             }
         }
     }

@@ -39,7 +39,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (ActiveHold is not ActiveHoldInfo hold)
                 return false;
 
-            judgeHoldTail(hold, time, HoldTailRule.Grade(hold.StartTime, hold.EndTime, hold.PressTime, time), atSeal: false);
+            judgeHoldTail(hold, time, HoldTailRule.Grade(hold.StartTime, hold.EndTime, hold.PressTime, time, holdSlackRate), atSeal: false);
 
             if (moveOnAfterHold(hold.LineIndex, time))
                 raise(LineActivated, activeLineIndex);
@@ -116,11 +116,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             creditTicksDueBy(time);
         }
 
+        /// <summary>The speed the release slack is counted at: the song's, so that it is real time, since <see cref="InputEra3"/>.</summary>
+        private double holdSlackRate => InputEra3 ? PlaybackRate : 1;
+
         /// <summary>Whether a press of <paramref name="cellIndex"/> is a hand-off inside its hold's release slack (judged on time).</summary>
-        private static bool inHandoffWindow(TypingLine line, int cellIndex, double time)
+        private bool inHandoffWindow(TypingLine line, int cellIndex, double time)
             => line.Cells[cellIndex].HandsOffFrom is int held
                && line.Cells[held] is { HoldStart: double start, HoldEnd: double end }
-               && HoldTailRule.InHandoffWindow(start, end, time);
+               && HoldTailRule.InHandoffWindow(start, end, time, holdSlackRate);
 
         /// <summary>
         /// A hand-off pressed with its hold still open (no release frame before it) ends the hold at the
@@ -162,7 +165,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 return;
 
             double release = Math.Min(time, hold.EndTime);
-            judgeHoldTail(hold, release, HoldTailRule.Grade(hold.StartTime, hold.EndTime, hold.PressTime, release), atSeal: false);
+            judgeHoldTail(hold, release, HoldTailRule.Grade(hold.StartTime, hold.EndTime, hold.PressTime, release, holdSlackRate), atSeal: false);
         }
 
         /// <summary>As line <paramref name="lineIndex"/> seals: every unjudged tail never opened, so it is a neutral Miss.</summary>
@@ -190,8 +193,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (wasOpen)
                 ActiveHold = null;
 
+            // A hold let go in time was held to its end, and so were the ticks a sped-up song leaves in the slack.
+            double heldUntil = InputEra3 && type == JudgementType.Great ? hold.EndTime : release;
+
             // Ticks first, so their credit or break precedes the tail's.
-            settleTicks(hold.LineIndex, hold.CellIndex, wasOpen ? release : null);
+            settleTicks(hold.LineIndex, hold.CellIndex, wasOpen ? heldUntil : null);
 
             judgedTails.Add((hold.LineIndex, hold.CellIndex));
 

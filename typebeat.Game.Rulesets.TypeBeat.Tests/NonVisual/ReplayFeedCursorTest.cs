@@ -87,16 +87,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var config = TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: true, spaceSkipsWord: true);
             var extended = TypeBeatReplayFrame.CreateExtendedConfigFrame(0);
+            var third = TypeBeatReplayFrame.CreateThirdConfigFrame(0);
 
             foreach (var bit in ReplayEraBits.ALL.Where(b => b.IsEngineFlag))
-                bit.Set(bit.Word == EraWord.Config ? config : extended, set(bit));
+                bit.Set(bit.Word == EraWord.Config ? config : bit.Word == EraWord.ConfigExtended ? extended : third, set(bit));
 
             // The two watcher-side settings ride on the CONFIG frame as well; keep the run's input model
             // fixed so every case types the same keystrokes into the same cells.
             config.AllowWrongInput = true;
             config.SpaceSkipsWord = true;
 
-            return new List<ReplayFrame> { config, extended };
+            return new List<ReplayFrame> { config, extended, third };
         }
 
         /// <summary>
@@ -234,7 +235,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             ReplayEngineFeed.ClearExtendedEras(engine);
 
-            foreach (var frame in frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfig || f.IsConfigExtended))
+            foreach (var frame in frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfig || f.IsConfigExtended || f.IsConfigThird))
                 ReplayEngineFeed.Apply(engine, frame);
         }
 

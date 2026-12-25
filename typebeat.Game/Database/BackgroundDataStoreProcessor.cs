@@ -91,6 +91,8 @@ namespace typebeat.Game.Database
                 // Note that the previous method will also update these on a fresh run.
                 processBeatmapsWithMissingObjectCounts();
                 processScoresWithMissingStatistics();
+                // the ones below set the latest version, which reads as already converted here.
+                convertToAccuracyWeighting();
                 // ordering significant, `upgradeModMultipliers()` should run first as it will handle all scores
                 // (rather than only lazer scores, if it was called after `convertLegacyTotalScoreToStandardised()`)
                 upgradeModMultipliers();
@@ -515,6 +517,76 @@ namespace typebeat.Game.Database
                 catch (Exception e)
                 {
                     Logger.Log(@$"Failed to populate maximum statistics for {id}: {e}");
+                    realmAccess.Write(r => r.Find<ScoreInfo>(id)!.BackgroundReprocessingFailed = true);
+                    ++failedCount;
+                }
+            }
+
+            completeNotification(notification, processedCount, scoreIds.Count, failedCount);
+        }
+
+        /// <summary>
+        /// Puts the local totals from before the 300000/700000 weighting on it, once: a converted score has the version that
+        /// says so.
+        /// </summary>
+        private void convertToAccuracyWeighting()
+        {
+            Logger.Log("Querying for scores from before the current score weighting...");
+
+            HashSet<Guid> scoreIds = realmAccess.Run(r => new HashSet<Guid>(
+                r.All<ScoreInfo>()
+                 .Where(s => !s.BackgroundReprocessingFailed
+                             && s.BeatmapInfo != null
+                             && !s.IsLegacyScore
+                             && s.TotalScoreVersion < StandardisedScoreMigrationTools.ACCURACY_WEIGHTING_VERSION)
+                 .AsEnumerable()
+                 // must be done after materialisation, as realm doesn't want to support
+                 // nested property predicates
+                 .Where(s => s.Ruleset.IsLegacyRuleset() && StandardisedScoreMigrationTools.PredatesAccuracyWeighting(s))
+                 .Select(s => s.ID)));
+
+            Logger.Log($"Found {scoreIds.Count} scores from before the current score weighting.");
+
+            if (scoreIds.Count == 0)
+                return;
+
+            var notification = showProgressNotification(scoreIds.Count, "Upgrading scores to new scoring algorithm", "scores have been upgraded to the new scoring algorithm");
+
+            int processedCount = 0;
+            int failedCount = 0;
+
+            foreach (var id in scoreIds)
+            {
+                if (notification?.State == ProgressNotificationState.Cancelled)
+                    break;
+
+                updateNotificationProgress(notification, processedCount, scoreIds.Count);
+
+                sleepIfRequired();
+
+                try
+                {
+                    // Can't use async overload because we're not on the update thread.
+                    // ReSharper disable once MethodHasAsyncOverload
+                    realmAccess.Write(r =>
+                    {
+                        ScoreInfo s = r.Find<ScoreInfo>(id)!;
+                        if (s.BeatmapInfo == null)
+                            return;
+
+                        StandardisedScoreMigrationTools.UpdateToAccuracyWeighting(s, s.BeatmapInfo.Difficulty);
+                        s.TotalScoreVersion = LegacyScoreEncoder.LATEST_VERSION;
+                    });
+
+                    ++processedCount;
+                }
+                catch (ObjectDisposedException)
+                {
+                    throw;
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($"Failed to convert the total score for {id}: {e}");
                     realmAccess.Write(r => r.Find<ScoreInfo>(id)!.BackgroundReprocessingFailed = true);
                     ++failedCount;
                 }

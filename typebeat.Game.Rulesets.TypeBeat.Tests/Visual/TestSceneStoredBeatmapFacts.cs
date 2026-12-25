@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -11,8 +12,11 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Online.API;
+using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Scoring;
+using typebeat.Game.Scoring.Legacy;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Tests.Visual;
 
@@ -166,6 +170,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 beatmaps.Save(content.BeatmapInfo, content);
             });
             AddAssert("save stored one word in 48", () => freestyle(plainId), () => Is.EqualTo(100.0 / 48).Within(1e-9));
+        }
+
+        [Test]
+        public void OldTotalsAreConvertedOnceByTheStartUpPass()
+        {
+            Guid old = Guid.Empty, recent = Guid.Empty;
+            TestProcessor processor = null!;
+
+            AddStep("a play from before the score weighting and one from after", () =>
+            {
+                plainId = save(map(null));
+                old = add("2026.1003.1", 30000018);
+                recent = add("2026.1224.0", LegacyScoreEncoder.LATEST_VERSION);
+            });
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddUntilStep("pass finished", () => processor.Finished);
+            // 0.6 * 500000 + 0.8 * 500000 * 0.9^5
+            AddAssert("the old one is converted", () => total(old), () => Is.EqualTo((536196L, LegacyScoreEncoder.LATEST_VERSION)));
+            AddAssert("the recent one stays", () => total(recent), () => Is.EqualTo((500000L, LegacyScoreEncoder.LATEST_VERSION)));
+
+            AddStep("run the background pass", () => Add(processor = new TestProcessor()));
+            AddUntilStep("pass finished", () => processor.Finished);
+            AddAssert("not converted again", () => total(old).total, () => Is.EqualTo(536196));
+
+            Guid add(string client, int version) => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(plainId)!;
+
+                return r.Add(new ScoreInfo(beatmap, beatmap.Ruleset)
+                {
+                    ClientVersion = client,
+                    TotalScoreVersion = version,
+                    Accuracy = 0.9,
+                    TotalScore = 500000,
+                    TotalScoreWithoutMods = 500000,
+                    StatisticsJson = JsonConvert.SerializeObject(new Dictionary<HitResult, int> { [HitResult.Great] = 100 }),
+                    MaximumStatisticsJson = JsonConvert.SerializeObject(new Dictionary<HitResult, int> { [HitResult.Great] = 100 }),
+                }).ID;
+            });
+
+            (long total, int version) total(Guid id) => realm.Run(r =>
+            {
+                r.Refresh();
+                var s = r.Find<ScoreInfo>(id)!;
+                return (s.TotalScore, s.TotalScoreVersion);
+            });
         }
 
         /// <summary>

@@ -24,6 +24,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             {
                 result.Type = type;
                 result.JudgedTimeOffset = delta;
+                result.MeasuresOffset = false;
                 if (japanese != null)
                     japanese.InputResults = inputs;
             });

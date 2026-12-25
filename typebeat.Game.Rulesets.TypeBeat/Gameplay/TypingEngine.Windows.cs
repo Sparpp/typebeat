@@ -92,6 +92,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         }
 
         /// <summary>
+        /// How many milliseconds of the song pass in one of real time, 1 by default: a rate mod multiplies its speed in, as it
+        /// does into <see cref="WindowScale"/>, which carries other factors too. Read by a hold's release slack
+        /// (<see cref="InputEra3"/>).
+        /// </summary>
+        public double PlaybackRate { get; set; } = 1;
+
+        /// <summary>
         /// Whether HARD ROCK is on this run's score. The mod fact, and the one thing a CONFIG frame
         /// cannot say for itself, exactly like <see cref="FlexibleCaretFromMod"/>: a stored run's
         /// mods travel on the score, not in the frames. Set by BOTH engine factories
@@ -201,7 +208,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// signed distance from the span's start (backlog 247): pacing a syllable out beats bursting
         /// it at the window's edge, and the early side is byte-identical to the span rule since a
         /// press before the start already judged on that distance. The stretch exclusion above wins
-        /// for a stretch cell that opens a group, which stays on its own (stricter) point target.</para>
+        /// for a stretch cell that opens a group, which stays on its own (stricter) point target.
+        /// Under <see cref="InputEra3"/> such a first cell that is HELD, from later than the span's start, is judged on
+        /// its hold's start instead.</para>
         ///
         /// <para>WHICH groups (and therefore which stretch runs) is <see cref="AuthoredSyllablesOnly"/>'s
         /// answer (backlog 363): the line's authored grouping on every live run, the natural one a
@@ -278,12 +287,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 }
 
                 if (FirstCharTiming && cellIndex == startCell)
-                    return (startTime, startTime);
+                {
+                    double due = InputEra3 && line.Cells[cellIndex].HoldStart is double holdStart ? Math.Max(startTime, holdStart) : startTime;
+                    return (due, due);
+                }
 
                 return (startTime, endTime);
             }
 
             return pointOf(line, cellIndex);
+        }
+
+        /// <summary>
+        /// Whether a press of cell <paramref name="cellIndex"/> says how far the player is from the song: the first letter of
+        /// a syllable (or of a word without any), which has one moment to hit. A letter further in counts as on time anywhere in
+        /// the syllable, a space and a freestyle slot have no moment of their own, the letter after a held one follows the
+        /// player's own release, and a corrected one was typed when they got back to it.
+        /// </summary>
+        private bool measuresOffset(TypingLine line, int cellIndex)
+        {
+            var cell = line.Cells[cellIndex];
+
+            if (cell.Expected == ' ' || cell.IsFreestyle || cell.HandsOffFrom != null || cell.HeldWrongBeforeJudged)
+                return false;
+
+            SyllableGrouping grouping = GroupingOf(line);
+            int syllable = grouping.IndexOf(cellIndex);
+
+            if (syllable >= 0 ? cellIndex != grouping.Groups[syllable].StartCell : cellIndex > 0 && line.Cells[cellIndex - 1].Expected != ' ')
+                return false;
+
+            // Under Easy the whole word is one span, so only its first letter has a moment.
+            var (start, end) = JudgedSpanOf(line, cellIndex);
+            return start == end;
         }
 
         private static (double Start, double End) pointOf(TypingLine line, int cellIndex)

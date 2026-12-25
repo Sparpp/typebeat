@@ -66,7 +66,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private List<TypeBeatReplayFrame> allFrames => Player.GameplayState.Score.Replay.Frames.OfType<TypeBeatReplayFrame>().ToList();
 
         /// <summary>The recorded keystrokes, without the CONFIG header frames the recorder stamps ahead of the first one.</summary>
-        private List<TypeBeatReplayFrame> keystrokes => frames.Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
+        private List<TypeBeatReplayFrame> keystrokes => frames.Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird).ToList();
 
         /// <summary>The playfield's key handler (private to it), whose clock is the one every keystroke is stamped with.</summary>
         private Drawable handler => playfield.ChildrenOfType<Drawable>().Single(d => d.GetType().Name == "TypeBeatKeyHandler");
@@ -638,7 +638,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // behind (the character carries its key's time, or a later key repeat's if the framework
             // repeated the held key, which also advances the engine, and either is before the release).
             AddAssert("the up frame is stamped later than the character", () => allFrames.Single(f => f.IsKeyUp).Time, () => Is.GreaterThan(keystrokes[0].Time));
-            AddAssert("down, character, up", () => string.Join(" ", allFrames.Skip(2).Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character.ToString())),
+            AddAssert("down, character, up", () => string.Join(" ", allFrames.Skip(3).Select(f => f.IsKeyDown ? $"+{f.KeyNumber}" : f.IsKeyUp ? $"-{f.KeyNumber}" : f.Character.ToString())),
                 () => Is.EqualTo("+1 a -1"));
             AddAssert("every frame in time order", () => allFrames.Zip(allFrames.Skip(1)).All(pair => pair.First.Time <= pair.Second.Time));
             AddAssert("the run re-derives exactly", reDerivedMatchesLive);

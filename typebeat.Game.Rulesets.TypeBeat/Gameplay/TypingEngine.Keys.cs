@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 // got nothing at all, while the space still worked. So the move happens, and the
                 // window then refuses the CHARACTER exactly as it refuses every other press on a line
                 // that has not opened yet - the player types the letter again when the line does.
-                if (NewlineOnTypedLetter && ManualNewlines && FletcherEnabled
+                if (((NewlineOnTypedLetter && ManualNewlines) || CaretStaysOnFinishedLine) && FletcherEnabled
                     && activeLineIndex + 1 < lines.Count
                     && typedNewlineMatchesAfterFreestyle(press.Line, press.Char)
                     && rollForwardManually(press.Time))
@@ -751,7 +751,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             advanceCaretToFrontier();
 
-            raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded));
+            raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded, MeasuresOffset: measuresOffset(press.Line, judgedCellIndex)));
             openHoldIfHeld(activeLineIndex, judgedCellIndex, press.Time);
             // Only before input scoring. A number in a Japanese word (8月) has a finish target too, but is graded as one press.
             if (!JapaneseInputScoring && JapaneseCharacterTiming && press.Cell.EndTargetTime is double endTarget && press.Cell.FirstEndDelta == null)

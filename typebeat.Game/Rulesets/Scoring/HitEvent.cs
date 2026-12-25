@@ -47,6 +47,11 @@ namespace typebeat.Game.Rulesets.Scoring
         public readonly Vector2? Position;
 
         /// <summary>
+        /// Whether an audio offset can be suggested from this event (see <see cref="Judgements.JudgementResult.MeasuresOffset"/>).
+        /// </summary>
+        public readonly bool MeasuresOffset;
+
+        /// <summary>
         /// Creates a new <see cref="HitEvent"/>.
         /// </summary>
         /// <param name="timeOffset">The time offset from the end of <paramref name="hitObject"/> at which the event occurs.</param>
@@ -55,7 +60,8 @@ namespace typebeat.Game.Rulesets.Scoring
         /// <param name="hitObject">The <see cref="HitObject"/> that triggered the event.</param>
         /// <param name="lastHitObject">The previous <see cref="HitObject"/>.</param>
         /// <param name="position">A position corresponding to the event.</param>
-        public HitEvent(double timeOffset, double? gameplayRate, HitResult result, HitObject hitObject, [CanBeNull] HitObject lastHitObject, [CanBeNull] Vector2? position)
+        /// <param name="measuresOffset">Whether an audio offset can be suggested from the event.</param>
+        public HitEvent(double timeOffset, double? gameplayRate, HitResult result, HitObject hitObject, [CanBeNull] HitObject lastHitObject, [CanBeNull] Vector2? position, bool measuresOffset = true)
         {
             TimeOffset = timeOffset;
             GameplayRate = gameplayRate;
@@ -63,6 +69,7 @@ namespace typebeat.Game.Rulesets.Scoring
             HitObject = hitObject;
             LastHitObject = lastHitObject;
             Position = position;
+            MeasuresOffset = measuresOffset;
         }
 
         /// <summary>
@@ -70,6 +77,6 @@ namespace typebeat.Game.Rulesets.Scoring
         /// </summary>
         /// <param name="positionOffset">The positional offset.</param>
         /// <returns>The new <see cref="HitEvent"/>.</returns>
-        public HitEvent With(Vector2? positionOffset) => new HitEvent(TimeOffset, GameplayRate, Result, HitObject, LastHitObject, positionOffset);
+        public HitEvent With(Vector2? positionOffset) => new HitEvent(TimeOffset, GameplayRate, Result, HitObject, LastHitObject, positionOffset, MeasuresOffset);
     }
 }

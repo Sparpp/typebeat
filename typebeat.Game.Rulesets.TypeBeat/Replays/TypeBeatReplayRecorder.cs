@@ -136,7 +136,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         private double stampOf(double time, double? wallStamp) => wallStamped && wallStamp is double stamp ? stamp : StampFor(puppeteer, wallStamped, time);
 
-        /// <summary>Writes the two header frames ahead of a run's first frame, which is at <paramref name="time"/>.</summary>
+        /// <summary>Writes the header frames ahead of a run's first frame, which is at <paramref name="time"/>.</summary>
         private void emitHeaderAt(double time)
         {
             if (configEmitted)
@@ -152,24 +152,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
             double configTime = wallStamped ? AnchorTimeFor(puppeteer!.AnchorMs!.Value) : HeaderTimeFor(time);
 
-            var (config, extended) = HeaderFramesFor(engine, configTime, wallStamped);
+            var (config, extended, third) = HeaderFramesFor(engine, configTime, wallStamped);
 
             emit(config);
             emit(extended);
+            emit(third);
             if (engine.UsesJapaneseRomaji)
                 emit(TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(configTime));
         }
 
         /// <summary>
-        /// The two header frames a run opens with, read off <paramref name="engine"/> through
+        /// The header frames a run opens with, read off <paramref name="engine"/> through
         /// <see cref="ReplayEraBits"/>: the CONFIG
-        /// frame, and the SECOND flags word (backlog 347) straight after it at the same time, which
+        /// frame, and the SECOND (backlog 347) and THIRD flags words straight after it at the same time, which
         /// is the order <see cref="ReplayEngineFeed.Apply"/> relies on (the CONFIG frame clears those
-        /// flags, the extended one sets them). Static for the same reason <see cref="WallStamps"/>
+        /// flags, the later ones set them). Static for the same reason <see cref="WallStamps"/>
         /// is: a recorder cannot be stood up headlessly, and this is what a test feeds a second
         /// engine to prove it ends up judging like the first.
         /// </summary>
-        public static (TypeBeatReplayFrame Config, TypeBeatReplayFrame Extended) HeaderFramesFor(TypingEngine engine, double time, bool wallClockFrames)
+        public static (TypeBeatReplayFrame Config, TypeBeatReplayFrame Extended, TypeBeatReplayFrame Third) HeaderFramesFor(TypingEngine engine, double time, bool wallClockFrames)
         {
             var config = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG);
             ReplayEraBits.Record(engine, config, EraWord.Config);
@@ -180,7 +181,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             var extended = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG_EXTENDED);
             ReplayEraBits.Record(engine, extended, EraWord.ConfigExtended);
 
-            return (config, extended);
+            var third = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG_THIRD);
+            ReplayEraBits.Record(engine, third, EraWord.ConfigThird);
+
+            return (config, extended, third);
         }
 
         /// <summary>

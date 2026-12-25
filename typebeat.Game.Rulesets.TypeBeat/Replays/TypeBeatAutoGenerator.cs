@@ -44,6 +44,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         private readonly bool alignSubdivisionTargets;
         private readonly bool earlyFinish;
         private readonly bool holdLeadIn;
+        private readonly bool inputEra3;
 
         /// <param name="beatmap">The map to perfect.</param>
         /// <param name="literate">
@@ -107,8 +108,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// in the extended header, for the same reason as <paramref name="alignSubdivisionTargets"/>. Defaults to
         /// the even-spread targets for existing direct callers.
         /// </param>
+        /// <param name="inputEra3">
+        /// Press a held letter that opens its group at its hold's start (see <see cref="Gameplay.TypingEngine.InputEra3"/>) and
+        /// carry the era in the third header, which follows each extended one.
+        /// </param>
         public TypeBeatAutoGenerator(IBeatmap beatmap, bool literate = false, bool syllableTiming = false, bool charTimedStretch = false, bool firstCharTiming = false, bool wordShelter = false,
-                                     bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool holdLeadIn = false)
+                                     bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool holdLeadIn = false, bool inputEra3 = false)
             : base(beatmap)
         {
             this.literate = literate;
@@ -120,6 +125,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             this.alignSubdivisionTargets = alignSubdivisionTargets;
             this.earlyFinish = earlyFinish;
             this.holdLeadIn = holdLeadIn;
+            this.inputEra3 = inputEra3;
         }
 
         protected override void GenerateFrames()
@@ -151,7 +157,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 line.SetHoldLeadIn(holdLeadIn);
 
                 var pressTimes = japanese ? line.Cells.Select(c => c.TargetTime).ToArray()
-                    : GetPressTimes(line, line.GroupingFor(authoredSyllablesOnly), syllableTiming, charTimedStretch, firstCharTiming, wordShelter, ref lastTime, ref holdUntil);
+                    : GetPressTimes(line, line.GroupingFor(authoredSyllablesOnly), syllableTiming, charTimedStretch, firstCharTiming, wordShelter, inputEra3, ref lastTime, ref holdUntil);
 
                 for (int i = 0; i < line.Cells.Count; i++)
                 {
@@ -199,7 +205,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 }
             }
 
-            if ((authoredSyllablesOnly || alignSubdivisionTargets || earlyFinish || holdLeadIn || japanese) && Frames.Count > 0)
+            if ((authoredSyllablesOnly || alignSubdivisionTargets || earlyFinish || holdLeadIn || inputEra3 || japanese) && Frames.Count > 0)
             {
                 // The era header (see the constructor), immediately ahead of the LAST press and at its
                 // time, and again ahead of the first. The first lands it before any keystroke a play
@@ -216,6 +222,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                     Frames.Insert(0, TypeBeatReplayFrame.CreateExtendedConfigFrame(Frames[0].Time, authoredSyllablesOnly: authoredSyllablesOnly, alignSubdivisionTargets: alignSubdivisionTargets,
                         earlyFinish: earlyFinish, japaneseCharacterTiming: japanese, japaneseInputScoring: japanese, japaneseKanaInput: japanese, bestRetypeJudgement: true, japaneseRomajiInput: japanese, japaneseInputEra2: japanese, japaneseInputEra3: japanese, holdLeadIn: holdLeadIn,
                     japaneseAuthoredReadings: japanese));
+                }
+
+                if (inputEra3)
+                {
+                    for (int i = Frames.Count - 1; i >= 0; i--)
+                    {
+                        if (Frames[i] is TypeBeatReplayFrame { IsConfigExtended: true } header)
+                            Frames.Insert(i + 1, TypeBeatReplayFrame.CreateThirdConfigFrame(header.Time, inputEra3: true));
+                    }
                 }
 
                 if (japanese)
@@ -248,7 +263,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// the same way.
         /// </summary>
         internal static double[] GetPressTimes(TypingLine line, SyllableGrouping grouping, bool syllableTiming, bool charTimedStretch,
-                                               bool firstCharTiming, bool wordShelter, ref double lastTime, ref double holdUntil)
+                                               bool firstCharTiming, bool wordShelter, bool inputEra3, ref double lastTime, ref double holdUntil)
         {
             // The line is typeable in [ActivationTime, EndTime + SealGraceMs); keep a margin
             // before the deadline so a boundary-pinned target is still pressed while typeable.
@@ -281,12 +296,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                     continue;
 
                 // Aim at the target, a held head's hold start, or past autoplay's open hold, within the perfect window.
-                var (perfectFrom, perfectTo) = perfectWindowFor(line, i, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter);
+                var (perfectFrom, perfectTo) = perfectWindowFor(line, i, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter, inputEra3);
                 double aim = cell.TargetTime;
 
                 if (cell.HoldStart != null || holdUntil > cell.TargetTime)
                 {
-                    capAfter ??= perfectEndsAfter(line, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter);
+                    capAfter ??= perfectEndsAfter(line, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter, inputEra3);
                     aim = Math.Min(Math.Max(cell.HoldStart ?? cell.TargetTime, holdUntil), capAfter[i]);
                 }
 
@@ -302,7 +317,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         }
 
         /// <summary>Per cell, the earliest perfect-window end of any typeable cell after it: the latest a press may be made.</summary>
-        private static double[] perfectEndsAfter(TypingLine line, SyllableGrouping grouping, bool syllableTiming, bool charTimedStretch, bool firstCharTiming, bool wordShelter)
+        private static double[] perfectEndsAfter(TypingLine line, SyllableGrouping grouping, bool syllableTiming, bool charTimedStretch, bool firstCharTiming, bool wordShelter, bool inputEra3)
         {
             double[] caps = new double[line.Cells.Count];
             double min = double.PositiveInfinity;
@@ -312,7 +327,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 caps[i] = min;
 
                 if (line.Cells[i].IsTypeable)
-                    min = Math.Min(min, perfectWindowFor(line, i, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter).to);
+                    min = Math.Min(min, perfectWindowFor(line, i, grouping, syllableTiming, charTimedStretch, firstCharTiming, wordShelter, inputEra3).to);
             }
 
             return caps;
@@ -358,7 +373,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// a judgement anyone can lose.</para>
         /// </summary>
         private static (double from, double to) perfectWindowFor(TypingLine line, int cellIndex, SyllableGrouping grouping, bool syllableTiming, bool charTimedStretch,
-                                                                 bool firstCharTiming, bool wordShelter)
+                                                                 bool firstCharTiming, bool wordShelter, bool inputEra3)
         {
             double target = line.Cells[cellIndex].TargetTime;
 
@@ -407,8 +422,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // off-target press the narrowing prices. Span starts are monotonic across the line
             // (TypingLine clamps them so at construction) and every later cell of the group is
             // clamped to at least this same start, so the generated press times stay monotonic.
+            // A held one is judged on its hold's start when that is later (TypingEngine.InputEra3).
             if (firstCharTiming && cellIndex == startCell)
-                return (startTime, startTime);
+            {
+                double due = inputEra3 && line.Cells[cellIndex].HoldStart is double holdStart ? Math.Max(startTime, holdStart) : startTime;
+                return (due, due);
+            }
 
             return (startTime, endTime);
         }

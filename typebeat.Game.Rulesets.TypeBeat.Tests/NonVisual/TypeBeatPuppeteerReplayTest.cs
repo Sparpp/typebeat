@@ -196,7 +196,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             stored.Frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(-2000, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true,
                 japaneseInputEra3: true, japaneseCharacterTiming: true, japaneseInputScoring: true, japaneseKanaInput: true, bestRetypeJudgement: true, keyTimeJudgement: true));
 
-            foreach (var frame in run.WallFrames.Skip(1).Where(f => !f.IsConfigExtended))
+            foreach (var frame in run.WallFrames.Skip(1).Where(f => !f.IsConfigExtended && !f.IsConfigThird))
                 stored.Frames.Add(new TypeBeatReplayFrame(frame.Time, frame.Character));
 
             var derived = PuppeteerReplayTransform.Derive(map, mods, stored);
