@@ -532,6 +532,77 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void AGroupsEdgeResizesEveryWordOfItByTheSameDistance()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3100, 3500), ("hey", 3600, 3800), ("yeah", 4500, 5000));
+            var before = hitObject.Line.BackingVocals.ToArray();
+            int[] group = { 0, 2 };
+
+            Assert.That(TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, 200, end: true), Is.EqualTo(group));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 3700d), ("hey", 3600d, 3800d), ("yeah", 4500d, 5200d) }));
+
+            // Held back where the first of them can go no further: the line's end, the shortest a word may be, the line's start.
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, 9000, end: true);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 4500d), ("hey", 3600d, 3800d), ("yeah", 4500d, 6000d) }));
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, -9000, end: true);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3100d, 3130d), ("hey", 3600d, 3800d), ("yeah", 4500d, 4630d) }));
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, before, group, -9000, end: false);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3500d), ("hey", 3600d, 3800d), ("yeah", 4400d, 5000d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void AResizedSubdividedWordKeepsItsDividers()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3100, 3500), ("yeah", 4500, 5000));
+            TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, 3400);
+
+            TypeBeatEditorOperations.ResizeBackingVocals(editorBeatmap, hitObject, hitObject.Line.BackingVocals.ToArray(), new[] { 0, 1, 2 }, -9000, end: true);
+            Assert.That(hitObject.Line.BackingVocals.Select(w => (w.StartTime, w.EndTime)), Is.EqualTo(new[] { (3100d, 3400d), (3400d, 3430d), (4500d, 4930d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void ASharedEdgeMovesBothBackingWords()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3500), ("yeah", 3500, 4000));
+
+            Assert.That(TypeBeatEditorOperations.SetSharedBackingBoundary(editorBeatmap, hitObject, 0, 1, 3700), Is.EqualTo((0, 1)));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3700d), ("yeah", 3700d, 4000d) }));
+
+            TypeBeatEditorOperations.SetSharedBackingBoundary(editorBeatmap, hitObject, 0, 1, 9000);
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 3970d), ("yeah", 3970d, 4000d) }));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
+        public void TwoBackingWordsJoinIntoOneSubdividedWord()
+        {
+            var editorBeatmap = createBeatmap();
+            var hitObject = lineWithBacking(editorBeatmap, ("ooh", 3000, 3500), ("hey", 3200, 4200), ("yeah", 4000, 4400));
+            TypeBeatEditorOperations.SetBackingVocalAnchor(editorBeatmap, hitObject, 2, 0.1);
+
+            // The first still sounds when the second begins.
+            Assert.That(TypeBeatEditorOperations.MergeBackingVocals(editorBeatmap, hitObject, 0, 1), Is.EqualTo(-1));
+
+            // The first is held until the second begins, and the word sung over both comes after them.
+            Assert.That(TypeBeatEditorOperations.MergeBackingVocals(editorBeatmap, hitObject, 0, 2), Is.EqualTo(0));
+            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("ooh|yeah hey"));
+            Assert.That(timesOf(hitObject), Is.EqualTo(new[] { ("ooh", 3000d, 4000d), ("yeah", 4000d, 4400d), ("hey", 3200d, 4200d) }));
+            Assert.That(hitObject.Line.BackingVocals[1].Anchor, Is.EqualTo(0.1));
+
+            assertReloadStable(editorBeatmap);
+        }
+
+        [Test]
         public void CopiedBackingWordsPasteIntoAnotherLine()
         {
             var editorBeatmap = createBeatmapWithBacking();

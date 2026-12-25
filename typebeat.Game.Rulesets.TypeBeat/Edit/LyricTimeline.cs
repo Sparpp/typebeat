@@ -968,7 +968,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             [Resolved]
             private LyricEditState state { get; set; } = null!;
 
-            public LocalisableString TooltipText => "Ctrl/Cmd+click to merge words";
+            public const string TOOLTIP = "Ctrl/Cmd+click to merge words";
+
+            public LocalisableString TooltipText => TOOLTIP;
 
             public WordJoinTarget(TypeBeatHitObject hitObject, int leftIndex)
             {

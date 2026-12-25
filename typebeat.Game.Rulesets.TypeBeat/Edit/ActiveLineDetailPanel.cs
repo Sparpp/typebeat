@@ -610,16 +610,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // "remove word" additionally needs a removal target (a whole-line selection is refused).
             bool wordSelected = editable && line != null && selectedWords(line).Length > 0;
 
-            // On the BACKING track (backlog 445) "remove word" needs a backing word to remove (the
-            // selected one, else the last), and the typed-word actions have nothing to act on.
+            // On the BACKING track (backlog 445) "remove word" needs a selected backing word as well, and
+            // the typed-word actions have nothing to act on.
             bool backing = state.BackingTrackSelected;
             bool backingWordSelected = backing && editable && line != null && state.SelectedBackingInOrder(line.Line.BackingVocals.Count).Length > 0;
 
             return new WordActions(
                 AddWord: editable,
-                RemoveWord: backing
-                    ? editable && line != null && line.Line.BackingVocals.Count > 0
-                    : wordSelected && line != null && removalTargets(line).Length > 0,
+                RemoveWord: backing ? backingWordSelected : wordSelected && line != null && removalTargets(line).Length > 0,
                 Subdivide: backing ? backingWordSelected : wordSelected,
                 Unsubdivide: editable && hasSubdivisionToRemove(),
                 InsertPause: wordSelected && !backing,
@@ -754,9 +752,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// Removes the selected backing words of <paramref name="line"/>, else its last one, as one undo
-        /// step, keeping the selection on whatever took the first one's place. Shared with the Delete
-        /// key on the backing track.
+        /// Removes the selected backing words of <paramref name="line"/>, as one undo step, keeping the
+        /// selection on whatever took the first one's place. Shared with the Delete key on the backing track.
         /// </summary>
         public bool RemoveSelectedBackingVocals(TypeBeatHitObject line)
         {
@@ -768,7 +765,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             int[] targets = state.SelectedBackingInOrder(count);
 
             if (targets.Length == 0)
-                targets = new[] { count - 1 };
+                return false;
 
             TypeBeatEditorOperations.RemoveBackingVocals(editorBeatmap, line, targets);
 

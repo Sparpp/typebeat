@@ -599,6 +599,103 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Moves one edge of each of the backing words at <paramref name="indices"/> of <paramref name="original"/> by the same
+        /// <paramref name="delta"/> (<see cref="EditUnitGroup"/>'s resize for the backing track), measured from the drag's start
+        /// as <see cref="MoveBackingVocals"/> is. The distance is held back so that every word keeps
+        /// <see cref="BackingVocals.MIN_SPAN_MS"/>, stays in the line and does not pass its own dividers. Returns where each of
+        /// the group's entries went, in the order of <paramref name="indices"/> (empty when nothing can move).
+        /// </summary>
+        public static int[] ResizeBackingVocals(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, IReadOnlyList<BackingVocal> original,
+                                                IReadOnlyList<int> indices, double delta, bool end)
+        {
+            var line = hitObject.Line;
+
+            if (indices.Count == 0 || indices.Any(i => i < 0 || i >= original.Count))
+                return Array.Empty<int>();
+
+            // The piece whose edge is the word's.
+            int[] pieces = indices.Select(i => end ? BackingVocals.RunEnd(original, i) : BackingVocals.RunStart(original, i)).Distinct().ToArray();
+            double low = double.NegativeInfinity, high = double.PositiveInfinity;
+
+            foreach (int i in pieces)
+            {
+                low = Math.Max(low, end ? original[i].StartTime + BackingVocals.MIN_SPAN_MS - original[i].EndTime : line.StartTime - original[i].StartTime);
+                high = Math.Min(high, end ? line.EndTime - original[i].EndTime : original[i].EndTime - BackingVocals.MIN_SPAN_MS - original[i].StartTime);
+            }
+
+            // An imported word may be shorter than one can be made.
+            if (low > high)
+                return Array.Empty<int>();
+
+            double applied = Math.Clamp(delta, low, high);
+            var words = original.ToArray();
+
+            foreach (int i in pieces)
+                words[i] = end ? original[i] with { EndTime = original[i].EndTime + applied } : original[i] with { StartTime = original[i].StartTime + applied };
+
+            int[] positions = commitBacking(editorBeatmap, hitObject, words);
+            return indices.Select(i => movedTo(positions, i)).ToArray();
+        }
+
+        /// <summary>
+        /// Moves the edge two touching backing words share, the end of <paramref name="left"/> and the start of
+        /// <paramref name="right"/> (<see cref="SetSharedUnitBoundary"/> for the backing track). Returns where the two went.
+        /// </summary>
+        public static (int Left, int Right) SetSharedBackingBoundary(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int left, int right, double time)
+        {
+            var words = hitObject.Line.BackingVocals.ToArray();
+
+            if (left < 0 || right < 0 || left >= words.Length || right >= words.Length)
+                return (left, right);
+
+            int leftEnd = BackingVocals.RunEnd(words, left), rightStart = BackingVocals.RunStart(words, right);
+            double low = words[leftEnd].StartTime + BackingVocals.MIN_SPAN_MS;
+            double high = words[rightStart].EndTime - BackingVocals.MIN_SPAN_MS;
+
+            if (low > high)
+                return (left, right);
+
+            double boundary = Math.Clamp(time, low, high);
+            words[leftEnd] = words[leftEnd] with { EndTime = boundary };
+            words[rightStart] = words[rightStart] with { StartTime = boundary };
+
+            int[] positions = commitBacking(editorBeatmap, hitObject, words);
+            return (movedTo(positions, left), movedTo(positions, right));
+        }
+
+        /// <summary>
+        /// Joins two backing words into one (<see cref="MergeWords"/> for the backing track): where the second began becomes a
+        /// subdivision, which the first is held until, and the pieces keep their anchors. Returns the joined word's index, or
+        /// -1 when there are no two such words or the first still sounds when the second begins.
+        /// </summary>
+        public static int MergeBackingVocals(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int left, int right)
+        {
+            var words = hitObject.Line.BackingVocals;
+
+            if (left < 0 || right < 0 || left >= words.Count || right >= words.Count)
+                return -1;
+
+            int leftStart = BackingVocals.RunStart(words, left), leftEnd = BackingVocals.RunEnd(words, left);
+            int rightStart = BackingVocals.RunStart(words, right), rightEnd = BackingVocals.RunEnd(words, right);
+
+            if (leftEnd >= rightStart || words[leftEnd].EndTime > words[rightStart].StartTime)
+                return -1;
+
+            // A word sung over the two is listed after both, as over any subdivided word.
+            var merged = new List<BackingVocal>(words.Count);
+
+            for (int i = 0; i <= leftEnd; i++)
+                merged.Add(i == leftEnd ? words[i] with { EndTime = words[rightStart].StartTime } : words[i]);
+
+            for (int i = rightStart; i <= rightEnd; i++)
+                merged.Add(words[i] with { Joined = true });
+
+            merged.AddRange(words.Where((_, i) => i > leftEnd && (i < rightStart || i > rightEnd)));
+
+            return movedTo(commitBacking(editorBeatmap, hitObject, merged), leftStart);
+        }
+
+        /// <summary>
         /// Copies the backing words at <paramref name="indices"/>: each word whole (text, span, placed
         /// anchor) timed from the FIRST one's start, and that start's own offset into its line, so a
         /// paste can put the run down at the same place in another line. Null for no word.
