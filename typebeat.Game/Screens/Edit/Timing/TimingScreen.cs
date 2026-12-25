@@ -35,6 +35,8 @@ namespace typebeat.Game.Screens.Edit.Timing
         public const string OFFSET_CAPTION = "Offset (ms)";
         public const string METER_CAPTION = "Beats per bar";
 
+        private const string invalid = "Invalid BPM, offset or beats per bar";
+
         [Resolved]
         private EditorClock clock { get; set; } = null!;
 
@@ -49,6 +51,9 @@ namespace typebeat.Game.Screens.Edit.Timing
         private readonly List<double> taps = new List<double>();
         private TimingControlPoint[] lastPoints = Array.Empty<TimingControlPoint>();
         private bool refreshing;
+
+        /// <summary>Whether the BPM box holds what was last typed or tapped, rather than what the chosen section has. "Add at playhead" takes it then.</summary>
+        private bool bpmEntered;
 
         public TimingScreen() : base(EditorScreenMode.Timing)
         {
@@ -72,6 +77,7 @@ namespace typebeat.Game.Screens.Edit.Timing
                 if (!refreshing)
                     display(v.NewValue);
             });
+            bpm.Current.BindValueChanged(_ => bpmEntered = true);
             bpm.OnCommit += (_, changed) => { if (changed) apply(); };
             offset.OnCommit += (_, changed) => { if (changed) apply(); };
             meter.OnCommit += (_, changed) => { if (changed) apply(); };
@@ -165,6 +171,7 @@ namespace typebeat.Game.Screens.Edit.Timing
             bpm.Current.Value = (point?.BPM ?? 120).ToString("0.######", CultureInfo.InvariantCulture);
             offset.Current.Value = (point?.Time ?? clock.CurrentTimeAccurate).ToString("R", CultureInfo.InvariantCulture);
             meter.Current.Value = (point?.TimeSignature.Numerator ?? 4).ToString(CultureInfo.InvariantCulture);
+            bpmEntered = false;
             taps.Clear();
         }
 
@@ -176,13 +183,15 @@ namespace typebeat.Game.Screens.Edit.Timing
             if (!number(bpm, out double tempo) || !number(offset, out double time)
                 || !int.TryParse(meter.Current.Value, out int beats) || tempo < 1 || tempo > 10000 || beats < 1 || beats > 32)
             {
-                status.Text = "Invalid BPM, offset or beats per bar";
+                status.Text = invalid;
                 return;
             }
             try
             {
                 var point = TimingPointOperations.Set(EditorBeatmap, points.Current.Value, time, tempo, beats);
+                bool entered = bpmEntered;
                 refresh(point);
+                bpmEntered = entered;
                 status.Text = "Timing saved";
             }
             catch (InvalidOperationException e)
@@ -204,9 +213,17 @@ namespace typebeat.Game.Screens.Edit.Timing
         {
             double time = clock.CurrentTimeAccurate;
             var active = EditorBeatmap.ControlPointInfo.TimingPointAt(time);
+            double tempo = EditorBeatmap.ControlPointInfo.TimingPoints.Count == 0 ? 120 : active.BPM;
+
+            if (bpmEntered && (!number(bpm, out tempo) || tempo < 1 || tempo > 10000))
+            {
+                status.Text = invalid;
+                return;
+            }
+
             try
             {
-                refresh(TimingPointOperations.Set(EditorBeatmap, null, time, EditorBeatmap.ControlPointInfo.TimingPoints.Count == 0 ? 120 : active.BPM, active.TimeSignature.Numerator));
+                refresh(TimingPointOperations.Set(EditorBeatmap, null, time, tempo, active.TimeSignature.Numerator));
                 status.Text = "Added a timing section at the playhead";
             }
             catch (InvalidOperationException e)
@@ -237,6 +254,15 @@ namespace typebeat.Game.Screens.Edit.Timing
                 bpm.Current.Value = (60000 * (taps.Count - 1) / (now - taps[0]) / clock.PlaybackRate.Value).ToString("0.######", CultureInfo.InvariantCulture);
         }
 
+        /// <summary>The tapping ended: the chosen section takes the tapped BPM, as it does a typed one.</summary>
+        private void endTapping()
+        {
+            if (taps.Count > 1)
+                apply();
+
+            taps.Clear();
+        }
+
         private static RoundedButton button(string text, Action action) => new RoundedButton { Text = text, Width = 180, Height = 32, Action = action };
         private static Drawable row(params Drawable[] children) => new FillFlowContainer
         {
@@ -259,7 +285,8 @@ namespace typebeat.Game.Screens.Edit.Timing
 
         /// <summary>
         /// The tap session: the song plays while it is open and Space taps a beat, with the editor's word tick. It holds
-        /// focus, which wins Space from the editor's play/pause; Escape closes it, as it does any popover.
+        /// focus, which wins Space from the editor's play/pause; Escape closes it, as it does any popover, and closing it
+        /// applies the tapped BPM.
         /// </summary>
         private partial class TapBpmPopover : OsuPopover
         {
@@ -296,7 +323,10 @@ namespace typebeat.Game.Screens.Edit.Timing
                         screen.clock.Start();
                     }
                     else
+                    {
                         screen.clock.Stop();
+                        screen.endTapping();
+                    }
                 }, true);
             }
 

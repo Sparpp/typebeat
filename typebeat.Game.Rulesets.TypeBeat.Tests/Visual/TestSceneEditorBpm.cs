@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System;
 using NUnit.Framework;
@@ -79,6 +80,70 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("apply", () => click("Apply"));
             AddUntilStep("applied", () => EditorBeatmap.ControlPointInfo.TimingPoints.Single().BeatLength, () => Is.EqualTo(60000 / 98d));
             AddAssert("the field says 98", () => field("BPM").Current.Value, () => Is.EqualTo("98"));
+        }
+
+        [Test]
+        public void TheTappedBpmIsAppliedWhenTheTappingEnds()
+        {
+            AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);
+            AddUntilStep("BPM field loaded", () => Editor.ChildrenOfType<FormTextBox>().Any(b => b.Caption.ToString() == "BPM" && b.IsLoaded));
+            AddStep("start tapping", () => click("Tap BPM"));
+            AddUntilStep("the song plays", () => EditorClock.IsRunning);
+
+            for (int i = 0; i < 3; i++)
+            {
+                AddStep("tap", () => InputManager.Key(Key.Space));
+                AddWaitStep("wait", 3);
+            }
+
+            AddAssert("nothing is applied yet", () => EditorBeatmap.ControlPointInfo.TimingPoints.Single().BPM, () => Is.EqualTo(120));
+
+            string tapped = string.Empty;
+            AddStep("stop tapping", () =>
+            {
+                tapped = field("BPM").Current.Value;
+                InputManager.Key(Key.Escape);
+            });
+            AddUntilStep("the section has the tapped BPM", () => tapped != "120" && field("BPM").Current.Value == tapped
+                                                                 && Math.Abs(EditorBeatmap.ControlPointInfo.TimingPoints.Single().BPM - double.Parse(tapped, CultureInfo.InvariantCulture)) < 1e-6);
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("one step back to the old one", () => EditorBeatmap.ControlPointInfo.TimingPoints.Single().BPM == 120);
+        }
+
+        [Test]
+        public void ASectionAddedAtThePlayheadTakesTheBpmJustTyped()
+        {
+            AddStep("a second section", () =>
+            {
+                EditorBeatmap.BeginChange();
+                EditorBeatmap.ControlPointInfo.Add(4000, new TimingControlPoint { BeatLength = 400 });
+                EditorBeatmap.EndChange();
+            });
+            AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);
+            AddUntilStep("BPM field loaded", () => Editor.ChildrenOfType<FormTextBox>().Any(b => b.Caption.ToString() == "BPM" && b.IsLoaded));
+
+            AddStep("add one with nothing typed", () =>
+            {
+                EditorClock.Seek(5000);
+                click("Add at playhead");
+            });
+            AddUntilStep("it has the BPM that was there", () => EditorBeatmap.ControlPointInfo.TimingPoints.Count == 3 && EditorBeatmap.ControlPointInfo.TimingPointAt(5000).BPM == 150);
+
+            AddStep("choose the first section", () => sections().Current.Value = EditorBeatmap.ControlPointInfo.TimingPoints[0]);
+            AddStep("type a BPM and add one at 6000", () =>
+            {
+                field("BPM").Current.Value = "98";
+                click("Apply");
+                EditorClock.Seek(6000);
+            });
+            AddStep("add", () => click("Add at playhead"));
+            AddUntilStep("it has the typed BPM", () => EditorBeatmap.ControlPointInfo.TimingPoints.Count == 4 && Math.Abs(EditorBeatmap.ControlPointInfo.TimingPointAt(6001).BPM - 98) < 1e-6);
+
+            AddStep("choose the first section again", () => sections().Current.Value = EditorBeatmap.ControlPointInfo.TimingPoints[0]);
+            AddStep("go to 4500", () => EditorClock.Seek(4500));
+            AddStep("add", () => click("Add at playhead"));
+            AddUntilStep("another choice of section forgets it", () => EditorBeatmap.ControlPointInfo.TimingPoints.Count == 5 && EditorBeatmap.ControlPointInfo.TimingPointAt(4500).BPM == 150);
         }
 
         [Test]
