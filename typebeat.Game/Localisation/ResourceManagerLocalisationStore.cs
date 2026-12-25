@@ -131,6 +131,9 @@ namespace typebeat.Game.Localisation
         /// A line that sends the player to ppy's email (abuse@ppy.sh in the chat report confirmation) is
         /// dropped, as it is from the English.
         /// </para>
+        /// <para>
+        /// The extension of the package exported for editing (.olz) becomes ours (.typb).
+        /// </para>
         /// </summary>
         public static string? Rebrand(string? translated)
         {
@@ -143,7 +146,8 @@ namespace typebeat.Game.Localisation
             foreach (string word in spaced_compounds)
                 translated = translated.Replace(UPSTREAM_BRAND + word, $"{BRAND} {word}", StringComparison.OrdinalIgnoreCase);
 
-            return translated.Replace(UPSTREAM_BRAND, BRAND, StringComparison.OrdinalIgnoreCase);
+            return translated.Replace(UPSTREAM_BRAND, BRAND, StringComparison.OrdinalIgnoreCase)
+                             .Replace(upstream_editing_extension, editing_extension, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -152,6 +156,13 @@ namespace typebeat.Game.Localisation
         private static readonly string[] spaced_compounds = { @"stable", @"supporter" };
 
         private const string ppy_email_domain = @"@ppy.sh";
+
+        /// <summary>
+        /// The package upstream exports for editing, which the export menu names in brackets, and ours.
+        /// </summary>
+        private const string upstream_editing_extension = @".olz";
+
+        private const string editing_extension = @".typb";
 
         public Task<string?> GetAsync(string lookup, CancellationToken cancellationToken = default)
         {

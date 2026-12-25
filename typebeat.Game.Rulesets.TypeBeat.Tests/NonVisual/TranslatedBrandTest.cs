@@ -41,8 +41,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(@"Zainstaluj osu!stable", @"Zainstaluj type!beat stable")]
         [TestCase(@"Wesprzyj nas jako Osu!supporter", @"Wesprzyj nas jako type!beat supporter")]
         [TestCase("Zgłoszono.\nNapisz na abuse@ppy.sh, jeśli to pilne.\nMożesz też zablokować gracza.", "Zgłoszono.\nMożesz też zablokować gracza.")]
+        [TestCase(@"Do edycji (.olz)", @"Do edycji (.typb)")]
         public void RebrandRewritesEveryOccurrence(string translated, string expected)
             => Assert.That(ResourceManagerLocalisationStore.Rebrand(translated), Is.EqualTo(expected));
+
+        /// <summary>The file it writes is a .typb in every language, translated or not.</summary>
+        [Test]
+        public void TheExportForEditingNamesOurPackage()
+        {
+            Assert.Multiple(() =>
+            {
+                foreach (var language in Enum.GetValues<Language>().Where(l => l.ToString() != @"debug"))
+                {
+                    using var store = new ResourceManagerLocalisationStore(language.ToCultureCode());
+                    string shown = store.Get(@"typebeat.Game.Resources.Localisation.Editor:export_for_editing") ?? @"For editing (.typb)";
+
+                    Assert.That(shown, Does.Contain(@".typb").And.Not.Contain(@".olz"), language.ToString());
+                }
+            });
+        }
 
         [Test]
         public void NoTranslatedStringOfOurNamespacesSaysOsu()
