@@ -2578,8 +2578,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (boundaryIndex < 0 || boundaryIndex >= unit.SyllableBoundaries.Count)
                 return false;
 
-            // The EFFECTIVE split: the authored one where there is one, the syllabifier's answer
-            // otherwise. It has to name every boundary for the cut to have a character to live
+            // The split as shown. It has to name every boundary for the cut to have a character to live
             // between, which is exactly the case this operation needs.
             var splits = ShownSplits(unit);
 
@@ -3810,29 +3809,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (boundaryIndex < 0 || boundaryIndex >= unit.SyllableBoundaries.Count)
                 return false;
 
-            // The consumed divider's own cut, which is what the rest will sit after.
-            var splits = ShownSplits(unit);
+            return WithPromotedRest(unit, boundaryIndex, fromTime, toTime) is { } promoted
+                   && replaceUnitShape(editorBeatmap, hitObject, unitIndex, promoted.SyllableBoundaries, promoted.SyllableSplits, promoted.Pauses);
+        }
 
-            if (splits.Count != unit.SyllableBoundaries.Count)
-                return false;
+        /// <summary>
+        /// <paramref name="unit"/> with divider <paramref name="boundaryIndex"/> swept into a rest, or null when it cannot be
+        /// one. The SHIFT+drag's preview and its release both ask this, so they always agree.
+        /// </summary>
+        internal static TimedUnit? WithPromotedRest(TimedUnit unit, int boundaryIndex, double fromTime, double toTime)
+        {
+            // The consumed divider's own cut, which is what the rest will sit after. Only the cuts drawn: where a divider is
+            // drawn at no letter, ShownSplits answers with the whole word's cuts, and the others would move to those.
+            int[] splits = HeldWord.CutsOf(unit, unit.Pauses.Count > 0, Typeability.IsCell).Select(cut => cut.Char).ToArray();
 
-            int split = splits[boundaryIndex];
-
-            if (split <= 0 || split >= unit.Text.Length)
-                return false;
-
-            int cellsBefore = 0;
-
-            for (int i = 0; i < split; i++)
-            {
-                if (Typeability.IsCell(unit.Text[i]))
-                    cellsBefore++;
-            }
-
-            int cells = Typeability.TypeableCount(unit.Text);
-
-            if (cellsBefore <= 0 || cellsBefore >= cells)
-                return false;
+            if (splits.Length != unit.SyllableBoundaries.Count)
+                return null;
 
             // The rest stops short of the divider it is swept towards: one inside a rest would play at another time.
             if (toTime > fromTime && boundaryIndex + 1 < unit.SyllableBoundaries.Count)
@@ -3842,34 +3834,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // A sweep too short to be a drag is not one, however the clamping below would round it.
             if (Math.Abs(toTime - fromTime) < MIN_SYLLABLE_MS)
-                return false;
+                return null;
 
             // Room for a character, the rest and a character, then the rest's own edges clamped into it.
             if (unit.EndTime - unit.StartTime < MIN_SYLLABLE_MS * 3)
-                return false;
+                return null;
 
             double start = Math.Clamp(Math.Min(fromTime, toTime), unit.StartTime + MIN_SYLLABLE_MS, unit.EndTime - MIN_SYLLABLE_MS * 2);
             double end = Math.Clamp(Math.Max(fromTime, toTime), start + MIN_SYLLABLE_MS, unit.EndTime - MIN_SYLLABLE_MS);
 
-            if (end - start < MIN_SYLLABLE_MS)
-                return false;
-
             // The rest must fit among the ones this word already has, on the same terms every other rest
             // is held to.
             var added = Gameplay.PausedWord.UsableRests(unit.Text, unit.StartTime, unit.EndTime,
-                unit.Pauses.Append(new WordPause(start, end, split)));
+                unit.Pauses.Append(new WordPause(start, end, splits[boundaryIndex])));
 
             if (added.Count != unit.Pauses.Count + 1)
-                return false;
+                return null;
 
-            // The divider's time goes with it; the rest of them still describe the same characters.
-            var boundaries = unit.SyllableBoundaries.Where((_, i) => i != boundaryIndex).ToArray();
-            var kept = SyllableSegments.IsAuthoredValid(unit.Text, unit.SyllableBoundaries.Count + 1, unit.SyllableSplits)
-                ? unit.SyllableSplits.Where((_, i) => i != boundaryIndex).ToArray()
-                : Array.Empty<int>();
+            // The divider goes. The others are stored as shown: derived again without it, they could move to other letters.
+            var promoted = withShape(unit, unit.SyllableBoundaries.Where((_, i) => i != boundaryIndex).ToArray(),
+                splits.Where((_, i) => i != boundaryIndex).ToArray(), added);
 
-            // A rest that would overlap or split a hold the word plays is refused (replaceUnitShape).
-            return replaceUnitShape(editorBeatmap, hitObject, unitIndex, boundaries, kept, added);
+            // A rest that would overlap or split a hold the word plays is refused.
+            return HoldPlacement.PreservesHolds(unit, promoted) ? promoted : null;
         }
 
         /// <summary>
