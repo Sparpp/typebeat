@@ -136,7 +136,7 @@ namespace typebeat.Game.Input.Bindings
         {
             new KeyBinding(new[] { InputKey.F1 }, GlobalAction.EditorComposeMode),
             new KeyBinding(new[] { InputKey.F2 }, GlobalAction.EditorDesignMode),
-            new KeyBinding(new[] { InputKey.F3 }, GlobalAction.EditorTimingMode),
+            // No EditorTimingMode (F3): it does nothing, the timing screen opens from the Timing menu.
             new KeyBinding(new[] { InputKey.F4 }, GlobalAction.EditorSetupMode),
             new KeyBinding(new[] { InputKey.Control, InputKey.Shift, InputKey.A }, GlobalAction.EditorVerifyMode),
             new KeyBinding(new[] { InputKey.Number1 }, GlobalAction.EditorSelectTool),

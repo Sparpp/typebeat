@@ -121,7 +121,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestActionsThatDoNothingHaveNoRow()
         {
-            GlobalAction[] dead = { GlobalAction.ToggleChat, GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed };
+            GlobalAction[] dead = { GlobalAction.ToggleChat, GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed, GlobalAction.EditorTimingMode };
 
             AddStep("an install from before still has them saved", () => realm.Write(r =>
             {
