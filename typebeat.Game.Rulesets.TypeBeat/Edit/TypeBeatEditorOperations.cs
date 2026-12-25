@@ -936,6 +936,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// tick count (backlog 447, see <see cref="HoldTickMarkers"/>). A marked letter already held keeps
         /// its hold, a newly marked one takes <see cref="DefaultHold"/>'s, and a held letter whose '=' is
         /// gone loses its hold. A '=' that cannot make a usable hold is dropped and reported.</item>
+        /// <item>a mark after a backslash is plain (see <see cref="LyricEscapes"/>).</item>
         /// </list>
         ///
         /// <para>A word count change is LOCAL (backlog 340): a word that came back spelled exactly
@@ -952,6 +953,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// usable hold, or a hold asked for more ticks than fit.</param>
         public static bool SetLineText(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string rawUserText, Action? holdMarksRefused = null)
         {
+            rawUserText = LyricEscapes.Parse(rawUserText);
+
             // THE ORIGINAL TEXT (backlog 330): text in any other script (or with any letter the typed
             // text must respell) is romanised first and kept as the line's original.
             if (LyricOriginals.CarriesOriginal(rawUserText) || Romaniser.NeedsRomanising(rawUserText))
@@ -2086,6 +2089,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// the stored text for a line with no subdivisions and no rests at all, and for a line whose
         /// tokens and units have drifted apart (nothing there can be paired safely).</para>
         ///
+        /// <para>An escaped mark is always shown as its escape (see <see cref="LyricEscapes"/>).</para>
+        ///
         /// <para>With <paramref name="withHolds"/>, a held letter is followed by a '=' and a '*' per tick
         /// (see <see cref="HoldTickMarkers"/>).</para>
         /// </summary>
@@ -2096,7 +2101,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             bool holdsShown = withHolds && line.Units.Any(HoldTickMarkers.HasHolds);
 
             if (tokens.Length != line.Units.Count || (!pipesShown && !holdsShown))
-                return line.RawText;
+                return LyricEscapes.Escape(line.RawText);
 
             var pieces = new string[tokens.Length];
 
@@ -2112,7 +2117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 pieces[i] = holdsShown ? HoldTickMarkers.WithMarks(piece, unit) : piece;
             }
 
-            return string.Join(' ', pieces);
+            return LyricEscapes.Escape(string.Join(' ', pieces));
         }
 
         /// <summary>
@@ -2313,7 +2318,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Same authoring seam as SetLineText: '&' survives as a FREESTYLE cell, everything
             // else untypeable is stripped, and brackets are literal marks (backlog 255).
-            string normalized = Typeability.Normalize(text, keepFreestyleMarkers: true);
+            string normalized = Typeability.Normalize(LyricEscapes.Parse(text), keepFreestyleMarkers: true);
 
             if (Typeability.ToDefaultStream(normalized).Length == 0 || normalized.Contains(' '))
                 return false;
@@ -2909,7 +2914,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public static TypeBeatHitObject? AddLine(EditorBeatmap editorBeatmap, double startTime, string text = "new line")
         {
             // Brackets are literal marks here too (backlog 255): no backing-vocal strip.
-            string normalized = Typeability.Normalize(text);
+            string normalized = Typeability.Normalize(LyricEscapes.Parse(text));
 
             if (Typeability.ToDefaultStream(normalized).Length == 0)
                 return null;
@@ -4575,6 +4580,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A rest has no derived form, so a mismatch drops it outright. UsableRests is the same
             // total validator every other rest writer goes through: it drops one the pasted span or
             // the target word's own spelling cannot hold, and keeps the survivors in order.
+            // Holds on the same letters of the same word travel with the rests. Any other held target keeps its own holds.
+            bool holdsTravel = IsSameWord(span, target) && span.Holds != null && span.Holds.Select(h => h.Char).SequenceEqual(target.Objects.Holds.Select(h => h.Char));
             var rests = sameShape && span.Rests != null
                 ? (IReadOnlyList<WordPause>)PausedWord.UsableRests(target.Text, start, end,
                     span.Rests.Select(r => new WordPause(lineStart + r.Start, lineStart + r.End, r.SplitChar)))
@@ -4595,7 +4602,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             TimedUnit withRests(IReadOnlyList<WordPause> pauses) => new TimedUnit
             {
-                Objects = target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
+                Objects = holdsTravel ? LyricTimingClipboard.ObjectsOf(span, lineStart) : target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
                 Text = target.Text,
                 Original = target.Original, OriginalSplits = target.OriginalSplits,
                 StartTime = start,
@@ -5064,7 +5071,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         ///
         /// <para>THE SAME WORD TAKES ITS SUB-WORD TIMING (backlog 343). A target word spelled like the
         /// copied word (<see cref="IsSameWord"/>) takes the source's subdivision boundaries, authored
-        /// split and rests, rebased onto the anchor and validated through the same path the line
+        /// split, rests and holds (when on the same letters), rebased onto the anchor and validated through the same path the line
         /// paste's text arm uses (<see cref="pasteUnit"/> with the spelling travelling): the split
         /// is re-checked against the boundaries that survive, the rests through
         /// <see cref="PausedWord.UsableRests"/>. The word keeps its own text and original.</para>
@@ -5081,7 +5088,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// UNTOUCHED word after the run, or for a run reaching the line's last word to
         /// <see cref="unitCeiling"/> (the line's end, and for the LAST line the song's end, so there
         /// the line grows, backlog 336). A pattern longer than the room is SCALED by room / length
-        /// about the anchor, every span, boundary and rest with it, so its rhythm survives in
+        /// about the anchor, every span, boundary, rest and hold with it, so its rhythm survives in
         /// proportion; one that fits lands at its own size. Laying it down full length pushed the
         /// next word to zero width, which is the crush this replaced.</para>
         /// </summary>
@@ -5100,36 +5107,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (room < MIN_WORD_SPAN_MS * count)
                 return false;
 
-            double length = payload.Units.Take(count).Max(s => s.End);
-            bool scaled = length > room;
-
-            // Multiply before dividing, so a whole-millisecond fit lands on whole milliseconds.
-            double fit(double offset) => scaled ? offset * room / length : offset;
-
+            var run = fitInto(payload.Units.Take(count).ToList(), room);
             var units = line.Units.ToArray();
 
             for (int k = 0; k < count; k++)
             {
-
-                var span = payload.Units[k];
+                var span = run[k];
                 var target = units[anchorIndex + k];
 
-                if (IsSameWord(span, target))
-                {
-                    units[anchorIndex + k] = pasteUnit(target, new LyricTimingClipboard.UnitSpan
-                    {
-                        Start = fit(span.Start),
-                        End = fit(span.End),
-                        Chars = span.Chars,
-                        Text = span.Text,
-                        Boundaries = span.Boundaries?.Select(fit).ToList(),
-                        Splits = span.Splits,
-                        Rests = span.Rests?.Select(r => new LyricTimingClipboard.RestSpan { Start = fit(r.Start), End = fit(r.End), SplitChar = r.SplitChar }).ToList(),
-                    }, anchor, spellingTravels: true);
-                }
-                else
-                    units[anchorIndex + k] = retime(target, anchor + fit(span.Start), anchor + fit(span.End), TimingSource.Explicit, 1);
-
+                units[anchorIndex + k] = IsSameWord(span, target)
+                    ? pasteUnit(target, span, anchor, spellingTravels: true)
+                    : retime(target, anchor + span.Start, anchor + span.End, TimingSource.Explicit, 1);
             }
 
             double previousLastEnd = lastUnitEnd(line);

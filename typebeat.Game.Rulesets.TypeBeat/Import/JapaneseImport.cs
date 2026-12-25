@@ -29,19 +29,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// </summary>
         internal static IReadOnlyList<string> Words(string run, string? language)
         {
-            if (!JapaneseReading.IsJapanese(language) || !run.Any(Utilities.IsKanji) || parse(run) is not { } nodes)
+            if (!JapaneseReading.IsJapanese(language) || !run.Any(Utilities.IsKanji) || parse(Typeability.ToPlain(run)) is not { } nodes)
                 return new[] { run };
 
             var words = new List<string>(nodes.Length);
             string opening = string.Empty;
+            int at = 0;
 
             // Punctuation joins the words as in JapaneseReading.Segment. That one finds no words at all in a run with one
             // that Kawazu fails on (照る照る坊主).
-            foreach (string piece in nodes.Select(n => n.Surface).Where(s => s.Length > 0))
+            foreach (string surface in nodes.Select(n => n.Surface).Where(s => s.Length > 0))
             {
-                if (piece.All(char.IsPunctuation))
+                // Cut from the run itself: the dictionary read its escaped marks as plain ones.
+                string piece = run.Substring(at, surface.Length);
+                at += piece.Length;
+
+                if (piece.All(c => char.IsPunctuation(c) || Typeability.IsStandIn(c)))
                 {
-                    if (words.Count == 0 || Romaniser.MARKS_OPENING.Contains(piece[0]) || "([{“".Contains(piece[0]))
+                    if (words.Count == 0 || Romaniser.MARKS_OPENING.Contains(piece[0]) || "([{“".Contains(Typeability.ToPlain(piece[0])))
                         opening += piece;
                     else
                         words[^1] += piece;

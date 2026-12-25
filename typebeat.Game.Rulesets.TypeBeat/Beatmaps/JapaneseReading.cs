@@ -40,24 +40,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             try
             {
-                List<Division> divisions = getDivisions(source);
+                // The dictionary doesn't know the stand-ins, so it reads the marks and the words are cut from the source.
+                string plain = Typeability.ToPlain(source);
+                List<Division> divisions = getDivisions(plain);
 
-                if (!string.Equals(string.Concat(divisions.Select(d => d.Surface)), source, StringComparison.Ordinal))
+                if (!string.Equals(string.Concat(divisions.Select(d => d.Surface)), plain, StringComparison.Ordinal))
                     return null;
 
                 var words = new List<string>();
                 string opening = string.Empty;
+                int at = 0;
 
                 foreach (Division division in divisions)
                 {
-                    string surface = division.Surface;
+                    string surface = source.Substring(at, division.Surface.Length);
+                    at += surface.Length;
 
                     if (surface.Length == 0)
                         continue;
 
-                    if (surface.All(char.IsPunctuation))
+                    if (surface.All(c => char.IsPunctuation(c) || Typeability.IsStandIn(c)))
                     {
-                        if (Romaniser.MARKS_OPENING.IndexOf(surface[0]) >= 0 || "([{“".Contains(surface[0]))
+                        if (Romaniser.MARKS_OPENING.IndexOf(surface[0]) >= 0 || "([{“".Contains(Typeability.ToPlain(surface[0])))
                             opening += surface;
                         else if (words.Count > 0)
                             words[^1] += surface;

@@ -23,6 +23,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// its own sprite (so it can carry the freestyle colour and be re-lettered independently). Its
     /// glyphs come from <see cref="FreestylePool"/>, all of one advance in the label's font, which is
     /// what keeps the substitution from moving anything.</para>
+    ///
+    /// <para>Takes stored text, not box text: it draws an escaped mark as its escape, whose '&amp;' would otherwise read as a marker.</para>
     /// </summary>
     public partial class FreestyleTextFlow : FillFlowContainer
     {
@@ -115,7 +117,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     continue;
 
                 if (i > runStart)
-                    Add(sprite(text.Substring(runStart, i - runStart), textColour));
+                    Add(sprite(LyricEscapes.Escape(text.Substring(runStart, i - runStart)), textColour));
 
                 if (marker)
                 {

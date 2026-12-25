@@ -544,7 +544,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (original == null)
                 header.Text = $"line {line.LineIndex + 1}: {l.RawText}";
             else
-                originalHeader.Text = $"line {line.LineIndex + 1}: {original}";
+                originalHeader.Text = $"line {line.LineIndex + 1}: {LyricEscapes.Escape(original)}";
 
             pace.Text = paceOf(line);
         }

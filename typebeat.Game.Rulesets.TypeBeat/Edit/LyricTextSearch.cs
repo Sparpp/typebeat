@@ -41,8 +41,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        /// <summary>Every match in <paramref name="text"/> that has a character in it. Throws <see cref="RegexMatchTimeoutException"/>.</summary>
-        public static IReadOnlyList<Match> MatchesIn(Regex regex, string text) => regex.Matches(text).Where(m => m.Length > 0).ToArray();
+        /// <summary>
+        /// Every match in <paramref name="text"/> that has a character in it and cuts no escape in half. Throws
+        /// <see cref="RegexMatchTimeoutException"/>.
+        /// </summary>
+        public static IReadOnlyList<Match> MatchesIn(Regex regex, string text)
+        {
+            string mask = LyricEscapes.Mask(text);
+            var found = new List<Match>();
+            var match = regex.Match(text);
+
+            while (match.Success)
+            {
+                // Starts on the mark of an escape, or ends on its backslash. A match it overlaps may still be whole.
+                if (match.Length > 0 && ((match.Index > 0 && mask[match.Index - 1] == '\0') || mask[match.Index + match.Length - 1] == '\0'))
+                {
+                    match = regex.Match(text, match.Index + 1);
+                    continue;
+                }
+
+                if (match.Length > 0)
+                    found.Add(match);
+
+                match = match.NextMatch();
+            }
+
+            return found;
+        }
 
         /// <summary>The text a row shows for the text its box edits.</summary>
         public static string ShownTextOf(string boxText) => LineListPanel.RestTextOf(HoldTickMarkers.WithoutMarks(boxText));
@@ -87,9 +112,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <paramref name="boxText"/> with the shown characters from <paramref name="start"/> replaced. A pipe or hold mark
         /// among them stays when its letter does: in what the two texts begin or end with alike, or by place when they are
         /// as long as each other. A <paramref name="replacement"/> with pipes of its own says where the cuts are instead.
+        /// An escape is one letter: <paramref name="start"/> and <paramref name="length"/> never cut one (<see cref="MatchesIn"/>).
         /// </summary>
         public static string Replace(string boxText, int start, int length, string replacement)
         {
+            string shown = LyricEscapes.Mask(ShownTextOf(boxText));
+            int end = start + length;
+
+            start = shown[..start].Count(c => c != '\0');
+            length = shown[..end].Count(c => c != '\0') - start;
+
+            // One character per letter from here on.
+            boxText = LyricEscapes.Parse(boxText);
+            // A backslash left over would join whatever it lands against.
+            replacement = LyricEscapes.Parse(replacement).Replace(@"\", string.Empty);
+
             bool[] isMark = HoldTickMarkers.MarkMask(boxText);
             int[] letters = Enumerable.Range(0, boxText.Length).Where(i => !isMark[i] && boxText[i] != Typeability.SPLIT_MARKER).ToArray();
 
@@ -100,7 +137,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 ? replacement
                 : withDividers(letters.AsSpan(start, length).ToArray(), replacement);
 
-            return joinEmptyPieces(boxText[..from] + middle + boxText[to..], from, from + middle.Length);
+            return LyricEscapes.Escape(joinEmptyPieces(boxText[..from] + middle + boxText[to..], from, from + middle.Length));
 
             // A letter's hold marks follow it directly.
             int marksEnd(int letter)
