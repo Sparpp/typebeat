@@ -622,10 +622,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // naming the line-skip sentinel here costs this assert nothing and keeps it honest
             // about what a frame may legally carry.
             AddAssert("nothing but existing frame kinds was recorded", () =>
-                frames.All(f => f.IsConfig || f.IsConfigExtended || f.IsBackspace || f.IsEnter || f.Character is >= 'a' and <= 'z' or ' '));
+                frames.All(f => f.IsConfig || f.IsConfigExtended || f.IsConfigThird || f.IsBackspace || f.IsEnter || f.Character is >= 'a' and <= 'z' or ' '));
 
             AddAssert("the frame sequence is the calls the engine actually took", () =>
-                string.Concat(frames.Select(f => f.Character)) == "\0\u0001ab cd \b\b\bcd xf\b\be");
+                string.Concat(frames.Select(f => f.Character)) == "\0\u0001\u0002ab cd \b\b\bcd xf\b\be");
 
             AddAssert("times are integral and monotonic", () =>
                 frames.All(f => f.Time == Math.Round(f.Time))
@@ -633,9 +633,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("each burst's frames share the one timestamp the engine judged them at", () =>
             {
-                var all = frames.Where(f => !f.IsConfig && !f.IsConfigExtended).ToList();
+                var all = frames.Where(f => !f.IsConfig && !f.IsConfigExtended && !f.IsConfigThird).ToList();
 
-                // Counting inputs only (the CONFIG header and its extended twin are left out): the Ctrl+Backspace burst is frames 6..8, and the
+                // Counting inputs only (the three header frames are left out): the Ctrl+Backspace burst is frames 6..8, and the
                 // Ctrl+A consume is 14..16 (its two erases plus the letter that landed at the anchor,
                 // all produced by the single press that consumed the selection).
                 return all[6].Time == all[7].Time && all[7].Time == all[8].Time

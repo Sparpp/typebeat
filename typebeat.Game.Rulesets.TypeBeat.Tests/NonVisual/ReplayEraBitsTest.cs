@@ -46,7 +46,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void EachWordHoldsContiguousSingleBitsWithinTheCarrierCeiling()
         {
-            foreach (var word in new[] { EraWord.Config, EraWord.ConfigExtended })
+            foreach (var word in new[] { EraWord.Config, EraWord.ConfigExtended, EraWord.ConfigThird })
             {
                 var masks = ReplayEraBits.Of(word).Select(b => b.Mask).ToList();
 
@@ -88,12 +88,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The two public header factories (what WireCompat, autoplay and the tests build headers
+        /// The three public header factories (what WireCompat, autoplay and the tests build headers
         /// with) take exactly one named parameter per entry of their word, and each sets its own
         /// entry alone.
         /// </summary>
         [TestCase(nameof(TypeBeatReplayFrame.CreateConfigFrame), EraWord.Config)]
         [TestCase(nameof(TypeBeatReplayFrame.CreateExtendedConfigFrame), EraWord.ConfigExtended)]
+        [TestCase(nameof(TypeBeatReplayFrame.CreateThirdConfigFrame), EraWord.ConfigThird)]
         public void EveryHeaderFactoryParameterIsOneEntryOfItsWord(string factoryName, EraWord word)
         {
             var factory = typeof(TypeBeatReplayFrame).GetMethod(factoryName, BindingFlags.Public | BindingFlags.Static)!;
@@ -127,7 +128,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(set(roundTrip(frame)), Is.EqualTo(new[] { bit.Name }));
             }
 
-            foreach (var word in new[] { EraWord.Config, EraWord.ConfigExtended })
+            foreach (var word in new[] { EraWord.Config, EraWord.ConfigExtended, EraWord.ConfigThird })
             {
                 var frame = header(word);
 
@@ -138,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        /// <summary>The Puppeteer transform's clone carries every field of both words.</summary>
+        /// <summary>The Puppeteer transform's clone carries every field of every word.</summary>
         [Test]
         public void EveryBitSurvivesTheClone()
         {
@@ -189,22 +190,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        /// <summary>A CONFIG frame clears every second-word era, which is what a replay with no extended header must mean.</summary>
+        /// <summary>A CONFIG frame clears every later word's eras, which is what a replay without those headers must mean.</summary>
         [Test]
-        public void AConfigFrameClearsEverySecondWordEra()
+        public void AConfigFrameClearsTheErasOfTheLaterWords([Values(EraWord.ConfigExtended, EraWord.ConfigThird)] EraWord word)
         {
             var engine = freshEngine();
 
-            ReplayEraBits.WriteAll(engine, EraWord.ConfigExtended, true);
+            ReplayEraBits.WriteAll(engine, word, true);
             ReplayEngineFeed.Apply(engine, header(EraWord.Config));
 
-            foreach (var bit in ReplayEraBits.Of(EraWord.ConfigExtended))
+            foreach (var bit in ReplayEraBits.Of(word))
                 Assert.That(bit.Read(engine), Is.False, bit.Name);
 
-            ReplayEraBits.WriteAll(engine, EraWord.ConfigExtended, true);
+            ReplayEraBits.WriteAll(engine, word, true);
             ReplayEngineFeed.ClearExtendedEras(engine);
 
-            foreach (var bit in ReplayEraBits.Of(EraWord.ConfigExtended))
+            foreach (var bit in ReplayEraBits.Of(word))
                 Assert.That(bit.Read(engine), Is.False, bit.Name);
         }
 
@@ -221,26 +222,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 ReplayEraBits.WriteAll(engine, EraWord.Config, false);
                 ReplayEraBits.WriteAll(engine, EraWord.ConfigExtended, false);
+                ReplayEraBits.WriteAll(engine, EraWord.ConfigThird, false);
                 bit.Write(engine, true);
 
-                var (config, extended) = TypeBeatReplayRecorder.HeaderFramesFor(engine, 250, wallClockFrames: false);
+                var (config, extended, third) = TypeBeatReplayRecorder.HeaderFramesFor(engine, 250, wallClockFrames: false);
+                var headers = new Dictionary<EraWord, TypeBeatReplayFrame> { [EraWord.Config] = config, [EraWord.ConfigExtended] = extended, [EraWord.ConfigThird] = third };
 
-                Assert.That(config.IsConfig && extended.IsConfigExtended, Is.True);
-                Assert.That(set(roundTrip(bit.Word == EraWord.Config ? config : extended)), Is.EqualTo(new[] { bit.Name }));
-                Assert.That(set(roundTrip(bit.Word == EraWord.Config ? extended : config)), Is.Empty);
+                Assert.That(config.IsConfig && extended.IsConfigExtended && third.IsConfigThird, Is.True);
+                foreach (var (word, header) in headers)
+                    Assert.That(set(roundTrip(header)), Is.EqualTo(bit.Word == word ? new[] { bit.Name } : Array.Empty<string>()), $"{word} header");
             }
 
-            var (stamped, _) = TypeBeatReplayRecorder.HeaderFramesFor(freshEngine(), 250, wallClockFrames: true);
+            var (stamped, _, _) = TypeBeatReplayRecorder.HeaderFramesFor(freshEngine(), 250, wallClockFrames: true);
 
             Assert.That(stamped.WallClockFrames, Is.True);
             Assert.That(stamped.Time, Is.EqualTo(250));
         }
 
-        /// <summary>The watch path's capture and restore of the live second-word eras puts every one back.</summary>
+        /// <summary>The watch path's capture and restore of the live eras of a later word puts every one back.</summary>
         [Test]
-        public void TheLiveSecondWordErasSurviveCaptureAndRestore()
+        public void TheLiveErasOfTheLaterWordsSurviveCaptureAndRestore([Values(EraWord.ConfigExtended, EraWord.ConfigThird)] EraWord word)
         {
-            var bits = ReplayEraBits.Of(EraWord.ConfigExtended);
+            var bits = ReplayEraBits.Of(word);
 
             for (int pattern = 0; pattern < 2; pattern++)
             {
@@ -249,10 +252,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 for (int i = 0; i < bits.Count; i++)
                     bits[i].Write(engine, i % 2 == pattern);
 
-                bool[] live = ReplayEraBits.Capture(engine, EraWord.ConfigExtended);
+                bool[] live = ReplayEraBits.Capture(engine, word);
 
                 ReplayEngineFeed.ClearExtendedEras(engine);
-                ReplayEraBits.Restore(engine, EraWord.ConfigExtended, live);
+                ReplayEraBits.Restore(engine, word, live);
 
                 for (int i = 0; i < bits.Count; i++)
                     Assert.That(bits[i].Read(engine), Is.EqualTo(i % 2 == pattern), bits[i].Name);
@@ -367,7 +370,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         private static TypeBeatReplayFrame header(EraWord word)
-            => new TypeBeatReplayFrame(100, word == EraWord.Config ? TypeBeatReplayFrame.CONFIG : TypeBeatReplayFrame.CONFIG_EXTENDED);
+            => new TypeBeatReplayFrame(100, word == EraWord.Config ? TypeBeatReplayFrame.CONFIG : word == EraWord.ConfigExtended ? TypeBeatReplayFrame.CONFIG_EXTENDED : TypeBeatReplayFrame.CONFIG_THIRD);
 
         /// <summary>The names of every table entry set on <paramref name="frame"/>.</summary>
         private static List<string> set(TypeBeatReplayFrame frame) => ReplayEraBits.ALL.Where(b => b.Get(frame)).Select(b => b.Name).ToList();
@@ -379,10 +382,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             return decoded;
         }
 
-        /// <summary>A second-word header is applied after the CONFIG frame that clears it, as playback feeds them.</summary>
+        /// <summary>A later word's header is applied after the CONFIG frame that clears it, as playback feeds them.</summary>
         private static void applyAsPlayback(TypingEngine engine, TypeBeatReplayFrame frame)
         {
-            if (frame.IsConfigExtended)
+            if (!frame.IsConfig)
                 ReplayEngineFeed.Apply(engine, header(EraWord.Config));
 
             ReplayEngineFeed.Apply(engine, frame);

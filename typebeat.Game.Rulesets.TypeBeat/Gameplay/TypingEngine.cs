@@ -151,6 +151,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             clearJapanesePending();
             activeLineIndex = lineIndex;
+            steppedBackInto = -1;
             caretIndex = cellIndex;
 
             if (lineChanged)
@@ -669,6 +670,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             nextSealIndex = 0;
             activeLineIndex = -1;
+            steppedBackInto = -1;
             caretIndex = 0;
             isFinished = false;
 

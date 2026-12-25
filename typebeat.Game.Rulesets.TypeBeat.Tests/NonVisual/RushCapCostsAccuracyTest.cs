@@ -565,13 +565,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// AN OLDER CLIENT reading a new replay: it has never heard of 0x01, so its feed ignores the
         /// frame (the guard every build since backlog 241 has for a sentinel below the space). That is
         /// exactly what THIS build does with a sentinel from a later build, so the simulation drives a
-        /// 0x02 frame (the next carrier's code) through the real legacy decode and the real feed and
+        /// 0x09 frame (a code no carrier has) through the real legacy decode and the real feed and
         /// asserts it typed nothing and changed nothing.
         /// </summary>
         [Test]
         public void AnUnknownHeaderFromALaterClientIsIgnoredNotTyped()
         {
-            const char later_carrier = '\u0002';
+            const char later_carrier = '\u0009';
 
             // Decoded the way LegacyScoreDecoder.convertFrame decodes it, with a non-zero word riding in MouseY.
             var unknown = new TypeBeatReplayFrame();
@@ -579,7 +579,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             unknown.Time = 1000;
 
             Assert.AreEqual(later_carrier, unknown.Character);
-            Assert.IsFalse(unknown.IsConfig || unknown.IsConfigExtended || unknown.IsBackspace || unknown.IsEnter);
+            Assert.IsFalse(unknown.IsConfig || unknown.IsConfigExtended || unknown.IsConfigThird || unknown.IsBackspace || unknown.IsEnter);
 
             var withoutIt = burstFrames(withExtended: true);
             var withIt = burstFrames(withExtended: true);

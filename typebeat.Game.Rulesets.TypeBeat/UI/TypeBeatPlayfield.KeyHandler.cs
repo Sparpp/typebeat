@@ -1132,7 +1132,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// <see cref="TypeCommittedText"/>): each is one <see cref="TypingEngine.ProcessKey"/> call,
             /// recorded when it took. The gates are the ones a typing key had on the key path: nothing
             /// before the line (or the first line's head start) opens, and on a finished line only the
-            /// typed-through newline may take a letter. Returns whether anything was typed.
+            /// typed-through newline (or a caret that stays on it) may take a letter. Returns whether anything was typed.
             ///
             /// <para><paramref name="key"/> and <paramref name="text"/> are the Latin press behind the
             /// characters (null on the IME path): a press that opens a hold remembers them, so the key's
@@ -1157,7 +1157,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                         continue;
 
                     // A FINISHED line takes a letter only as the typed-through newline (the era bit
-                    // engine.NewlineOnTypedLetter carries), and never a space: the space that closes a
+                    // engine.NewlineOnTypedLetter carries, or a line the player went back up into, see
+                    // TypingEngine.CaretStaysOnFinishedLine), and never a space: the space that closes a
                     // line is the manual newline, which the spacebar's key decides (OnKeyDown). A caret
                     // waiting on a hold is not finished with: the engine moves it on first and judges
                     // the press where the caret would have been (TypingEngine.CaretWaitsOnHold).
@@ -1165,7 +1166,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     {
                         var finishedHoldBefore = engine.ActiveHold;
 
-                        if (c != ' ' && engine.NewlineOnTypedLetter && engine.ProcessKey(c, time))
+                        if (c != ' ' && (engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine) && engine.ProcessKey(c, time))
                         {
                             record(c, time);
                             typed = true;

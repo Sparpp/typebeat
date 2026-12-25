@@ -83,7 +83,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddAssert("replay attached", () => Player.DrawableRuleset.ReplayScore != null);
             AddAssert("replay has one press per typeable cell", () =>
-                Player.DrawableRuleset.ReplayScore!.Replay.Frames.Cast<Replays.TypeBeatReplayFrame>().Count(f => !f.IsConfigExtended) == 4);
+                Player.DrawableRuleset.ReplayScore!.Replay.Frames.Cast<Replays.TypeBeatReplayFrame>().Count(f => !f.IsConfigExtended && !f.IsConfigThird) == 4);
 
             // Backlog 363: autoplay carries its grouping era in two extended headers (ahead of the
             // first press and of the last), since attaching a replay clears the live engine's.

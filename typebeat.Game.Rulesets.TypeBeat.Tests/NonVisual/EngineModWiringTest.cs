@@ -309,7 +309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// The live engine exactly as gameplay builds it (the drawable ruleset over the beatmap and
         /// mods, then handed the mods the framework's <c>applyRulesetMods</c> would hand it), and the
-        /// engine a rescore of that play builds: the scorer's factory, fed the two header frames the
+        /// engine a rescore of that play builds: the scorer's factory, fed the header frames the
         /// live recorder would have written for it.
         /// </summary>
         private static (TypingEngine Live, TypingEngine Rescored) build(Mod[] mods)
@@ -324,10 +324,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var live = drawable.Engine;
 
             var rescored = TypeBeatReplayScorer.CreateEngine(map, lineObjects(map), mods, RateWindowRule.ScaledByRate);
-            var (config, extended) = TypeBeatReplayRecorder.HeaderFramesFor(live, 0, wallClockFrames: false);
+            var (config, extended, third) = TypeBeatReplayRecorder.HeaderFramesFor(live, 0, wallClockFrames: false);
 
             ReplayEngineFeed.Apply(rescored, config);
             ReplayEngineFeed.Apply(rescored, extended);
+            ReplayEngineFeed.Apply(rescored, third);
 
             return (live, rescored);
         }

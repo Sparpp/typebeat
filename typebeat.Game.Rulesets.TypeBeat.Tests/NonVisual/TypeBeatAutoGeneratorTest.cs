@@ -303,10 +303,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // 247's first chars), exactly as createEngine stamps them; the classic arm is inert to
             // both, so it needs neither.
             // Backlog 363's grouping rides along for every stack, exactly as createEngine stamps it.
-            double[] span = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
-            double[] classic = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: false, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
-            double[] literateSpan = frameTimes(new TypeBeatAutoGenerator(map, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
-            double[] easySpan = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, wordShelter: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
+            double[] span = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
+            double[] classic = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: false, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
+            double[] literateSpan = frameTimes(new TypeBeatAutoGenerator(map, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
+            double[] easySpan = frameTimes(new TypeBeatAutoGenerator(map, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, wordShelter: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
 
             Assert.That(span, Is.EqualTo(classic), "aligned targets already lie in their syllable spans");
             Assert.That(classic, Is.Not.EqualTo(frameTimes(new TypeBeatAutoGenerator(map).Generate())), "the fixture distinguishes the legacy targets");
@@ -327,9 +327,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // their span starts, the shelter arm only the '(' (the apostrophe is inside the word),
             // and the classic arm neither, so all three frame sets differ.
             var marked = createLiterateMarkedMap();
-            double[] markedSpan = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
-            double[] markedClassic = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: false, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
-            double[] markedEasy = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, wordShelter: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true).Generate());
+            double[] markedSpan = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
+            double[] markedClassic = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: false, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
+            double[] markedEasy = frameTimes(new TypeBeatAutoGenerator(marked, literate: true, syllableTiming: true, charTimedStretch: true, firstCharTiming: true, wordShelter: true, authoredSyllablesOnly: true, alignSubdivisionTargets: true, inputEra3: true).Generate());
 
             Assert.That(markedSpan, Is.Not.EqualTo(markedClassic), "the fixture must distinguish the syllable arm under aligned targets");
             Assert.That(markedEasy, Is.Not.EqualTo(markedSpan), "the fixture must distinguish the shelter from the syllable arm");
@@ -343,9 +343,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var frames = mod.CreateReplayData(map, Array.Empty<Mod>()).Replay.Frames.Cast<TypeBeatReplayFrame>().ToList();
             Assert.That(frames[0].IsConfigExtended && frames[0].AuthoredSyllablesOnly && frames[0].AlignSubdivisionTargets && frames[0].EarlyFinish, Is.True, "the era header opens the frames");
-            Assert.That(frames[^2].IsConfigExtended && frames[^2].AuthoredSyllablesOnly && frames[^2].AlignSubdivisionTargets && frames[^2].EarlyFinish, Is.True,
+            Assert.That(frames[^3].IsConfigExtended && frames[^3].AuthoredSyllablesOnly && frames[^3].AlignSubdivisionTargets && frames[^3].EarlyFinish, Is.True,
                 "and sits again ahead of the last press");
             Assert.That(frames.Count(f => f.IsConfigExtended), Is.EqualTo(2));
+
+            foreach (var third in new[] { frames[1], frames[^2] })
+                Assert.That(third.IsConfigThird && third.InputEra3, Is.True, "each with the third header after it");
         }
 
         /// <summary>

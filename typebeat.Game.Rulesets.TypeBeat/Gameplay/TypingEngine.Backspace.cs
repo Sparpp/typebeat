@@ -150,6 +150,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (tryStepBackUpALine(out consumed))
                 return consumed;
 
+            steppedBackInto = -1;
+
             var cells = lines[activeLineIndex].Cells;
 
             if (tryClearAParkedTypo(cells))
@@ -190,6 +192,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         }
 
         /// <summary>
+        /// The finished line a backspace went back up into with <see cref="ManualNewlines"/> off, or -1 once another has
+        /// opened it (see <see cref="CaretStaysOnFinishedLine"/>).
+        /// </summary>
+        private int steppedBackInto = -1;
+
+        /// <summary>
+        /// Whether the caret stands on a finished line it went back up into, which time does not move it off
+        /// (<see cref="InputEra3"/>, with <see cref="ManualNewlines"/> off): the player came back to correct something, and the
+        /// next frame would have put them on the line they had just left. The line's seal still hands them on, and so does
+        /// typing on, by the keys that do it under <see cref="ManualNewlines"/> (see <see cref="PlayerClosesTheLine"/>). A line
+        /// they reopened and finished again is left at once, as any other.
+        /// </summary>
+        public bool CaretStaysOnFinishedLine => steppedBackInto != -1 && steppedBackInto == activeLineIndex;
+
+        /// <summary>Whether a finished line is left by the player's own space, Enter or next letter.</summary>
+        public bool PlayerClosesTheLine => ManualNewlines || CaretStaysOnFinishedLine;
+
+        /// <summary>
         /// The head of a line the player arrived on: step back up to the line they came from while it is
         /// still theirs. Handled whenever the caret is at such a head.
         /// </summary>
@@ -217,6 +237,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (previous >= nextSealIndex)
                 {
                     stepBackIntoLine(previous);
+                    steppedBackInto = InputEra3 && !ManualNewlines && IsLineComplete ? previous : -1;
                     raise(LineActivated, activeLineIndex);
                     consumed = true;
                     return true;

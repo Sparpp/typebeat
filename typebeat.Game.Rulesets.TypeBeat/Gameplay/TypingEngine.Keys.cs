@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 // got nothing at all, while the space still worked. So the move happens, and the
                 // window then refuses the CHARACTER exactly as it refuses every other press on a line
                 // that has not opened yet - the player types the letter again when the line does.
-                if (NewlineOnTypedLetter && ManualNewlines && FletcherEnabled
+                if (((NewlineOnTypedLetter && ManualNewlines) || CaretStaysOnFinishedLine) && FletcherEnabled
                     && activeLineIndex + 1 < lines.Count
                     && typedNewlineMatchesAfterFreestyle(press.Line, press.Char)
                     && rollForwardManually(press.Time))

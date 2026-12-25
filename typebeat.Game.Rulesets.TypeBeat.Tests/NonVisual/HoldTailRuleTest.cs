@@ -27,5 +27,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(1850, 1851, JudgementType.Great)] // a late head inside the slack
         public void TheTailIsGradedFromThePress(double pressed, double release, JudgementType expected)
             => Assert.That(HoldTailRule.Grade(start, end, pressed, release), Is.EqualTo(expected));
+
+        /// <summary>The least the slack can be is 80 ms of real time: 160 of the song's at 2.00x. A long hold's tenth is of the song.</summary>
+        [TestCase(700, 1, 80)]
+        [TestCase(700, 2, 160)]
+        [TestCase(700, 0.5, 70)]
+        [TestCase(300, 0.5, 40)]
+        [TestCase(3000, 2, 300)]
+        public void TheSlackIsRealTime(double length, double rate, double expected)
+            => Assert.That(HoldTailRule.Slack(start, start + length, rate), Is.EqualTo(expected).Within(1e-9));
     }
 }

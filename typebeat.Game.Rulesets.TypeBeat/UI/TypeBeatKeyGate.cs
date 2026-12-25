@@ -55,8 +55,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 AllowWrongInput: engine.AllowWrongInput,
                 RetypeSelection: retypeSelection,
                 IsLineComplete: engine.IsLineComplete,
-                ManualNewlines: engine.ManualNewlines,
-                NewlineOnTypedLetter: engine.NewlineOnTypedLetter);
+                ManualNewlines: engine.PlayerClosesTheLine,
+                NewlineOnTypedLetter: engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine);
     }
 
     /// <summary>What the key handler does with a press (see <see cref="TypeBeatKeyGate"/>).</summary>

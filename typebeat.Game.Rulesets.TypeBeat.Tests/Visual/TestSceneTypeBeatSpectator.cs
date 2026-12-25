@@ -1051,13 +1051,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("end the play", () => spectatorClient.EndPlaying(null, state));
 
-            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(6));
+            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(7));
 
             AddAssert("the stream: the header, the keys, and a tick in each pause", () => received.Select(describe),
-                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "TICK@750", "b@1250", "TICK@1500" }));
+                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "TICK@750", "b@1250", "TICK@1500" }));
 
             AddAssert("the recorded replay has no tick", () => recorded.Replay.Frames.OfType<TypeBeatReplayFrame>().Select(f => describe(f.ToLegacy(state.Beatmap))),
-                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "a@500", "b@1250" }));
+                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "b@1250" }));
 
             AddStep("clean up", () =>
             {
@@ -1069,6 +1069,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 TypeBeatReplayFrame.CONFIG => $"CONFIG@{frame.Time}",
                 TypeBeatReplayFrame.CONFIG_EXTENDED => $"CONFIG_EXTENDED@{frame.Time}",
+                TypeBeatReplayFrame.CONFIG_THIRD => $"CONFIG_THIRD@{frame.Time}",
                 TypeBeatReplayFrame.STREAM_TICK => $"TICK@{frame.Time}",
                 char c => $"{c}@{frame.Time}",
             };
