@@ -322,7 +322,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            languageDropdown.SelectedValues.BindValueChanged(_ => updateImportButton());
+            languageDropdown.SelectedValues.BindValueChanged(_ =>
+            {
+                // A lyrics file in an older encoding is read in the one of its language, and so are the names in it.
+                if (lyricsPath != null && (artistBox.Current.Value, titleBox.Current.Value) == guessedMetadata)
+                    guessMetadata();
+
+                updateImportButton();
+            });
 
             isolateVocalsPreference = importer?.IsolateVocalsPreference ?? new Bindable<bool>(true);
 
@@ -592,29 +599,38 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected virtual bool OpenSystemFileDialog(string filterName, string[] extensions, Action<string?> closed, Action failed)
             => IO.SystemFileDialog.Open(host, filterName, extensions, closed, failed);
 
-        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another audio file is guessed afresh.</summary>
+        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another file is guessed afresh.</summary>
         private (string Artist, string Title) guessedMetadata;
 
         private void setAudio(string path)
         {
             audioPath = path;
             audioSlot.SetFile(System.IO.Path.GetFileName(path));
-
-            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
-
-            if (importer != null && (entered == guessedMetadata || (string.IsNullOrEmpty(entered.Artist) && string.IsNullOrEmpty(entered.Title))))
-            {
-                (string artist, string title) = importer.GuessArtistTitle(path);
-                artistBox.Current.Value = artist;
-                titleBox.Current.Value = title;
-                guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
-            }
+            guessMetadata();
         }
 
         private void setLyrics(string path)
         {
             lyricsPath = path;
             lyricsSlot.SetFile(System.IO.Path.GetFileName(path));
+            guessMetadata();
+        }
+
+        /// <summary>Fills in the artist and title from the chosen files, unless the player has written their own.</summary>
+        private void guessMetadata()
+        {
+            if (importer == null || string.IsNullOrEmpty(audioPath))
+                return;
+
+            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
+
+            if (entered != guessedMetadata && (!string.IsNullOrEmpty(entered.Artist) || !string.IsNullOrEmpty(entered.Title)))
+                return;
+
+            (string artist, string title) = importer.GuessArtistTitle(audioPath, lyricsPath, BeatmapLanguageExtensions.PrimaryOf(languageDropdown.SelectedValues.Value));
+            artistBox.Current.Value = artist;
+            titleBox.Current.Value = title;
+            guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
         }
 
         /// <summary>

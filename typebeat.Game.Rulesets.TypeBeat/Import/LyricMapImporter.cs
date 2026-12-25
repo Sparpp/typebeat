@@ -19,6 +19,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Logging;
@@ -143,18 +144,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         private const string invalid_folder_chars = "<>:\"/\\|?*";
 
-        /// <summary>Prefill guess from an "Artist - Title.mp3" style filename.</summary>
-        public static (string Artist, string Title) GuessArtistTitle(string audioPath)
+        /// <summary>
+        /// Prefill guess from an "Artist - Title.mp3" style filename. One that names no artist leaves both to the
+        /// <c>[ar:]</c> and <c>[ti:]</c> lines of the lyrics file, where it has them.
+        /// </summary>
+        public static (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath = null, BeatmapLanguage language = BeatmapLanguage.Unspecified)
         {
             string stem = fileStem(audioPath).Trim();
             int sep = stem.IndexOf(" - ", StringComparison.Ordinal);
 
             if (sep < 0)
-                return ("Unknown", stem.Length == 0 ? "Imported Map" : stem);
+            {
+                (string? namedArtist, string? namedTitle) = readNames(lyricsPath, language);
+                return (namedArtist ?? "Unknown", namedTitle ?? (stem.Length == 0 ? "Imported Map" : stem));
+            }
 
             string artist = stem.Substring(0, sep).Trim();
             string title = stem.Substring(sep + 3).Trim();
             return (artist.Length == 0 ? "Unknown" : artist, title.Length == 0 ? stem : title);
+        }
+
+        private static readonly Regex name_tag = new Regex(@"^\s*\[(?<tag>ar|ti):(?<name>.*)\]\s*$",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline);
+
+        /// <summary>The artist and title a lyrics file names, null for what it does not say.</summary>
+        private static (string? Artist, string? Title) readNames(string? lyricsPath, BeatmapLanguage language)
+        {
+            if (lyricsPath == null)
+                return (null, null);
+
+            string? lyrics;
+
+            try
+            {
+                lyrics = LyricFileText.Decode(File.ReadAllBytes(lyricsPath), language);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The import says what is wrong with the file.
+                return (null, null);
+            }
+
+            if (lyrics == null)
+                return (null, null);
+
+            var names = name_tag.Matches(lyrics).Select(m => (Tag: m.Groups["tag"].Value.ToLowerInvariant(), Name: m.Groups["name"].Value.Trim()))
+                                .Where(n => n.Name.Length > 0).ToList();
+
+            return (names.Find(n => n.Tag == "ar").Name, names.Find(n => n.Tag == "ti").Name);
         }
 
         /// <summary>

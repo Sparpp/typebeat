@@ -20,8 +20,12 @@ namespace typebeat.Game.Screens.ImportLyrics
     /// </summary>
     public interface ILyricMapImporter
     {
-        /// <summary>Best-effort "Artist - Title" split of an audio filename, for prefilling the UI.</summary>
-        (string Artist, string Title) GuessArtistTitle(string audioPath);
+        /// <summary>
+        /// Best-effort "Artist - Title" split of an audio filename, for prefilling the UI. What the name does not say is taken
+        /// from the lyrics file, where there is one that does. <paramref name="language"/> is the song's (the primary of
+        /// several), which a file in an older encoding is read in.
+        /// </summary>
+        (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath = null, BeatmapLanguage language = BeatmapLanguage.Unspecified);
 
         /// <summary>
         /// Runs the full import and packages the result as a self-contained .osz in a temp

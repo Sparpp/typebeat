@@ -291,7 +291,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             /// <summary>Holds the answer back until it is set, when there is one.</summary>
             public TaskCompletionSource? Gate;
 
-            public (string Artist, string Title) GuessArtistTitle(string audioPath) => ("A", "T");
+            public (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath, BeatmapLanguage language) => ("A", "T");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
                                                          bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,

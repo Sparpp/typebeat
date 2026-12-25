@@ -667,6 +667,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(LyricFileText.Decode(bytes, language), Is.EqualTo(text));
         }
 
+        /// <summary>The names in a lyrics file stand in for what the song file's name does not say.</summary>
+        [TestCase("track01.mp3", "[ti: Song [Live] ]\r\n[ar:Someone]\r\n[00:01.00]la", "Someone", "Song [Live]")]
+        [TestCase("track01.mp3", "[AR:Someone]\n[ti:]\n[00:01.00]la", "Someone", "track01")]
+        [TestCase("track01.mp3", "[ti:Song]\n[00:01.00]la", "Unknown", "Song")]
+        [TestCase("track01.mp3", "[00:01.00]la [ar:Someone]", "Unknown", "track01")]
+        [TestCase("Artist - Title.mp3", "[ar:Someone]\n[ti:Song]\n[00:01.00]la", "Artist", "Title")]
+        public void TheLyricsFileNamesTheSongWhereTheSongFileDoesNot(string audio, string lyrics, string artist, string title)
+        {
+            string lyricsPath = Path.Combine(tempRoot, "names.lrc");
+            File.WriteAllText(lyricsPath, lyrics);
+
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, lyricsPath), Is.EqualTo((artist, title)));
+            Assert.That(LyricMapImporter.GuessArtistTitle(audio, Path.Combine(tempRoot, "gone.lrc")), Is.EqualTo(LyricMapImporter.GuessArtistTitle(audio)));
+        }
+
         /// <summary>
         /// What is no UTF-8 and cannot be read in its language's older encoding either: a language without one, and UTF-16 without
         /// a mark, which is none.

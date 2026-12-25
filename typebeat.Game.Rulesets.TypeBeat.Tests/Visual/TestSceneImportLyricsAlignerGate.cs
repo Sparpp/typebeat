@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -414,6 +415,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("both are left as they were", () => packed, () => Is.EqualTo("Second / Mine"));
         }
 
+        /// <summary>A lyrics file that names its song fills in what the song file's name does not say, in the encoding of the chosen language.</summary>
+        [Test]
+        public void TheLyricsFileNamesASongFileWithoutAName()
+        {
+            string lyrics = Path.Combine(Path.GetTempPath(), $"typebeat_names_{Guid.NewGuid():N}.lrc");
+
+            AddStep("the importer guesses from the files", () =>
+            {
+                importer.Guess = LyricMapImporter.GuessArtistTitle;
+                File.WriteAllBytes(lyrics, Encoding.Latin1.GetBytes("[ar:Beyonc\u00e9]\n[ti:D\u00e9j\u00e0 Vu]\n[00:01.00]la\n"));
+            });
+            loadImportScreen(installed: true);
+
+            AddStep("a song file with a number for a name", () => screen.AddFiles(new[] { "track01.mp3" }));
+            AddAssert("no artist yet", names, () => Is.EqualTo("Unknown / track01"));
+            AddStep("its lyrics and its language", () =>
+            {
+                screen.AddFiles(new[] { lyrics });
+                screen.Languages.Value = new[] { BeatmapLanguage.French };
+            });
+            AddAssert("named by the lyrics", names, () => Is.EqualTo("Beyonc\u00e9 / D\u00e9j\u00e0 Vu"));
+
+            AddStep("a song file with both in its name", () => screen.AddFiles(new[] { "Second - Two.mp3" }));
+            AddAssert("which the lyrics leave alone", names, () => Is.EqualTo("Second / Two"));
+
+            AddStep("write another title, then the first files again", () =>
+            {
+                screen.ChildrenOfType<LabelledTextBox>().Single(b => b.Current.Value == "Two").Current.Value = "Mine";
+                screen.AddFiles(new[] { "track01.mp3", lyrics });
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+            });
+            AddAssert("what was written stays", names, () => Is.EqualTo("Second / Mine"));
+            AddStep("clean up", () => File.Delete(lyrics));
+
+            string names() => string.Join(" / ", screen.ChildrenOfType<LabelledTextBox>().Take(2).Select(b => b.Current.Value));
+        }
+
         private void startImport(AlignerVocalMode vocalMode)
         {
             AddStep("add audio and choose a language", () =>
@@ -645,9 +683,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public Bindable<bool>? IsolateVocalsPreference => IsolatePreference.GetBoundCopy();
 
-            public Func<string, (string Artist, string Title)>? Guess;
+            public Func<string, string?, BeatmapLanguage, (string Artist, string Title)>? Guess;
 
-            public (string Artist, string Title) GuessArtistTitle(string audioPath) => Guess?.Invoke(audioPath) ?? ("Some Artist", "A Song");
+            public (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath, BeatmapLanguage language)
+                => Guess?.Invoke(audioPath, lyricsPath, language) ?? ("Some Artist", "A Song");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
                                                          bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
