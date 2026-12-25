@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osuTK;
@@ -873,9 +874,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and took the note back", () => EditorBeatmap.ReviewEdits, () => Is.Null);
         }
 
-        [Test]
-        public void TestTheLastTapOfAPassCanBeAHold()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTheLastTapOfAPassCanBeAHold(bool touch)
         {
+            Touch finger() => new Touch(TouchSource.Touch2, compose().TapTiming.ScreenSpaceDrawQuad.Centre);
+
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
             AddStep("select only line 2", () => clickRow(1));
             AddUntilStep("line 2 selected", () => state().SelectedLine.Value == rows()[1].HitObject);
@@ -884,14 +888,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("recording", () => compose().TapTiming.Active && EditorClock.IsRunning);
             AddAssert("one word to time", () => compose().TapTiming.Session!.Queue.Count == 1);
 
-            AddStep("press space", () => InputManager.PressKey(Key.Space));
+            AddStep(touch ? "touch the panel" : "press space", () =>
+            {
+                if (touch)
+                    InputManager.BeginTouch(finger());
+                else
+                    InputManager.PressKey(Key.Space);
+            });
             AddUntilStep("tapped", () => compose().TapTiming.Session!.QueueComplete);
             AddUntilStep("the hold is shown growing", () => state().TapHoldStart != null
                 && EditorClock.CurrentTime > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
 
-            AddStep("let go", () => InputManager.ReleaseKey(Key.Space));
+            AddStep("let go", () =>
+            {
+                if (touch)
+                    InputManager.EndTouch(finger());
+                else
+                    InputManager.ReleaseKey(Key.Space);
+            });
             AddUntilStep("the song stops", () => !EditorClock.IsRunning);
-            AddAssert("the hold was recorded", () => compose().TapTiming.Session!.Releases.Single() > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
+            AddAssert("one tap with its hold was recorded", () => compose().TapTiming.Session!.TappedCount == 1
+                                                                  && compose().TapTiming.Session!.Releases.Single() > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
 
             AddStep("cancel", () => compose().TapTiming.Cancel());
             AddUntilStep("no longer recording", () => !compose().TapTiming.Active);

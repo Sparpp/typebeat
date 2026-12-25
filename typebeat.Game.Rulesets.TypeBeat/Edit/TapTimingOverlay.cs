@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// whole list through <see cref="TapTimingBuilder"/> once and lands it via
     /// <see cref="TypeBeatEditorOperations.ReplaceLines"/>: exactly one undo step.</para>
     ///
-    /// <para>KEYS. Space, Enter or the keypad Enter tap the next syllable. P pauses and resumes.
+    /// <para>KEYS. Space, Enter, the keypad Enter or a touch on the bar tap the next syllable. P pauses and resumes.
     /// Backspace drops the last tap. Escape cancels the whole pass. The overlay takes keyboard
     /// FOCUS while recording, which is what lets it claim Space ahead of the bottom bar's
     /// play/pause. Seeking backwards (drag the waveform, click a timeline) drops every tap at or
@@ -216,7 +216,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             // Finish clicked with the key of the last tap still down: its hold ends here.
-            releaseTimingKey();
+            releaseTap();
 
             var built = session.BuildCommit();
 
@@ -233,7 +233,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private void end()
         {
             Session = null;
-            timingKeyDown = null;
+            heldBy = null;
             state.TapHoldStart = null;
             state.TapSession = null;
             // The hidden lines come back exactly here, so Finish, Escape and every other exit path
@@ -270,10 +270,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // absorb clock jitter, never a tap the mapper just made at the current time.
             // A seek that drops taps also forgets a key still down: its release would land on an older tap.
             if (session.TruncateFrom(editorClock.CurrentTime + seek_tolerance_ms))
-                timingKeyDown = null;
+                heldBy = null;
 
             // The stretching ghost bar: shown once the press has lasted long enough to count as a hold.
-            state.TapHoldStart = timingKeyDown != null && session.LastTapTime is double heldFrom
+            state.TapHoldStart = heldBy != null && session.LastTapTime is double heldFrom
                                  && editorClock.CurrentTime - heldFrom >= TapTimingSession.HOLD_THRESHOLD_MS
                 ? heldFrom
                 : null;
@@ -296,23 +296,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        /// <summary>The timing key currently held down (a tap that may become a hold), or null.</summary>
-        private Key? timingKeyDown;
+        /// <summary>The <see cref="Key"/> or <see cref="TouchSource"/> of the last tap while it is still down (it may become a hold), or null.</summary>
+        private object? heldBy;
 
         protected override void OnKeyUp(KeyUpEvent e)
         {
-            if (e.Key == timingKeyDown)
-                releaseTimingKey();
-
+            releaseTap(e.Key);
             base.OnKeyUp(e);
         }
 
-        private void releaseTimingKey()
+        protected override bool OnTouchDown(TouchDownEvent e)
         {
-            if (timingKeyDown == null)
+            if (!Active)
+                return base.OnTouchDown(e);
+
+            tapWith(e.Touch.Source);
+            return true;
+        }
+
+        protected override void OnTouchUp(TouchUpEvent e)
+        {
+            releaseTap(e.Touch.Source);
+            base.OnTouchUp(e);
+        }
+
+        /// <summary>Taps with a key or a finger. Mappers alternate two of them: one still down ends its hold at this press.</summary>
+        private void tapWith(object source)
+        {
+            releaseTap();
+            heldBy = tap() ? source : null;
+        }
+
+        private void releaseTap(object source)
+        {
+            if (source.Equals(heldBy))
+                releaseTap();
+        }
+
+        private void releaseTap()
+        {
+            if (heldBy == null)
                 return;
 
-            timingKeyDown = null;
+            heldBy = null;
             Session?.Release(editorClock.CurrentTime);
 
             // The queue completing is the natural end of the pass: hold the song so the mapper is not left listening past
@@ -331,10 +357,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 case Key.Space:
                 case Key.Enter:
                 case Key.KeypadEnter:
-                    // Mappers alternate Space and Enter: a still-held key ends its hold at this press.
-                    releaseTimingKey();
-
-                    timingKeyDown = tap() ? e.Key : null;
+                    tapWith(e.Key);
                     return true;
 
                 case Key.P:
@@ -347,7 +370,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 case Key.BackSpace:
                     Session?.UndoLastTap();
-                    timingKeyDown = null;
+                    heldBy = null;
                     return true;
 
                 case Key.Escape:
