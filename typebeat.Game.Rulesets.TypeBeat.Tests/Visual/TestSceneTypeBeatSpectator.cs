@@ -996,7 +996,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// The recorder records a frame only for a keystroke, so it STREAMS a tick (and never records
         /// one) whenever the stream has gone <see cref="TypeBeatReplayRecorder.STREAM_TICK_INTERVAL_MS"/>
         /// without a frame, stamped <see cref="TypeBeatReplayRecorder.STREAM_TICK_LAG_MS"/> behind the
-        /// play, and only once the run's header is out.
+        /// play. The stream has a header of its own ahead of the first key, so that there are ticks from the start.
         /// </summary>
         [Test]
         public void TestTheRecorderStreamsTicksWhileThePlayerIsNotTyping()
@@ -1037,7 +1037,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("streaming", () => recorder.IsLoaded && spectatorClient.IsStreaming);
 
-            advanceTo(clock, 400, "nothing before the first key, not even a tick");
+            advanceTo(clock, 10, "the header, once the song runs");
+            advanceTo(clock, 509, "no tick within the interval of the header");
+            advanceTo(clock, 510, "a tick at 260");
+            AddAssert("nothing is recorded yet", () => recorded.Replay.Frames, () => Is.Empty);
 
             AddStep("type 'a' at 500", () => recorder.RecordInput('a', 500));
 
@@ -1051,10 +1054,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("end the play", () => spectatorClient.EndPlaying(null, state));
 
-            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(7));
+            AddUntilStep("the whole stream arrived", () => received, () => Has.Count.EqualTo(11));
 
             AddAssert("the stream: the header, the keys, and a tick in each pause", () => received.Select(describe),
-                () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "TICK@750", "b@1250", "TICK@1500" }));
+                () => Is.EqualTo(new[]
+                {
+                    "CONFIG@10", "CONFIG_EXTENDED@10", "CONFIG_THIRD@10", "TICK@260",
+                    "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "TICK@750", "b@1250", "TICK@1500"
+                }));
 
             AddAssert("the recorded replay has no tick", () => recorded.Replay.Frames.OfType<TypeBeatReplayFrame>().Select(f => describe(f.ToLegacy(state.Beatmap))),
                 () => Is.EqualTo(new[] { "CONFIG@500", "CONFIG_EXTENDED@500", "CONFIG_THIRD@500", "a@500", "b@1250" }));
@@ -1073,6 +1080,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 TypeBeatReplayFrame.STREAM_TICK => $"TICK@{frame.Time}",
                 char c => $"{c}@{frame.Time}",
             };
+        }
+
+        /// <summary>
+        /// The same for a stream that opens ahead of the first key: the watcher starts at once and is carried through the
+        /// intro, and the header that comes with the first key changes nothing.
+        /// </summary>
+        [Test]
+        public void TestTheIntroIsWatchedBeforeTheFirstKey()
+        {
+            var keys = pausedStream().ToArray();
+            double firstKey = keys[0].Time;
+            var intro = keys.Take(2).Select(f => new LegacyReplayFrame(0, f.MouseX, f.MouseY, f.ButtonState))
+                            .Concat(new[] { 250d, 500, 750 }.Where(t => t <= firstKey).Select(t => new TypeBeatReplayFrame(t, TypeBeatReplayFrame.STREAM_TICK).ToLegacy(new TypeBeatBeatmap())))
+                            .ToArray();
+
+            playStraight(pausedStream);
+
+            AddStep("user starts playing", () => spectatorClient.SendStartPlay(streaming_user_id, beatmap_online_id));
+            loadSpectatorScreen();
+
+            AddStep("nothing typed yet", () => spectatorClient.SendFrames(streaming_user_id, intro));
+            waitForPlayer();
+            AddUntilStep("the watcher is in the intro", () => waitingOnFrames && frameStableTime >= intro.Last().Time);
+
+            AddStep("user plays", () => spectatorClient.SendFrames(streaming_user_id, keys));
+            AddStep("user passes", () => spectatorClient.SendEndPlay(streaming_user_id, SpectatedUserState.Passed));
+
+            assertSameAccountAsStraightPlayback();
         }
 
         /// <summary>
