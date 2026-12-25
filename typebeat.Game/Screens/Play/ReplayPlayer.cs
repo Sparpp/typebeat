@@ -171,7 +171,8 @@ namespace typebeat.Game.Screens.Play
 
             ReplayOverlay.SetMessage(new ScrollingMessage(message)
             {
-                Y = 96,
+                // Between the button of the replay settings at the right and the leaderboard at the left, over neither.
+                Y = 99,
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
             });
