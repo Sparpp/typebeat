@@ -270,6 +270,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString DragToSetBackground => new TranslatableString(getKey(@"drag_to_set_background"), @"Drag image here to set beatmap background!");
 
         /// <summary>
+        /// "Tick "Separate background for this difficulty" to choose your own"
+        /// </summary>
+        public static LocalisableString BackgroundNeedsOwn => new TranslatableString(getKey(@"background_needs_own"), @"Tick ""Separate background for this difficulty"" to choose your own");
+
+        /// <summary>
+        /// "Only the map's owner can add or remove a font file"
+        /// </summary>
+        public static LocalisableString FontFileIsTheOwners => new TranslatableString(getKey(@"font_file_is_the_owners"), @"Only the map's owner can add or remove a font file");
+
+        /// <summary>
         /// "Drag video here to set beatmap video!"
         /// </summary>
         public static LocalisableString DragToSetVideo => new TranslatableString(getKey(@"drag_to_set_video"), @"Drag video here to set beatmap video!");

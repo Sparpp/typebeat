@@ -59,7 +59,29 @@ namespace typebeat.Game.Screens.Edit.Submission
             return null;
         }
 
-        private static LocalisableString? refusalOf(IBeatmap beatmap, BeatmapInfo info)
+        /// <summary>
+        /// The same for the difficulties of somebody else's map that the player submits: those <paramref name="isOwn"/> says, and the
+        /// open one while it says none. The song's metadata and the language are the owner's, and stay what they are online.
+        /// </summary>
+        public static LocalisableString? CheckOwn(IBeatmap open, BeatmapSetInfo set, Func<BeatmapInfo, IBeatmap> load, Func<BeatmapInfo, bool> isOwn)
+        {
+            var own = set.Beatmaps.Where(isOwn).ToArray();
+
+            if (own.Length == 0)
+                return refusalOf(open, open.BeatmapInfo, needsLanguage: false);
+
+            foreach (var difficulty in own.OrderByDescending(b => b.Equals(open.BeatmapInfo)))
+            {
+                bool isOpen = difficulty.Equals(open.BeatmapInfo);
+
+                if (refusalOf(isOpen ? open : load(difficulty), isOpen ? open.BeatmapInfo : difficulty, needsLanguage: false) is LocalisableString refusal)
+                    return refusal;
+            }
+
+            return null;
+        }
+
+        private static LocalisableString? refusalOf(IBeatmap beatmap, BeatmapInfo info, bool needsLanguage = true)
         {
             if (!beatmap.HitObjects.Any())
                 return about(info, BeatmapSubmissionStrings.EmptyBeatmapsCannotBeSubmitted);
@@ -70,7 +92,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             // package, so a map submitted without one would arrive unclassified and stay that way
             // until a heuristic backfill guessed at it. At least one is required; an unspecified
             // primary means the list is empty.
-            if (info.Metadata.Language == BeatmapLanguage.Unspecified)
+            if (needsLanguage && info.Metadata.Language == BeatmapLanguage.Unspecified)
                 return about(info, BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission);
 
             // The ruleset's own veto (type!beat: words its romaniser could not spell, backlog 330).

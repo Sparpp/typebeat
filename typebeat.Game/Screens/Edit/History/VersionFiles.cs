@@ -2,9 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Extensions;
@@ -29,7 +31,7 @@ namespace typebeat.Game.Screens.Edit.History
         private readonly Storage storage;
         private readonly long setId;
 
-        private readonly Dictionary<string, byte[]> charts = new Dictionary<string, byte[]>();
+        private readonly ConcurrentDictionary<string, byte[]> charts = new ConcurrentDictionary<string, byte[]>();
         private readonly SemaphoreSlim chartLock = new SemaphoreSlim(1);
 
         public VersionFiles(IAPIProvider api, RealmAccess realm, Storage storage, long setId)
@@ -38,6 +40,31 @@ namespace typebeat.Game.Screens.Edit.History
             this.realm = realm;
             this.storage = storage.GetStorageForDirectory(@"files");
             this.setId = setId;
+        }
+
+        /// <summary>The set's versions, newest first. None when it is not online any more, or not the player's to see.</summary>
+        public async Task<APIBeatmapSetVersion[]> ListAsync(CancellationToken cancellationToken)
+        {
+            var request = new GetBeatmapSetVersionsRequest(setId);
+            var answered = new TaskCompletionSource<APIBeatmapSetVersion[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            request.Success += response => answered.TrySetResult(response.Versions.OrderByDescending(v => v.VersionNo).ToArray());
+            request.Failure += e =>
+            {
+                if (InlineChartsReviewCopyFetcher.StatusOf(e) == HttpStatusCode.NotFound)
+                    answered.TrySetResult([]);
+                else
+                    answered.TrySetException(e);
+            };
+
+            // Cancel() needs the API, and can run before PerformAsync has attached it.
+            request.AttachAPI(api);
+
+            using (cancellationToken.Register(request.Cancel))
+            {
+                await api.PerformAsync(request).ConfigureAwait(false);
+                return await answered.Task.ConfigureAwait(false);
+            }
         }
 
         public async Task<byte[]> ReadAsync(int versionNo, APIMapReviewCopyFile file, CancellationToken cancellationToken)
@@ -58,6 +85,25 @@ namespace typebeat.Game.Screens.Edit.History
                     charts[sha256] = chart = await read(versionNo, sha256, cancellationToken).ConfigureAwait(false);
 
                 return chart;
+            }
+            finally
+            {
+                chartLock.Release();
+            }
+        }
+
+        /// <summary>Downloads the charts of many versions, 8 at once, for <see cref="ReadAsync"/> to return.</summary>
+        public async Task PreloadChartsAsync(IEnumerable<APIBeatmapSetVersion> versions, CancellationToken cancellationToken)
+        {
+            await chartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                var missing = versions.SelectMany(v => v.Files.Where(f => ReviewCopySource.IsChart(f.Filename)).Select(f => (v.VersionNo, Sha256: f.Sha256.ToLowerInvariant())))
+                                      .DistinctBy(f => f.Sha256).Where(f => !charts.ContainsKey(f.Sha256)).ToArray();
+
+                await Parallel.ForEachAsync(missing, new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken },
+                    async (file, token) => charts[file.Sha256] = await read(file.VersionNo, file.Sha256, token).ConfigureAwait(false)).ConfigureAwait(false);
             }
             finally
             {

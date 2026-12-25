@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
@@ -22,6 +23,7 @@ using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -119,6 +121,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved(CanBeNull = true)]
         private EditorReviewSession? reviewSession { get; set; }
+
+        // whose difficulty it is, is known only once the reviews are read.
+        private IBindable<ReviewFetchState>? reviewsRead;
+
+        /// <summary>
+        /// Whether the map's owner gave the difficulty to the player, who then picks any font but adds and removes no font file.
+        /// </summary>
+        private bool isGivenDifficulty => reviewSession?.IsGivenDifficulty(Beatmap.BeatmapInfo.OnlineID) == true;
 
         // Guards putting the lyrics chooser back after a file reached it while a review was being placed.
         private bool rollingBackLyrics;
@@ -290,6 +300,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     beatmaps.SetAlignerVocalMode(set, e.NewValue ? AlignerVocalMode.Estimated : AlignerVocalMode.Aligned);
             });
             bundleToggle.Current.BindValueChanged(e => bundleChanged(e.NewValue));
+
+            reviewsRead = reviewSession?.FetchState.GetBoundCopy();
+            reviewsRead?.BindValueChanged(_ => updateBundleLock(fontDropdown.Current.Value), true);
 
             // Two-way between the row and the map (backlog 384). Map to row seeds it and follows an
             // undo; row to map stores the NORMALISED pick, so choosing the default removes the key.
@@ -662,7 +675,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// always lets go of it, and the bundle toggle is reset to the new family's DEFAULT under
         /// the bundling rule (see <see cref="BundleDefaultFor"/>): ON, with the copy made right
         /// here, for a family the mapper installed themselves; OFF with a cannot-bundle note for a
-        /// known OS-bundled one.
+        /// known OS-bundled one. On a difficulty given to the player no file comes or goes: the font has
+        /// one only if the set already holds it.
         /// </summary>
         private void fontChanged(string family)
         {
@@ -673,17 +687,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             Beatmap.Metadata.LyricFont = none ? string.Empty : family;
 
-            bool touchedFiles = removeBundledFile();
+            bool given = isGivenDifficulty;
+            bool touchedFiles = !given && removeBundledFile();
 
-            bool wantBundle = !none && BundleDefaultFor(family);
+            if (given)
+                Beatmap.Metadata.LyricFontFile = existingFontFile(family);
+
+            bool wantBundle = given ? Beatmap.Metadata.LyricFontFile.Length > 0 : !none && BundleDefaultFor(family);
 
             updatingFontControls = true;
             bundleToggle.Current.Disabled = false;
             bundleToggle.Current.Value = wantBundle;
-            bundleToggle.Current.Disabled = none;
             updatingFontControls = false;
 
-            if (wantBundle)
+            if (wantBundle && !given)
             {
                 if (tryBundleFont(family))
                     touchedFiles = true;
@@ -691,7 +708,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     setToggleSilently(false);
             }
 
-            updateBundleNote(family);
+            updateBundleLock(family);
             updateFontPreview(family);
 
             Beatmap.SaveState();
@@ -714,10 +731,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             fontDropdown.Current.Value = family;
             bundleToggle.Current.Disabled = false;
             bundleToggle.Current.Value = !string.IsNullOrEmpty(shownFont.File);
-            bundleToggle.Current.Disabled = family == LYRIC_FONT_NONE;
             updatingFontControls = false;
 
-            updateBundleNote(family);
+            updateBundleLock(family);
             updateFontPreview(family);
         }
 
@@ -828,6 +844,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
+        /// <summary>The set's font file that is <paramref name="family"/>'s, as the file itself says, or empty.</summary>
+        private string existingFontFile(string family)
+        {
+            if (family == LYRIC_FONT_NONE)
+                return string.Empty;
+
+            var set = working.Value.BeatmapSetInfo;
+            return set.Files.Select(f => f.Filename).FirstOrDefault(f => f.EndsWith(@".ttf", StringComparison.OrdinalIgnoreCase) && isOfFamily(f)) ?? string.Empty;
+
+            bool isOfFamily(string filename)
+            {
+                try
+                {
+                    using var stream = working.Value.GetStream(set.GetPathForFile(filename));
+
+                    // too large for gameplay to use.
+                    if (stream.Length > LyricFontManager.MAX_BUNDLED_FONT_BYTES)
+                        return false;
+
+                    byte[] font = stream.ReadAllBytesToArray();
+
+                    return MapFontSafety.MakeSafe(font) && SixLabors.Fonts.FontDescription.LoadDescription(new MemoryStream(font)).FontFamilyInvariantCulture == family;
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, $"Failed to read the map's font file '{filename}'.");
+                    return false;
+                }
+            }
+        }
+
         /// <summary>
         /// Removes the currently bundled font file, if any, from this difficulty, and from the set when no other difficulty
         /// names it. Returns whether anything changed.
@@ -877,9 +924,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        private void updateBundleNote(string family)
+        private void updateBundleLock(string family)
         {
-            if (family == LYRIC_FONT_NONE)
+            bundleToggle.Current.Disabled = family == LYRIC_FONT_NONE || isGivenDifficulty;
+
+            if (isGivenDifficulty)
+                bundleNote.Text = EditorSetupStrings.FontFileIsTheOwners;
+            else if (family == LYRIC_FONT_NONE)
                 bundleNote.Text = string.Empty;
             else if (OsBundledFontFamilies.Contains(family))
                 bundleNote.Text = $"{family} is a system font, can't be bundled";

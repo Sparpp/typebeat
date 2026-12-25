@@ -46,6 +46,14 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 {
                     Keywords = new[] { "friend", "follow", "status" },
                 },
+                new SettingsItemV2(new FormCheckBox
+                {
+                    Caption = OnlineSettingsStrings.NotifyOnMapUpload,
+                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnMapUpload),
+                })
+                {
+                    Keywords = new[] { "upload", "version", "collaborator" },
+                },
             };
         }
     }

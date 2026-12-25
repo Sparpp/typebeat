@@ -210,12 +210,12 @@ namespace typebeat.Game.Screens.Edit.Review
 
             bool isOwner = session.IsOwner;
 
-            if (isOwner && !list.Reviewable)
+            if (session.WorksOnMap && !list.Reviewable)
                 addText(EditorReviewStrings.NotReviewable);
 
-            // The owner cannot review their own map, so only everyone else gets the block for writing one. Their review
-            // itself is listed below like anyone else's.
-            if (!isOwner)
+            // The owner and collaborators cannot review their own map, so only everyone else gets the block for writing one.
+            // Their review itself is listed below like anyone else's.
+            if (!session.WorksOnMap)
                 addOwnReview(list, list.Reviews.Find(r => r.UserId == localUserId && r.Current));
 
             var current = list.Reviews.Where(r => r.Current && !r.Hidden).ToList();

@@ -187,8 +187,10 @@ namespace typebeat.Game.Database
         /// 74   2026-12-25    Added OnlineDifficulties to BeatmapSetInfo (the online set's difficulties, so UPDATE is offered when
         ///                    the local copy lacks one). No migration body: null means "not reported yet", which offers
         ///                    nothing, and the next lookup fills it in.
+        /// 75   2026-12-25    Added OnlineVersionNo to BeatmapSetInfo (the online version a copy was made from). No migration
+        ///                    body: null, "unknown", is right for every existing set.
         /// </summary>
-        private const int schema_version = 74;
+        private const int schema_version = 75;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.

@@ -235,6 +235,10 @@ namespace typebeat.Game.Online.API.Requests.Responses
         [JsonProperty(@"beatmap_ids")]
         public int[]? BeatmapIDs { get; set; }
 
+        /// <summary>What the files of version <see cref="PackageRevision"/> add up to, see <see cref="Beatmaps.SetFileManifest.DigestOf"/>. Null from an older server.</summary>
+        [JsonProperty(@"files_digest")]
+        public string? FilesDigest { get; set; }
+
         /// <summary>The creator's plain-text description (empty when none).</summary>
         [JsonProperty(@"description")]
         public string Description { get; set; } = string.Empty;
