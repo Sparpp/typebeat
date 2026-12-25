@@ -718,7 +718,7 @@ namespace typebeat.Game
         /// <summary>
         /// Open a map in the editor with one of its reviews showing: the notifications of a new review, and of answers to the
         /// player's own, land here. The editor opens on the difficulty with the most of the review's flags to show, or any when
-        /// they are on none. A set that is not in the library is left alone.
+        /// they are on none. Of a set that is not in the library, its page opens.
         /// </summary>
         /// <param name="setId">The online id of the reviewed set.</param>
         /// <param name="reviewId">The review to show.</param>
@@ -736,7 +736,7 @@ namespace typebeat.Game
 
             if (set == null)
             {
-                Logger.Log("The reviewed beatmap is not in the library.", LoggingTarget.Information);
+                ShowBeatmapSet(setId);
                 return;
             }
 
