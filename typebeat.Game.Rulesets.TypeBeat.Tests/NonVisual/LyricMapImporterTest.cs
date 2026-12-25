@@ -667,6 +667,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(LyricFileText.Decode(bytes, language), Is.EqualTo(text));
         }
 
+        /// <summary>
+        /// What is no UTF-8 and cannot be read in its language's older encoding either: a language without one, and UTF-16 without
+        /// a mark, which is none.
+        /// </summary>
+        [TestCase(1253, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.Other)]
+        [TestCase(1200, BeatmapLanguage.English)]
+        public async Task ALyricsFileThatCannotBeReadIsRefused(int codePage, BeatmapLanguage language)
+        {
+            byte[] bytes = (codePage == 1200 ? Encoding.Unicode : CodePagesEncodingProvider.Instance.GetEncoding(codePage)!)
+                .GetBytes("[00:01.00]\u03ba\u03b1\u03bb\u03b7\u03bc\u03ad\u03c1\u03b1 \u03ba\u03cc\u03c3\u03bc\u03b5\r\n[00:03.00]\r\n");
+
+            Assert.That(LyricFileText.Decode(bytes, language), Is.Null);
+
+            string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
+            AudioFixtures.WriteMinimalMp3(audioPath);
+
+            string lyricsPath = Path.Combine(tempRoot, "lyrics.lrc");
+            File.WriteAllBytes(lyricsPath, bytes);
+
+            var result = await LyricMapImporter.BuildOszAsync(audioPath, lyricsPath, "Some Artist", "Some Song", null, new[] { tempRoot }, _ => { },
+                CancellationToken.None, languages: new[] { language }).ConfigureAwait(false);
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.Error, Is.EqualTo("This lyrics file could not be read. Save it as UTF-8 and try again"));
+        }
+
         /// <summary>Everything that was read right before still is, whatever the language.</summary>
         [Test]
         public void ALyricsFileInUnicodeIsNeverReadAsAnythingElse([Values(BeatmapLanguage.French, BeatmapLanguage.Japanese, BeatmapLanguage.Unspecified)] BeatmapLanguage language)

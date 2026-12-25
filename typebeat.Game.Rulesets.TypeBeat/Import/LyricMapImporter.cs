@@ -303,9 +303,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (unsupportedAudio != null)
                 return LyricImportResult.Fail(unsupportedAudio);
 
-            string lyricsContent = lyricsPath != null
+            string? lyricsContent = lyricsPath != null
                 ? LyricFileText.Decode(await File.ReadAllBytesAsync(lyricsPath, token).ConfigureAwait(false), BeatmapLanguageExtensions.PrimaryOf(declared))
                 : string.Empty;
+
+            if (lyricsContent == null)
+                return LyricImportResult.Fail(LyricFileText.UNREADABLE);
 
             // No words to time (no file at all, or an empty one): package the blank map straight
             // away. Deliberately NOT an error here, unlike ProduceTimingJsonAsync, where the caller
