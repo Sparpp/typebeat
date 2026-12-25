@@ -710,23 +710,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private void pasteLinesOnto(IReadOnlyList<TypeBeatHitObject> selected, LyricTimingClipboard.LineTimingsPayload lines)
         {
+            if (rowsFor(selected, lines) is { } targets)
+                TypeBeatEditorOperations.PasteLine(EditorBeatmap, targets, lines);
+        }
+
+        /// <summary>
+        /// The rows copied lines go onto: the <paramref name="selected"/> ones, or from a single one on as many as there
+        /// are copied lines. Null, with a message, when the map ends before that.
+        /// </summary>
+        private IReadOnlyList<TypeBeatHitObject>? rowsFor(IReadOnlyList<TypeBeatHitObject> selected, LyricTimingClipboard.LineTimingsPayload lines)
+        {
             int count = lines.Lines.Count;
 
-            if (selected.Count == 1 && count > 1)
-            {
-                var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
-                int first = ordered.IndexOf(selected[0]);
+            if (selected.Count != 1 || count <= 1)
+                return selected;
 
-                if (first + count > ordered.Count)
-                {
-                    showStatus($"Select {count} lines in a row");
-                    return;
-                }
+            var ordered = TypeBeatEditorOperations.OrderedLines(EditorBeatmap);
+            int first = ordered.IndexOf(selected[0]);
 
-                selected = ordered.Skip(first).Take(count).ToList();
-            }
+            if (first + count <= ordered.Count)
+                return ordered.Skip(first).Take(count).ToList();
 
-            TypeBeatEditorOperations.PasteLine(EditorBeatmap, selected, lines);
+            showStatus($"Select {count} lines in a row");
+            return null;
         }
 
         /// <summary>
@@ -734,7 +740,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// was built for: a line payload lays its timing over the target lines' OWN words
         /// (<see cref="TypeBeatEditorOperations.PasteLineTimings"/>, the repeated-chorus workflow) and
         /// ignores any text it carries; a unit run re-times from the first selected word (<see cref="retimeUnitRun"/>).
-        /// Line targets are the multi-selection, else the active line.
+        /// Line targets are the multi-selection, else the active line and, for several copied lines, those after it.
         /// </summary>
         public override void PasteTimings()
         {
@@ -759,8 +765,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (lines.Lines.All(line => line.Units.Count == 0))
                 state.Refuse();
-            else
-                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, targets, lines);
+            else if (rowsFor(targets, lines) is { } rows)
+                TypeBeatEditorOperations.PasteLineTimings(EditorBeatmap, rows, lines);
         }
 
         /// <summary>

@@ -4422,7 +4422,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// overwrite"): with equal word counts each word takes the source word's span; with more
         /// target words than source spans, the leftovers are interpolated across the remaining
         /// sung window; with fewer, surplus spans are dropped. Everything is clamped monotonically
-        /// into the target's window, pasted words become Explicit hand timing, and the whole paste
+        /// into the target's window (the LAST line's grows with its words up to the song's end, as in
+        /// <see cref="PasteLine"/>), pasted words become Explicit hand timing, and the whole paste
         /// is a single undo step.
         ///
         /// <para>SUB-WORD TIMING TRAVELS, and this is the policy for the shapes that do not line up.
@@ -4482,12 +4483,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 var line = target.Line;
 
-                // Sung end rebased into the target's window. For the LAST line the typeable
-                // window is reload-derived as min(song_end, singEnd + tail); apply the same
-                // clamp SetSingEnd uses or the saved map would reopen differently.
+                // Sung end rebased into the target's window, which for the LAST line reaches to the song's end.
                 bool isLast = ordered.Count > 0 && ordered[^1] == target;
-                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, Math.Min(line.StartTime + MIN_SPAN_MS, line.EndTime), line.EndTime);
-                double end = isLast ? Math.Clamp(line.EndTime, singEnd, singEnd + LAST_LINE_TAIL_MS) : line.EndTime;
+                double wall = isLast ? lastLineCap(editorBeatmap, line) : line.EndTime;
+                double singEnd = Math.Clamp(line.StartTime + source.SingEndOffset, Math.Min(line.StartTime + MIN_SPAN_MS, wall), wall);
 
                 int n = line.Units.Count;
                 int mapped = Math.Min(n, source.Units.Count);
@@ -4504,7 +4503,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 {
                     double from = mapped > 0 ? units[mapped - 1].EndTime : line.StartTime;
                     int remaining = n - mapped;
-                    double to = Math.Min(end, Math.Max(singEnd, from + MIN_WORD_SPAN_MS * remaining));
+                    double to = Math.Min(wall, Math.Max(singEnd, from + MIN_WORD_SPAN_MS * remaining));
 
                     for (int i = 0; i < remaining; i++)
                     {
@@ -4521,13 +4520,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     }
                 }
 
+                var pasted = clampUnits(units, line.StartTime, wall);
+                double end = line.EndTime;
+
+                // The typeable window of the last line is reload-derived as min(song_end, singEnd + tail): the same
+                // clamp SetSingEnd uses, or the saved map would reopen differently. It never gets shorter than that.
+                if (isLast)
+                {
+                    singEnd = pasted.Count > 0 ? Math.Max(singEnd, pasted[^1].EndTime) : singEnd;
+                    end = Math.Max(Math.Clamp(end, singEnd, singEnd + LAST_LINE_TAIL_MS), lastLineEnd(line, singEnd, wall, line.BackingVocals));
+                }
+
                 setLine(editorBeatmap, target, new LyricLine
                 {
                     RawText = line.RawText,
                     StartTime = line.StartTime,
                     EndTime = end,
                     SingEndTime = singEnd,
-                    Units = clampUnits(units, line.StartTime, end),
+                    Units = pasted,
                     SealGraceMs = line.SealGraceMs,
                     Estimated = false, // pasted hand timing is acoustic evidence, same as a drag.
                     Original = line.Original,

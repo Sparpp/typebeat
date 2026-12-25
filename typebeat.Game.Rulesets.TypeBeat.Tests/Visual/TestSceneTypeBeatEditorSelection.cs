@@ -185,5 +185,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("refused paste leaves both destination lines intact", () =>
                 lineAt(2).Line.RawText == "old town" && lineAt(3).Line.RawText == "last thing");
         }
+
+        [Test]
+        public void TestTimingsOfSeveralCopiedLinesFillTheLinesAfterTheSelectedOne()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddUntilStep("line rows loaded", () => rows().Length == 4);
+
+            AddStep("copy the first two lines", () =>
+            {
+                EditorClock.Stop();
+                clickRow(0);
+                clickRow(1, shift: true);
+                pressControl(Key.C);
+            });
+            AddUntilStep("line copy reached the editor clipboard", () => compose().CanPasteTimings.Value);
+
+            AddStep("select the last line", () => clickRow(3));
+            AddUntilStep("it is active", () => state().ActiveLine.Value == lineAt(3));
+            AddStep("paste timings", () => compose().PasteTimings());
+            AddAssert("too few lines are left for them", () => lineAt(3).Line.Units[0].EndTime, () => Is.EqualTo(7400));
+
+            AddStep("select the third line", () => clickRow(2));
+            AddUntilStep("it is active", () => state().ActiveLine.Value == lineAt(2));
+            AddStep("paste timings", () => compose().PasteTimings());
+            AddAssert("both lines keep their words and take the times", () => new[] { 2, 3 }.SelectMany(i => lineAt(i).Line.Units).Select(u => (u.Text, u.StartTime, u.EndTime)),
+                () => Is.EqualTo(new[] { ("old", 5000d, 5300d), ("town", 5400d, 5700d), ("last", 7000d, 7500d), ("thing", 7600d, 7900d) }));
+        }
     }
 }

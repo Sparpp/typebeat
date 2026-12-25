@@ -998,6 +998,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TheTimingPasteLetsTheLastLineGrow()
+        {
+            foreach (double? song in new double?[] { null, 8200 })
+            {
+                var editorBeatmap = createBeatmap();
+                TypeBeatEditorOperations.SetTrackLengthSource(editorBeatmap, () => song);
+                TypeBeatEditorOperations.SetLineText(editorBeatmap, line(editorBeatmap, 2), "omega sigma");
+
+                // (0, 1200) and (1300, 2500) from a line that starts at 6000 and ended at 8000.
+                var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 1) });
+                TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 2) }, payload);
+
+                var target = line(editorBeatmap, 2).Line;
+                double lastEnd = song ?? 8500;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(target.RawText, Is.EqualTo("omega sigma"));
+                    Assert.That(target.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (6000d, 7200d), (7300d, lastEnd) }), "up to the song's end");
+                    Assert.That(target.SingEndTime, Is.EqualTo(lastEnd));
+                    Assert.That(target.EndTime, Is.InRange(lastEnd, song ?? lastEnd + TypeBeatEditorOperations.LAST_LINE_TAIL_MS));
+                });
+            }
+        }
+
+        [Test]
         public void WithNoTargetTheCopiedLineIsInsertedAtThePlayhead()
         {
             var editorBeatmap = createBeatmap();
