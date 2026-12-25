@@ -17,6 +17,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
@@ -176,6 +177,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openPanel();
             AddWaitStep("settle", 5);
             AddAssert("the list says both", () => panel.Rows[0].Summary.Value.ToString(), () => Is.EqualTo("Normal, Extra added, Hard removed, other"));
+        }
+
+        [Test]
+        public void TestEscapeClosesThePanelFirst()
+        {
+            openPanel();
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddAssert("the panel is closed", () => panel.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("still in the editor", () => Editor.IsCurrentScreen());
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the editor is left", () => Stack.CurrentScreen is not Screens.Edit.Editor and not EditorLoader);
         }
 
         [Test]

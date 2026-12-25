@@ -1099,6 +1099,14 @@ namespace typebeat.Game.Screens.Edit
 
             switch (e.Action)
             {
+                // The version history is a panel beside the screen rather than over it, but it closes before the editor does, as any other.
+                case GlobalAction.Back:
+                    if (versionHistory.State.Value != Visibility.Visible)
+                        return false;
+
+                    versionHistory.Hide();
+                    return true;
+
                 case GlobalAction.EditorCloneSelection:
                     if (GetContainingInputManager()?.FocusedDrawable is TextBox)
                         return false;
