@@ -134,7 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(oneLine), Is.EqualTo(2.03025087352606).Within(1e-12), "23 cells: four words + the 3 spaces between them");
+                Assert.That(Shipped(oneLine), Is.EqualTo(2.0516503398794357).Within(1e-12), "23 cells: four words + the 3 spaces between them");
                 Assert.That(Shipped(fourLines), Is.EqualTo(Shipped(oneLine)).Within(1e-12), "23 cells: four words + the 3 line breaks between them");
             });
         }
@@ -152,9 +152,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(map, 0.75), Is.EqualTo(7.5416856010813813).Within(1e-12), "sr_ht");
-                Assert.That(Shipped(map), Is.EqualTo(9.5857601509930817).Within(1e-12), "difficulty_rating");
-                Assert.That(Shipped(map, 1.50), Is.EqualTo(14.031653105263103).Within(1e-12), "sr_dt");
+                Assert.That(Shipped(map, 0.75), Is.EqualTo(7.137929723247205).Within(1e-12), "sr_ht");
+                Assert.That(Shipped(map), Is.EqualTo(9.1941810129222681).Within(1e-12), "difficulty_rating");
+                Assert.That(Shipped(map, 1.50), Is.EqualTo(13.386451342803957).Within(1e-12), "sr_dt");
             });
         }
 
@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double noMod = Shipped(map);
             double doubleTime = Shipped(map, 1.50);
 
-            Assert.That(noMod, Is.EqualTo(9.5176395259925268).Within(1e-9));
+            Assert.That(noMod, Is.EqualTo(8.7435406202517996).Within(1e-9));
             Assert.That(doubleTime, Is.GreaterThan(noMod * 1.3), "rate-adjusted ratings must not clamp at 10.00");
         }
 
@@ -400,14 +400,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(Shipped(big), Is.EqualTo(19.262990456371519).Within(1e-12));
-                Assert.That(Shipped(big, 1.50), Is.EqualTo(28.133640374600205).Within(1e-12));
-                Assert.That(Shipped(realistic), Is.EqualTo(5.3756012582249761).Within(1e-12));
-                Assert.That(Shipped(mid, 0.75), Is.EqualTo(7.5416856010813813).Within(1e-12));
-                Assert.That(Shipped(mid), Is.EqualTo(9.5857601509930817).Within(1e-12));
-                Assert.That(Shipped(mid, 1.50), Is.EqualTo(14.031653105263103).Within(1e-12));
+                Assert.That(Shipped(big), Is.EqualTo(18.309645878707425).Within(1e-12));
+                Assert.That(Shipped(big, 1.50), Is.EqualTo(26.780387935382112).Within(1e-12));
+                Assert.That(Shipped(realistic), Is.EqualTo(4.9762285025557267).Within(1e-12));
+                Assert.That(Shipped(mid, 0.75), Is.EqualTo(7.137929723247205).Within(1e-12));
+                Assert.That(Shipped(mid), Is.EqualTo(9.1941810129222681).Within(1e-12));
+                Assert.That(Shipped(mid, 1.50), Is.EqualTo(13.386451342803957).Within(1e-12));
                 // No mark and no capital in the pool, so the Literate stream is the same stream.
-                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(9.5857601509930817).Within(1e-12));
+                Assert.That(Shipped(mid, 1, literate: true), Is.EqualTo(9.1941810129222681).Within(1e-12));
             });
         }
 

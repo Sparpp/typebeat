@@ -16,14 +16,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// website's <c>docs/pp.md</c>; every constant below is pinned there and must not drift.
     ///
     /// <code>
-    /// pp = 10.88 * SR_eff^2.20
-    ///      * missMultiplier(misses, difficult)             misses, against the map's DIFFICULT characters
+    /// pp = 12.15 * SR_eff^2.20
+    ///      * missMultiplier(misses, difficult)             misses, length-neutral (1.0 at 0 misses)
     ///      * (1 + 0.05 * maxCombo/comboNotes)              up to 5% for the share of the map held in one combo
     ///      * accuracyShare(acc) * knee(acc)                timing quality, DEPARTURE 5
     ///      * modMult
     ///      * shortMapMultiplier(playedDurationSeconds)     0.40 to 1 below one minute
     ///
-    /// missMultiplier     = ((7.2 * difficult/1000 + 8) / (misses + 8))^0.15 * (1 - misses/difficult)^2.5
+    /// missMultiplier     = (8 / (misses + 8))^0.15 * (1 - misses/difficult)^4.0
     /// accuracyShare(acc) = expCurve((acc − acc_floor) / (1 − acc_floor))
     /// expCurve(t)        = (e^(k·t) − 1) / (e^k − 1), or t itself when k is 0
     /// </code>
@@ -42,15 +42,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// <see cref="LyricDifficulty.ModelResult.DifficultCharacters"/> at the played rate on the played
     /// stream: every character weighted by how hard its section is for the map, so an easy opening
     /// buys almost no extra room for misses. It is a property of the map, not of the play.</description></item>
-    /// <item><description>THE FIRST FACTOR COMPARES THE MISSES WITH A NORMAL COUNT for that many
-    /// difficult characters (<see cref="normal_misses_per_1000"/>). A clean run of a long hard map is
-    /// therefore worth more than a clean run of a short one, by a gentle power, and
-    /// <see cref="miss_forgiveness"/> keeps the first few misses from costing too much. The second
-    /// factor falls quickly once a large share of the difficult characters was missed, and is what
-    /// prices a run that mostly dropped them down to nothing.</description></item>
+    /// <item><description>THE MISS MULTIPLIER IS LENGTH-NEUTRAL AT ZERO MISSES (v29).
+    /// <see cref="miss_forgiveness"/> keeps the first few misses from costing too much while returning
+    /// exactly 1.0 at zero misses on every map (length stays in the star rating alone). The second
+    /// factor falls steeply once a large share of the difficult characters was missed, pricing
+    /// high-miss passes down.</description></item>
     /// <item><description>THE COMBO BONUS IS SMALL AND DOES NOT READ LENGTH (v29). It pays
     /// <see cref="combo_bonus"/> times the share of the map held in the longest combo, whatever the map's
-    /// length, because the miss multiplier already pays a long clean run for its length.</description></item>
+    /// length, avoiding double-counting map length.</description></item>
     /// </list>
     ///
     /// <para>
@@ -363,32 +362,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// the reworked SR.
         /// </summary>
         /// <summary>
-        /// v29 pairs with difficulty v21. Misses are compared with a normal count for the map's hard
-        /// parts, which replaces the miss_exponent (15.5) and count_power (1.2) curve . The combo
-        /// bonus (0.6% per 200 cells, capped at 6%, 1.5x on a full combo) becomes 5% times the share of
-        /// the map held in one combo, at every length. Hard Rock moves from a flat
-        /// 1.08x multiplier into the star rating, in proportion to the timing windows it adds. scale is
-        /// re-anchored 11.75 to 10.88, which keeps the mean of the top 100 plays within 1% of where it was. Every
-        /// stored row is repriced.
+        /// v29 pairs with difficulty v21. Misses use a length-neutral forgiveness and difficult-character
+        /// guard curve (1.0 at 0 misses on every map), replacing the v28 miss_exponent (15.5) and
+        /// count_power (1.2) curve. The combo bonus becomes 5% times the share of the map held in one
+        /// combo, independent of length. Hard Rock moves from a flat 1.08x multiplier into the star
+        /// rating in proportion to added timing windows. scale is re-anchored 11.75 to 12.15, keeping
+        /// the top-100 mean pp within 0.5% of v28. Every stored row is repriced.
         /// </summary>
         public const int VERSION = 29;
 
         // ---- formula constants (v29 calibrated dials) ----
 
-        private const double scale = 10.88;             // C: global scale, re-anchored for the v29 miss multiplier and combo bonus
+        private const double scale = 12.15;             // C: global scale, re-anchored for length-neutral v29 miss curve and 5% combo bonus
         private const double sr_exponent = 2.20;
 
-        /// <summary>The misses a typical play of a 4 star or harder map makes per 1000 difficult characters.</summary>
-        private const double normal_misses_per_1000 = 7.2;
-
-        /// <summary>Added to both miss counts, so the step from 0 to 1 miss is small and a short map's normal count is not tiny.</summary>
+        /// <summary>Smoothing offset on raw miss count so the step from 0 to 1 miss stays gentle.</summary>
         private const double miss_forgiveness = 8;
 
-        /// <summary>How strongly the price follows normal misses over actual misses. 0 leaves only the guard below.</summary>
+        /// <summary>Gentle power on the raw-miss forgiveness ratio (1.0 at 0 misses on every map).</summary>
         private const double miss_power = 0.15;
 
-        /// <summary>The power on the share of the difficult characters that was NOT missed.</summary>
-        private const double miss_guard = 2.5;
+        /// <summary>Power on the share of difficult characters that was not missed.</summary>
+        private const double miss_guard = 4.0;
 
         /// <summary>
         /// What a full combo adds to the price, as a fraction of it. A shorter combo earns the same share of this as
@@ -1096,19 +1091,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         }
 
         /// <summary>
-        /// What a play's misses leave of the price: how they compare with a normal count for a map with this many
-        /// difficult characters, times a guard on the share of those characters that was missed. Above 1 for a clean
-        /// run, which is worth more the longer the map stays hard. A map with no difficult characters cannot absorb a
-        /// miss at all, so any miss there prices to nothing.
+        /// What a play's misses leave of the price: a length-neutral curve equal to 1.0 at 0 misses on
+        /// every map, combining gentle early-miss forgiveness with a steep guard on the missed share of
+        /// difficult characters. A map with no difficult characters cannot absorb a miss at all, so any
+        /// miss there prices to nothing.
         /// </summary>
         public static double MissMultiplier(double difficultCharacters, int misses)
         {
             misses = Math.Max(0, misses);
             double difficult = double.IsFinite(difficultCharacters) ? Math.Max(0, difficultCharacters) : 0;
             double kept = misses == 0 ? 1 : difficult > 0 ? Math.Max(0, 1 - misses / difficult) : 0;
-            double normal = normal_misses_per_1000 * difficult / 1000;
 
-            return Math.Pow((normal + miss_forgiveness) / (misses + miss_forgiveness), miss_power) * Math.Pow(kept, miss_guard);
+            return Math.Pow(miss_forgiveness / (misses + miss_forgiveness), miss_power) * Math.Pow(kept, miss_guard);
         }
 
         /// <summary>

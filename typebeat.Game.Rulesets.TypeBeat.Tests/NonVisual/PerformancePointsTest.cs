@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>A clean-ish reference play: 4 stars, 500 notes, no misses, 90% acc, full combo.</summary>
-        private const double reference_pp = 155.3487757808547; // v29 dials, evaluated outside the game
+        private const double reference_pp = 164.07787296995465; // v29 dials, evaluated outside the game
 
         [Test]
         public void Compute_MatchesAnIndependentlyEvaluatedReferencePlay()
@@ -224,7 +224,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(pp, Is.EqualTo(394.1039678336385).Within(1e-5)); // v29 dials
+                Assert.That(pp, Is.EqualTo(440.04752890228644).Within(1e-5)); // v29 dials
                 Assert.That(pp, Is.GreaterThan(reference_pp));
             });
         }
@@ -365,16 +365,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // is the miss multiplier (v29): misses are compared with a normal count for the map's
         // DIFFICULT characters, so the same misses cost less on a map with more hard typing.
         [Test]
-        public void MissMultiplier_ComparesMissesWithANormalCountForTheHardParts()
+        public void MissMultiplier_IsLengthNeutralAtZeroMissesAndScalesWithHardParts()
         {
             Assert.Multiple(() =>
             {
-                Assert.That(PerformancePoints.MissMultiplier(1000, 0), Is.EqualTo(Math.Pow(15.2 / 8, 0.15)).Within(1e-12), "a clean run is worth more than 1");
-                Assert.That(PerformancePoints.MissMultiplier(2000, 0), Is.GreaterThan(PerformancePoints.MissMultiplier(1000, 0)), "and more the longer the map stays hard");
-                Assert.That(PerformancePoints.MissMultiplier(1000, 10), Is.EqualTo(Math.Pow(15.2 / 18, 0.15) * Math.Pow(0.99, 2.5)).Within(1e-12));
-                Assert.That(PerformancePoints.MissMultiplier(2000, 10) / PerformancePoints.MissMultiplier(2000, 0),
-                    Is.GreaterThan(PerformancePoints.MissMultiplier(500, 10) / PerformancePoints.MissMultiplier(500, 0)), "the same misses cost less with more hard typing");
-                Assert.That(1 - PerformancePoints.MissMultiplier(1000, 1) / PerformancePoints.MissMultiplier(1000, 0), Is.InRange(0.01, 0.03), "the first miss is a small step");
+                Assert.That(PerformancePoints.MissMultiplier(200, 0), Is.EqualTo(1.0).Within(1e-12), "zero misses is neutral on short maps");
+                Assert.That(PerformancePoints.MissMultiplier(1000, 0), Is.EqualTo(1.0).Within(1e-12), "zero misses is neutral on long maps (no hidden length bonus)");
+                Assert.That(PerformancePoints.MissMultiplier(1000, 10), Is.EqualTo(Math.Pow(8.0 / 18.0, 0.15) * Math.Pow(0.99, 4.0)).Within(1e-12));
+                Assert.That(PerformancePoints.MissMultiplier(2000, 10),
+                    Is.GreaterThan(PerformancePoints.MissMultiplier(500, 10)), "the same misses cost less with more hard typing");
+                Assert.That(1 - PerformancePoints.MissMultiplier(1000, 1), Is.InRange(0.01, 0.03), "the first miss is a small step");
             });
         }
 
@@ -615,8 +615,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                // Five misses over 300 difficult characters, where about two are normal.
-                Assert.That(bare, Is.EqualTo(41.37763356869068).Within(1e-5)); // v29 dials
+                // Five misses over 300 difficult characters.
+                Assert.That(bare, Is.EqualTo(43.470397912791277).Within(1e-5)); // v29 dials
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModNoFail())),
                     Is.EqualTo(bare * 0.90).Within(1e-9)); // pp:const no_fail_multiplier=0.90
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModLegacyFletcher())),

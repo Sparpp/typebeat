@@ -106,9 +106,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
         // and carries unique memorizable characters for blended FL/RE scaling.
         // v21 fixes Japanese Polyglot continuous typability and timing-window inflation, prices Hard Rock
         // proportionally to added timing windows, charges a line break as one character, reads typability
-        // across line breaks, retunes easy text and repetition, phases hold handoffs in gradually, weighs
-        // sections by the effort already spent reaching them (with a smaller flat length bonus), and counts
-        // difficult characters by how hard their section is.
+        // across line breaks, calibrates endurance S(t) and easy-text strength against elite TypeGG runs,
+        // unifies local repetition onto a single Hill saturation curve, phases hold handoffs in gradually,
+        // weighs sections by O(N) causal prior effort, and counts difficult characters by section strain.
         public override int Version => 21;
 
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)

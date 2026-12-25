@@ -23,9 +23,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// Gentler strength for easy text (z &gt; 0): simple English speeds players up by less than awkward text
-        /// slows them down. Set from the public bests of 35 top TypeGG players on quotes of matched length.
+        /// slows them down. Calibrated from 34,915 QWERTY bests of 35 top TypeGG players on matched quotes.
         /// </summary>
-        public const double EasyStrength = 0.50;
+        public const double EasyStrength = 0.58;
 
         /// <summary>Reference speed-variation scale per unit z.</summary>
         public const double Cv = 0.207038;

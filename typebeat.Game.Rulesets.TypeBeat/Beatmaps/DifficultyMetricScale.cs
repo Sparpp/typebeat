@@ -14,9 +14,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     internal static class DifficultyMetricScale
     {
         // p99 easiest no-mod typability across 868 ranked maps under difficulty v21.
-        internal const double MostTypableZ = 0.8704;
+        internal const double MostTypableZ = 0.9347;
         // p01 hardest Literate typability across 868 ranked maps under difficulty v21.
-        internal const double LeastTypableLiterateZ = -1.5675;
+        internal const double LeastTypableLiterateZ = -1.3528;
         // Acetone - If You Only Knew [Easy], no mods (online map 637).
         internal const double LeastRhythmLoad = 2.3209808574674337e-06;
         // p99 Hard Rock peak/whole-map rhythm load per second across 868 ranked maps under difficulty v21.

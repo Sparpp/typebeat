@@ -28,8 +28,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(calculator.Version, Is.EqualTo(21));
         }
 
-        [TestCase(1, 5.6123910705082443)]
-        [TestCase(2, 10.754186671060566)]
+        [TestCase(1, 5.2235281324819827)]
+        [TestCase(2, 10.096907792200403)]
         public void WholeMapWindowsMatchTheSandboxAtDifferentRates(double rate, double stars)
         {
             var report = LyricDifficulty.RateChunked(steady(100), rate, false, LyricDifficulty.NoScores,

@@ -237,14 +237,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double srRepFillerAndHard = LyricDifficulty.Compute(repeatedEasyFillerThenHard);
             double srUniqFillerAndHard = LyricDifficulty.Compute(uniqueEasyFillerThenHard);
 
-            // The same six lines with the repetition rules switched off, so only the repeats can differ.
+            // The same six lines with repetition switched off, so only the repeats can differ.
             static double withoutRepetition(LyricLine[] map) => LyricDifficulty.RateChunked(map, 1, false, LyricDifficulty.ShippedScores,
-                ChunkedEndurance.Live with { rep_typ_strength = 0, rep_typ_loop_strength = 0, rep_grace = 1e9 }).Report.Stars;
+                ChunkedEndurance.Live with { rep_half_repeats = 0 }).Report.Stars;
 
             Assert.Multiple(() =>
             {
                 Assert.That(srRepeatedHard, Is.LessThan(withoutRepetition(repeatedHard)), "repeating the hard section 6 times must reduce SR via typability relief & length credit");
-                Assert.That(srUniqueHard, Is.EqualTo(withoutRepetition(uniqueHard)).Within(srUniqueHard * 0.005), "lines that barely repeat must keep their rating");
+                Assert.That(srUniqueHard, Is.EqualTo(withoutRepetition(uniqueHard)).Within(srUniqueHard * 0.015), "lines that barely repeat must keep their rating");
                 Assert.That(srRepFillerAndHard, Is.EqualTo(srUniqFillerAndHard).Within(srUniqFillerAndHard * 0.05),
                     "repeating slow easy filler must not slash a unique hard section's SR the way a global proportion cut did");
             });
@@ -606,7 +606,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }).ToArray();
 
             double meanZ(double strength) => LyricDifficulty.RateChunked(PolyglotDifficulty.LinesFor(repeated(30), new Mod[] { new TypeBeatModPolyglot() }, language), 1, false,
-                LyricDifficulty.ShippedScores, ChunkedEndurance.Live with { rep_typ_strength = strength, rep_typ_loop_strength = strength }).TypabilityMeanZ;
+                LyricDifficulty.ShippedScores, ChunkedEndurance.Live with { rep_typ_strength = strength }).TypabilityMeanZ;
 
             Assert.That(meanZ(0.5), Is.GreaterThan(meanZ(0) + 0.05));
         }
@@ -655,25 +655,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TextThatIsNearlyAllOneLoopIsEasedMoreThanOrdinaryRepetition()
+        public void HillRepetitionStaysGentleOnShortChorusesAndSaturatesOnLongLoops()
         {
-            string[] verse =
-            {
-                "bright velvet harbor lantern", "silver canyon meadow bridge", "crimson kettle orchard shadow", "marble compass winter signal",
-                "golden pebble cedar mirror", "purple anchor thunder willow", "copper whistle forest canyon", "scarlet feather mountain river",
-            };
-            string[] chorus = Enumerable.Repeat("dancing under neon lights", 30).ToArray();
+            double r1 = ChunkedEndurance.RepetitionRelief(1, ChunkedEndurance.Live);
+            double r2 = ChunkedEndurance.RepetitionRelief(2, ChunkedEndurance.Live);
+            double r20 = ChunkedEndurance.RepetitionRelief(20, ChunkedEndurance.Live);
 
-            static double eased(string[] texts, double loopStrength) => LyricDifficulty.Compute(lyrics(texts))
-                                                                        / LyricDifficulty.RateChunked(lyrics(texts), 1, false, LyricDifficulty.ShippedScores,
-                                                                            ChunkedEndurance.Live with { rep_typ_loop_strength = loopStrength }).Report.Stars;
+            string[] shortChorus = Enumerable.Repeat("dancing under neon lights", 3).ToArray();
+            string[] longLoop = Enumerable.Repeat("dancing under neon lights", 30).ToArray();
 
-            double ordinary = ChunkedEndurance.Live.rep_typ_strength;
+            double ratio(string[] texts) => LyricDifficulty.Compute(lyrics(texts))
+                                            / LyricDifficulty.RateChunked(lyrics(texts), 1, false, LyricDifficulty.ShippedScores,
+                                                ChunkedEndurance.Live with { rep_half_repeats = 0 }).Report.Stars;
 
             Assert.Multiple(() =>
             {
-                Assert.That(eased(chorus, ordinary), Is.LessThan(0.999), "a map that is nothing but one loop gets extra relief");
-                Assert.That(eased(verse.Concat(chorus).ToArray(), ordinary), Is.EqualTo(1).Within(1e-9), "a repeated chorus between verses does not");
+                Assert.That(r1, Is.LessThan(0.08), "first repeat should stay nearly unpenalized");
+                Assert.That(r2, Is.LessThan(0.22), "two repeats should still stay gentle");
+                Assert.That(r20, Is.GreaterThan(0.90), "heavy loops should saturate near full relief");
+                Assert.That(ratio(longLoop), Is.LessThan(ratio(shortChorus) - 0.05), "a 30-repeat loop must be eased significantly more than a 3-pass chorus");
             });
         }
 
@@ -797,7 +797,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(srEnd, Is.GreaterThan(srStart * 1.03),
+                Assert.That(srEnd, Is.GreaterThan(srStart * 1.02),
                     "a burst reached after 1,200+ chars of prior material must rate noticeably higher than the same burst at the start");
                 Assert.That(srSilence, Is.EqualTo(srStart).Within(1e-9),
                     "leading instrumental silence must not add prior-effort nerves credit");

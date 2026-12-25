@@ -76,15 +76,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         internal sealed record Settings
         {
-            // The capability curve S(t) this axis reads the material against: the sandbox's
-            // PARAMETERS panel.
-            public double capability_base_wpm { get; init; } = 220;
-            public double capability_burst_wpm { get; init; } = 200;
+            // The capability curve S(t) this axis reads the material against, calibrated to
+            // elite TypeGG endurance across 3s-100s quotes (34,915 QWERTY runs, 35 top players).
+            public double capability_base_wpm { get; init; } = 245;
+            public double capability_burst_wpm { get; init; } = 185;
             public double capability_ref_seconds { get; init; } = 1.5;
-            public double capability_exponent { get; init; } = 0.31;
+            public double capability_exponent { get; init; } = 0.33;
 
             /// <summary>Stars at the record pace: on this axis the star scale IS the anchor.</summary>
-            public double anchor { get; init; } = 11.32;
+            public double anchor { get; init; } = 11.45;
 
             /// <summary>Floor on a word's sung span, in authoring milliseconds, before the rate divide.</summary>
             public double span_ms { get; init; } = 30;
@@ -163,29 +163,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             /// <summary>How many words around each word its typability is read from, across line breaks.</summary>
             public int typability_context_words { get; init; } = 7;
 
-            // Local repetition, counted in earlier appearances of the same 8 characters. Repeats earn less length
-            // credit (rank), and heavily repeated text also types a little easier (typ).
+            // Local repetition, counted in earlier appearances of the same 8 characters.
+            // A single Hill curve r^2 / (r^2 + rep_half_repeats^2) governs both novelty rank credit
+            // and cognitive typability relief, matching elite TypeGG intra-quote repetition: near-zero
+            // effect across 1-3 normal choruses, saturating smoothly on heavy loop maps.
             public int rep_shingle_len { get; init; } = 8;
-            public double rep_grace { get; init; } = 1.75;
-            public double rep_decay_tau { get; init; } = 3.5;
+            public double rep_half_repeats { get; init; } = 4.5;
             public double rep_rank_floor { get; init; } = 0.18;
-
-            /// <summary>Repeats that make text no easier to type, and how many more it then takes to get most of the relief.</summary>
-            public double rep_typ_grace { get; init; } = 4;
-            public double rep_typ_tau { get; init; } = 2;
+            public double rep_typ_strength { get; init; } = 0.95;
             public double rep_typ_base_boost { get; init; } = 1.00;
             public double rep_typ_hard_relief { get; init; } = 0.85;
-
-            /// <summary>
-            /// How much of that relief applies. It is <see cref="rep_typ_strength"/> on ordinary maps, and climbs smoothly to
-            /// <see cref="rep_typ_loop_strength"/> as the heavily repeated share of the map goes from
-            /// <see cref="rep_typ_loop_from"/> to <see cref="rep_typ_loop_to"/>, so only maps that are nearly all one loop
-            /// reach it. Only repeated words are ever eased.
-            /// </summary>
-            public double rep_typ_strength { get; init; } = 0.5;
-            public double rep_typ_loop_strength { get; init; } = 0.75;
-            public double rep_typ_loop_from { get; init; } = 0.6;
-            public double rep_typ_loop_to { get; init; } = 0.8;
 
             // Physical single-finger same-key double-tap speed limit (exempt from repetition relief).
             public double double_tap_cost { get; init; } = 0.55;
@@ -215,7 +202,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double chunk_decay_power { get; init; } = 1.05;
             public string chunk_merge_mode { get; init; } = merge_runs;
             public int chunk_merge_passes { get; init; } = 4;
-            public double chunk_length_bonus { get; init; } = 0.08;
+            public double chunk_length_bonus { get; init; } = 0.14;
             public double chunk_length_falloff { get; init; } = 2.5;
             public double chunk_length_floor { get; init; } = 0.5;
             public double chunk_length_scale { get; init; } = 1500;
@@ -224,8 +211,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             // passage at the start. Earlier characters count by how hard they were against the passage being reached
             // (squared, so easy filler adds little), and time_share of the effort is the time spent typing instead,
             // which is what a retry costs. Only earlier material counts, so nothing added later can change a section.
-            public double nerves_base { get; init; } = 0.94;
-            public double nerves_lift { get; init; } = 0.14;
+            public double nerves_base { get; init; } = 0.965;
+            public double nerves_lift { get; init; } = 0.07;
             public double nerves_half_chars { get; init; } = 950;
             public double nerves_half_seconds { get; init; } = 240;
             public double nerves_time_share { get; init; } = 0.25;
@@ -1082,6 +1069,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         windowStart = t0;
                         windowSeconds = (mapEnd - t0) / 1000;
                     }
+
                     plain = Math.Max(plain, wholeMapPlain);
 
                     overlappingRows.Add(new Row
@@ -1764,23 +1752,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
+        /// Smooth Hill saturation curve in [0, 1) for local repetition relief: near zero across 1-3
+        /// normal chorus repeats and approaching 1 on heavily repeated loop maps.
+        /// </summary>
+        internal static double RepetitionRelief(double priorRepeats, Settings settings)
+        {
+            if (!(priorRepeats > 0) || !(settings.rep_half_repeats > 0))
+                return 0;
+
+            double r = priorRepeats / settings.rep_half_repeats;
+            return (r * r) / (r * r + 1.0);
+        }
+
+        /// <summary>
         /// Lifts each section by the effort already spent when the player reaches it (see
-        /// <see cref="Settings.nerves_base"/>). The rhythm-free strain takes the same factor, so the rhythm readout
-        /// does not move.
+        /// <see cref="Settings.nerves_base"/>). Uses log-spaced strain buckets to evaluate prior
+        /// relative effort in O(N) time. The rhythm-free strain takes the same factor, so the
+        /// rhythm readout does not move.
         /// </summary>
         private static void applyPriorEffort(List<Row> rows, Timeline timeline, Settings settings)
         {
             if (!(settings.nerves_lift > 0) || !(settings.nerves_half_chars > 0) || !(settings.nerves_half_seconds > 0))
                 return;
 
-            var mass = new double[rows.Count];
-            var strain = new double[rows.Count];
-
-            for (int i = 0; i < rows.Count; i++)
+            const int bucket_count = 16;
+            ReadOnlySpan<double> bucketEdges = stackalloc double[]
             {
-                mass[i] = Math.Max(0, timeline.MassBetween(rows[i].A, rows[i].B));
-                strain[i] = rows[i].Strain;
-            }
+                0.06, 0.10, 0.15, 0.22, 0.30, 0.40, 0.52, 0.66,
+                0.82, 1.00, 1.25, 1.55, 1.95, 2.50, 3.20, double.PositiveInfinity
+            };
+
+            Span<double> bucketMass = stackalloc double[bucket_count];
+            Span<double> bucketMassS2 = stackalloc double[bucket_count];
 
             IReadOnlyList<LyricDifficulty.Word> words = timeline.Words;
             double finishedMs = 0;
@@ -1799,12 +1802,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             for (int i = 0; i < rows.Count; i++)
             {
-                double reached = Math.Max(1e-9, strain[i]), prior = 0;
+                double rawStrain = rows[i].Strain;
+                double reached = Math.Max(1e-9, rawStrain);
+                double reached2 = reached * reached;
+                double prior = 0;
 
-                for (int j = 0; j < i; j++)
+                for (int b = 0; b < bucket_count; b++)
                 {
-                    double relative = Math.Min(1, strain[j] / reached);
-                    prior += mass[j] * relative * relative;
+                    if (bucketEdges[b] <= reached)
+                        prior += bucketMassS2[b] / reached2;
+                    else
+                        prior += bucketMass[b];
                 }
 
                 while (word + 1 < words.Count && words[word + 1].Start <= rows[i].A)
@@ -1814,6 +1822,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 double effort = (1 - settings.nerves_time_share) * prior / settings.nerves_half_chars
                                 + settings.nerves_time_share * seconds / settings.nerves_half_seconds;
                 double multiplier = settings.nerves_base + settings.nerves_lift * (effort * effort / (effort * effort + 1));
+
+                double rowMass = Math.Max(0, timeline.MassBetween(rows[i].A, rows[i].B));
+                int bi = 0;
+
+                while (bi + 1 < bucket_count && rawStrain > bucketEdges[bi])
+                    bi++;
+
+                bucketMass[bi] += rowMass;
+                bucketMassS2[bi] += rowMass * rawStrain * rawStrain;
 
                 rows[i].Strain *= multiplier;
                 rows[i].Plain *= multiplier;

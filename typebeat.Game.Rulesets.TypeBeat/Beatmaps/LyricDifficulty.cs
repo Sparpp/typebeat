@@ -947,16 +947,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 tokSum[own] = (cur.PriorSum + avgPrior, cur.N + 1);
             }
 
-            double tau = Math.Max(1e-6, settings.rep_decay_tau);
-
             foreach (var (key, val) in tokSum)
             {
                 double avgPrior = val.PriorSum / Math.Max(1, val.N);
-                double excess = Math.Max(0.0, avgPrior - settings.rep_grace);
-                double decay = Math.Exp(-excess / tau);
+                double relief = ChunkedEndurance.RepetitionRelief(avgPrior, settings);
 
                 wordRepeats[key.Item1][key.Item2] = avgPrior;
-                wordRank[key.Item1][key.Item2] = settings.rep_rank_floor + (1.0 - settings.rep_rank_floor) * decay;
+                wordRank[key.Item1][key.Item2] = settings.rep_rank_floor + (1.0 - settings.rep_rank_floor) * (1.0 - relief);
             }
 
             double uniqueChars = Math.Min(full.Length, seenCounts.Count + k - 1);
@@ -1173,40 +1170,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
-        /// Makes heavily repeated text a little easier to type: nothing for the first few repeats, then smoothly more
-        /// (see <see cref="ChunkedEndurance.Settings.rep_typ_strength"/>).
+        /// Makes heavily repeated text easier to type via the shared Hill repetition curve
+        /// (<see cref="ChunkedEndurance.RepetitionRelief"/>): minimal lift on 1-3 normal choruses,
+        /// saturating smoothly on heavy loop maps.
         /// </summary>
         private static void easeRepeats(List<Word> words, ChunkedEndurance.Settings settings)
         {
-            if (!(settings.rep_typ_base_boost > 0) || !(settings.rep_typ_tau > 0))
+            if (!(settings.rep_typ_strength > 0) || !(settings.rep_typ_base_boost > 0) || !(settings.rep_half_repeats > 0))
                 return;
-
-            double ease(Word w) => 1 - Math.Exp(-Math.Max(0, w.PriorRepeats - settings.rep_typ_grace) / settings.rep_typ_tau);
-
-            double typed = 0, repeated = 0;
-
-            foreach (Word w in words)
-            {
-                double cells = Math.Max(0, w.Cells - w.FreestyleDemandCells);
-                typed += cells;
-                repeated += cells * ease(w);
-            }
-
-            if (!(repeated > 0))
-                return;
-
-            double looped = Math.Clamp((repeated / typed - settings.rep_typ_loop_from) / Math.Max(1e-9, settings.rep_typ_loop_to - settings.rep_typ_loop_from), 0, 1);
-            double strength = settings.rep_typ_strength + (settings.rep_typ_loop_strength - settings.rep_typ_strength) * looped * looped * (3 - 2 * looped);
 
             for (int i = 0; i < words.Count; i++)
             {
                 Word w = words[i];
-                double relief = ease(w);
+                double relief = ChunkedEndurance.RepetitionRelief(w.PriorRepeats, settings);
 
                 if (!w.Scored || relief <= 0)
                     continue;
 
-                double lift = strength * (settings.rep_typ_base_boost + settings.rep_typ_hard_relief * Math.Max(0.0, -w.Z)) * relief;
+                double lift = settings.rep_typ_strength * (settings.rep_typ_base_boost + settings.rep_typ_hard_relief * Math.Max(0.0, -w.Z)) * relief;
                 words[i] = w.With(z: TypabilityIndex.SoftClampZ(w.Z + lift), scored: true);
             }
         }

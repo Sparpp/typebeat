@@ -143,7 +143,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             ChunkedEndurance.Report report = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report;
 
             Assert.That(report.Count, Is.EqualTo(54), "sample count");
-            Assert.That(report.Stars, Is.EqualTo(4.6998787580051431).Within(1e-9), "star figure");
+            Assert.That(report.Stars, Is.EqualTo(4.7391999596594463).Within(1e-9), "star figure");
             Assert.That(report.Score, Is.GreaterThan(0.40).And.LessThan(0.45), "rank-weighted mean");
             Assert.That(report.ScoreNoRhythm, Is.LessThanOrEqualTo(report.Score), "rhythm boost never lowers score");
             Assert.That(report.Hardest, Is.GreaterThan(report.Score), "hardest sample beats weighted mean");
@@ -219,7 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // before those moves were 5.3281973709372954 and 5.4530884437856484. It moved again on
             // 2026-10-01 (backlog 363) when an unsubdivided word became ONE judgement segment rather
             // than a vowel-run count ("quick", "over", ...), from 5.284047654634864.
-            Assert.That(LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report.Stars, Is.EqualTo(5.8708182140824441).Within(1e-12));
+            Assert.That(LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report.Stars, Is.EqualTo(5.5627867279324299).Within(1e-12));
 
             ChunkedEndurance.Report bare = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report;
             Assert.That(bare.Stars, Is.GreaterThan(4.5).And.LessThan(6.5), "the same map with no typability behind it");
