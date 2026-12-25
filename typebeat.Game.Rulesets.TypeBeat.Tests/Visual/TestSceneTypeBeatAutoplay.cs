@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
@@ -76,6 +77,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                       .Add(wpm = new TypeBeatWpmCounter()));
 
             AddUntilStep("it follows", () => wpm.MeasuredWpm > 0 && wpm.MeasuredWpm == playfield.Engine.LiveRollingWpm);
+        }
+
+        /// <summary>The numbers above the lyrics go and come with the rest of the interface.</summary>
+        [Test]
+        public void TestHiddenInterfaceHidesTheCountersToo()
+        {
+            TypeBeatHudOverlay counters() => playfield.ChildrenOfType<TypeBeatHudOverlay>().Single();
+
+            AddUntilStep("the counters are shown", () => counters().Alpha == 1 && counters().ChildrenOfType<TypeBeatWpmCounter>().Any());
+
+            AddStep("never show the interface", () => LocalConfig.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Never));
+            AddUntilStep("they are hidden", () => counters().Alpha, () => Is.Zero);
+
+            AddStep("always show it", () => LocalConfig.SetValue(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always));
+            AddUntilStep("they are back", () => counters().Alpha, () => Is.EqualTo(1));
         }
 
         [Test]
