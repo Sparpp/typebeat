@@ -221,8 +221,6 @@ namespace typebeat.Game.Screens.Edit
 
                 if (beatmap != null && keepsOnlineIds)
                     await Task.Run(() => beatmapManager.KeepOnlineIds(beatmap, onlineSetId, before)).ConfigureAwait(true);
-                else if (beatmap != null && onlineSetId > 0)
-                    await Task.Run(() => beatmapManager.RestoreOnlineIds(beatmap, onlineSetId, before)).ConfigureAwait(true);
             }
             catch (Exception ex)
             {

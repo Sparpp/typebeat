@@ -901,29 +901,7 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         public void KeepOnlineIds(Live<BeatmapSetInfo> set, int onlineSetId, IReadOnlyCollection<(int OnlineID, string? Filename)>? before = null)
         {
-            applyOnlineIds(set, onlineSetId, readOnlineIds(set, before), keep: true);
-        }
-
-        /// <summary>
-        /// Gives the difficulties back the online IDs of <paramref name="before"/> that their charts still name, if the import of the edited
-        /// files lost any: the site finds an edited chart by its filename, which a rename changes. Later metadata lookups go on as usual.
-        /// </summary>
-        public void RestoreOnlineIds(Live<BeatmapSetInfo> set, int onlineSetId, IReadOnlyCollection<(int OnlineID, string? Filename)> before)
-        {
-            var onlineIds = readOnlineIds(set, before);
-
-            foreach (Guid id in onlineIds.Where(i => before.All(b => b.OnlineID != i.Value)).Select(i => i.Key).ToArray())
-                onlineIds[id] = 0;
-
-            if (set.PerformRead(s => s.Beatmaps.All(b => onlineIds[b.ID] <= 0 || onlineIds[b.ID] == b.OnlineID)))
-                return;
-
-            applyOnlineIds(set, onlineSetId, onlineIds, keep: false);
-        }
-
-        private Dictionary<Guid, int> readOnlineIds(Live<BeatmapSetInfo> set, IReadOnlyCollection<(int OnlineID, string? Filename)>? before)
-        {
-            return set.PerformRead(s =>
+            var onlineIds = set.PerformRead(s =>
             {
                 var ids = s.Beatmaps.ToDictionary(b => b.ID, readOnlineId);
 
@@ -937,12 +915,6 @@ namespace typebeat.Game.Beatmaps
                 return ids;
             });
 
-            // from the file: a working beatmap has the database's ID.
-            int readOnlineId(BeatmapInfo beatmap) => ReadInfo(beatmapFiles.Storage.GetStream(beatmap.File!.File.GetStoragePath())).OnlineID;
-        }
-
-        private void applyOnlineIds(Live<BeatmapSetInfo> set, int onlineSetId, IReadOnlyDictionary<Guid, int> onlineIds, bool keep)
-        {
             var namedOnce = onlineIds.Values.GroupBy(i => i).Where(g => g.Key > 0 && g.Count() == 1).Select(g => g.Key).ToHashSet();
 
             set.PerformWrite(s =>
@@ -973,11 +945,14 @@ namespace typebeat.Game.Beatmaps
 
                 s.OnlineID = onlineSetId;
                 s.Status = BeatmapOnlineStatus.LocallyModified;
-                s.KeepsOnlineIds |= keep;
+                s.KeepsOnlineIds = true;
             });
 
             // a working beatmap made since the import has the old IDs, and the editor would save them back.
             set.PerformRead(s => workingBeatmapCache.Invalidate(s));
+
+            // from the file: a working beatmap has the database's ID.
+            int readOnlineId(BeatmapInfo beatmap) => ReadInfo(beatmapFiles.Storage.GetStream(beatmap.File!.File.GetStoragePath())).OnlineID;
         }
 
         /// <summary>What a chart says of itself. It has no online ID unless that is above zero.</summary>
