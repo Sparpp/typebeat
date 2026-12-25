@@ -76,15 +76,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         internal sealed record Settings
         {
-            // The capability curve S(t) this axis reads the material against: the sandbox's
-            // PARAMETERS panel.
-            public double capability_base_wpm { get; init; } = 220;
-            public double capability_burst_wpm { get; init; } = 200;
+            // The capability curve S(t) this axis reads the material against, calibrated to
+            // elite TypeGG endurance across 3s-100s quotes (34,915 QWERTY runs, 35 top players).
+            public double capability_base_wpm { get; init; } = 245;
+            public double capability_burst_wpm { get; init; } = 185;
             public double capability_ref_seconds { get; init; } = 1.5;
-            public double capability_exponent { get; init; } = 0.31;
+            public double capability_exponent { get; init; } = 0.33;
 
             /// <summary>Stars at the record pace: on this axis the star scale IS the anchor.</summary>
-            public double anchor { get; init; } = 11.1;
+            public double anchor { get; init; } = 11.45;
 
             /// <summary>Floor on a word's sung span, in authoring milliseconds, before the rate divide.</summary>
             public double span_ms { get; init; } = 30;
@@ -148,13 +148,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double freestyle_interleave_bonus { get; init; } = 0.45;
             public double freestyle_pattern_bonus { get; init; } = 0.50;
 
-            // Typability-based local repetition dials (cognitive relief + length-credit discounting).
+            /// <summary>
+            /// A gap (playback ms) longer than this ends a run of continuous typing. A shorter one does not, whether or
+            /// not a line ends there: the reading context, the line-break cell and the typing time all carry over it.
+            /// </summary>
+            public double continuity_break_ms { get; init; } = 1800;
+
+            /// <summary>
+            /// What moving to the next line costs, in characters: the same as the space it stands in for, so splitting a
+            /// lyric over two lines does not change how hard it is.
+            /// </summary>
+            public double line_break_cells { get; init; } = 1;
+
+            /// <summary>How many words around each word its typability is read from, across line breaks.</summary>
+            public int typability_context_words { get; init; } = 7;
+
+            // Local repetition, counted in earlier appearances of the same 8 characters.
+            // A single Hill curve r^2 / (r^2 + rep_half_repeats^2) governs both novelty rank credit
+            // and cognitive typability relief, matching elite TypeGG intra-quote repetition: near-zero
+            // effect across 1-3 normal choruses, saturating smoothly on heavy loop maps.
             public int rep_shingle_len { get; init; } = 8;
-            public double rep_grace { get; init; } = 1.0;
-            public double rep_decay_tau { get; init; } = 2.5;
-            public double rep_typ_base_boost { get; init; } = 1.05;
+            public double rep_half_repeats { get; init; } = 4.5;
+            public double rep_rank_floor { get; init; } = 0.18;
+            public double rep_typ_strength { get; init; } = 0.95;
+            public double rep_typ_base_boost { get; init; } = 1.00;
             public double rep_typ_hard_relief { get; init; } = 0.85;
-            public double rep_rank_floor { get; init; } = 0.15;
 
             // Physical single-finger same-key double-tap speed limit (exempt from repetition relief).
             public double double_tap_cost { get; init; } = 0.55;
@@ -163,6 +181,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             /// <summary>The judgement-window premium: how finely a word's timing is subdivided.</summary>
             public double window_density_bonus { get; init; } = 0.06;
+
+            /// <summary>
+            /// Additional Hard Rock strain premium proportional to the share of timing windows HR
+            /// adds beyond nomod (<c>(hrWindows - nmWindows) / typeable</c>), replacing the flat PP
+            /// multiplier so heavily subdivided maps and Japanese Polyglot kana earn proportionally
+            /// less HR lift while un-subdivided maps earn more, averaging ~1.08x extra PP.
+            /// </summary>
+            public double hr_added_window_bonus { get; init; } = 0.058;
 
             // The rolling scan's own press weights, retained for compatibility.
             public double scan_weight_reference { get; init; } = 0.75;
@@ -176,10 +202,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             public double chunk_decay_power { get; init; } = 1.05;
             public string chunk_merge_mode { get; init; } = merge_runs;
             public int chunk_merge_passes { get; init; } = 4;
-            public double chunk_length_bonus { get; init; } = 0.15;
+            public double chunk_length_bonus { get; init; } = 0.14;
             public double chunk_length_falloff { get; init; } = 2.5;
             public double chunk_length_floor { get; init; } = 0.5;
             public double chunk_length_scale { get; init; } = 1500;
+
+            // Prior effort ("nerves"): a passage reached after a lot of typing carries more retry cost than the same
+            // passage at the start. Earlier characters count by how hard they were against the passage being reached
+            // (squared, so easy filler adds little), and time_share of the effort is the time spent typing instead,
+            // which is what a retry costs. Only earlier material counts, so nothing added later can change a section.
+            public double nerves_base { get; init; } = 0.965;
+            public double nerves_lift { get; init; } = 0.07;
+            public double nerves_half_chars { get; init; } = 950;
+            public double nerves_half_seconds { get; init; } = 240;
+            public double nerves_time_share { get; init; } = 0.25;
+
+            /// <summary>
+            /// The characters a miss is priced against: every character weighted by its section's strain over the map's
+            /// score, to this power, so an easy opening adds far fewer than it has. The scale puts the figure back in the units of
+            /// a map's difficult-character count, leaving a typical 4 star and up map where it was.
+            /// </summary>
+            public double difficult_chars_power { get; init; } = 4;
+            public double difficult_chars_scale { get; init; } = 1.51;
 
             /// <summary>
             /// The layout the axis reads: <see cref="profile_overlapping"/> at the current snapshot.
@@ -346,6 +390,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             /// <summary>Weighted characters on the timeline, at or above the credit floor.</summary>
             public required double LengthCharacters { get; init; }
+
+            /// <summary>Characters weighted by how hard their section is: what pp prices a miss against (see <see cref="Settings.difficult_chars_power"/>).</summary>
+            public required double DifficultCharacters { get; init; }
 
             /// <summary>Every weighted character the chunks hold, before the credit.</summary>
             public required double CountedCharacters { get; init; }
@@ -584,7 +631,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             double armSlackMultiplier = settings.complexity_mod switch
             {
                 mod_easy => 2.0,
-                mod_hardrock => 0.70,
+                mod_hardrock => HardRockSlackMultiplier(words, literate),
                 _ => 1.0,
             };
 
@@ -819,7 +866,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             // count are properties of a word (its syllables, its spelling and the judgement arm), and
             // a chunk sweep would otherwise recompute both for every word of every candidate window.
             var wordWindows = new double[words.Count];
+            var wordNmWindows = new double[words.Count];
             var wordTypeable = new double[words.Count];
+            bool isHardRock = settings.complexity_mod == mod_hardrock;
 
             for (int i = 0; i < words.Count; i++)
             {
@@ -829,6 +878,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 // sandbox; the judgement windows themselves follow the arm.
                 double cells = LyricDifficulty.PressCount(word, literate);
                 wordWindows[i] = JudgementWindows(word, cells, Arm(settings).Shelter);
+                wordNmWindows[i] = isHardRock ? JudgementWindows(word, cells, LyricDifficulty.Shelter.Syllable) : wordWindows[i];
                 wordTypeable[i] = Math.Max(1, cells);
             }
 
@@ -883,7 +933,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     double shiftMass = timeline.ShiftMassBetween(aMs, bMs);
                     double multiplier = typability(aMs, bMs);
 
-                    double windows = 0, typeable = 0;
+                    double windows = 0, nmWindows = 0, typeable = 0;
 
                     for (int wi = FirstWordAt(aMs); wi < words.Count; wi++)
                     {
@@ -899,10 +949,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                         double share = (hi - lo) / word.Span;
                         windows += wordWindows[wi] * share;
+                        nmWindows += wordNmWindows[wi] * share;
                         typeable += wordTypeable[wi] * share;
                     }
 
-                    double density = typeable > 1e-9 ? 1 + settings.window_density_bonus * (windows / typeable) : 1;
+                    double addedShare = isHardRock && typeable > 1e-9 ? Math.Max(0, windows - nmWindows) / typeable : 0;
+                    double density = typeable > 1e-9
+                        ? 1 + settings.window_density_bonus * (windows / typeable) + settings.hr_added_window_bonus * addedShare
+                        : 1;
                     double wpm = (demand + shiftMass) / 5 / (seconds / 60);
                     plainStrain = wpm / Capability(seconds, settings) / multiplier * density;
                 }
@@ -1015,6 +1069,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         windowStart = t0;
                         windowSeconds = (mapEnd - t0) / 1000;
                     }
+
                     plain = Math.Max(plain, wholeMapPlain);
 
                     overlappingRows.Add(new Row
@@ -1540,6 +1595,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             }
             }
 
+            applyPriorEffort(rows, timeline, settings);
+
             // THE WEIGHTED MEAN, hardest chunk first. `chunkDecay` at 1 reads the map's average
             // chunk; lower values pull the reading onto the hardest one.
             (double Score, List<Row> Sorted) Weighted(Func<Row, double> pick)
@@ -1592,7 +1649,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             (double Score, List<Row> Sorted) withRhythm = Weighted(row => row.Strain);
             double scoreNoRhythm = Weighted(row => row.Plain).Score;
 
-            // THE WEIGHTED LENGTH BONUS, and the count a miss is priced against. Characters in a chunk
+            // THE WEIGHTED LENGTH BONUS. Characters in a chunk
             // at or above the map's own final score count in full; below it they lose credit
             // gradually, so material held near the top of the map's own range is worth more than the
             // same characters scattered under a spike.
@@ -1609,13 +1666,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 return Math.Min(1, Math.Pow((value - floor) / range, falloff));
             }
 
-            double lengthCharacters = 0, lengthCharactersNoRhythm = 0, countedCharacters = 0;
+            double lengthCharacters = 0, lengthCharactersNoRhythm = 0, countedCharacters = 0, difficultCharacters = 0;
 
             foreach (Row row in rows)
             {
                 double mass = Math.Max(0, timeline.MassBetween(row.A, row.B));
                 double novMass = Math.Max(0, timeline.NoveltyMassBetween(row.A, row.B));
                 countedCharacters += mass;
+
+                if (withRhythm.Score > 0)
+                    difficultCharacters += mass * Math.Pow(Math.Max(0, row.Strain / withRhythm.Score), settings.difficult_chars_power);
+
                 lengthCharacters += novMass * Credit(row.Strain, withRhythm.Score, creditFloor, lengthFalloff);
                 lengthCharactersNoRhythm += novMass * Credit(row.Plain, scoreNoRhythm, creditFloorNoRhythm, lengthFalloff);
             }
@@ -1664,6 +1725,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 Score = withRhythm.Score,
                 ScoreNoRhythm = scoreNoRhythm,
                 LengthCharacters = lengthCharacters,
+                DifficultCharacters = settings.difficult_chars_scale * difficultCharacters,
                 CountedCharacters = countedCharacters,
                 LengthBonusApplied = lengthBonus,
                 LengthBonusAppliedNoRhythm = lengthBonusNoRhythm,
@@ -1690,6 +1752,117 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
+        /// Smooth Hill saturation curve in [0, 1) for local repetition relief: near zero across 1-3
+        /// normal chorus repeats and approaching 1 on heavily repeated loop maps.
+        /// </summary>
+        internal static double RepetitionRelief(double priorRepeats, Settings settings)
+        {
+            if (!(priorRepeats > 0) || !(settings.rep_half_repeats > 0))
+                return 0;
+
+            double r = priorRepeats / settings.rep_half_repeats;
+            return (r * r) / (r * r + 1.0);
+        }
+
+        /// <summary>
+        /// Lifts each section by the effort already spent when the player reaches it (see
+        /// <see cref="Settings.nerves_base"/>). Uses log-spaced strain buckets to evaluate prior
+        /// relative effort in O(N) time. The rhythm-free strain takes the same factor, so the
+        /// rhythm readout does not move.
+        /// </summary>
+        private static void applyPriorEffort(List<Row> rows, Timeline timeline, Settings settings)
+        {
+            if (!(settings.nerves_lift > 0) || !(settings.nerves_half_chars > 0) || !(settings.nerves_half_seconds > 0))
+                return;
+
+            const int bucket_count = 16;
+            ReadOnlySpan<double> bucketEdges = stackalloc double[]
+            {
+                0.06, 0.10, 0.15, 0.22, 0.30, 0.40, 0.52, 0.66,
+                0.82, 1.00, 1.25, 1.55, 1.95, 2.50, 3.20, double.PositiveInfinity
+            };
+
+            Span<double> bucketMass = stackalloc double[bucket_count];
+            Span<double> bucketMassS2 = stackalloc double[bucket_count];
+
+            IReadOnlyList<LyricDifficulty.Word> words = timeline.Words;
+            double finishedMs = 0;
+            int word = 0;
+
+            // Real time spent typing one word up to a moment, including the gap after it unless the gap is a real pause.
+            double typedMs(int index, double untilMs)
+            {
+                double stop = words[index].End + settings.continuity_break_ms;
+
+                if (index + 1 < words.Count)
+                    stop = Math.Min(stop, words[index + 1].Start);
+
+                return Math.Max(0, Math.Min(stop, untilMs) - words[index].Start);
+            }
+
+            for (int i = 0; i < rows.Count; i++)
+            {
+                double rawStrain = rows[i].Strain;
+                double reached = Math.Max(1e-9, rawStrain);
+                double reached2 = reached * reached;
+                double prior = 0;
+
+                for (int b = 0; b < bucket_count; b++)
+                {
+                    if (bucketEdges[b] <= reached)
+                        prior += bucketMassS2[b] / reached2;
+                    else
+                        prior += bucketMass[b];
+                }
+
+                while (word + 1 < words.Count && words[word + 1].Start <= rows[i].A)
+                    finishedMs += typedMs(word++, double.PositiveInfinity);
+
+                double seconds = (finishedMs + (word < words.Count ? typedMs(word, rows[i].A) : 0)) / 1000;
+                double effort = (1 - settings.nerves_time_share) * prior / settings.nerves_half_chars
+                                + settings.nerves_time_share * seconds / settings.nerves_half_seconds;
+                double multiplier = settings.nerves_base + settings.nerves_lift * (effort * effort / (effort * effort + 1));
+
+                double rowMass = Math.Max(0, timeline.MassBetween(rows[i].A, rows[i].B));
+                int bi = 0;
+
+                while (bi + 1 < bucket_count && rawStrain > bucketEdges[bi])
+                    bi++;
+
+                bucketMass[bi] += rowMass;
+                bucketMassS2[bi] += rowMass * rawStrain * rawStrain;
+
+                rows[i].Strain *= multiplier;
+                rows[i].Plain *= multiplier;
+            }
+        }
+
+        /// <summary>
+        /// Rhythm slack scale under Hard Rock: scales smoothly from 1.0 (when HR adds no timing
+        /// windows, e.g. already point-timed maps or Japanese Polyglot kana) down to 0.70 (when
+        /// HR turns every sheltered character into a point target).
+        /// </summary>
+        private static double HardRockSlackMultiplier(IReadOnlyList<LyricDifficulty.Word> words, bool literate)
+        {
+            double added = 0, total = 0;
+
+            foreach (LyricDifficulty.Word word in words)
+            {
+                double cells = LyricDifficulty.PressCount(word, literate);
+                if (!(cells > 0))
+                    continue;
+
+                double nmW = JudgementWindows(word, cells, LyricDifficulty.Shelter.Syllable);
+                double hrW = JudgementWindows(word, cells, LyricDifficulty.Shelter.Point);
+                added += Math.Max(0, hrW - nmW);
+                total += Math.Max(1, cells);
+            }
+
+            double addedShare = total > 1e-9 ? Math.Clamp(added / total, 0, 1) : 0;
+            return 1.0 - 0.30 * addedShare;
+        }
+
+        /// <summary>
         /// How many independent judgement WINDOWS a word's cells are read against under the live
         /// (syllable) shelter: one per authored syllable, ONE when the mapper did not subdivide
         /// (<see cref="LyricDifficulty.NaturalSyllables"/>, backlog 363: the engine no longer
@@ -1701,6 +1874,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             if (!(cells > 0))
                 return 0;
+
+            // Japanese Polyglot kana always anchor the first key and shelter subsequent keys inside
+            // the kana span (TypingEngine.judgeJapaneseInputs ignores SyllableTiming), so HR adds no
+            // extra timing windows on Japanese kana cells.
+            if (word.IsJapaneseKana)
+                return 1;
 
             // A point arm reads a window per cell and a word arm reads one per word; only the live
             // syllable arm reads the map's own subdivision.
@@ -1735,6 +1914,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             Score = 0,
             ScoreNoRhythm = 0,
             LengthCharacters = 0,
+            DifficultCharacters = 0,
             CountedCharacters = 0,
             LengthBonusApplied = 0,
             LengthBonusAppliedNoRhythm = 0,

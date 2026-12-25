@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(shipped.Stars, Is.EqualTo(chunked.Stars).Within(1e-12), "the DEFAULT has to be the axis the game ships");
             Assert.That(chunked.Stars, Is.EqualTo(direct.Stars).Within(1e-9), "the axis switch has to return the chunked arm's own figure");
-            Assert.That(chunked.DifficultCharacters, Is.EqualTo(direct.LengthCharacters).Within(1e-9), "a miss on this axis is priced against the weighted length count");
+            Assert.That(chunked.DifficultCharacters, Is.EqualTo(direct.DifficultCharacters).Within(1e-9), "a miss is priced against the characters weighted by how hard their section is");
             Assert.That(chunked.ComplexityMultiplier, Is.EqualTo(direct.RhythmMultiplier).Within(1e-12));
             Assert.That(chunked.ComplexityLoad, Is.EqualTo(direct.Load).Within(1e-12));
             Assert.That(chunked.TargetWpm, Is.EqualTo(LyricDifficulty.TargetWpm(lines)), "the rating carries the same Target WPM the pace figures read");
@@ -125,10 +125,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// family are for, and the two rest gaps are what stop a window borrowing cells from its
         /// neighbours to clear the floor.</para>
         ///
-        /// <para>Expected values are the sandbox's, from the same map at the same dials - the ACTIVE
-        /// snapshot in <c>sr-config.json</c> that <see cref="ChunkedEndurance.Live"/> mirrors (anchor
-        /// 11.1, burst 200, reference 1.5 s, exponent 0.31, base 1.5 s, samples 4, horizon 60.75 s,
-        /// decay 0.9^rank^1.07, floor 16 characters, bonus 0.15 at 1500 characters).</para>
+        /// <para>The star figure is pinned at the difficulty v21 dials in <see cref="ChunkedEndurance.Live"/>.</para>
         /// </summary>
         [Test]
         public void TheOverlappingAxisMatchesTheSandboxOnASyntheticMap()
@@ -146,12 +143,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             ChunkedEndurance.Report report = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report;
 
             Assert.That(report.Count, Is.EqualTo(54), "sample count");
-            Assert.That(report.Stars, Is.EqualTo(4.7172577956727242).Within(1e-9), "star figure");
+            Assert.That(report.Stars, Is.EqualTo(4.7391999596594463).Within(1e-9), "star figure");
             Assert.That(report.Score, Is.GreaterThan(0.40).And.LessThan(0.45), "rank-weighted mean");
             Assert.That(report.ScoreNoRhythm, Is.LessThanOrEqualTo(report.Score), "rhythm boost never lowers score");
             Assert.That(report.Hardest, Is.GreaterThan(report.Score), "hardest sample beats weighted mean");
             Assert.That(report.Mean, Is.LessThan(report.Score), "weighted mean emphasizes harder samples");
-            Assert.That(report.CountedCharacters, Is.EqualTo(213).Within(1e-9), "every character counted once");
+            Assert.That(report.CountedCharacters, Is.EqualTo(221).Within(1e-9), "every character counted once, and the 8 line breaks");
             Assert.That(report.LengthCharacters, Is.GreaterThan(0).And.LessThan(213), "weighted characters above the floor");
             Assert.That(report.LengthBonusApplied, Is.EqualTo(ChunkedEndurance.Live.chunk_length_bonus * Math.Min(1, report.LengthCharacters / ChunkedEndurance.Live.chunk_length_scale)).Within(1e-12), "length bonus");
             Assert.That(report.ShortestSeconds, Is.EqualTo(0.125).Within(1e-12), "shortest sample support");
@@ -229,7 +226,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // before those moves were 5.3281973709372954 and 5.4530884437856484. It moved again on
             // 2026-10-01 (backlog 363) when an unsubdivided word became ONE judgement segment rather
             // than a vowel-run count ("quick", "over", ...), from 5.284047654634864.
-            Assert.That(LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report.Stars, Is.EqualTo(5.5528794649964119).Within(1e-12));
+            Assert.That(LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.ShippedScores, ChunkedEndurance.Live).Report.Stars, Is.EqualTo(5.5627867279324299).Within(1e-12));
 
             ChunkedEndurance.Report bare = LyricDifficulty.RateChunked(lines, 1, false, LyricDifficulty.NoScores, ChunkedEndurance.Live).Report;
             Assert.That(bare.Stars, Is.GreaterThan(4.5).And.LessThan(6.5), "the same map with no typability behind it");

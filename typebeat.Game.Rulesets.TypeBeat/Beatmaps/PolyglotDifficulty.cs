@@ -27,11 +27,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             Standard,
             Cyrillic,
+            JapaneseContinuous,
         }
 
         internal sealed record LineTypability(string DefaultText, string LiterateText, TypabilityMode Mode, string? DefaultOriginals = null, string? LiterateOriginals = null);
 
-        internal sealed record InputSegment(string Text, double Start, double End, double[] Targets);
+        internal sealed record InputSegment(string Text, double Start, double End, double[] Targets, bool IsJapaneseKana = false);
         private sealed record InputCost(double Extra, IReadOnlyList<InputSegment>? Segments = null);
         private static readonly ConditionalWeakTable<TimedUnit, InputCost> costs = new ConditionalWeakTable<TimedUnit, InputCost>();
         private static readonly ConditionalWeakTable<LyricLine, LineTypability> line_typability = new ConditionalWeakTable<LyricLine, LineTypability>();
@@ -160,17 +161,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var typing = TypingLine.ForMods(line, literate, true, language, alignSubdivisionTargets: true, japaneseCharacterTiming: true);
             var plan = typing.JapaneseInput!;
             var inputs = new List<(char Key, double Start, double End)>();
-            var segments = new List<(int First, int Count, double Start, double End)>();
+            var segments = new List<(int First, int Count, double Start, double End, bool IsJapaneseKana)>();
             var typDef = new StringBuilder();
             var typLit = new StringBuilder();
+            var typDefWords = new StringBuilder();
+            var typLitWords = new StringBuilder();
             JapaneseInputPlan.Word? lastWord = null;
+
+            void ensureSpace(StringBuilder sb)
+            {
+                if (sb.Length > 0 && sb[^1] != ' ')
+                    sb.Append(' ');
+            }
 
             void ensureTypSpace()
             {
-                if (typDef.Length > 0 && typDef[^1] != ' ')
-                    typDef.Append(' ');
-                if (typLit.Length > 0 && typLit[^1] != ' ')
-                    typLit.Append(' ');
+                ensureSpace(typDef);
+                ensureSpace(typLit);
+                ensureSpace(typDefWords);
+                ensureSpace(typLitWords);
+            }
+
+            void appendJapaneseTypDef(StringBuilder target, string romaji)
+            {
+                foreach (char ch in romaji)
+                {
+                    // On the default (non-Literate) typability surface, the katakana long-vowel
+                    // hyphen is a normal vowel extension rather than English Literate punctuation;
+                    // folding it to the preceding letter avoids a spurious punctuation z-cliff.
+                    if (ch == '-')
+                    {
+                        char prev = target.Length > 0 && char.IsLetter(target[^1]) ? target[^1] : 'o';
+                        target.Append(prev);
+                    }
+                    else
+                    {
+                        target.Append(ch);
+                    }
+                }
             }
 
             for (int cell = 0; cell < typing.Cells.Count; cell++)
@@ -181,21 +209,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 var group = plan.At(cell);
                 if (group == null)
                 {
-                    double end = cell + 1 < typing.Cells.Count ? typing.Cells[cell + 1].TargetTime : typing.Source.SingEndTime;
-                    if (current.Expected != ' ')
-                        segments.Add((inputs.Count, 1, current.TargetTime, end));
-                    char c = literate ? typing.Source.RawText[cell] : current.Expected; // the cell of an escaped mark no longer says it is one
-                    char key = forPace && Typeability.IsPolyglotPunctuation(c) ? 'a' : proxy(c, language);
-                    inputs.Add((key, current.TargetTime, end));
-
-                    if (!forPace)
+                    if (current.Expected == ' ')
                     {
-                        if (current.Expected == ' ')
+                        double end = cell + 1 < typing.Cells.Count ? typing.Cells[cell + 1].TargetTime : typing.Source.SingEndTime;
+                        inputs.Add((' ', current.TargetTime, end));
+                        if (!forPace)
                         {
                             ensureTypSpace();
                             lastWord = null;
                         }
-                        else if (CharUnicodeInfo.GetUnicodeCategory(current.Expected) != UnicodeCategory.NonSpacingMark)
+                        continue;
+                    }
+
+                    // Coalesce contiguous non-Japanese characters of the same word into one segment
+                    // so embedded English/Latin words in a Japanese map are not shattered into
+                    // single-character timing windows and rhythmic events.
+                    int segFirst = inputs.Count;
+                    double segStart = current.TargetTime;
+                    double segEnd = segStart;
+
+                    while (cell < typing.Cells.Count)
+                    {
+                        var cur = typing.Cells[cell];
+                        if (!cur.IsTypeable)
+                        {
+                            cell++;
+                            continue;
+                        }
+                        if (cur.Expected == ' ' || plan.At(cell) != null)
+                        {
+                            cell--;
+                            break;
+                        }
+
+                        double end = cell + 1 < typing.Cells.Count ? typing.Cells[cell + 1].TargetTime : typing.Source.SingEndTime;
+                        char c = literate ? typing.Source.RawText[cell] : cur.Expected; // the cell of an escaped mark no longer says it is one
+                        char key = forPace && Typeability.IsPolyglotPunctuation(c) ? 'a' : proxy(c, language);
+                        inputs.Add((key, cur.TargetTime, end));
+                        segEnd = Math.Max(segEnd, end);
+
+                        if (!forPace && CharUnicodeInfo.GetUnicodeCategory(cur.Expected) != UnicodeCategory.NonSpacingMark)
                         {
                             if (lastWord.HasValue)
                             {
@@ -203,33 +256,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                                 lastWord = null;
                             }
                             appendLatinTypability(c, language, typDef, typLit);
+                            appendLatinTypability(c, language, typDefWords, typLitWords);
                         }
+
+                        cell++;
                     }
+
+                    if (inputs.Count > segFirst)
+                        segments.Add((segFirst, inputs.Count - segFirst, segStart, segEnd, false));
+
                     continue;
                 }
                 if (group.StartCell != cell)
                     continue;
 
+                // Japanese Polyglot joins Japanese words without spacebars (LegacyJapaneseSpaces = false),
+                // so typDef/typLit carry the continuous typed keystroke stream (real cross-word bigrams
+                // and continuous same-hand runs) while typDefWords/typLitWords keep word boundaries for
+                // word-length statistics in TypabilityModel.TryScoreContinuous.
                 if (!forPace)
                 {
                     JapaneseInputPlan.Word? curWord = plan.WordAt(cell);
                     if (curWord.HasValue)
                     {
                         if (!lastWord.HasValue || lastWord.Value != curWord.Value)
-                            ensureTypSpace();
+                        {
+                            ensureSpace(typDefWords);
+                            ensureSpace(typLitWords);
+                        }
                         lastWord = curWord;
                     }
-                    else if (typDef.Length > 0 && typDef[^1] != ' ')
+                    else
                     {
-                        ensureTypSpace();
+                        ensureSpace(typDefWords);
+                        ensureSpace(typLitWords);
                     }
                 }
 
                 string input = JapaneseRomaji.ShortestInput(group.Reading, plan.Following(group)) ?? "a";
                 if (!forPace)
                 {
-                    typDef.Append(input);
+                    appendJapaneseTypDef(typDef, input);
                     typLit.Append(input);
+                    appendJapaneseTypDef(typDefWords, input);
+                    typLitWords.Append(input);
                 }
                 int[]? ends = JapaneseRomaji.InputEnds(group.Reading, input, plan.Following(group));
                 int kana = 0, previous = 0;
@@ -243,7 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     double endTime = typing.JapaneseCharacterEnd(g);
                     int count = end - previous;
                     if (count > 0)
-                        segments.Add((inputs.Count, count, startTime, endTime));
+                        segments.Add((inputs.Count, count, startTime, endTime, true));
                     for (int key = 0; key < count; key++)
                     {
                         double target = startTime + Math.Max(0, endTime - startTime) * key / Math.Max(1, count > 2 ? count - 1 : count);
@@ -295,7 +365,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 {
                     var keys = inputs.GetRange(s.First, s.Count);
                     return new InputSegment(new string(keys.Select(k => k.Key).ToArray()), s.Start, s.End,
-                        keys.Select(k => k.Start).ToArray());
+                        keys.Select(k => k.Start).ToArray(), s.IsJapaneseKana);
                 }).ToArray();
                 costs.Add(unit, new InputCost(0, windows));
                 units.Add(unit);
@@ -307,7 +377,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 SealGraceMs = line.SealGraceMs, Estimated = line.Estimated,
             };
             if (!forPace)
-                line_typability.Add(result, new LineTypability(typDef.ToString().Trim(), typLit.ToString().Trim(), TypabilityMode.Standard));
+            {
+                line_typability.Add(result, new LineTypability(
+                    typDef.ToString().Trim(),
+                    typLit.ToString().Trim(),
+                    TypabilityMode.JapaneseContinuous,
+                    typDefWords.ToString().Trim(),
+                    typLitWords.ToString().Trim()));
+            }
             return result;
         }
 
