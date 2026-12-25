@@ -295,6 +295,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (state.RefuseDuringTapPass())
                     return false;
 
+                Strip.selectWord(HitObject, UnitIndex);
                 Strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 EditorBeatmap.BeginChange();

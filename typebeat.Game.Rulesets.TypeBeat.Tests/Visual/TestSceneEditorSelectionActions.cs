@@ -927,6 +927,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("apple went, and nothing else", () => new[] { 1, 2 }.Select(i => lineAt(i).Line.RawText), () => Is.EqualTo(new[] { "red", "pie" }));
         }
 
+        [TestCase("a subdivision")]
+        [TestCase("a pause")]
+        [TestCase("a hold")]
+        public void TestDraggingAHandleInsideAWordSelectsTheWord(string kind)
+        {
+            string before = string.Empty;
+
+            AddStep($"give apple {kind}", () =>
+            {
+                switch (kind)
+                {
+                    case "a subdivision":
+                        TypeBeatEditorOperations.AddSyllableBoundary(EditorBeatmap, lineAt(1), 1, 3700);
+                        break;
+
+                    case "a pause":
+                        TypeBeatEditorOperations.InsertWordPause(EditorBeatmap, lineAt(1), 1, 3700);
+                        break;
+
+                    case "a hold":
+                        TypeBeatEditorOperations.AddHold(EditorBeatmap, lineAt(1), 1, 1, 3600);
+                        break;
+                }
+            });
+            selectLine(0);
+            showOnStrip(3700);
+            AddAssert("nothing of line 1 is selected", () => state().SelectedUnitIndices.Count == 0);
+            AddStep("note apple", () => before = apple());
+
+            dragBy(kind, () => kind switch
+            {
+                "a subdivision" => strip().SyllableHandleOf(lineAt(1), 1, 0),
+                "a pause" => handle("PauseEdgeHandle"),
+                _ => handle("HoldEdgeHandle"),
+            }, new Vector2(16, 0));
+
+            AddAssert("it moved", apple, () => Is.Not.EqualTo(before));
+            AddUntilStep("line 1 is active", () => state().ActiveLine.Value == lineAt(1));
+            AddAssert("apple is selected", () => state().SelectedUnitIndices, () => Is.EquivalentTo(new[] { 1 }));
+
+            Drawable handle(string type) => strip().ChildrenOfType<Drawable>().Last(d => d.GetType().Name == type);
+
+            string apple()
+            {
+                var unit = lineAt(1).Line.Units[1];
+                return $"{string.Join(',', unit.SyllableBoundaries)} {string.Join(',', unit.Pauses)} {string.Join(',', unit.Objects.Holds.Select(h => (h.StartTime, h.EndTime)))}";
+            }
+        }
+
         private void selectBothLines()
         {
             AddStep("select both lines", () =>

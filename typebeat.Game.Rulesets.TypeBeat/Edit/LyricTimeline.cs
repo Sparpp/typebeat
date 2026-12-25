@@ -1887,6 +1887,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (state.RefuseDuringTapPass())
                     return false;
 
+                // As a click does: the next key acts on the word that was just edited.
+                strip.selectWord(hitObject, unitIndex);
+
                 double? from = boundaryTime();
 
                 // SHIFT+drag promotes this divider into a rest. Whether THIS sweep is one the word can take
@@ -2126,6 +2129,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (state.RefuseDuringTapPass())
                     return false;
 
+                strip.selectWord(hitObject, unitIndex);
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
