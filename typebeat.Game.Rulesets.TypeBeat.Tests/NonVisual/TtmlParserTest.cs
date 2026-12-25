@@ -137,10 +137,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 </div></body></tt>
                 """;
 
-            Assert.That(TtmlParser.TryParse(withBackingVocal, out IReadOnlyList<LyricLine> lines, out _), Is.True);
-            Assert.That(lines.Single().RawText, Is.EqualTo("You made heart ache"));
-            Assert.That(lines.Single().Units.Count, Is.EqualTo(4), "a backing vocal never becomes a word the player types");
-            Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "I", "still", "see" }), "it is the line's backing vocals (backlog 445)");
+            // Without the bracket too: the x-bg role alone must keep these words out of the line.
+            foreach (string document in new[] { withBackingVocal, withBackingVocal.Replace("(I", "I") })
+            {
+                Assert.That(TtmlParser.TryParse(document, out IReadOnlyList<LyricLine> lines, out _), Is.True);
+                Assert.That(lines.Single().RawText, Is.EqualTo("You made heart ache"));
+                Assert.That(lines.Single().Units.Count, Is.EqualTo(4), "a backing vocal never becomes a word the player types");
+                Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "I", "still", "see" }), "it is the line's backing vocals (backlog 445)");
+            }
         }
 
         /// <summary>A translation or a romanisation written inside its line is never lyric text, in the line or in its backing vocals.</summary>
@@ -293,6 +297,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(TtmlParser.LooksLikeTtml("<html><tt:tt/></html>"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("[00:01.00] hello\n[00:03.00] world"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("hello world"), Is.False);
+                Assert.That(TtmlParser.LooksLikeTtml("<html xmlns=\"http://www.w3.org/ns/ttml\"/>"), Is.False, "the namespace alone is not a tt root");
                 Assert.That(TtmlParser.LooksLikeTtml(""), Is.False);
                 Assert.That(TtmlParser.IsTtmlFile("song.ttml"), Is.True);
                 Assert.That(TtmlParser.IsTtmlFile("song.TTML"), Is.True);

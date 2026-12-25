@@ -18,7 +18,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("shin’ya", "深夜")]
         [TestCase("tōkyō", "東京")]
         [TestCase("kōhī", "コーヒー")]
-        public void GeneratedWordsPreserveTimingAndPreferCommonReadings(string romaji, string expected)
+        public void GeneratedWordsKeepTheirSpacingAndPreferCommonReadings(string romaji, string expected)
             => Assert.That(JapaneseLyricGenerator.Generate(romaji), Is.EqualTo(expected));
 
         [TestCase("anata", "あなた")]

@@ -346,9 +346,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ACyrillicCutLandsOnTheLetterItOpens()
         {
-            var l = line(unit("Privet", 1000, 2000, "Привет", new[] { 1500.0 }, new[] { 3 }));
+            var l = line(unit("Privet", 1000, 2000, "Привет", new[] { 1500.0 }, new[] { 4 }));
 
-            Assert.That(polyglot(l, language: "russian").Source.Units[0].SyllableSplits, Is.EqualTo(new[] { 3 }), "Pri|vet is При|вет");
+            Assert.That(polyglot(l, language: "russian").Source.Units[0].SyllableSplits, Is.EqualTo(new[] { 4 }), "Priv|et is Прив|ет, a cut no syllable rule would choose");
         }
 
         [Test]

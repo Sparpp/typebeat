@@ -91,6 +91,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SetLineText(editorBeatmap, lineAt(editorBeatmap, 0), "гора");
             Assert.That(lineAt(editorBeatmap, 0).Line.RawText, Is.EqualTo("gora"));
 
+            var ukrainian = createBeatmap(BeatmapLanguage.Ukrainian);
+            TypeBeatEditorOperations.SetLineText(ukrainian, lineAt(ukrainian, 0), "гора");
+            Assert.That(lineAt(ukrainian, 0).Line.RawText, Is.EqualTo("hora"));
+
             // No language on the map: the script decides, and a Ukrainian letter says Ukrainian.
             var unset = createBeatmap();
             TypeBeatEditorOperations.SetLineText(unset, lineAt(unset, 0), "гора їжак");
@@ -250,8 +254,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(pasted.Units.Select(u => u.Original), Is.EqualTo(new[] { "Привет", "мир" }));
 
             // A timing-only paste keeps the target's own text and originals.
+            TypeBeatEditorOperations.SetLineText(editorBeatmap, lineAt(editorBeatmap, 0), "гора река");
             TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { lineAt(editorBeatmap, 0) }, parsed);
-            Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.EqualTo(new[] { "Привет", "мир" }));
+            Assert.That(lineAt(editorBeatmap, 0).Line.Units.Select(u => u.Original), Is.EqualTo(new[] { "гора", "река" }));
         }
 
         /// <summary>

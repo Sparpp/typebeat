@@ -7,6 +7,7 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Edit.Submission;
@@ -162,6 +163,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddAssert("failure lands on the running row", () => labels(), () => Is.EqualTo(new[] { "preparing", "aligning lyrics" }));
+            AddUntilStep("the running row shows the reason", () => string.Concat(display.ChildrenOfType<SubmissionStageProgress>().Last()
+                                                                                   .ChildrenOfType<SpriteText>().Select(t => t.Text.ToString())).Contains("ModuleNotFoundError"));
 
             AddStep("reset for a retry", () => display.Reset());
             AddAssert("rows cleared", () => labels(), () => Is.Empty);

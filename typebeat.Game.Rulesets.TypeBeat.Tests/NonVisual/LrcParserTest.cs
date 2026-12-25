@@ -17,7 +17,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     public class LrcParserTest
     {
         // The real shipped Spectator lyrics.txt: 40 timed lines + a trailing bare terminator [02:45.39].
-        private const string spectator_lyrics =
+        internal const string SPECTATOR_LYRICS =
             """
             [00:07.48] If we take it from the top now
             [00:11.74] Just how you left me before
@@ -65,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ParsesSpectatorFile()
         {
-            var lines = LrcParser.Parse(spectator_lyrics);
+            var lines = LrcParser.Parse(SPECTATOR_LYRICS);
 
             // 36 emitted lines; the trailing [02:45.39] terminator is consumed (not a 37th line)
             // and the 4 bracketed backing-vocal lines are no lines (never typed): their words are the
@@ -105,7 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void EndTimeEqualsNextStart()
         {
-            var lines = LrcParser.Parse(spectator_lyrics);
+            var lines = LrcParser.Parse(SPECTATOR_LYRICS);
             for (int i = 0; i < lines.Count - 1; i++)
                 Assert.That(lines[i].EndTime, Is.EqualTo(lines[i + 1].StartTime), $"line {i}");
 
@@ -120,16 +120,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void DensityCapAppliesOnGapLine()
         {
-            var lines = LrcParser.Parse(spectator_lyrics);
+            // Five typeable characters and then a long instrumental gap. No line of the Spectator
+            // file is followed by a gap long enough for the cap to apply.
+            var lines = LrcParser.Parse("[00:01.00] hello\n[00:20.00] world\n");
 
-            // The 01:10.08 line (= 70080) precedes the long instrumental gap to 01:20.55 (= 80550).
-            var gap = lines.Single(l => l.StartTime == 70080);
-            Assert.That(gap.EndTime, Is.EqualTo(80550), "hard seal stays at the next line's start");
+            var gap = lines.Single(l => l.StartTime == 1000);
+            Assert.That(gap.EndTime, Is.EqualTo(20000), "hard seal stays at the next line's start");
 
             int typeable = Typeability.TypeableCount(gap.RawText);
-            double expectedSingEnd = 70080 + Math.Min(gap.EndTime - gap.StartTime, LrcParser.MAX_MS_PER_TYPEABLE_CHAR * typeable);
+            double expectedSingEnd = 1000 + Math.Min(gap.EndTime - gap.StartTime, LrcParser.MAX_MS_PER_TYPEABLE_CHAR * typeable);
             Assert.That(gap.SingEndTime, Is.EqualTo(expectedSingEnd).Within(1e-6));
-            Assert.That(gap.SingEndTime, Is.LessThanOrEqualTo(gap.EndTime));
+            Assert.That(gap.SingEndTime, Is.LessThan(gap.EndTime));
         }
 
         [Test]
@@ -193,7 +194,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(Typeability.ToDefaultStream(newMarks[0].RawText), Is.EqualTo("slowdown ohoh"));
 
             // The real file carries nothing but typeable chars and supported marks.
-            var real = LrcParser.Parse(spectator_lyrics);
+            var real = LrcParser.Parse(SPECTATOR_LYRICS);
             Assert.That(real.All(l => l.RawText.All(c => Typeability.IsCell(c) || Typeability.IsPunctuation(c))), Is.True);
 
             // Token weight = typeableCount + 1: "a"(2) vs "bcd"(4) => bcd span is twice a's span.
@@ -327,7 +328,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             // The whole blast radius is gated on a line actually carrying a mark, and the shipped
             // file carries neither, so nothing about it moved.
-            var lines = LrcParser.Parse(spectator_lyrics);
+            var lines = LrcParser.Parse(SPECTATOR_LYRICS);
 
             Assert.That(lines.Count, Is.EqualTo(36));
             Assert.That(lines.All(l => l.Units.All(u => u.SyllableBoundaries.Count == 0 && u.SyllableSplits.Count == 0)), Is.True);
@@ -381,7 +382,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(true, "3D8A4F3242A8E6C59F22663F85FA964158B0B1819465CD772E5B239E925486B1")]
         public void PlainLrcParsesByteIdentically(bool features, string expected)
         {
-            string lyrics = features ? plain_features_lyrics : spectator_lyrics;
+            string lyrics = features ? plain_features_lyrics : SPECTATOR_LYRICS;
 
             Assert.That(LrcParser.HasWordStamps(lyrics), Is.False);
             Assert.That(fingerprint(LrcParser.Parse(lyrics)), Is.EqualTo(expected));
@@ -521,7 +522,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void HasWordStampsDetection()
         {
-            Assert.That(LrcParser.HasWordStamps(spectator_lyrics), Is.False);
+            Assert.That(LrcParser.HasWordStamps(SPECTATOR_LYRICS), Is.False);
             Assert.That(LrcParser.HasWordStamps(plain_features_lyrics), Is.False);
             Assert.That(LrcParser.HasWordStamps(""), Is.False);
             Assert.That(LrcParser.HasWordStamps("[ti:Song <00:01.00>]\nplain <00:01.00> text\n"), Is.False, "neither a metadata tag nor an untimed line counts");

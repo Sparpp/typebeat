@@ -62,7 +62,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ADetachedCopyStillReportsTheStem()
+        public void ACopyWithoutItsFileListIsReadFromTheRecordedManifest()
         {
             // The bug: song select's carousel holds DETACHED sets, and the detach mapper strips Files, so
             // VocalsStem.FilenameIn sees nothing on them. The recorded scalar is what carries presence
@@ -73,7 +73,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             set.RecordLocalFileManifest();
             set.RecordOnlineFileManifest(SetFileManifest.VOCALS_STEM);
 
-            // Emulate the detach: the copy carries the scalar but no file list.
+            // Stand in for a detached copy: the scalar but no file list. That the real detach carries the
+            // scalar is StemUpdateRoundTripTest's to check (AStemLandsAndTheOfferClearsAndStaysCleared).
             var detached = new BeatmapSetInfo { OnlineFileManifest = SetFileManifest.VOCALS_STEM, LocalFileManifest = set.LocalFileManifest };
             detached.Beatmaps.Add(new BeatmapInfo { MD5Hash = md5, OnlineMD5Hash = md5, OnlineID = 11, BeatmapSet = detached });
 
@@ -125,6 +126,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var set = beatmap.BeatmapSet!;
             beatmap.Status = BeatmapOnlineStatus.LocallyModified;
             beatmap.LastOnlineUpdate = v2;
+            // The local copy holds the stem, so nothing but the MD5 arm can raise the set's offer below.
+            set.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = "stem" }, VocalsStem.OGG_FILENAME));
+            set.RecordLocalFileManifest();
             set.RecordOnlineFileManifest(SetFileManifest.VOCALS_STEM);
 
             Assert.Multiple(() =>
@@ -165,6 +169,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 lookup.Update(set, preferOnlineFetch: true);
 
             Assert.That(set.OnlineFileManifest, Is.EqualTo(SetFileManifest.VOCALS_STEM), "no answer must leave the manifest where it was");
+
+            // And a source that answers that it knows no such map.
+            using (var lookup = new BeatmapUpdaterMetadataLookup(new NotFoundSource(), new FixedSource(null)))
+                lookup.Update(set, preferOnlineFetch: true);
+
+            Assert.That(set.OnlineFileManifest, Is.EqualTo(SetFileManifest.VOCALS_STEM), "nor must a not-found answer");
         }
 
         // ---- a stem-only cut, seen by lookups alone ----
@@ -319,6 +329,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             lookup.Update(set, preferOnlineFetch: true);
 
             Assert.That(set.Beatmaps.Single().OnlineID, Is.EqualTo(11), "the lookup must have matched for the test to mean anything");
+        }
+
+        /// <summary>A metadata source that answers every lookup with "not found".</summary>
+        private class NotFoundSource : IOnlineBeatmapMetadataSource
+        {
+            public bool Available => true;
+
+            public bool TryLookup(BeatmapInfo beatmapInfo, out OnlineBeatmapMetadata? onlineMetadata)
+            {
+                onlineMetadata = null;
+                return true;
+            }
+
+            public void Dispose()
+            {
+            }
         }
 
         /// <summary>A metadata source that answers every lookup with one fixed result, or is unavailable when it has none.</summary>

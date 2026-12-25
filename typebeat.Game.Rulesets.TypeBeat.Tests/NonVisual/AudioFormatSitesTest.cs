@@ -90,11 +90,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 foreach (string? message in formatMessages)
                 {
                     Assert.That(message, Does.Contain(m4aProblem));
+                    Assert.That(message, Does.Not.Contain("platform").IgnoreCase.And.Not.Contain("Linux").IgnoreCase);
                 }
 
                 foreach (string? message in notAudioMessages)
                 {
                     Assert.That(message, Does.Contain(problemOf(File.ReadAllBytes(text))));
+                    Assert.That(message, Does.Not.Contain("platform").IgnoreCase.And.Not.Contain("Linux").IgnoreCase);
                 }
             });
         }
