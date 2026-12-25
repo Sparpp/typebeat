@@ -7,9 +7,11 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -98,6 +100,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EquivalentTo(new[] { first_id, second_id }));
             AddUntilStep("and the screen can be left", () => screen.BackButtonVisibility.Value);
             AddAssert("in the set they were uploaded in", () => realm.Run(r => r.Find<BeatmapInfo>(ids[0])!.BeatmapSet!.OnlineID), () => Is.EqualTo(set_id));
+
+            AddUntilStep("the upload is shown as done, the last step as failed", () => screen.ChildrenOfType<SubmissionStageProgress>().OrderBy(s => s.StageIndex)
+                                                                                            .Select(s => s.ChildrenOfType<SpriteIcon>().Single().Icon),
+                () => Is.EqualTo(new[] { FontAwesome.Solid.CheckCircle, FontAwesome.Solid.CheckCircle, FontAwesome.Solid.CheckCircle, FontAwesome.Solid.ExclamationCircle }));
+            AddAssert("without a text", () => screen.ChildrenOfType<SubmissionStageProgress>().Single(s => s.StageIndex == 3)
+                                                    .ChildrenOfType<OsuTextFlowContainer>().Single().ChildrenOfType<SpriteText>(), () => Is.Empty);
 
             AddStep("clean up", () =>
             {
