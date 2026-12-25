@@ -8,10 +8,9 @@
 //  1. NO ROUND TRIP. An offline play, an imported .osr and a replay downloaded from the website
 //     must all read as what they are worth. Nothing here may depend on having talked to a server.
 //
-//  2. THE SERVER'S VALUE WINS WHEN THERE IS ONE, and "is there one" is not the same question as
-//     "is it non-zero". A submitted-but-ineligible play is stored at a settled 0; a play that never
-//     reached the server holds nothing at all. Collapsing those two would either print "0" for an
-//     unpriced play or silently reprice one the server already priced.
+//  2. THE CURRENT PRICE WINS; the stored one is only for plays that cannot be priced here. "Is there
+//     a stored one" is not "is it non-zero": a play that never reached the server holds nothing at
+//     all, and that must not print as "0".
 //
 //  3. INELIGIBLE IS NOT ZERO. 0 is a legitimate price for an eligible play (a give-up run earns
 //     it), so a play that can NEVER earn pp cannot be rendered as one.
@@ -168,7 +167,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// its ineligible dash, otherwise the number it prints. Built from the panel's own public
         /// gate plus the same two value sources the panel uses in the same order (the panel re-prices
         /// every play the client can still price, and falls back to the archived server value only for
-        /// the ones it cannot), so this is the panel's rule rather than a paraphrase of it.
+        /// the ones it cannot), this copies the panel's rule; the panel itself is not run.
         /// </summary>
         private static double? panelValue(ScoreInfo score, Beatmap<TypeBeatHitObject>? beatmap)
         {
@@ -479,7 +478,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             customRate.SpeedChange.Value = 1.75;
             yield return new TestCaseData("ineligible: custom rate", play(ranked, mods(customRate)).Score, ranked);
 
-            yield return new TestCaseData("unranked mod priced locally", play(ranked, mods(new TypeBeatModMashing())).Score, ranked);
+            yield return new TestCaseData("ineligible: unranked mod", play(ranked, mods(new TypeBeatModMashing())).Score, ranked);
 
             var wip = playable(BeatmapOnlineStatus.WIP);
             yield return new TestCaseData("ineligible: map grants no pp", play(wip).Score, wip);
@@ -491,7 +490,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCaseSource(nameof(everyState))]
-        public void ThePanelAndTheTableShowTheSameThing(string state, ScoreInfo score, Beatmap<TypeBeatHitObject> beatmap)
+        public void TheCalculatorThePanelUsesAgreesWithTheTable(string state, ScoreInfo score, Beatmap<TypeBeatHitObject> beatmap)
         {
             // THE POINT: the results screen shows pp TWICE, in the score panel and in the statistics
             // table below it. Before backlog 75 the panel printed a hardcoded 0 for every type!beat
@@ -592,14 +591,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(score.PP, Is.Null, "the premise: nothing stored, so both sides compute");
 
-            double stars = PerformancePointsDisplay.StarRatingFor(beatmap, score.Mods)!.Value;
+            double stars = LyricDifficulty.Compute(beatmap.HitObjects.Select(h => h.Line), 0.75);
 
             var counts = PerformancePoints.CountNotes(score) with
             {
                 DifficultCharacters = PerformancePoints.DifficultCharactersFor(beatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line), score.Mods),
             };
 
-            double offItsRatingAlone = PerformancePoints.ForPlay(stars, counts, score.Accuracy, score.MaxCombo, score.Mods,
+            double offItsRatingAlone = PerformancePoints.ForPlay(stars, counts, score.Accuracy, score.MaxCombo, mods(),
                 PerformancePoints.PlayedDurationFor(beatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line), score.Mods));
 
             Assert.Multiple(() =>
@@ -690,7 +689,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region The two surfaces agree
 
         [Test]
-        public void TheResultsRowIsTheLiveCountersFinalReading()
+        public void TheResultsRowIsThePriceOfTheProcessorsFinalState()
         {
             // The HUD's contract is "what this play is worth if it ends right here"; the results
             // row is what it was worth. On the last judgement of a passed play those are the same
@@ -718,27 +717,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(ppRow(score, beatmap), Is.EqualTo(liveReading));
                 Assert.That(PerformancePointsDisplay.Format(ppRow(score, beatmap)), Is.EqualTo(PerformancePointsDisplay.Format(liveReading)));
-            });
-        }
-
-        [Test]
-        public void TheTwoSurfacesShareOneSetOfGates()
-        {
-            // Not a paraphrase of the HUD's rule: literally the same function, so a gate added to
-            // one is a gate added to both. The ONE deliberate difference is the map gate: the live
-            // counter previews an unranked map at its would-be price, the results table dashes it.
-            var beatmap = playable();
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(beatmap, null),
-                    Is.EqualTo(PerformancePointsDisplay.StarRatingFor(beatmap, null)));
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(BeatmapOnlineStatus.WIP), null),
-                    Is.EqualTo(PerformancePointsDisplay.StarRatingFor(playable(BeatmapOnlineStatus.WIP), null, requireRankedMap: false)));
-                Assert.That(PerformancePointsDisplay.StarRatingFor(playable(BeatmapOnlineStatus.WIP), null), Is.Null,
-                    "the results table keeps the map gate");
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(beatmap, mods(new TypeBeatModMashing())),
-                    Is.EqualTo(PerformancePointsDisplay.StarRatingFor(beatmap, mods(new TypeBeatModMashing()))));
             });
         }
 

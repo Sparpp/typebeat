@@ -93,6 +93,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             typing.ProcessKey('b', 1500);
 
             typing.Update(1500);
+            Assert.AreEqual(0, typing.NextUnsealedLineIndex, "a fully typed earlier line is not sealed early");
+
+            typing.Update(5000);
+            Assert.AreEqual(1, typing.NextUnsealedLineIndex, "and it seals on its deadline");
             Assert.IsFalse(typing.IsFinished, "the final line is still ahead");
         }
 

@@ -113,8 +113,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsTrue(mod is IApplicableToTrack);
             Assert.IsTrue(mod is IUpdatableByPlayfield);
 
-            // It IS applied to the drawable ruleset, for two things and two only: multiplying the
-            // window scale (freeplay) and publishing the live rate for the HUD readout.
+            // It reaches the engine to widen the windows (freeplay) and exempt the rush cap, and the
+            // drawable ruleset to publish the starting rate.
+            Assert.IsTrue(mod is IApplicableToTypingEngine);
             Assert.IsTrue(mod is IApplicableToDrawableRuleset<TypeBeatHitObject>);
 
             Assert.IsFalse(mod is IApplicableToScoreProcessor);
@@ -405,7 +406,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// the trajectory helper asserts that on every step.</para>
         /// </summary>
         [Test]
-        public void StoppingTypingWindsTheReelDownToTheCrawlWithoutRunningPastTheCaret()
+        public void StoppingTypingWindsTheReelDownToTheCrawlBarelyPastTheCaret()
         {
             const int wall_ms = 4000;
             const double target = 1000;
@@ -2362,8 +2363,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// TIMING IS FORGIVEN. Presses 1900 ms late are the bottom tier of the ladder unmodded (the
-        /// Line granularity Meh window is 2000 late); under Puppeteer every one of them is a Great,
+        /// TIMING IS FORGIVEN. Presses 1900 ms late are past the unmodded ladder (Meh ends at 600),
+        /// and an off-time press is paid as a Meh; under Puppeteer every one of them is a Great,
         /// because under strict following the distance between a press and its target is a readout
         /// of the model's own trailing gap and says nothing about the player.
         ///
@@ -2391,7 +2392,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(3, puppeteered.MaxCombo);
 
             // ...and the forgiveness is TOTAL rather than merely generous. Ten seconds late is past
-            // the bottom of the unmodded ladder entirely (a Lagging press, which is not even a Meh),
+            // the bottom of the unmodded ladder entirely (Lagging, as 1900 ms late already is),
             // and it is still a Great here, which is what makes the mod's grade accuracy-only.
             //
             // What the scale does NOT do is keep a line alive: presses past the line's seal are

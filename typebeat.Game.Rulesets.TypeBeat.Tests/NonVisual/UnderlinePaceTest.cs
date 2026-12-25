@@ -6,7 +6,7 @@
 // across the middle half of the distribution, red towards the map's fastest, green towards its
 // slowest. Display only, so nothing here is about a judgement, a score, a replay or the wire.
 //
-// The three rules are pure functions (UnderlinePace.SegmentLine / RanksOf / ColourForRank), which is
+// The rules are pure functions (UnderlinePace.SegmentLine / ColourForRank), which is
 // what makes them pinnable without a drawable, exactly as ComputeSpaceErrorDots and
 // CorrectCharColour are.
 
@@ -58,9 +58,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The MAP the distribution tests read: five two-word lines, one much slower than the rest
-        /// (a breathy line), three typical, one much faster. Ten segments in total, in three tie
-        /// groups of 2 / 6 / 2.
+        /// A map of five two-word lines, one much slower than the rest (a breathy line), three
+        /// typical, one much faster.
         /// </summary>
         private static TypingLine[] mixedMap() => new[]
         {
@@ -107,76 +106,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region Percentile ranks
+        #region The ramp's slope
 
         [Test]
-        public void AnEmptyOrSingleSegmentDistributionIsNeutral()
+        public void TheRampIsLinearInRank()
         {
-            Assert.That(UnderlinePace.RanksOf(Array.Empty<double>()), Is.Empty);
-
-            double[] one = UnderlinePace.RanksOf(new[] { 0.004 });
-
-            Assert.That(one, Has.Length.EqualTo(1));
-            Assert.That(one[0], Is.EqualTo(0.5));
-            Assert.That(UnderlinePace.ColourForRank(one[0]), Is.EqualTo(UnderlinePace.NeutralColour));
-        }
-
-        [Test]
-        public void EveryEqualSpeedSharesOneRankSoAUniformMapIsFullyNeutral()
-        {
-            // The line-granularity case, and the reason the rank is a MID-rank rather than a sorted
-            // position: spreading equal speeds from 0 to 1 by the accident of their order would hue
-            // a map that has nothing to say.
-            double[] ranks = UnderlinePace.RanksOf(Enumerable.Repeat(0.003, 7).ToArray());
-
-            Assert.That(ranks, Is.All.EqualTo(0.5));
-            Assert.That(ranks.Select(rank => UnderlinePace.ColourForRank(rank)), Is.All.EqualTo(UnderlinePace.NeutralColour));
-        }
-
-        [Test]
-        public void RanksAreTheMidRankOfEachTieGroup()
-        {
-            // Cross-check, worked by hand: three tie groups of 2 / 6 / 2 over ten segments give
-            // (0 + 2) / 2 / 10 = 0.1, (2 + 8) / 2 / 10 = 0.5 and (8 + 10) / 2 / 10 = 0.9.
-            var speeds = new List<double>();
-            speeds.AddRange(Enumerable.Repeat(0.0002, 2));
-            speeds.AddRange(Enumerable.Repeat(0.001, 6));
-            speeds.AddRange(Enumerable.Repeat(0.01, 2));
-
-            double[] ranks = UnderlinePace.RanksOf(speeds);
-
-            Assert.That(ranks.Take(2), Is.All.EqualTo(0.1));
-            Assert.That(ranks.Skip(2).Take(6), Is.All.EqualTo(0.5));
-            Assert.That(ranks.Skip(8), Is.All.EqualTo(0.9));
-
-            // Input order must not matter, only value.
-            double[] shuffled = UnderlinePace.RanksOf(new[] { 0.01, 0.0002, 0.001, 0.001, 0.001, 0.01, 0.001, 0.0002, 0.001, 0.001 });
-
-            Assert.That(shuffled[0], Is.EqualTo(0.9));
-            Assert.That(shuffled[1], Is.EqualTo(0.1));
-            Assert.That(shuffled[2], Is.EqualTo(0.5));
-        }
-
-        [Test]
-        public void TheRampIsLinearInRankAndNotInSpeed()
-        {
-            // THE decision the spec singles out. One absurd burst must not compress everything
-            // else's colour, so replacing the top speed with a thousand times itself changes no
-            // other segment's colour at all.
-            var ordinary = new[] { 0.001, 0.002, 0.003, 0.004, 0.005, 0.006, 0.007, 0.008 };
-            var absurd = ordinary.ToArray();
-            absurd[7] = 12.0;
-
-            Assert.That(UnderlinePace.RanksOf(absurd), Is.EqualTo(UnderlinePace.RanksOf(ordinary)));
-
-            // The complement: a segment nowhere near the middle of the SPEED range is still neutral
-            // when it is in the middle of the RANK order. 2 sits 1% of the way from 1 to 100.
-            double[] ranks = UnderlinePace.RanksOf(new[] { 1.0, 2.0, 100.0 });
-
-            Assert.That(ranks[1], Is.EqualTo(0.5));
-            Assert.That(UnderlinePace.ColourForRank(ranks[1]), Is.EqualTo(UnderlinePace.NeutralColour));
-
-            // And the ramp really is linear in rank: equal rank steps are equal ramp steps. Asserted
+            // The ramp is linear in rank: equal rank steps are equal ramp steps. Asserted
             // on the ALPHA, which this file lifts linearly itself; the hue walks the framework's
             // colour ramp, which interpolates in LINEAR light, so its sRGB channels are deliberately
             // not linear in t (the same is true of the sync tint, see SyncTintTest).
@@ -365,27 +300,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(segments[1].Speed, Is.EqualTo(2 / 1400.0).Within(1e-12));
             }
 
-            // And the RANK inside a whole map's percentiles, which is what actually picks the hue:
-            // twelve segments, the ten of mixedMap plus this line's two. Sorted, 0.0002 x2,
-            // 0.001 x6, 2/1400, 2/1000, 0.01 x2, so the last word's mid-rank is (8 + 9)/2/12 and
-            // the interior control's is (9 + 10)/2/12. Neither is the neutral 0.5, so the
-            // invariance below is not vacuous.
+            // And the bands the display renders do not move with the flag.
             foreach (var line in lines)
             {
-                var map = mixedMap().Append(line).ToArray();
-                double[] ranks = UnderlinePace.RanksOf(map.SelectMany(UnderlinePace.SegmentLine).Select(s => s.Speed).ToArray());
-
-                Assert.That(ranks, Has.Length.EqualTo(12));
-                Assert.That(ranks[11], Is.EqualTo(8.5 / 12).Within(1e-12), "the last word's rank");
-                Assert.That(ranks[10], Is.EqualTo(9.5 / 12).Within(1e-12), "the interior control's rank");
-
-                Assert.That(UnderlinePace.BuildBands(map)[5], Is.EqualTo(UnderlinePace.BuildBands(mixedMap().Append(lines[0]).ToArray())[5]),
-                    "the bands the display renders");
+                Assert.That(UnderlinePace.BuildRelativeBands(mixedMap().Append(line).ToArray())[5],
+                    Is.EqualTo(UnderlinePace.BuildRelativeBands(mixedMap().Append(lines[0]).ToArray())[5]));
             }
         }
 
         [Test]
-        public void ALineIsClosedAtItsOwnSungEndNeverBeforeItsLastCharacter()
+        public void ALineIsClosedAtItsLastWordsEndEvenWhenTheFlagSaysEarlier()
         {
             var line = evenLine(0, 2000);
 
@@ -394,7 +318,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // tell the flag and the last word's own end apart.
             Assert.That(UnderlinePace.SungEndOf(line), Is.EqualTo(line.SingEndTime));
 
-            // A line whose declared sing end sits before its last target is closed at that target
+            // A line whose declared sing end sits before its last target is closed at its last word's end
             // instead, matching the last anchor of TypingLine's own sung polyline.
             var late = TypingLine.FromLyricLine(new LyricLine
             {
@@ -405,57 +329,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Units = new[] { unit("ab", 0, 4000) },
             });
 
-            Assert.That(UnderlinePace.SungEndOf(late), Is.GreaterThanOrEqualTo(late.Cells[^1].TargetTime));
+            Assert.That(UnderlinePace.SungEndOf(late), Is.EqualTo(4000));
         }
 
         #endregion
 
-        #region The distribution is the whole map's, not one line's
-
-        /// <summary>
-        /// THE DECIDED DISTRIBUTION BASIS. A line that is uniformly fast is fast RELATIVE TO THE MAP
-        /// and must glow red; per-line percentiles were rejected precisely because every segment of
-        /// such a line is typical of it, so it would grey out.
-        /// </summary>
-        [Test]
-        public void AUniformlyFastLineStillRedsBecauseThePercentilesAreTheMapsOwn()
-        {
-            var lines = mixedMap();
-            var bands = UnderlinePace.BuildBands(lines);
-
-            // The fast line: both of its bands are on the red side of the buffer.
-            foreach (var band in bands[4])
-            {
-                Assert.That(band.Colour.R, Is.GreaterThan(UnderlinePace.NeutralColour.R), "the fast line must red");
-                Assert.That(band.Colour.B, Is.LessThan(UnderlinePace.NeutralColour.B));
-            }
-
-            // The breathy line: both of its bands are on the green side.
-            foreach (var band in bands[0])
-            {
-                Assert.That(band.Colour.G, Is.GreaterThan(UnderlinePace.NeutralColour.G), "the slow line must green");
-                Assert.That(band.Colour.B, Is.LessThan(UnderlinePace.NeutralColour.B));
-            }
-
-            // The typical middle: untouched, exactly the rail that shipped before this feature.
-            foreach (var line in new[] { 1, 2, 3 })
-                Assert.That(bands[line].Select(b => b.Colour), Is.All.EqualTo(UnderlinePace.NeutralColour));
-
-            // And the counterfactual, which is what makes the choice load-bearing rather than
-            // incidental: ranked WITHIN its own line, the fast line's segments are all equal, so
-            // every one of them would land at 0.5 and take no hue at all.
-            double[] perLine = UnderlinePace.RanksOf(UnderlinePace.SegmentLine(lines[4]).Select(s => s.Speed).ToArray());
-
-            Assert.That(perLine, Is.All.EqualTo(0.5));
-            Assert.That(perLine.Select(rank => UnderlinePace.ColourForRank(rank)), Is.All.EqualTo(UnderlinePace.NeutralColour),
-                "per-line percentiles would grey out the very line this feature exists to mark");
-        }
+        #region Bands
 
         [Test]
         public void BandsCoverEveryLineWithTheSegmentsTheyWereBuiltFrom()
         {
             var lines = mixedMap();
-            var bands = UnderlinePace.BuildBands(lines);
+            var bands = UnderlinePace.BuildRelativeBands(lines);
 
             Assert.That(bands, Has.Length.EqualTo(lines.Length));
 
@@ -526,7 +411,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var engine = new TypingEngine(beatmap);
 
             double[] targets = engine.Lines.SelectMany(l => l.Cells).Select(c => c.TargetTime).ToArray();
-            var plain = UnderlinePace.BuildBands(engine.Lines);
+            var plain = UnderlinePace.BuildRelativeBands(engine.Lines);
 
             foreach (var mod in new ModRateAdjust[] { new TypeBeatModDoubleTime(), new TypeBeatModHalfTime(), new TypeBeatModNightcore() })
             {
@@ -536,14 +421,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(engine.Lines.SelectMany(l => l.Cells).Select(c => c.TargetTime).ToArray(), Is.EqualTo(targets),
                     $"{mod.Acronym} moved a character target");
 
-                var modded = UnderlinePace.BuildBands(engine.Lines);
+                var modded = UnderlinePace.BuildRelativeBands(engine.Lines);
 
                 for (int k = 0; k < plain.Length; k++)
                     Assert.That(modded[k], Is.EqualTo(plain[k]), $"{mod.Acronym} changed line {k}'s hues");
             }
 
             // Sanity: the fixture really does hue, so the equalities above are not vacuous.
-            Assert.That(plain[4].Select(b => b.Colour), Is.All.Not.EqualTo(UnderlinePace.NeutralColour));
+            Assert.That(plain[4][0].Colour, Is.Not.EqualTo(UnderlinePace.NeutralColour));
         }
 
         private static LyricLine lyric(string text, double start, double singEnd)

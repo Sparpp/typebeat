@@ -8,6 +8,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Utils;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
@@ -128,6 +129,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(mod is IApplicableToRate);
             Assert.IsFalse(mod is IApplicableFailOverride);
             Assert.IsFalse(mod is ICreateReplayData);
+            Assert.IsFalse(mod is IApplicableToTypingEngine);
+            Assert.IsFalse(mod is IApplicableToDrawableRuleset<TypeBeatHitObject>);
         }
 
         [Test]

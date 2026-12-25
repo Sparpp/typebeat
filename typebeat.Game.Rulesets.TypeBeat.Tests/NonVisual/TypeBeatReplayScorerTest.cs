@@ -528,7 +528,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <item>pre-109 the typo spent the cell's result on a Miss, and the fix could never take it
         /// back, so the play submits 12 greats, 1 miss and an A;</item>
         /// <item>since 109 the result was deferred, the fix earns the cell, and the play submits 12
-        /// greats, the corrected cell's Ok and an X. (The Ok is backlog 210: the fix is struck dead
+        /// greats, the corrected cell's Ok and an S. (The Ok is backlog 210: the fix is struck dead
         /// on target, but a corrected cell is capped at Ok, see
         /// <see cref="CorrectionCreditRule.Capped"/>. What 109 is about, the cell being EARNABLE at
         /// all, is the Miss turning into a hit; what it is worth is the later axis, and both arms
@@ -1198,7 +1198,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var frames = new List<TypeBeatReplayFrame> { TypeBeatReplayFrame.CreateConfigFrame(0, true) };
 
             // Every cell dead on target except cell 6, struck 5000 ms late: Line-granularity MehLate
-            // is 2000, so it falls off the ladder as a Lagging press.
+            // is 600, so it falls off the ladder as a Lagging press.
             for (int i = 0; i < word.Length; i++)
                 frames.Add(new TypeBeatReplayFrame(i == 6 ? targets[i] + 5000 : targets[i], word[i]));
 
@@ -1314,12 +1314,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// A run that types nothing at all: every cell seals as a miss, under either rule, and the
         /// map's own cell count is what maximum_statistics reports.
         /// </summary>
-        [Test]
-        public void AnEmptyReplayMissesEveryCell()
+        [TestCase(TypoRule.Deferred)]
+        [TestCase(TypoRule.ImmediateMiss)]
+        public void AnEmptyReplayMissesEveryCell(TypoRule rule)
         {
             var map = beatmap();
 
-            var account = score(map, replay(new List<TypeBeatReplayFrame>()), TypoRule.Deferred);
+            var account = score(map, replay(new List<TypeBeatReplayFrame>()), rule);
 
             Assert.Multiple(() =>
             {

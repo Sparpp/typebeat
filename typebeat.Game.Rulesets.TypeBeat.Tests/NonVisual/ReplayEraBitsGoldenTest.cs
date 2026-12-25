@@ -16,7 +16,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// <summary>
     /// The era bits as they travel on disk. <see cref="golden_body"/> is the .osr replay body the
     /// frame set below encodes to, captured from the encoder as it stood before the bit table
-    /// replaced the hand-written flag lists, so any change to which bit a flag rides on, to which
+    /// replaced the hand-written flag lists (second-word bits 10 to 16 were added later, from the
+    /// bit table's masks), so any change to which bit a flag rides on, to which
     /// header kind carries which word, or to what a non-header frame writes, fails here.
     /// </summary>
     [TestFixture]
@@ -31,7 +32,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             "38|0|43690|0,35|1|0|0,38|1|1|0,38|1|2|0,35|1|4|0,38|1|8|0,38|1|16|0,35|1|32|0," +
             "38|1|64|0,38|1|128|0,35|1|256|0,38|1|512|0,38|1|1023|0,35|1|341|0,38|1|682|0," +
             "38|0|129|0,35|1|2|0,38|97|0|0,38|90|0|0,35|32|0|0,38|8|0|0,38|10|0|0,35|228|0|0," +
-            "38|12354|0|0,38|65519|0|0,";
+            "38|12354|0|0,38|65519|0|0," +
+            "35|1|1024|0,38|1|2048|0,38|1|4096|0,35|1|8192|0,38|1|16384|0,38|1|32768|0,35|1|65536|0,38|1|131071|0,";
 
         [Test]
         public void TheFrameSetEncodesToTheCapturedBytes()
@@ -122,6 +124,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             frames.Add(new TypeBeatReplayFrame(0, '\u00e4'));
             frames.Add(new TypeBeatReplayFrame(0, '\u3042'));
             frames.Add(new TypeBeatReplayFrame(0, '\uffef'));
+
+            // Second-word bits 10 to 16, added after the capture, appended so the captured bytes stay as they were.
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, japaneseCharacterTiming: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, japaneseInputScoring: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, japaneseKanaInput: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, bestRetypeJudgement: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, stacksDisplacedClaims: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, holdLeadIn: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, japaneseAuthoredReadings: t));
+            frames.Add(TypeBeatReplayFrame.CreateExtendedConfigFrame(0, t, t, t, t, t, t, t, t, t, t, t, t, t, t, t, t, t));
 
             // Strictly increasing integral times with uneven gaps, so the deltas are pinned too.
             for (int i = 0; i < frames.Count; i++)

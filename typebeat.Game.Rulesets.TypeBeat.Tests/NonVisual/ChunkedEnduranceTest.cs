@@ -37,8 +37,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// The axis is actually WIRED: <c>LyricDifficulty.ComputeDetail</c> reads the chunked arm's
         /// own figure, by default and by name, and its Target WPM is the scan the pace figures read.
-        /// The map is nonsense text so the shipped index cannot score it, which is the state the
-        /// fixture's own snapshot is in - so the two paths are directly comparable.
         /// </summary>
         [Test]
         public void TheChunkedAxisIsWhatTheAxisSwitchSelects()
@@ -189,20 +187,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A PLAIN PLAY IS THE LIVE PATH, and this pins it. The grid and the merge are frozen against
-        /// the non-rate mods (Literate and the judgement arms) so those cannot reshape a map's runs;
-        /// that machinery must be INERT for a play carrying neither, or every published figure moves
-        /// with it. That is not hypothetical: the port's first cut read the grid off the character
-        /// mass for EVERY play, which left every plain rating off the live value (checked 2026-09-19
-        /// against the live server's stored ratings for six real beatmap sets: 9 of 10 difficulties
-        /// bit-identical after the gate, and none of them before it).
-        ///
-        /// <para>The fixture has enough material, and enough typability behind it, for the strain's
-        /// grid and the character mass's grid to land on different words, which is the whole of the
-        /// regression this catches.</para>
+        /// The shipped (overlapping) profile's reading of one fixed map, with and without typability. This
+        /// profile never lays out the chunk grid or merges runs, so nothing here reads that other layout.
         /// </summary>
         [Test]
-        public void APlainPlayKeepsTheShippedGridAndRuns()
+        public void APlainPlaysRatingOnTheShippedProfileIsPinned()
         {
             var lines = new List<LyricLine>();
 

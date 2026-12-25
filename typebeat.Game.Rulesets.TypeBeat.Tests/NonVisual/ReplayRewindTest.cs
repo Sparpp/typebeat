@@ -329,11 +329,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// judgements would be dropped for the cells before the seek target and double-counted, via
         /// the hand-mirrored mistype counter, for the ones after it.
         /// </summary>
-        [Test]
-        public void ARebuildIsSilentApartFromOneRewound()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ARebuildIsSilentApartFromOneRewound(bool allowWrongInput)
         {
             var map = beatmap();
             var replay = run(map);
+            // Strict input is the only way the run raises WrongKeyRejected.
+            replay.Frames.OfType<TypeBeatReplayFrame>().First(f => f.IsConfig).AllowWrongInput = allowWrongInput;
 
             var engine = new TypingEngine(map);
             playTo(engine, replay, past_the_end);
@@ -355,7 +358,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.TypoErased += () => announced++;
             engine.Rewound += () => rewound++;
 
-            ReplayEngineFeed.RebuildTo(engine, replay.Frames, 6000);
+            // Past the end, so the walk crosses the finish too.
+            ReplayEngineFeed.RebuildTo(engine, replay.Frames, past_the_end);
 
             Assert.That(announced, Is.Zero, "the rebuild must not re-announce the run it walked back over");
             Assert.That(rewound, Is.EqualTo(1));
@@ -473,7 +477,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.ComboRestored += _ => announced++;
             engine.Rewound += () => rewound++;
 
-            ReplayEngineFeed.RebuildTo(engine, replay.Frames, 6000);
+            // Past the end, so the walk crosses the seal that raises AbandonSealed too.
+            ReplayEngineFeed.RebuildTo(engine, replay.Frames, past_the_end);
 
             Assert.That(announced, Is.Zero, "the rebuild must not re-announce the skips it walked back over");
             Assert.That(rewound, Is.EqualTo(1));
@@ -508,7 +513,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// A rebuild re-judges the SAME run, so everything describing how the run is judged survives
-        /// it: the mod flags, the window scale and the two era rules. Only progress is wiped. (The
+        /// it: the mod flags, the window scale and the era rules. Only progress is wiped. (The
         /// replay CONFIG bits are excluded on purpose: the header frame re-feeds them, which is
         /// itself the pin that a rebuild replays from the true beginning.)
         ///
@@ -535,6 +540,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 ComboRestore = ComboRestoreRule.Never,
                 SpaceTiming = SpaceTimingRule.Timed,
                 WordSkip = WordSkipRule.ImmediateMiss,
+                ComboClaim = ComboClaimRule.LatestBreakWins,
+                OffTime = OffTimeRule.BreaksCombo,
+                CorrectionCredit = CorrectionCreditRule.Full,
+                SkipSpaceCredit = SkipSpaceCreditRule.AStreakLikeAnyOther,
             };
 
             playTo(engine, replay, past_the_end);
@@ -548,6 +557,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(engine.ComboRestore, Is.EqualTo(ComboRestoreRule.Never));
             Assert.That(engine.SpaceTiming, Is.EqualTo(SpaceTimingRule.Timed));
             Assert.That(engine.WordSkip, Is.EqualTo(WordSkipRule.ImmediateMiss));
+            Assert.That(engine.ComboClaim, Is.EqualTo(ComboClaimRule.LatestBreakWins));
+            Assert.That(engine.OffTime, Is.EqualTo(OffTimeRule.BreaksCombo));
+            Assert.That(engine.CorrectionCredit, Is.EqualTo(CorrectionCreditRule.Full));
+            Assert.That(engine.SkipSpaceCredit, Is.EqualTo(SkipSpaceCreditRule.AStreakLikeAnyOther));
         }
 
         /// <summary>

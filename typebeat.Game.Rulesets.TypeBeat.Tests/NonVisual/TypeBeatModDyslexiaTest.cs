@@ -63,7 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// "cat dog" on one line, each word sung over a 300 ms window so a whole word can be typed
-        /// inside one Great tolerance (250 early / 400 late at Line granularity) and every press
+        /// inside one Great tolerance (150 either side) and every press
         /// below still classifies the same way whichever cell it lands on.
         ///
         /// <para>Cells: 0 c = 1000, 1 a = 1100, 2 t = 1200, 3 ' ' = 1300 (the first unit's EndTime),
@@ -199,12 +199,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ItsOnlyEffectIsSettingTheEngineFlag()
         {
-            var mod = new TypeBeatModDyslexia();
+            IApplicableToTypingEngine mod = new TypeBeatModDyslexia();
 
-            Assert.IsTrue(mod is IApplicableToTypingEngine);
+            var engine = new TypingEngine(catDog());
 
-            Assert.IsFalse(new TypingEngine(catDog()).AnyOrderWithinWord,
+            Assert.IsFalse(engine.AnyOrderWithinWord,
                 "the engine default is one character at a time, which is what every stored run was played on");
+
+            mod.ApplyToEngine(engine);
+
+            Assert.IsTrue(engine.AnyOrderWithinWord);
+
+            var bare = new TypingEngine(catDog());
+
+            foreach (var property in typeof(TypingEngine).GetProperties().Where(p => p.SetMethod?.IsPublic == true && p.Name != nameof(TypingEngine.AnyOrderWithinWord)))
+                Assert.AreEqual(property.GetValue(bare), property.GetValue(engine), property.Name);
         }
 
         #endregion
