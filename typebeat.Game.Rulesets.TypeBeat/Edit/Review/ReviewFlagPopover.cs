@@ -24,6 +24,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -281,7 +282,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     detailTexts[ReviewDetailInput.Split] = count.ToString(CultureInfo.InvariantCulture);
 
                 if (draft.TargetSplit != null)
-                    detailTexts[ReviewDetailInput.Split] = draft.TargetSplit;
+                    detailTexts[ReviewDetailInput.Split] = LyricEscapes.Escape(draft.TargetSplit);
 
                 if (draft.Text != null)
                 {
@@ -311,7 +312,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             if (scope == ReviewFlagScope.Word)
             {
-                currentSplitText = currentSplit(place, draft?.Key ?? 0);
+                currentSplitText = LyricEscapes.Escape(currentSplit(place, draft?.Key ?? 0));
                 detailTexts.TryAdd(ReviewDetailInput.Split, currentSplitText);
             }
 
@@ -514,7 +515,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                         if (int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
                             flag.TargetCount = count;
                         else
-                            flag.TargetSplit = typed;
+                            flag.TargetSplit = LyricEscapes.Parse(typed);
                         break;
 
                     case ReviewDetailInput.Text:
@@ -785,7 +786,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 case ReviewDetailInput.Split:
                     if (copied.TargetSplit != null)
-                        return place.WordText != null && ReviewFlagDetail.IsSplitOf(copied.TargetSplit, place.WordText) ? copied.TargetSplit : null;
+                        return place.WordText != null && ReviewFlagDetail.IsSplitOf(copied.TargetSplit, place.WordText) ? LyricEscapes.Escape(copied.TargetSplit) : null;
 
                     return copied.TargetCount?.ToString(CultureInfo.InvariantCulture);
 

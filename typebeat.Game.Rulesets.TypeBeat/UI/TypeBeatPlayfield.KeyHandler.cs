@@ -138,6 +138,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private readonly DrawableTypeBeatRuleset? drawableRuleset;
             private readonly TypeBeatPlayfield playfield;
 
+            /// <summary>Whether '&amp;', '=', '|' and '\' are typed: only under Literate, on a map that escapes one of them.</summary>
+            private readonly bool typesEscaped;
+
             // Cached by Player (via GameplayClockContainer / FrameStabilityContainer); absent in bare
             // drawable-ruleset test scenes, where there is no rate mod to report anyway.
             [Resolved]
@@ -151,6 +154,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 this.engine = engine;
                 this.drawableRuleset = drawableRuleset;
                 this.playfield = playfield;
+                typesEscaped = engine.Literate && engine.Lines.Any(l => TextInputFold.HasEscapedKey(l.Source.RawText));
                 RelativeSizeAxes = Axes.Both;
             }
 
@@ -1106,7 +1110,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
-                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate)).ToArray();
+                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped)).ToArray();
 
                 // On-screen keys go down before any of them has typed, so one can only end the hold of
                 // another here.
@@ -1255,7 +1259,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private bool typesOnLayout(Key key)
                 => keyNames?.GetReadableString(new KeyCombination(KeyCombination.FromKey(key))) is { Length: 1 } name
-                    ? TextInputFold.Fold(name, engine.Literate).Any()
+                    ? TextInputFold.Fold(name, engine.Literate, typesEscaped).Any()
                     : key is >= Key.A and <= Key.Z;
 
             /// <summary>

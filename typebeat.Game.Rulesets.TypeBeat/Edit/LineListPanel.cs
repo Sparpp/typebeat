@@ -323,8 +323,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// with every <see cref="Typeability.SPLIT_MARKER"/> removed, i.e. the words as gameplay
         /// spells them. The same string instance when there is no pipe to remove.
         /// </summary>
-        public static string RestTextOf(string pipeText) =>
-            pipeText.IndexOf(Typeability.SPLIT_MARKER) < 0 ? pipeText : pipeText.Replace(Typeability.SPLIT_MARKER.ToString(), string.Empty);
+        public static string RestTextOf(string pipeText)
+        {
+            string mask = LyricEscapes.Mask(pipeText); // an escaped bar is no pipe
+            return mask.IndexOf(Typeability.SPLIT_MARKER) < 0 ? pipeText : string.Concat(pipeText.Where((_, i) => mask[i] != Typeability.SPLIT_MARKER));
+        }
 
         /// <summary>
         /// The REST text's gaps that carry a syllable mark: for each pipe of
@@ -335,6 +338,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         public static int[] RestGapsOf(string pipeText)
         {
+            pipeText = LyricEscapes.Mask(pipeText);
             int pipes = 0;
 
             foreach (char c in pipeText)
@@ -377,6 +381,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (restCaret <= 0)
                 return 0;
 
+            pipeText = LyricEscapes.Mask(pipeText);
             bool[] marks = HoldTickMarkers.MarkMask(pipeText);
             int plain = 0;
 
@@ -964,6 +969,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (original == null)
                     return string.Empty;
 
+                original = LyricEscapes.Escape(original);
                 int unromanised = line.UnromanisedWords.Count;
 
                 return unromanised == 0
@@ -1032,8 +1038,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// framework records it as the last committed text), and the row's commit compares
             /// against the pipe form, so a focus gain alone never edits the line.</para>
             /// </summary>
-            private partial class LineTextBox : OriginalLyricTextBox
+            private partial class LineTextBox : OriginalLyricTextBox, IHasTooltip
             {
+                public LocalisableString TooltipText => @"Type \ before & = | * ( ) [ ] or \ to use it as a plain character.";
+
                 /// <summary>The line's committed pipe-form text, the value an in-progress edit reverts to.</summary>
                 public Func<string> CommittedText { get; init; } = () => string.Empty;
 
@@ -1165,6 +1173,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 public bool[][] HeldChars = Array.Empty<bool[]>();
 
                 private bool[] holdMarks = Array.Empty<bool>();
+                private string textMask = string.Empty;
                 private string? holdMarksText;
 
                 private void applyRestMarkerAlpha()
@@ -1181,10 +1190,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         updateMatchBoxes();
 
                     // Colour held letters and their hold marks ('=' and its tick stars).
-                    // The mark mask is re-read only when the text changes.
+                    // The masks are re-read only when the text changes.
                     if (!ReferenceEquals(holdMarksText, Text))
                     {
                         holdMarks = HoldTickMarkers.MarkMask(Text);
+                        textMask = LyricEscapes.Mask(Text);
                         holdMarksText = Text;
                     }
 
@@ -1192,11 +1202,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     int charInWord = 0;
                     var glyphs = TextFlow.Children;
 
-                    for (int i = 0; i < glyphs.Count && i < Text.Length; i++)
+                    for (int i = 0; i < glyphs.Count && i < textMask.Length; i++)
                     {
                         bool held = false;
 
-                        char ch = Text[i];
+                        char ch = textMask[i];
 
                         if (ch == ' ')
                         {
@@ -1208,7 +1218,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         else if (ch != Typeability.SPLIT_MARKER)
                         {
                             held = word < HeldChars.Length && charInWord < HeldChars[word].Length && HeldChars[word][charInWord];
-                            charInWord++;
+
+                            if (ch != '\0') // an escape's backslash goes with its mark
+                                charInWord++;
                         }
 
                         ColourInfo glyphColour = held ? TypeBeatStyle.HoldChar : Color4.White;

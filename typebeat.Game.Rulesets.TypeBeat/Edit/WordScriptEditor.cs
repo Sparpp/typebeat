@@ -192,8 +192,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 int column = i;
 
                 var unit = slots[i].UnitIndex is int index ? hitObject.Line.Units[index] : null;
-                columns.Add(new ScriptColumn(unit?.Original == null ? slots[i].Original ?? string.Empty : OriginalLyricSubdivisions.PipeText(unit, language, true), "original",
-                    unit == null ? slots[i].Text : OriginalLyricSubdivisions.PipeText(unit, language, false), slots[i].Unromanised,
+                columns.Add(new ScriptColumn(LyricEscapes.Escape(unit?.Original == null ? slots[i].Original ?? string.Empty : OriginalLyricSubdivisions.PipeText(unit, language, true)), "original",
+                    LyricEscapes.Escape(unit == null ? slots[i].Text : OriginalLyricSubdivisions.PipeText(unit, language, false)), slots[i].Unromanised,
                     upper => setOriginal(column, upper),
                     lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slotOf[column], lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
             }

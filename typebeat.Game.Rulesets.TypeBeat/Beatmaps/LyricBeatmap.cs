@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
@@ -110,8 +111,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// </summary>
         public const char WORD_BREAK = '-';
 
-        /// <summary>A mark from the supported <see cref="PUNCTUATION"/> set.</summary>
-        public static bool IsPunctuation(char c) => PUNCTUATION.IndexOf(c) >= 0;
+        /// <summary>A mark from the supported <see cref="PUNCTUATION"/> set, or a stand-in.</summary>
+        public static bool IsPunctuation(char c) => PUNCTUATION.IndexOf(c) >= 0 || IsStandIn(c);
+
+        /// <summary>The marks a backslash makes plain (see <see cref="LyricEscapes"/>).</summary>
+        public const string ESCAPABLE = "&=|*()[]\\";
+
+        // A plain mark is stored as a private character, so no marker code ever sees it.
+        private const int stand_in_base = 0xE000;
+
+        public static bool IsStandIn(char c) => c >= stand_in_base && ESCAPABLE.IndexOf((char)(c - stand_in_base)) >= 0;
+
+        public static char ToStandIn(char mark) => (char)(stand_in_base + mark);
+
+        /// <summary>The mark a stand-in stands for; any other character unchanged.</summary>
+        public static char ToPlain(char c) => IsStandIn(c) ? (char)(c - stand_in_base) : c;
+
+        public static string ToPlain(string text) => text.Any(IsStandIn) ? string.Concat(text.Select(ToPlain)) : text;
+
+        /// <summary>An escaped mark and the same mark plain are one key; a freestyle slot is only itself.</summary>
+        public static bool IsSameKey(char a, char b) => ToPlain(a) == ToPlain(b) && IsFreestyle(a) == IsFreestyle(b);
 
         /// <summary>
         /// A character that occupies a TYPEABLE CELL: a normal typeable char, or a freestyle slot.
@@ -432,7 +451,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// line any map written before punctuation existed holds, so the default path cannot have
         /// moved under them. A run that DOES contain a hyphen collapses to exactly one space
         /// ("a - b" is "a b", not "a  b"), and to none at all at either end of the line ("-a-" is
-        /// "a"), where it would separate nothing.</para>
+        /// "a"), where it would separate nothing. A deleted stand-in in or just before a run collapses
+        /// it the same way ("rock \&amp; roll" is "rock roll").</para>
         ///
         /// <para>A collapsed run reports the index of its FIRST space-producing char, so the space
         /// cell inherits the earliest of the candidate timing slots: for a bare "bad-cat" that is
@@ -457,12 +477,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 return;
 
             bool wroteAny = false;
+            bool droppedStandIn = false; // since the last character written
             int i = 0;
 
             while (i < raw.Length)
             {
                 if (defaultChar(raw[i]) is not char c)
                 {
+                    droppedStandIn |= IsStandIn(raw[i]);
                     i++;
                     continue;
                 }
@@ -472,13 +494,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     text.Append(c);
                     sourceIndices?.Add(i);
                     wroteAny = true;
+                    droppedStandIn = false;
                     i++;
                     continue;
                 }
 
-                // Measure the space run: where it ends, whether a hyphen is in it, and the index of
-                // its first space-producing char.
-                bool hasBreak = false;
+                // Measure the space run: where it ends, whether a hyphen or deleted stand-in breaks it,
+                // and the index of its first space-producing char.
+                bool hasBreak = droppedStandIn;
                 int firstSpace = -1;
                 int end = i;
 
@@ -486,6 +509,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 {
                     if (defaultChar(raw[end]) is not char d)
                     {
+                        hasBreak |= IsStandIn(raw[end]);
                         end++; // a deleted mark inside the run does not end it
                         continue;
                     }

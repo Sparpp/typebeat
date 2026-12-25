@@ -781,6 +781,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return (LyricImportResult.Ok(string.Empty), ttmlTiming, null);
             }
 
+            // A backslash is the mapper's escape in a text or LRC file only, so never before the TTML branch.
+            lyricsContent = LyricEscapes.Parse(lyricsContent);
+
             // An ENHANCED LRC (inline <mm:ss.xx> word stamps, backlog 356) is word-timed by its own
             // author exactly as a TTML is, so it short-circuits the ladder the same way: it never
             // runs the aligner and never collapses to the line-only path below.

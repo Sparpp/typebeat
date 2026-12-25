@@ -14,7 +14,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     {
         private static readonly JapaneseTextCache<(string Original, string Text, string? Language), bool> matches = new JapaneseTextCache<(string, string, string?), bool>(8192);
         private static readonly JapaneseTextCache<(string Original, string Text, string? Language, bool Legacy, bool LegacySyllables), Alignment> alignments = new JapaneseTextCache<(string, string, string?, bool, bool), Alignment>(4096);
-        private static readonly char[] readingPunctuation = Typeability.PUNCTUATION.Where(c => c is not '\'' and not '-').ToArray();
+        private static readonly char[] readingPunctuation = Typeability.PUNCTUATION.Where(c => c is not '\'' and not '-').Concat(Typeability.ESCAPABLE.Select(Typeability.ToStandIn)).ToArray();
 
         internal static bool Matches(string original, string text, string? language)
             => matches.GetOrAdd((original, text, language), static key => matchesUncached(key.Original, key.Text, key.Language));

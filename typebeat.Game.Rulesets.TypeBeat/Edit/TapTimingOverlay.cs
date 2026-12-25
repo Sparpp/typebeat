@@ -496,7 +496,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 text.Text = (session.StartsLine(index) ? "/ " : string.Empty)
                             + (wordStart ? string.Empty : "-")
-                            + session.SyllableTextAt(index);
+                            + Typeability.ToPlain(session.SyllableTextAt(index));
 
                 text.Colour = current ? TypeBeatStyle.Caret : done ? TypeBeatStyle.SungAccent : TypeBeatStyle.TypedChar;
 

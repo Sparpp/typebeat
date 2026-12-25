@@ -130,10 +130,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return expanded.ToArray();
         }
 
-        /// <summary>The pieces a written word spells: "h|a" is "h" and "a", and a word without the mark is itself.</summary>
-        public static string[] PiecesOf(string token) => token.Split(PIECE_MARK, StringSplitOptions.RemoveEmptyEntries);
+        /// <summary>The pieces a written word spells, as plain text: "h|a" is "h" and "a", and a word without the mark is itself.</summary>
+        public static string[] PiecesOf(string token) => token.Split(PIECE_MARK, StringSplitOptions.RemoveEmptyEntries).Select(Typeability.ToPlain).ToArray();
 
-        /// <summary>The words as text, single spaces between words and <see cref="PIECE_MARK"/> between the pieces of one.</summary>
+        /// <summary>
+        /// The words as text, single spaces between words and <see cref="PIECE_MARK"/> between the pieces of one. What a word
+        /// holds that would not read back as a letter of it ('|', '\' and a round bracket without a partner) is a stand-in.
+        /// </summary>
         public static string SpellOut(IReadOnlyList<BackingVocal> words)
         {
             var sb = new StringBuilder();
@@ -143,8 +146,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (i > 0)
                     sb.Append(words[i].Joined ? PIECE_MARK : ' ');
 
-                sb.Append(words[i].Text);
+                foreach (char c in words[i].Text)
+                    sb.Append(c is PIECE_MARK or '\\' ? Typeability.ToStandIn(c) : c);
             }
+
+            var unpaired = new Stack<int>();
+
+            for (int i = 0; i < sb.Length; i++)
+            {
+                if (sb[i] == '(')
+                    unpaired.Push(i);
+                else if (sb[i] == ')' && !unpaired.TryPop(out _))
+                    sb[i] = Typeability.ToStandIn(')');
+            }
+
+            foreach (int i in unpaired)
+                sb[i] = Typeability.ToStandIn('(');
 
             return sb.ToString();
         }
@@ -432,8 +449,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 ? value
                 : null;
 
-        /// <summary>A word's display text as stored: trimmed, inner whitespace collapsed to single spaces, controls dropped.</summary>
-        public static string CleanText(string? text)
+        /// <summary>A word's display text as stored: plain, trimmed, inner whitespace collapsed to single spaces, controls dropped.</summary>
+        public static string CleanText(string? text) => Typeability.ToPlain(clean(text));
+
+        private static string clean(string? text)
         {
             if (string.IsNullOrWhiteSpace(text))
                 return string.Empty;
@@ -462,9 +481,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return sb.ToString();
         }
 
-        /// <summary>The words of a backing text: whitespace-separated, each cleaned; empty for nothing.</summary>
+        /// <summary>The words of a backing text: whitespace-separated, each cleaned but for its stand-ins (see <see cref="PiecesOf"/>); empty for nothing.</summary>
         public static string[] Words(string? text)
-            => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>() : CleanText(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>() : clean(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         #endregion
 

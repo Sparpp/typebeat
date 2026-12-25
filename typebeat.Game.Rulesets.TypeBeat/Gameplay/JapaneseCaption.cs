@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             else
             {
                 // A mixed-language caption, freestyle slot or pending word is not a gap to fill.
-                if (caption.Any(c => !isJapanese(c) && !char.IsPunctuation(c))
+                if (caption.Any(c => !isJapanese(c) && !char.IsPunctuation(c) && !Typeability.IsStandIn(c))
                     || units.Any(u => string.IsNullOrWhiteSpace(u.Original) && JapaneseRomaji.ReadAuthored(u.Text) == null))
                     return line;
 

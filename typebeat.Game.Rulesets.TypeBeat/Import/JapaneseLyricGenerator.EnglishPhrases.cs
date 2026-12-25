@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 }
                 int end = first + 1;
                 while (end < words.Length && known[end]
-                       && text[(words[end - 1].Index + words[end - 1].Length)..words[end].Index].All(c => char.IsWhiteSpace(c) || ",;:!?\"()-".Contains(c)))
+                       && text[(words[end - 1].Index + words[end - 1].Length)..words[end].Index].All(c => char.IsWhiteSpace(c) || ",;:!?\"()-".Contains(Typeability.ToPlain(c))))
                     end++;
 
                 bool undecodable = false, marker = false;

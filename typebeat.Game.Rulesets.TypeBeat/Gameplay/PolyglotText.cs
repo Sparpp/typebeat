@@ -177,7 +177,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <summary>
         /// The PRESSES a piece of committed OS text makes, in order: the text in NFC, each hangul block
         /// cut into its keys (a stray CONJOINING jamo mapped to the compatibility key that types it),
-        /// with control characters and anything outside the BMP dropped. A space is kept: the caller
+        /// with control characters, stand-ins and anything outside the BMP dropped. A space is kept: the caller
         /// decides whether a space from text input means anything (under Polyglot the spacebar is a
         /// gesture that arrives through the key bindings instead).
         /// </summary>
@@ -189,7 +189,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 char c = nfc[i];
 
-                if (char.IsSurrogate(c) || char.IsControl(c))
+                if (char.IsSurrogate(c) || char.IsControl(c) || Typeability.IsStandIn(c))
                     continue;
 
                 if (IsHangulSyllable(c))

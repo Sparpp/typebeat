@@ -1037,18 +1037,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 bool atLetters = !pair.Retyped && pieces >= 2 && cuts.Count == pieces - 1 && !(history && dividedAt(from).SetEquals(dividedAt(to)));
 
                 string? split = atLetters ? withCuts(to.Text, cuts) : null;
-                string? said = history ? split != null ? $"is now split as {split}" : $"now has {pieces} piece{(pieces == 1 ? string.Empty : "s")}" : null;
+                string? said = history ? split != null ? $"is now split as {LyricEscapes.Escape(split)}" : $"now has {pieces} piece{(pieces == 1 ? string.Empty : "s")}" : null;
 
                 wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Subdivisions, text: said, count: atLetters ? null : pieces, split: split);
             }
 
             private IReadOnlyList<(Span? From, Span? To)> comparePauses(ReviewWordPair pair, TimedUnit from, IEnumerable<WordPause> before, IEnumerable<WordPause> after, double shift)
-                => compareSpans(pair, from.Text, spansOf(before), spansOf(after), "should have a pause", "pause", "should have no pause", shift);
+                => compareSpans(pair, LyricEscapes.Escape(from.Text), spansOf(before), spansOf(after), "should have a pause", "pause", "should have no pause", shift);
 
             /// <summary><paramref name="carried"/> are the holds of <paramref name="before"/> where re-timing the word takes them, <paramref name="to"/> the words it became.</summary>
             private void compareHolds(ReviewWordPair pair, TimedUnit from, IReadOnlyList<WordHold> before, IReadOnlyList<WordHold> carried, TimedUnit[] to, IReadOnlyList<WordHold> after, double shift)
             {
-                var holds = compareSpans(pair, from.Text, spansOf(before), spansOf(after), "should be held", "hold", "should not be held", shift, spansOf(carried), to);
+                var holds = compareSpans(pair, LyricEscapes.Escape(from.Text), spansOf(before), spansOf(after), "should be held", "hold", "should not be held", shift, spansOf(carried), to);
 
                 // What typing the word's marks in the line box gives: another letter held, or a hold's ticks spread evenly.
                 bool marks = false;
@@ -1087,7 +1087,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                         marks = true;
                     else
                     {
-                        string named = nameOf(from.Text, "hold", after.ToList().IndexOf(hold), after.Count);
+                        string named = nameOf(LyricEscapes.Escape(from.Text), "hold", after.ToList().IndexOf(hold), after.Count);
                         string times = ReviewChangeText.And(ticks.Select(ReviewChangeText.Time).ToArray());
 
                         wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: ticks.Length > max_ticks_written

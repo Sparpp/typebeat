@@ -281,8 +281,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 for (int end = word + 1 == line.Units.Count ? last : start + 1; end <= last; end++)
                 {
                     // Closing marks travel with the preceding word, opening marks with the next.
-                    if (end < original.Length && ("、。，．！？!?,.」』）)]".Contains(original[end])
-                                                  || "「『（([".Contains(original[end - 1])))
+                    if (end < original.Length && ("、。，．！？!?,.」』）)]".Contains(Typeability.ToPlain(original[end]))
+                                                  || "「『（([".Contains(Typeability.ToPlain(original[end - 1]))))
                         continue;
                     string surface = original[start..end];
                     if (!OriginalLyricAlignment.Matches(surface, line.Units[word].Text, "japanese") || !match(word + 1, end))
