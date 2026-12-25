@@ -213,8 +213,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(corrected.Misses, Is.Zero);
                 Assert.That(corrected.Typos, Is.EqualTo(1));
 
-                // ...and it is worth strictly more than leaving the same flub standing, because the
-                // typo term is exponent 4 where cleanliness is 10.
+                // ...and it is worth strictly more than leaving the same flub standing, because a
+                // corrected typo costs no pp and an uncorrected one is a miss.
                 var leftWrong = PerformancePoints.CountNotes(new Dictionary<HitResult, int>
                 {
                     [HitResult.Great] = 399,

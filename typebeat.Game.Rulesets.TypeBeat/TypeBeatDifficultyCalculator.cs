@@ -104,7 +104,12 @@ namespace typebeat.Game.Rulesets.TypeBeat
         // unified rhythm (no cross-break stitching, L6 direct rhythm strain), typability-based local
         // repetition in place of v18's cut, language-fair Bio+Bigrams GBDT typability, Option 2 decay/length calibration,
         // and carries unique memorizable characters for blended FL/RE scaling.
-        public override int Version => 20;
+        // v21 fixes Japanese Polyglot continuous typability and timing-window inflation, prices Hard Rock
+        // proportionally to added timing windows, charges a line break as one character, reads typability
+        // across line breaks, calibrates endurance S(t) and easy-text strength against elite TypeGG runs,
+        // unifies local repetition onto a single Hill saturation curve, phases hold handoffs in gradually,
+        // weighs sections by O(N) causal prior effort, and counts difficult characters by section strain.
+        public override int Version => 21;
 
         protected override DifficultyAttributes CreateDifficultyAttributes(IBeatmap beatmap, Mod[] mods, Skill[] skills)
         {
@@ -122,9 +127,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
             var lines = PolyglotDifficulty.LinesFor(objects.Select(h => h.Line), mods, Mods.TypeBeatModPolyglot.LanguageFor(beatmap));
 
             // The rating AND the map's difficult characters. The second half is why this returns a
-            // TypeBeat subclass again: the pp formula's miss penalty is measured against the
-            // chunked axis's LengthCharacters (the shipped LyricDifficulty.Live axis's
-            // DifficultCharacters), and the performance calculator is handed a score and these
+            // TypeBeat subclass again: the pp formula judges misses against the map's
+            // difficult characters, and the performance calculator is handed a score and these
             // attributes rather than the lyric lines, so the count has to travel with the rating it
             // was computed under.
             var model = LyricDifficulty.ComputeDetail(lines, rate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods),
