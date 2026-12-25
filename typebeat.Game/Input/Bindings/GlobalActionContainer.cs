@@ -165,6 +165,7 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelUp }, GlobalAction.EditorScrollLeft),
             new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelDown }, GlobalAction.EditorScrollRight),
             new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.F }, GlobalAction.EditorFind),
+            new KeyBinding(new[] { InputKey.G }, GlobalAction.EditorToggleSnapToGrid),
             new KeyBinding(InputKey.None, GlobalAction.EditorToggleMoveControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.R }, GlobalAction.EditorToggleRotateControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.E }, GlobalAction.EditorToggleScaleControl),
@@ -678,6 +679,9 @@ namespace typebeat.Game.Input.Bindings
         /// <summary>Opens the lyric editor's find and replace.</summary>
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorFind))]
         EditorFind,
+
+        [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorToggleSnapToGrid))]
+        EditorToggleSnapToGrid,
     }
 
     public enum GlobalActionCategory
