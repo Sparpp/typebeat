@@ -103,6 +103,14 @@ namespace typebeat.Game.Overlays
             apiUser.BindValueChanged(_ => Schedule(() => replaceResultsAreaContent(Empty())));
         }
 
+        protected override void PopIn()
+        {
+            base.PopIn();
+
+            if (filterControl.RefreshOldResults())
+                ScrollFlow.ScrollToStart();
+        }
+
         public void ShowWithSearch(string query)
         {
             filterControl.Search(query);
@@ -146,6 +154,7 @@ namespace typebeat.Game.Overlays
         private void onSearchStarted()
         {
             cancellationToken?.Cancel();
+            awaitingFirstPage = true;
             firstPageFailed = false;
 
             previewTrackManager.StopAnyPlaying(this);
@@ -157,6 +166,7 @@ namespace typebeat.Game.Overlays
         private void onSearchFinished(BeatmapListingFilterControl.SearchResult searchResult)
         {
             cancellationToken?.Cancel();
+            awaitingFirstPage = false;
             firstPageFailed = false;
 
             var newCards = createCardsFor(searchResult.Results);
@@ -200,6 +210,7 @@ namespace typebeat.Game.Overlays
             }
 
             // The cards of the previous search do not answer this one.
+            awaitingFirstPage = false;
             firstPageFailed = true;
             cancellationToken?.Cancel();
             replaceResultsAreaContent(new ClickablePlaceholder(UserProfileOverlayStrings.CouldNotLoadSection, FontAwesome.Solid.Sync)
@@ -335,6 +346,11 @@ namespace typebeat.Game.Overlays
         /// </summary>
         private bool firstPageFailed;
 
+        /// <summary>
+        /// A new search is on its way, with the cards of the previous one still there: their end is not this one's.
+        /// </summary>
+        private bool awaitingFirstPage;
+
         protected override void Update()
         {
             base.Update();
@@ -343,6 +359,7 @@ namespace typebeat.Game.Overlays
 
             bool shouldShowMore = panelLoadTask?.IsCompleted != false
                                   && !firstPageFailed
+                                  && !awaitingFirstPage
                                   && Time.Current - lastFetchDisplayedTime > time_between_fetches
                                   && Time.Current > nextFetchTime
                                   && (ScrollFlow.ScrollableExtent > 0 && ScrollFlow.IsScrolledToEnd(pagination_scroll_distance));

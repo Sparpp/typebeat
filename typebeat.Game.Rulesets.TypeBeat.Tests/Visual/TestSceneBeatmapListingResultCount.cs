@@ -11,6 +11,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Framework.Timing;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
@@ -219,6 +220,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("scroll to the end", () => overlay.ChildrenOfType<OverlayScrollContainer>().Single().ScrollToEnd(false));
             AddUntilStep("the second page is there", () => overlay.ChildrenOfType<BeatmapCard>().Count(), () => Is.GreaterThan(30));
+        }
+
+        [Test]
+        public void TestOpenedAgain()
+        {
+            var clock = new StopwatchClock(true);
+
+            searchFor("stars>5", total: 1234, cards: 3);
+            AddUntilStep("the listing is there", () => overlay.ChildrenOfType<BeatmapCard>().Count(), () => Is.EqualTo(3));
+
+            // The time since the listing was last open has to pass here.
+            AddStep("show the listing on a clock of its own", () => Child = new Container
+            {
+                RelativeSizeAxes = Axes.Both,
+                Clock = new FramedClock(clock),
+                Child = overlay = new BeatmapListingOverlay { State = { Value = Visibility.Visible } }
+            });
+            searchFor("stars>5", total: 1234, cards: 30);
+            AddUntilStep("cards shown", () => overlay.ChildrenOfType<BeatmapCard>().Count(), () => Is.EqualTo(30));
+
+            int answers = 0;
+            AddStep("scroll down", () => scroll().ScrollTo(400, false));
+            AddStep("close", () =>
+            {
+                answers = searchesAnswered;
+                overlay.Hide();
+            });
+            AddUntilStep("closed", () => !overlay.IsPresent);
+            AddStep("open again soon", () => overlay.Show());
+            AddWaitStep("wait", 10);
+            AddAssert("not searched again", () => searchesAnswered, () => Is.EqualTo(answers));
+            AddAssert("at the same place", () => scroll().Current, () => Is.EqualTo(400).Within(1));
+
+            AddStep("close", () => overlay.Hide());
+            AddUntilStep("closed", () => !overlay.IsPresent);
+            AddStep("minutes pass", () =>
+            {
+                nextTotal = 1235;
+                clock.Seek(clock.CurrentTime + 4 * 60000);
+            });
+            AddStep("open again", () => overlay.Show());
+            AddUntilStep("searched again", () => searchesAnswered, () => Is.EqualTo(answers + 1));
+            AddUntilStep("with the same words", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1235)));
+            AddUntilStep("from the start", () => scroll().Current, () => Is.EqualTo(0).Within(1));
+
+            OverlayScrollContainer scroll() => overlay.ChildrenOfType<OverlayScrollContainer>().Single();
         }
 
         private bool loading() => overlay.ChildrenOfType<LoadingLayer>().Any(l => l.State.Value == Visibility.Visible);
