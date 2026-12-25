@@ -105,6 +105,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("status!=ranked stars>3 rocker", "rocker")]
         public void EveryFilterOnAFieldApplies(string query, string expected) => Assert.That(find(query), Is.EqualTo(expected));
 
+        /// <summary>The loved status is shown as "Respected", so a search may call it that.</summary>
+        [TestCase("status=respected", BeatmapOnlineStatus.Loved)]
+        [TestCase("status:Respected", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=resp", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=loved", BeatmapOnlineStatus.Loved)]
+        [TestCase("status=respected,pending", BeatmapOnlineStatus.Loved, BeatmapOnlineStatus.Pending)]
+        [TestCase("status!=respected,pending", BeatmapOnlineStatus.Ranked)]
+        [TestCase("status=r", BeatmapOnlineStatus.Ranked)]
+        public void AStatusIsFoundByTheNameItIsShownWith(string query, params BeatmapOnlineStatus[] expected)
+        {
+            var criteria = parse(query);
+            var statuses = new[] { BeatmapOnlineStatus.Loved, BeatmapOnlineStatus.Pending, BeatmapOnlineStatus.Ranked };
+
+            Assert.That(statuses.Where(s => BeatmapCarouselFilterMatching.CheckCriteriaMatch(new BeatmapInfo { Status = s }, criteria)), Is.EqualTo(expected));
+        }
+
+        /// <summary>With or without its accents, with a straight or a curly apostrophe, a name is the same to the search.</summary>
+        [TestCase("beyonce", "Beyonc\u00e9", true)]
+        [TestCase("Beyonc\u00c9", "beyonce", true)]
+        [TestCase("beyonce", "Beyonce\u0301", true)] // the accent as a character of its own
+        [TestCase("\"beyonce\"", "Beyonc\u00e9 feat. someone", true)]
+        [TestCase("\"beyonce\"!", "Beyonc\u00e9", true)]
+        [TestCase("artist:beyonce", "Beyonc\u00e9", true)]
+        [TestCase("artist!=beyonce", "Beyonc\u00e9", false)]
+        [TestCase("don't", "Don\u2019t", true)]
+        [TestCase("don\u2019t", "Don't", true)]
+        [TestCase("\u2018cause", "'Cause", true)]
+        [TestCase("viet", "Vi\u1ec7t", true)]
+        [TestCase("dont", "Don\u2019t", false)]
+        [TestCase("beyonce", "Beyon", false)]
+        // Marks that make another letter in their script are no accents.
+        [TestCase("\u304b", "\u304c", false)]
+        [TestCase("\u0438", "\u0439", false)]
+        [TestCase("\u304c", "\u304c", true)]
+        public void AccentsAndApostrophesMakeNoDifference(string query, string artist, bool found)
+        {
+            var beatmap = new BeatmapInfo { Metadata = new BeatmapMetadata { Artist = artist, ArtistUnicode = artist } };
+
+            Assert.That(BeatmapCarouselFilterMatching.CheckCriteriaMatch(beatmap, parse(query)), Is.EqualTo(found));
+        }
+
         /// <summary>One filter's text inside another's used to be cut out of both, and what was left searched for.</summary>
         [Test]
         public void AFilterThatStartsAnotherLeavesNothingBehind()
