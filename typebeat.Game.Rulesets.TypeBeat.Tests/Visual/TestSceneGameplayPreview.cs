@@ -10,6 +10,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Testing;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Configuration.Presets;
@@ -115,6 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             show(() => presets!.Export(presets.Functional));
 
+            AddAssert("sample playback is disabled for the demo", () => preview.Dependencies.Get<ISamplePlaybackDisabler>()?.SamplePlaybackDisabled.Value, () => Is.True);
             AddAssert("no keyboard clicks", () => preview.ChildrenOfType<KeyboardHitsounds>(), () => Is.Empty);
             AddAssert("no typing counters", () => preview.ChildrenOfType<TypeBeatHudOverlay>(), () => Is.Empty);
         }

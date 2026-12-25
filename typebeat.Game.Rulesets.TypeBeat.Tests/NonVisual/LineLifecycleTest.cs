@@ -73,21 +73,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var e = engine();
             var first = e.Lines[0];
-            Func<TypingLine, double> seal = e.EffectiveSealTime;
-            double deadline = e.EffectiveSealTime(first);
+            // These lines carry no seal grace of their own, so give the rule one to decide inside.
+            double deadline = first.EndTime + 500;
+            Func<TypingLine, double> seal = _ => deadline;
 
             Assert.Multiple(() =>
             {
                 Assert.That(LineLifecycle.CanSeal(first, first.EndTime - 1, seal), Is.False, "never before EndTime");
                 Assert.That(LineLifecycle.CanSeal(first, deadline, seal), Is.True, "always at the hard deadline");
+                Assert.That(LineLifecycle.CanSeal(first, first.EndTime, seal), Is.False, "inside the grace with cells owed");
             });
 
-            if (deadline > first.EndTime)
-            {
-                Assert.That(LineLifecycle.CanSeal(first, first.EndTime, seal), Is.False, "inside the grace with cells owed");
-                typeOut(first);
-                Assert.That(LineLifecycle.CanSeal(first, first.EndTime, seal), Is.True, "inside the grace with nothing owed");
-            }
+            typeOut(first);
+            Assert.That(LineLifecycle.CanSeal(first, first.EndTime, seal), Is.True, "inside the grace with nothing owed");
         }
 
         [Test]

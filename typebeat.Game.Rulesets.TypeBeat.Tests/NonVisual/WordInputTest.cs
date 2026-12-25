@@ -96,7 +96,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// EXACTLY the loop <c>TypeBeatKeyHandler.eraseBackTo</c> runs, mirrored here so the headless
+        /// The plain part of the loop <c>TypeBeatKeyHandler.eraseBackTo</c> runs, mirrored here so the headless
         /// tests below exercise the same composition the real gesture does. Returns how many erases
         /// the run made, which is how many BACKSPACE frames a live run would have recorded.
         /// </summary>
