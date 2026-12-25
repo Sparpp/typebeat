@@ -993,7 +993,7 @@ namespace typebeat.Game
         public void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens = null) => PerformFromScreen(action, validScreens, null);
 
         /// <inheritdoc cref="PerformFromScreen(Action{IScreen}, IEnumerable{Type})"/>
-        /// <param name="abandoned">Called if the action will not be performed after all: the user chose to stay on a screen, or another action took its place.</param>
+        /// <remarks><paramref name="abandoned"/> is called if the action will not be performed after all: the user chose to stay on a screen, or another action took its place.</remarks>
         internal void PerformFromScreen(Action<IScreen> action, IEnumerable<Type> validScreens, Action abandoned)
         {
             performFromMainMenuTask?.Cancel();

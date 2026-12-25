@@ -157,7 +157,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// Re-points the multi-selection and the range anchor at live hit objects after an
         /// undo/redo (which replaces every instance): stale entries are found again by
-        /// <see cref="Rebound"/>, vanished lines are dropped.
+        /// <see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/>, vanished lines are dropped.
         /// </summary>
         public void RebindMultiSelection(IReadOnlyList<TypeBeatHitObject> ordered, Func<TypeBeatHitObject, bool> stillAlive)
         {

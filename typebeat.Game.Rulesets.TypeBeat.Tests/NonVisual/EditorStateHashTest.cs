@@ -13,7 +13,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// The editor reads <see cref="EditorChangeHandler.CurrentStateHash"/> on every frame, so it is made once per state.
     /// </summary>
     [TestFixture]
-    public class EditorStateHashTest
+    public partial class EditorStateHashTest
     {
         [Test]
         public void TheHashIsMadeOncePerState()

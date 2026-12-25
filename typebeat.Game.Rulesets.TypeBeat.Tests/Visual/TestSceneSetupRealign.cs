@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Input;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -171,7 +172,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             generateTiming(answerNow: false);
             AddStep("go to compose", () => Editor.Mode.Value = EditorScreenMode.Compose);
             AddUntilStep("compose is ready", () => Editor.ChildrenOfType<LineListPanel>().Any(p => p.IsLoaded) && Editor.ChildrenOfType<LineListPanel.LineRow>().Any() && firstRow().IsLoaded);
-            AddStep("click the first line", () => InputManager.ChangeFocus(firstRow()));
+            AddStep("click the first line", () => ((IFocusManager)InputManager).ChangeFocus(firstRow()));
             AddUntilStep("it takes text", () => firstRow().HasFocus);
             AddStep("the aligner is done", () => importer.Gate!.SetResult());
             AddWaitStep("wait", 10);
@@ -196,7 +197,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             generateTiming(answerNow: false);
             AddStep("go to compose", () => Editor.Mode.Value = EditorScreenMode.Compose);
             AddUntilStep("the word boxes are ready", () => wordBox()?.IsLoaded == true);
-            AddStep("click a word box", () => InputManager.ChangeFocus(box = wordBox()!));
+            AddStep("click a word box", () => ((IFocusManager)InputManager).ChangeFocus(box = wordBox()!));
             AddUntilStep("it takes text", () => box.HasFocus);
             AddStep("the aligner is done", () => importer.Gate!.SetResult());
             AddWaitStep("wait", 10);

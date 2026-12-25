@@ -486,6 +486,7 @@ namespace typebeat.Game.Screens.Play
         /// <param name="score">The score to submit.</param>
         /// <param name="routeWhenSent">The API root this attempt is being built against.</param>
         /// <param name="isRetry">Whether this attempt is itself the repeat, which is never repeated again.</param>
+        /// <param name="round">Which sending this is, counted from 1. Past the first only while the server gives no answer.</param>
         /// <remarks>
         /// The play this is here for is the one whose own stall triggers the failover: the score PUT
         /// sits on the Cloudflare-proxied host for its full 30 second idle timeout, that timeout is

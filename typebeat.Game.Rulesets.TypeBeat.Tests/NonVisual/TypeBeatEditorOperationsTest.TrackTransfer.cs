@@ -65,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 2 }));
             Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new[] { 0, 1 }), Is.False);
-            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, new int[0]), Is.False);
+            Assert.That(TypeBeatEditorOperations.LeavesNothingToType(before, Array.Empty<int>()), Is.False);
 
             Assert.That(TypeBeatEditorOperations.MoveWordsToBacking(editorBeatmap, hitObject, new[] { 0, 2 }), Is.Null);
             Assert.That(hitObject.Line, Is.SameAs(before));

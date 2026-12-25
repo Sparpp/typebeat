@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -108,8 +109,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             using (var stream = new WatchedDownloadStream(stored, bytes => counted += bytes))
             {
-                await new MemoryStream(data).CopyToAsync(stream);
-                await stream.WriteAsync(data, 10, 20);
+                await new MemoryStream(data).CopyToAsync(stream).ConfigureAwait(false);
+                await stream.WriteAsync(data.AsMemory(10, 20)).ConfigureAwait(false);
                 stream.Write(data, 0, 5);
             }
 

@@ -325,7 +325,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("select its apple", () => state().SelectUnit(1));
 
             if (typing)
-                AddStep("type in the line's text", () => InputManager.ChangeFocus(Editor.ChildrenOfType<LineListPanel.LineRow>().Last().TextBox));
+                AddStep("type in the line's text", () => ((IFocusManager)InputManager).ChangeFocus(Editor.ChildrenOfType<LineListPanel.LineRow>().Last().TextBox));
 
             AddStep("Ctrl+D", () =>
             {

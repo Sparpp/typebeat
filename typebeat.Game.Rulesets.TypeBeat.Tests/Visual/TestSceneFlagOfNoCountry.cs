@@ -109,7 +109,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             var ruleset = new TypeBeatRuleset().RulesetInfo;
 
-            return new ScoreInfo(new BeatmapInfo { Ruleset = ruleset, MaxCombo = 100 }, ruleset)
+            return new ScoreInfo(new BeatmapInfo { Ruleset = ruleset }, ruleset)
             {
                 User = new APIUser { Id = 2, Username = country.ToString(), CountryCode = country },
                 TotalScore = 900000,
