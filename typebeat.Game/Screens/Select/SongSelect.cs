@@ -196,8 +196,15 @@ namespace typebeat.Game.Screens.Select
         // The column at the left edge would otherwise cover the details panel's typing pace graph.
         public override Container FooterButtonsBehindContent => footerButtonsBehindPanels;
 
-        // Under the panels at the left.
-        public override float? FooterButtonsTop => ToLocalSpace(leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+        // Under the panels at the left. Two columns of them have their place whatever the panels show (see updateLayout).
+        public override float? FooterButtonsTop => ToLocalSpace(FooterButtonRowsInTwoColumns > 0
+            ? leftWing.ScreenSpaceDrawQuad.BottomLeft
+            : leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+
+        /// <summary>
+        /// How many buttons are below each other where they stand in two columns (<see cref="ScreenFooterButton.Column"/>), 0 where they do not.
+        /// </summary>
+        protected virtual int FooterButtonRowsInTwoColumns => 0;
 
         private readonly Container footerButtonsBehindPanels = new Container
         {
@@ -392,6 +399,9 @@ namespace typebeat.Game.Screens.Select
                                                 {
                                                     titleWedge = new BeatmapTitleWedge
                                                     {
+                                                        // Under a header of another screen this starts above the screen. With no height
+                                                        // either while hidden, it would not be updated there, and never come in.
+                                                        AlwaysPresent = true,
                                                         TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
                                                     },
                                                     detailsArea = new BeatmapDetailsArea(),
@@ -655,7 +665,19 @@ namespace typebeat.Game.Screens.Select
                 lastLayout = (screenSize, handScale);
             }
 
-            leftWing.Size = new Vector2(wingWidth, wingBottom);
+            float bottom = wingBottom;
+
+            // Nor over two columns of buttons, which stand between it and the hand. Where that is next to nothing of the details, the
+            // buttons are over the hand instead.
+            if (FooterButtonRowsInTwoColumns > 0)
+            {
+                float buttonsTop = HandGeometry.RowTop(screenSize, handScale) - HandGeometry.HEIGHT_VARIATION * handScale
+                                   - ScreenFooterButtonRow.SPACING - ScreenFooterButtonRow.LengthOfTwoColumns(FooterButtonRowsInTwoColumns);
+
+                bottom = Math.Min(bottom, Math.Max(buttonsTop - ScreenFooterButtonRow.SPACING, titleWedge.LayoutSize.Y + leftWing.Padding.Top + min_details_height));
+            }
+
+            leftWing.Size = new Vector2(wingWidth, bottom);
 
             // The details scroll in what the song's info leaves of the wing. Where that is next to nothing, as on a phone, they have
             // their whole height and the wing scrolls as one.

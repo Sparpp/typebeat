@@ -234,6 +234,23 @@ jobs:
       - name: Record the vpk option surface
         run: vpk pack --help || true
 
+      # The bundle's Info.plist is ours (typebeat.Desktop/MacOS/Info.plist) rather than the one vpk
+      # writes, which has no way to say which file types the game opens. It holds the same values
+      # otherwise, so its icon and executable names have to match the options below. The bundle id
+      # comes from it as well: vpk refuses --bundleId beside --plist.
+      - name: Put the version in the bundle's Info.plist
+        run: |
+          set -euo pipefail
+          cp typebeat.Desktop/MacOS/Info.plist "${RUNNER_TEMP}/Info.plist"
+          plutil -replace CFBundleVersion -string "${{ inputs.version }}" "${RUNNER_TEMP}/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "${{ inputs.version }}" "${RUNNER_TEMP}/Info.plist"
+          plutil -lint "${RUNNER_TEMP}/Info.plist"
+          ID=$(plutil -extract CFBundleIdentifier raw -o - "${RUNNER_TEMP}/Info.plist")
+          if [ "$ID" != "${BUNDLE_ID}" ]; then
+            echo "::error::CFBundleIdentifier is '$ID', expected '${BUNDLE_ID}'"
+            exit 1
+          fi
+
       # vpk on a macOS host structures each publish output into a 'type!beat.app' bundle and emits,
       # per channel: the .pkg installer (typebeat-<channel>-Setup.pkg), a full package
       # (typebeat-<version>-<channel>-full.nupkg), a portable zip and the channel's feed manifests
@@ -258,8 +275,8 @@ jobs:
                 --packDir "${GITHUB_WORKSPACE}/publish-macos-arm64" \
                 --mainExe "type!beat" \
                 --packTitle "type!beat" \
-                --bundleId "${BUNDLE_ID}" \
                 --icon "${RUNNER_TEMP}/typebeat.icns" \
+                --plist "${RUNNER_TEMP}/Info.plist" \
                 --channel osx \
                 --outputDir "${out}"
             else
@@ -270,8 +287,8 @@ jobs:
                 --packDir "${GITHUB_WORKSPACE}/publish-macos-x64" \
                 --mainExe "type!beat" \
                 --packTitle "type!beat" \
-                --bundleId "${BUNDLE_ID}" \
                 --icon "${RUNNER_TEMP}/typebeat.icns" \
+                --plist "${RUNNER_TEMP}/Info.plist" \
                 --runtime osx-x64 \
                 --channel osx-x64 \
                 --outputDir "${out}"
@@ -325,6 +342,12 @@ jobs:
               exit 1
             fi
             echo "bundle name, executable and CFBundleExecutable all keep the '!' verbatim"
+            VERSION=$(plutil -extract CFBundleVersion raw -o - "$APP/Contents/Info.plist")
+            TYPES=$(plutil -extract CFBundleDocumentTypes raw -o - "$APP/Contents/Info.plist")
+            if [ "$VERSION" != "${{ inputs.version }}" ] || [ "$TYPES" != 6 ]; then
+              echo "::error::the bundle's Info.plist has version '$VERSION' and '$TYPES' file types, expected ${{ inputs.version }} and 6"
+              exit 1
+            fi
 
             # The architecture check. Nothing on this runner can launch the Intel app, so prove the
             # next best thing: every Mach-O file in the bundle (the apphost, the .NET runtime, every

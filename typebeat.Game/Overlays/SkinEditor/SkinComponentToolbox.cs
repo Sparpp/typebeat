@@ -71,7 +71,7 @@ namespace typebeat.Game.Overlays.SkinEditor
             {
                 Drawable instance = (Drawable)Activator.CreateInstance(type)!;
 
-                if (!((ISerialisableDrawable)instance).IsEditable) return;
+                if (instance is not ISerialisableDrawable { IsEditable: true, IsOfferedInEditor: true }) return;
 
                 fill.Add(new ToolboxComponentButton(instance, target)
                 {

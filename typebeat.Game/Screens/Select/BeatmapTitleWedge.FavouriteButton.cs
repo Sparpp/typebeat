@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -42,6 +43,8 @@ namespace typebeat.Game.Screens.Select
 
             private APIBeatmapSet? onlineBeatmapSet;
             private PostBeatmapFavouriteRequest? favouriteRequest;
+
+            private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -147,6 +150,18 @@ namespace typebeat.Game.Screens.Select
                 Action = toggleFavourite;
             }
 
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+                favouriteChanges.BindCollectionChanged((_, _) =>
+                {
+                    if (onlineBeatmapSet != null)
+                        updateFavouriteState();
+                });
+            }
+
             protected override bool OnHover(HoverEvent e)
             {
                 hoverLayer.FadeIn(500, Easing.OutQuint);
@@ -210,10 +225,12 @@ namespace typebeat.Game.Screens.Select
             {
                 Enabled.Value = onlineBeatmapSet != null;
 
-                if (loadingSpinner.State.Value == Visibility.Hidden)
-                    valueText.Text = onlineBeatmapSet?.FavouriteCount.ToLocalisableString(@"N0") ?? "-";
+                BeatmapSetFavouriteState? state = onlineBeatmapSet == null ? null : BeatmapSetFavouriteState.Of(onlineBeatmapSet, api.LocalUserState);
 
-                isFavourite.Value = onlineBeatmapSet?.HasFavourited == true;
+                if (loadingSpinner.State.Value == Visibility.Hidden)
+                    valueText.Text = state?.FavouriteCount.ToLocalisableString(@"N0") ?? "-";
+
+                isFavourite.Value = state?.Favourited == true;
 
                 background.FadeColour(isFavourite.Value ? colours.Pink4.Darken(1f).Opacity(0.5f) : Color4.Black.Opacity(0.2f), 500, Easing.OutQuint);
                 valueText.FadeColour(isFavourite.Value ? colours.Pink1 : colourProvider.Content2, 500, Easing.OutQuint);
@@ -233,13 +250,10 @@ namespace typebeat.Game.Screens.Select
                 request.Success += () =>
                 {
                     bool hasFavourited = request.Action == BeatmapFavouriteAction.Favourite;
-                    beatmapSet.HasFavourited = hasFavourited;
-                    beatmapSet.FavouriteCount += hasFavourited ? 1 : -1;
+                    api.LocalUserState.SetFavourite(beatmapSet.OnlineID, hasFavourited);
 
                     if (stillShown())
                         setBeatmapSet(beatmapSet, withHeartAnimation: hasFavourited);
-
-                    api.LocalUserState.UpdateFavouriteBeatmapSets();
                 };
                 request.Failure += e =>
                 {

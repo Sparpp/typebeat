@@ -168,7 +168,7 @@ namespace typebeat.Game.Screens.Select
                     return TryUpdateCriteriaRange(ref criteria.BeatDivisor, op, value, tryParseInt);
 
                 case "status":
-                    return TryUpdateCriteriaSet(ref criteria.OnlineStatus, op, value);
+                    return TryUpdateCriteriaSet(ref criteria.OnlineStatus, op, statusAsStored(value));
 
                 case "creator":
                 case "author":
@@ -223,6 +223,13 @@ namespace typebeat.Game.Screens.Select
             (op == Operator.NotEqual ? criteria.ExcludedLanguages : criteria.Languages).Add(language);
             return true;
         }
+
+        /// <summary>
+        /// <paramref name="value"/> with "respected", or the start of it, as the name <see cref="BeatmapOnlineStatus"/> has for it:
+        /// the loved status is shown as "Respected" (<see cref="Localisation.RespectedStrings"/>). "r" alone stays the start of "ranked".
+        /// </summary>
+        private static string statusAsStored(string value) => string.Join(',', value.Split(',').Select(name =>
+            name.Trim() is { Length: > 1 } start && "respected".StartsWith(start, StringComparison.OrdinalIgnoreCase) ? nameof(BeatmapOnlineStatus.Loved) : name));
 
         private static BeatmapLanguage languageFromSearchTerm(string term)
         {

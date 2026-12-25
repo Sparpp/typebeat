@@ -432,6 +432,11 @@ namespace typebeat.Game.Rulesets.UI
         public readonly BindableBool HasReplayLoaded = new BindableBool();
 
         /// <summary>
+        /// Whether the interface is shown, for what a ruleset draws itself but belongs to it. Follows <see cref="HUDOverlay.ShowHud"/>.
+        /// </summary>
+        public readonly Bindable<bool> InterfaceShown = new Bindable<bool>(true);
+
+        /// <summary>
         /// Whether the game is paused. Used to block user input.
         /// </summary>
         public readonly BindableBool IsPaused = new BindableBool();

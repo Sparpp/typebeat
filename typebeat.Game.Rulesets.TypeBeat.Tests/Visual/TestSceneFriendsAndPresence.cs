@@ -13,6 +13,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
@@ -49,6 +50,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         private TestMetadataClient metadataClient = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private DummyAPIAccess dummyApi => (DummyAPIAccess)API;
 
@@ -188,6 +192,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("the friend goes offline", () => metadataClient.FriendPresenceUpdated(friend_a, null));
             AddUntilStep("announced too", () => notifications.AllNotifications.Count(), () => Is.EqualTo(2));
+
+            AddStep("switch the notices off", () => config.SetValue(OsuSetting.NotifyOnFollowedPresence, false));
+            AddStep("the friend is back", () => metadataClient.FriendPresenceUpdated(friend_a, new UserPresence { Status = UserStatus.Online }));
+            AddWaitStep("give it time", 5);
+            AddStep("switch the notices on", () => config.SetValue(OsuSetting.NotifyOnFollowedPresence, true));
+            AddWaitStep("give it time", 5);
+            AddAssert("nothing said, then or later", () => notifications.AllNotifications.Count(), () => Is.EqualTo(2));
         }
 
         [Test]

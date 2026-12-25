@@ -106,9 +106,14 @@ namespace typebeat.Game.Rulesets.UI
         /// </summary>
         protected void SendToSpectators(ReplayFrame frame)
         {
-            if (spectatorClient?.IsStreaming == true)
+            if (IsStreaming)
                 spectatorClient.HandleFrame(frame);
         }
+
+        /// <summary>
+        /// Whether the play in progress is being streamed.
+        /// </summary>
+        protected bool IsStreaming => spectatorClient?.IsStreaming == true;
     }
 
     public abstract partial class ReplayRecorder : Component

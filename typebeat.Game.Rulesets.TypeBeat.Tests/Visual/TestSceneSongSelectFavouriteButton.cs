@@ -52,6 +52,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 requests.Clear();
                 notifications.Posted.Clear();
+                ((DummyAPIAccess)API).LocalUserState.FavouriteChanges.Clear();
 
                 ((DummyAPIAccess)API).HandleRequest = request =>
                 {
@@ -99,9 +100,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("no notification", () => notifications.Posted, () => Is.Empty);
 
             AddStep("the server answers", () => requests.Single().TriggerSuccess());
-            AddUntilStep("the first map is favourited", () => first.HasFavourited && first.FavouriteCount == 6);
+            AddUntilStep("the first map is favourited", () => ((DummyAPIAccess)API).LocalUserState.FavouriteChanges.GetValueOrDefault(first.OnlineID));
             AddWaitStep("wait", 5);
             AddAssert("still no count, nothing to press", () => text() == "-" && !button.Enabled.Value);
+            AddStep("select the first map", () => select(first));
+            AddAssert("one more", text, () => Is.EqualTo("6"));
         }
 
         [Test]

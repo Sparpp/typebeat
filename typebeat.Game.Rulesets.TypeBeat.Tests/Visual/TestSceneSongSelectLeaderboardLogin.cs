@@ -107,7 +107,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestBoardFollowsTheLogin([Values] bool classic, [Values(BeatmapDetailTab.Country, BeatmapDetailTab.Global)] BeatmapDetailTab scope)
+        public void TestBoardFollowsTheLogin([Values] bool classic, [Values(BeatmapDetailTab.Friends, BeatmapDetailTab.Global)] BeatmapDetailTab scope)
         {
             AddStep("signed out", () =>
             {
@@ -119,8 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("sign in", () => dummyAPI.Login("player", "password"));
             AddUntilStep("nothing asks to sign in", signInShown, () => Is.False);
-            if (scope == BeatmapDetailTab.Global)
-                AddUntilStep("the player's own score is on it", ownScores, () => Is.EqualTo(1));
+            AddUntilStep("the player's own score is on it", ownScores, () => Is.EqualTo(1));
 
             LeaderboardScores? shown = null;
             double back = 0;
@@ -140,6 +139,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("sign out", () => dummyAPI.Logout());
             AddUntilStep("the board of a guest again", () => isGuestBoard(scope));
+        }
+
+        /// <summary>The country and team boards are gone; a settings file can still name them.</summary>
+        [Test]
+        public void TestABoardThatIsGoneFallsBackToGlobal([Values] bool classic, [Values(BeatmapDetailTab.Country, BeatmapDetailTab.Team)] BeatmapDetailTab scope)
+        {
+            openSongSelect(classic, scope);
+            AddUntilStep("the global board", rows, () => Is.EqualTo(2));
+            AddAssert("asked for as such", () => leaderboardManager.CurrentCriteria?.Scope, () => Is.EqualTo(BeatmapLeaderboardScope.Global));
         }
 
         [Test]

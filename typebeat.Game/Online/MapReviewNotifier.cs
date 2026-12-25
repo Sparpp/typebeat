@@ -67,7 +67,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// Past this many items of one kind at once (reviews of the player's maps, or answers to the player's reviews),
-        /// one notification sums them up instead of a stack of them.
+        /// one notification per map sums them up instead of a stack of them.
         /// </summary>
         public const int MAX_SEPARATE_NOTIFICATIONS = 3;
 
@@ -284,7 +284,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// Tells each kind whose setting is on, each on its own: up to <see cref="MAX_SEPARATE_NOTIFICATIONS"/> items one
-        /// notification each, past it one summing them up.
+        /// notification each, past it one per map, which sums up the map's when there are several.
         /// </summary>
         private void post(IReadOnlyList<APIMapReviewActivityItem> items, bool beforeNotifications)
         {
@@ -309,13 +309,26 @@ namespace typebeat.Game.Online
 
             if (items.Count > MAX_SEPARATE_NOTIFICATIONS)
             {
-                long[] sets = items.Select(i => i.SetId).Distinct().ToArray();
-                notifications.Post(new MapReviewNotification(summary(items), sets.Length == 1 ? () => PresentSet(sets[0]) : null));
+                var maps = items.GroupBy(i => i.SetId).Select(map => map.ToArray()).ToArray();
+
+                foreach (var map in maps)
+                {
+                    if (map.Length == 1)
+                        postItem(map[0]);
+                    else
+                    {
+                        var sum = summary(map);
+                        notifications.Post(new MapReviewNotification(maps.Length == 1 ? sum : LocalisableString.Interpolate($@"{mapName(map[0])}: {sum}"), () => PresentSet(map[0].SetId)));
+                    }
+                }
+
                 return;
             }
 
             foreach (var item in items)
-                notifications.Post(new MapReviewNotification(text(item), () => present(item)));
+                postItem(item);
+
+            void postItem(APIMapReviewActivityItem item) => notifications.Post(new MapReviewNotification(text(item), () => present(item)));
         }
 
         private static string mapName(APIMapReviewActivityItem item)
@@ -358,7 +371,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// What clicking a notification about one review does: opens the map in the editor with that review showing, when the map
-        /// is in the local library (<see cref="OsuGame.PresentMapReview"/>). For answers to the player's own review, that is with
+        /// is in the local library, or else its page (<see cref="OsuGame.PresentMapReview"/>). For answers to the player's own review, that is with
         /// its answered flags on show.
         /// </summary>
         protected virtual void PresentReview(long setId, long reviewId, bool withAnswered)
@@ -369,7 +382,7 @@ namespace typebeat.Game.Online
 
         /// <summary>
         /// What clicking a notification summing up several reviews of one set does: shows the set at song select when it is in
-        /// the local library. A set that is not there is left alone, and the notification just closes.
+        /// the local library, or else its page.
         /// </summary>
         protected virtual void PresentSet(long setId)
         {
@@ -381,6 +394,8 @@ namespace typebeat.Game.Online
 
             if (local != null)
                 game.PresentBeatmap(local.PerformRead(s => s.Detach()));
+            else
+                game.ShowBeatmapSet(onlineId);
         }
 
         protected override void Dispose(bool isDisposing)
@@ -447,13 +462,13 @@ namespace typebeat.Game.Online
 
         private partial class MapReviewNotification : SimpleNotification
         {
-            public MapReviewNotification(LocalisableString text, Action? present)
+            public MapReviewNotification(LocalisableString text, Action present)
             {
                 Text = text;
 
                 Activated = () =>
                 {
-                    present?.Invoke();
+                    present();
                     return true;
                 };
             }

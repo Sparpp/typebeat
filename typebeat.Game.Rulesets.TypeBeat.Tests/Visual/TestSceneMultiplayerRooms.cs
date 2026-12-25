@@ -328,7 +328,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// A room adds two buttons to song select's three. They stay as large as they are where all five fit.
+        /// A room adds two buttons to song select's three. They stand in two columns, on the screen at any scale and over nothing at the
+        /// usual one, whether or not freestyle is on, and the button of an open overlay is at the edge the overlay leaves free.
         /// </summary>
         [TestCase(1)]
         [TestCase(1.4f)]
@@ -343,11 +344,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the last is on the screen", () => bottomOf(ScreenFooter.ChildrenOfType<FooterButtonOptions>().Single()), () => Is.LessThan(ScreenFooter.Parent!.DrawHeight));
 
-            if (uiScale == 1)
-                AddAssert("as large as they can be", () => heightOf(ScreenFooter.ChildrenOfType<FooterButtonOptions>().Single()), () => Is.EqualTo(ScreenFooterButton.BUTTON_WIDTH).Within(0.5f));
+            AddUntilStep("the song's details are shown", () => this.ChildrenOfType<BeatmapTitleWedge>().Single().Alpha == 1 && this.ChildrenOfType<BeatmapDetailsArea>().Single().Alpha == 1);
+            AddAssert("in two columns", () => ScreenFooter.ChildrenOfType<ScreenFooterButton>().GroupBy(b => MathF.Round(rectOf(b).Left)).Select(c => c.Count()).OrderDescending(),
+                () => Is.EqualTo(new[] { 3, 2 }));
+            AddAssert("not over each other", () => ScreenFooter.ChildrenOfType<ScreenFooterButton>().Select(rectOf).ToArray() is var all
+                                                   && !all.Any(a => all.Any(b => a != b && a.IntersectsWith(b))));
 
+            if (uiScale == 1)
+            {
+                AddAssert("as large as they can be", () => rectOf(button<FooterButtonOptions>()).Height, () => Is.EqualTo(ScreenFooterButton.BUTTON_WIDTH_IN_TWO_COLUMNS).Within(0.5f));
+                AddAssert("under the details", () => rectOf(this.ChildrenOfType<BeatmapDetailsArea>().Single()).Bottom, () => Is.LessThan(rectOf(button<FooterButtonMods>()).Top));
+                AddAssert("above the cards", () => bottomOf(button<FooterButtonOptions>()),
+                    () => Is.LessThan(ScreenFooter.Parent!.DrawHeight - (HandGeometry.TOP_FROM_BOTTOM + HandGeometry.HEIGHT_VARIATION) * HandGeometry.DEFAULT_SCALE));
+            }
+
+            float before = 0;
+            AddStep("open the mods", () =>
+            {
+                before = rectOf(button<FooterButtonMods>()).Left;
+                button<FooterButtonMods>().TriggerClick();
+            });
+            AddUntilStep("their button is at the edge", () => rectOf(button<FooterButtonMods>()).Left, () => Is.LessThan(0));
+            AddStep("close them", () => button<FooterButtonMods>().TriggerClick());
+            AddUntilStep("back where it was", () => rectOf(button<FooterButtonMods>()).Left, () => Is.EqualTo(before).Within(0.5f));
+
+            T button<T>() where T : ScreenFooterButton => ScreenFooter.ChildrenOfType<T>().Single();
             float bottomOf(Drawable button) => rectOf(button).Bottom;
-            float heightOf(Drawable button) => rectOf(button).Height;
             RectangleF rectOf(Drawable button) => ScreenFooter.Parent!.ToLocalSpace(button.ScreenSpaceDrawQuad).AABBFloat;
         }
 
@@ -528,6 +550,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("ranked by score", () => this.ChildrenOfType<MultiplayerResultsScreen>().Single().ChildrenOfType<ScorePanel>()
                                                       .Single(p => p.Score.User.OnlineID == API.LocalUser.Value.Id).ScorePosition.Value == 2);
+        }
+
+        /// <summary>
+        /// A play nothing was typed in is never submitted, so it has no online ID.
+        /// </summary>
+        [Test]
+        public void TestResultsShowEveryPlayerToOneWhoTypedNothing()
+        {
+            createRoom(() => createRoomModel("Results room"));
+
+            AddStep("store the others' scores on the item", () =>
+            {
+                components.RequestsHandler.AddItemScore(new APIUser { Id = other_user_id, Username = "Other" }, 900_000);
+                components.RequestsHandler.AddItemScore(new APIUser { Id = third_user_id, Username = "Third" }, 500_000);
+            });
+
+            AddStep("show the local play's results", () => components.MultiplayerScreen.Push(new MultiplayerResultsScreen(new ScoreInfo
+            {
+                User = API.LocalUser.Value,
+                BeatmapInfo = importedBeatmap,
+                Ruleset = rulesets.GetRuleset(0)!,
+                Passed = true,
+            }, client.ClientRoom!.RoomID, new PlaylistItem(client.ClientRoom.CurrentPlaylistItem)) { IsLocalPlay = true }));
+
+            AddUntilStep("results list all three players", () =>
+            {
+                var results = this.ChildrenOfType<MultiplayerResultsScreen>().SingleOrDefault();
+                return results?.ChildrenOfType<ScorePanel>().Select(p => p.Score.User.OnlineID).OrderBy(id => id)
+                              .SequenceEqual(new[] { API.LocalUser.Value.Id, other_user_id, third_user_id }.OrderBy(id => id)) == true;
+            });
+            AddAssert("the others have their places", () => new[] { other_user_id, third_user_id }.Select(id => this.ChildrenOfType<ScorePanel>().Single(p => p.Score.User.OnlineID == id).ScorePosition.Value),
+                () => Is.EqualTo(new int?[] { 1, 2 }));
         }
 
         [Test]

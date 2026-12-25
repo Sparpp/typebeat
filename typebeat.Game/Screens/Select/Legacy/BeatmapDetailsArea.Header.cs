@@ -174,17 +174,13 @@ namespace typebeat.Game.Screens.Select.Legacy
                     case BeatmapDetailTab.Local:
                         return BeatmapLeaderboardScope.Local;
 
-                    case BeatmapDetailTab.Country:
-                        return BeatmapLeaderboardScope.Country;
-
                     case BeatmapDetailTab.Global:
+                    case BeatmapDetailTab.Country:
+                    case BeatmapDetailTab.Team:
                         return BeatmapLeaderboardScope.Global;
 
                     case BeatmapDetailTab.Friends:
                         return BeatmapLeaderboardScope.Friend;
-
-                    case BeatmapDetailTab.Team:
-                        return BeatmapLeaderboardScope.Team;
 
                     default:
                         return null;
@@ -198,17 +194,11 @@ namespace typebeat.Game.Screens.Select.Legacy
                     case BeatmapLeaderboardScope.Local:
                         return BeatmapDetailTab.Local;
 
-                    case BeatmapLeaderboardScope.Country:
-                        return BeatmapDetailTab.Country;
-
                     case BeatmapLeaderboardScope.Global:
                         return BeatmapDetailTab.Global;
 
                     case BeatmapLeaderboardScope.Friend:
                         return BeatmapDetailTab.Friends;
-
-                    case BeatmapLeaderboardScope.Team:
-                        return BeatmapDetailTab.Team;
 
                     default:
                         throw new ArgumentOutOfRangeException(nameof(scope), scope, null);

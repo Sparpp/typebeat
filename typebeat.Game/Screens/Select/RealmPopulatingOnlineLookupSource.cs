@@ -184,6 +184,9 @@ namespace typebeat.Game.Screens.Select
                 // is correct whichever lookup ran last.
                 dbBeatmapSet.RecordOnlineFileManifest(SetFileManifest.Online(onlineBeatmapSet.FileManifest, onlineBeatmapSet.HasVocalsStem));
 
+                if (onlineBeatmaps.Count > 0)
+                    dbBeatmapSet.RecordOnlineDifficulties(onlineBeatmaps.Keys);
+
                 foreach (var dbBeatmap in dbBeatmapSet.Beatmaps)
                 {
                     if (onlineBeatmaps.TryGetValue(dbBeatmap.OnlineID, out var onlineBeatmap))

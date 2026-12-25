@@ -107,7 +107,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             add(true);
             AddStep("get the dropdown", () => dropdown = area.ChildrenOfType<BeatmapRankingArea.ScopeDropdown>().Single());
 
-            foreach (var scope in new[] { BeatmapLeaderboardScope.Team, BeatmapLeaderboardScope.Global, BeatmapLeaderboardScope.Local })
+            foreach (var scope in new[] { BeatmapLeaderboardScope.Friend, BeatmapLeaderboardScope.Global, BeatmapLeaderboardScope.Local })
             {
                 AddStep("click the word", () =>
                 {

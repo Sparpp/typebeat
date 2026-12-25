@@ -413,13 +413,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("four reviews on two sets", () =>
             {
                 feed.Advance(minutes: 5);
-                for (int i = 0; i < 4; i++)
-                    feed.Add(review($@"reviewer {i}", 2, minutesAgo: 4 - i, setId: i % 2 == 0 ? set_id : other_set_id));
+                for (int i = 0; i < 3; i++)
+                    feed.Add(review($@"reviewer {i}", 2, minutesAgo: 4 - i));
+                feed.Add(review(@"reviewer 3", 2, minutesAgo: 1, setId: other_set_id, title: @"Other"));
             });
 
             checkNow();
-            AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
-            AddAssert("no one set to show", () => notifier!.Presented, () => Is.Empty);
+            AddAssert("one for each set", () => texts.Skip(2), () => Is.EqualTo(new[]
+            {
+                $@"{juliet}: {MapReviewNotificationStrings.NewReviews(3)}",
+                MapReviewNotificationStrings.Reviewed(@"reviewer 3", @"Cavetown - Other", 2).ToString(),
+            }));
+
+            AddStep("click the first", () => notifications.Posted[2].Activated!.Invoke());
+            AddAssert("its set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { set_id }));
+            AddStep("click the second", () => notifications.Posted[3].Activated!.Invoke());
+            AddAssert("its review is opened", () => notifier!.PresentedReviews.Last().SetId, () => Is.EqualTo(other_set_id));
 
             AddStep("four reviews on one set", () =>
             {
@@ -430,8 +439,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             checkNow();
             AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
-            AddAssert("that set is shown", () => notifier!.Presented.Last(), () => Is.EqualTo(set_id));
-            AddAssert("and no one review", () => notifier!.PresentedReviews, () => Has.Count.EqualTo(1));
+            AddAssert("that set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { set_id, set_id }));
+            AddAssert("and no one review", () => notifier!.PresentedReviews, () => Has.Count.EqualTo(2));
         }
 
         // ---- the reviewer's half (backlog 572) ----
@@ -542,10 +551,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow();
-            AddAssert("summed up", () => texts.Last(), () => Is.EqualTo(MapReviewNotificationStrings.AnsweredReviews(4).ToString()));
+            AddAssert("summed up for each set", () => texts.TakeLast(2), () => Is.All.EndsWith($@": {MapReviewNotificationStrings.AnsweredReviews(2)}"));
 
-            AddStep("click the summary", () => notifications.Posted.Last().Activated!.Invoke());
-            AddAssert("no one set to show", () => notifier!.Presented, () => Has.Count.EqualTo(1));
+            AddStep("click the last", () => notifications.Posted.Last().Activated!.Invoke());
+            AddAssert("its set is shown", () => notifier!.Presented, () => Is.EqualTo(new[] { set_id, other_set_id }));
         }
 
         [Test]

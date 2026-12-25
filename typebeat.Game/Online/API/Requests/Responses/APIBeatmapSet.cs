@@ -228,6 +228,13 @@ namespace typebeat.Game.Online.API.Requests.Responses
         [JsonProperty(@"file_manifest")]
         public string? FileManifest { get; set; }
 
+        /// <summary>
+        /// The IDs of the set's difficulties, sent with the set of a beatmap lookup, which has no <see cref="Beatmaps"/>.
+        /// Null from a server that predates it.
+        /// </summary>
+        [JsonProperty(@"beatmap_ids")]
+        public int[]? BeatmapIDs { get; set; }
+
         /// <summary>The creator's plain-text description (empty when none).</summary>
         [JsonProperty(@"description")]
         public string Description { get; set; } = string.Empty;

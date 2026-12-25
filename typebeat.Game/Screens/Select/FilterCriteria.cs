@@ -235,6 +235,8 @@ namespace typebeat.Game.Screens.Select
                 if (string.IsNullOrEmpty(value))
                     return ExcludeTerm;
 
+                value = SearchTextFolding.Fold(value);
+
                 bool result;
 
                 switch (MatchMode)
@@ -243,15 +245,15 @@ namespace typebeat.Game.Screens.Select
                     case MatchMode.Substring:
                         // Note that we are using ordinal here to avoid performance issues caused by globalisation concerns.
                         // See https://github.com/ppy/osu/issues/11571 / https://github.com/dotnet/docs/issues/18423.
-                        result = value.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase);
+                        result = value.Contains(foldedTerm, StringComparison.OrdinalIgnoreCase);
                         break;
 
                     case MatchMode.IsolatedPhrase:
-                        result = Regex.IsMatch(value, $@"(^|\b){Regex.Escape(searchTerm)}($|\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                        result = Regex.IsMatch(value, $@"(^|\b){Regex.Escape(foldedTerm)}($|\b)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
                         break;
 
                     case MatchMode.FullPhrase:
-                        result = CultureInfo.InvariantCulture.CompareInfo.Compare(value, searchTerm, CompareOptions.OrdinalIgnoreCase) == 0;
+                        result = CultureInfo.InvariantCulture.CompareInfo.Compare(value, foldedTerm, CompareOptions.OrdinalIgnoreCase) == 0;
                         break;
                 }
 
@@ -267,6 +269,9 @@ namespace typebeat.Game.Screens.Select
             public bool ExcludeTerm;
 
             private string searchTerm;
+
+            /// <summary><see cref="SearchTerm"/> as <see cref="Matches"/> compares it.</summary>
+            private string foldedTerm;
 
             public string SearchTerm
             {
@@ -291,6 +296,8 @@ namespace typebeat.Game.Screens.Select
                     }
                     else
                         MatchMode = MatchMode.Substring;
+
+                    foldedTerm = SearchTextFolding.Fold(searchTerm);
                 }
             }
 

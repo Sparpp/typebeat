@@ -86,6 +86,13 @@ namespace typebeat.Game.Overlays.BeatmapListing
         private SearchBeatmapSetsRequest getSetsRequest;
         private SearchBeatmapSetsResponse lastResponse;
 
+        /// <summary>
+        /// How long an answer stands for a listing that is opened again, in milliseconds.
+        /// </summary>
+        private const double answer_lifetime = 3 * 60000;
+
+        private double? lastAnswerTime;
+
         [Resolved]
         private IAPIProvider api { get; set; }
 
@@ -232,6 +239,19 @@ namespace typebeat.Game.Overlays.BeatmapListing
         public void TakeFocus() => searchControl.TakeFocus();
 
         /// <summary>
+        /// Repeat the search if its last answer is too old to be shown again.
+        /// </summary>
+        /// <returns>Whether it is.</returns>
+        public bool RefreshOldResults()
+        {
+            if (lastAnswerTime == null || Time.Current - lastAnswerTime < answer_lifetime)
+                return false;
+
+            queueUpdateSearch();
+            return true;
+        }
+
+        /// <summary>
         /// Fetch the next page of results. May result in a no-op if a fetch is already in progress, or if there are no results left.
         /// </summary>
         public void FetchNextPage()
@@ -315,6 +335,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
                 }
 
                 lastResponse = response;
+                lastAnswerTime = Time.Current;
                 getSetsRequest = null;
 
                 // No supporter-only filters: the server keeps no supporter status and answers the played and rank

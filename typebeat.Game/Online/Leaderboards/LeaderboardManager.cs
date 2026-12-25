@@ -119,12 +119,6 @@ namespace typebeat.Game.Online.Leaderboards
                         return;
                     }
 
-                    if (newCriteria.Scope == BeatmapLeaderboardScope.Team && api.LocalUser.Value.Team == null)
-                    {
-                        scores.Value = LeaderboardScores.Failure(LeaderboardFailState.NoTeam);
-                        return;
-                    }
-
                     // A selection holding a LOCAL-ONLY mod (backlog 331) has no online board: no play under
                     // it was ever submitted, so asking the server for one could only ever come back empty.
                     if (newCriteria.ExactMods?.Any(m => m.IsLocalOnlyFor(newCriteria.Beatmap)) == true)
@@ -192,8 +186,8 @@ namespace typebeat.Game.Online.Leaderboards
 
         /// <summary>
         /// Whether an online board in <paramref name="scope"/> needs a sign-in the player does not have. The global
-        /// board is a public read (<see cref="GetScoresRequest.AllowsAnonymous"/>), so a guest gets it; the friend,
-        /// country and team boards are defined by who is asking, so a guest keeps the sign-in placeholder for those.
+        /// board is a public read (<see cref="GetScoresRequest.AllowsAnonymous"/>), so a guest gets it; the friend board
+        /// is defined by who is asking, so a guest keeps the sign-in placeholder for that one.
         /// </summary>
         internal static bool RequiresSignIn(BeatmapLeaderboardScope scope, bool isLoggedIn)
             => !isLoggedIn && scope != BeatmapLeaderboardScope.Global;

@@ -15,6 +15,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Utils;
 
@@ -548,6 +549,10 @@ namespace typebeat.Game.Screens.Select.Legacy
             var author = beatmap.BeatmapSet!.Metadata.Author;
 
             if (author.OnlineID == localUserId || (author.OnlineID <= 1 && author.Username == localUserUsername))
+                return new GroupDefinition(0, BeatmapCarouselFilterGroupingStrings.MyMaps).Yield();
+
+            // Imported while nobody was signed in, and not uploaded since: its author is filled in by the submission.
+            if (author.Username == LyricImportExtensions.PLACEHOLDER_CREATOR && beatmap.BeatmapSet.OnlineID <= 0)
                 return new GroupDefinition(0, BeatmapCarouselFilterGroupingStrings.MyMaps).Yield();
 
             // discard beatmaps not owned by the user.

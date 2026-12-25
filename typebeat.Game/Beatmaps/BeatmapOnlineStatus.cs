@@ -28,7 +28,7 @@ namespace typebeat.Game.Beatmaps
         [LocalisableDescription(typeof(SongSelectStrings), nameof(SongSelectStrings.Unranked))]
         Unranked = -5,
 
-        [LocalisableDescription(typeof(BeatmapsetsStrings), nameof(BeatmapsetsStrings.ShowStatusGraveyard))]
+        [LocalisableDescription(typeof(SongSelectStrings), nameof(SongSelectStrings.Unranked))]
         Graveyard = -2,
 
         [LocalisableDescription(typeof(BeatmapsetsStrings), nameof(BeatmapsetsStrings.ShowStatusWip))]

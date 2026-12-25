@@ -63,6 +63,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// is recorded a little after its key time (at most the pairing grace) is never stamped earlier than
     /// a tick a watcher may already have played past. Ticks only follow the CONFIG frame: a stream
     /// opens with its header or a watcher cannot judge it.</para>
+    ///
+    /// <para><b>BEFORE THE FIRST KEY</b> the header is streamed as well (never into the replay, whose own still
+    /// comes with the first key), so that ticks carry a watcher through the intro. The first key's header follows it
+    /// in the stream and selects the same rules again. Not under the Puppeteer mod: there the header's time is the
+    /// anchor of the whole run.</para>
     /// </summary>
     public partial class TypeBeatReplayRecorder : ReplayRecorder<TypeBeatAction>
     {
@@ -82,6 +87,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// most a press is recorded after its key time), with room for a rate mod.
         /// </summary>
         public const double STREAM_TICK_LAG_MS = 250;
+
+        /// <summary>Whether the session being streamed was opened with a header ahead of the run's own.</summary>
+        private bool streamOpened;
 
         /// <summary>The time of the newest frame recorded or streamed, on the run's axis.</summary>
         private double newestStreamedTime = double.NegativeInfinity;
@@ -152,13 +160,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
             double configTime = wallStamped ? AnchorTimeFor(puppeteer!.AnchorMs!.Value) : HeaderTimeFor(time);
 
-            var (config, extended, third) = HeaderFramesFor(engine, configTime, wallStamped);
+            foreach (var frame in headerAt(configTime))
+                emit(frame);
+        }
 
-            emit(config);
-            emit(extended);
-            emit(third);
+        private IEnumerable<TypeBeatReplayFrame> headerAt(double time)
+        {
+            var (config, extended, third) = HeaderFramesFor(engine, time, wallStamped);
+
+            yield return config;
+            yield return extended;
+            yield return third;
+
             if (engine.UsesJapaneseRomaji)
-                emit(TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(configTime));
+                yield return TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(time);
+        }
+
+        /// <summary>
+        /// Opens the stream ahead of the first key, from the moment the song runs. One that begins again after a lost
+        /// connection is opened again: with nothing typed yet, a watcher can still judge all of it.
+        /// </summary>
+        /// <returns>Whether it is open.</returns>
+        private bool openStream()
+        {
+            if (!IsStreaming || puppeteer != null)
+                return streamOpened = false;
+
+            // The clock may still be on its way back to the start of the play.
+            if (streamOpened || Time.Elapsed <= 0)
+                return streamOpened;
+
+            double time = HeaderTimeFor(Math.Floor(Time.Current));
+
+            foreach (var frame in headerAt(time))
+                SendToSpectators(frame);
+
+            newestStreamedTime = time;
+            return streamOpened = true;
         }
 
         /// <summary>
@@ -252,7 +290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         {
             base.Update();
 
-            if (!configEmitted)
+            if (!configEmitted && !openStream())
                 return;
 
             double? tick = StreamTickTime(newestStreamedTime, StampFor(puppeteer, wallStamped, Math.Floor(Time.Current)));

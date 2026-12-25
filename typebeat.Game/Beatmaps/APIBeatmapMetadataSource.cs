@@ -110,6 +110,7 @@ namespace typebeat.Game.Beatmaps
                         // The current online version's tracked-file manifest (backlog 396). A server that
                         // predates file_manifest still sends has_vocals_stem, which describes the same thing.
                         FileManifest = res.BeatmapSet is { } onlineSet ? SetFileManifest.Online(onlineSet.FileManifest, onlineSet.HasVocalsStem) : null,
+                        SetBeatmapIDs = res.BeatmapSet?.BeatmapIDs,
                         // Tags are not populated because the response does not contain tag data.
                         // TODO: consider web change to include the tag data? or a second web request for the set to retrieve tags?
                     };

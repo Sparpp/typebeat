@@ -51,7 +51,8 @@ namespace typebeat.Game.Screens
 
         /// <summary>
         /// How far down this screen the footer's column of buttons may start on a touch screen, where the buttons are out all the time
-        /// and would cover what is at the left edge above that, or null to leave the column where it is with a mouse.
+        /// and would cover what is at the left edge above that, or null to leave the column where it is with a mouse. Buttons in two columns
+        /// (<see cref="ScreenFooterButton.Column"/>) are out all the time on any screen.
         /// </summary>
         public virtual float? FooterButtonsTop => null;
 

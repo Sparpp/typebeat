@@ -184,8 +184,11 @@ namespace typebeat.Game.Database
         /// 73   2026-12-25    Scores set by a client from before the 300000/700000 score weighting but stored with the version
         ///                    of today's (an imported replay always got the latest) go back to the version before it, so
         ///                    that BackgroundDataStoreProcessor converts their totals along with the other old ones.
+        /// 74   2026-12-25    Added OnlineDifficulties to BeatmapSetInfo (the online set's difficulties, so UPDATE is offered when
+        ///                    the local copy lacks one). No migration body: null means "not reported yet", which offers
+        ///                    nothing, and the next lookup fills it in.
         /// </summary>
-        private const int schema_version = 73;
+        private const int schema_version = 74;
 
         /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.

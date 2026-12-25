@@ -5,6 +5,7 @@
 
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
@@ -12,6 +13,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
@@ -57,7 +59,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             AddStep("a set that is not here", () => Game.PresentMapReview(set_id + 1, 801));
-            AddAssert("nothing happens", () => editor, () => Is.Null);
+            AddUntilStep("its page opens", () => Game.ChildrenOfType<BeatmapSetOverlay>().SingleOrDefault()?.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddAssert("and no editor", () => editor, () => Is.Null);
 
             AddStep("click the notification", () => Game.PresentMapReview(set_id, 801));
             AddUntilStep("the editor is open", () => editor?.ReadyForUse == true);
