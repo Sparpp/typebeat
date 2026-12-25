@@ -98,6 +98,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
             private readonly HashSet<APIMapReviewFlag> moveFlags = new HashSet<APIMapReviewFlag>();
 
+            // Where the copy ends each word flagged as moved whole with nothing inside it, and how a flag on that end would say it.
+            private readonly Dictionary<APIMapReviewFlag, (double Ms, ReviewFlagKind Kind)> plainMoves = new Dictionary<APIMapReviewFlag, (double, ReviewFlagKind)>();
+
             private double mapShift;
             private bool originalsAdded;
 
@@ -552,6 +555,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                         say($"End of the line should be at {ReviewChangeText.Time(end)}", edgeMoved("end", Up[lastLine].SingEndTime, end, lineShift)));
                 }
 
+                int firstWordFlag = Flags.Count;
+
                 // The words of a copy timed by whole lines are the loader's, not anyone's timing.
                 foreach (var pair in based.CopyTimesWords ? match.Words : Array.Empty<ReviewWordPair>())
                 {
@@ -560,6 +565,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
                     compareWord(pair, word, to, shift, startsWithLine(pair.UploadLine, pair.UploadWord, pair.CopyLine, pair.CopyWord), match.TimesWords);
                 }
+
+                if (!history)
+                    joinSharedEdges(firstWordFlag);
 
                 if (match.TimesWords)
                     compareSplitWords(match, expected, shift, startsWithLine);
@@ -592,6 +600,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                     default:
                         compareText(firstLine, lastCopy, match.WordRuns!, match.TimesWords);
                         break;
+                }
+            }
+
+            /// <summary>
+            /// Says an edge two words share, and still share where it should be, in one flag on the end of the first. A word
+            /// between two such edges that moved alike is only said to move by them, when nothing inside it moves with it.
+            /// </summary>
+            private void joinSharedEdges(int firstFlag)
+            {
+                foreach (var end in Flags.Skip(firstFlag).Where(f => ReviewFlags.PartOf(f) == ReviewFlagPart.End).ToArray())
+                {
+                    var chain = new List<APIMapReviewFlag> { end };
+                    double? edge = end.AnchorMs;
+                    double? target = end.TargetMs;
+
+                    while (startingAt(ReviewFlagPart.Whole) is APIMapReviewFlag whole && plainMoves.TryGetValue(whole, out var wholeEnd))
+                    {
+                        chain.Add(whole);
+                        edge = whole.WordEndMs;
+                        target = wholeEnd.Ms;
+                    }
+
+                    if (startingAt(ReviewFlagPart.Start) is not APIMapReviewFlag start)
+                        continue;
+
+                    chain.Add(start);
+                    Flags.Remove(start);
+
+                    for (int i = 0; i < chain.Count - 1; i++)
+                    {
+                        var flag = chain[i];
+
+                        if (i > 0)
+                        {
+                            flag.Part = ReviewFlags.ToWire(ReviewFlagPart.End);
+                            flag.AnchorMs = flag.WordEndMs;
+                            flag.TargetMs = plainMoves[flag].Ms;
+                            flag.Kind = ReviewFlags.ToWire(plainMoves[flag].Kind);
+                        }
+
+                        flag.Text = ReviewChangeText.SharedEdge(flag.WordText!, chain[i + 1].WordText!, flag.TargetMs!.Value);
+                    }
+
+                    APIMapReviewFlag? startingAt(ReviewFlagPart part) => Flags.Skip(firstFlag).FirstOrDefault(f =>
+                        ReviewFlags.PartOf(f) == part && f.LineIndex == end.LineIndex && f.UnitIndex == end.UnitIndex + chain.Count
+                        && f.AnchorMs == edge && f.TargetMs is double to && !Moved(to - target!.Value));
                 }
             }
 
@@ -934,7 +988,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                              && !(history && leavesSpan());
 
                 if (whole)
+                {
+                    int before = Flags.Count;
                     timeFlag(line, word, ReviewFlagPart.Whole, from.StartTime, to.StartTime);
+
+                    if (Flags.Count > before && from.SyllableBoundaries.Count == 0 && from.Pauses.Count == 0 && from.Objects.Holds.Count == 0)
+                        plainMoves[Flags[^1]] = (to.EndTime, kindOf(Flags[^1].WordEndMs ?? from.EndTime, from.EndTime, to.EndTime));
+                }
                 else if (timed)
                 {
                     if (startMoved && !startWithLine)
@@ -1051,18 +1111,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 bool atLetters = !pair.Retyped && pieces >= 2 && cuts.Count == pieces - 1 && !(history && dividedAt(from).SetEquals(dividedAt(to)));
 
                 string? split = atLetters ? withCuts(to.Text, cuts) : null;
-                string? said = history ? split != null ? $"is now split as {LyricEscapes.Escape(split)}" : $"now has {pieces} piece{(pieces == 1 ? string.Empty : "s")}" : null;
+                string? said = history ? split != null ? $"is now split as {ReviewChangeText.Quote(split)}" : $"now has {pieces} piece{(pieces == 1 ? string.Empty : "s")}" : null;
 
                 wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Subdivisions, text: said, count: atLetters ? null : pieces, split: split);
             }
 
             private IReadOnlyList<(Span? From, Span? To)> comparePauses(ReviewWordPair pair, TimedUnit from, IEnumerable<WordPause> before, IEnumerable<WordPause> after, double shift)
-                => compareSpans(pair, LyricEscapes.Escape(from.Text), spansOf(before), spansOf(after), "should have a pause", "pause", "should have no pause", shift);
+                => compareSpans(pair, from.Text, spansOf(before), spansOf(after), "should have a pause", "pause", "should have no pause", shift);
 
             /// <summary><paramref name="carried"/> are the holds of <paramref name="before"/> where re-timing the word takes them, <paramref name="to"/> the words it became.</summary>
             private void compareHolds(ReviewWordPair pair, TimedUnit from, IReadOnlyList<WordHold> before, IReadOnlyList<WordHold> carried, TimedUnit[] to, IReadOnlyList<WordHold> after, double shift)
             {
-                var holds = compareSpans(pair, LyricEscapes.Escape(from.Text), spansOf(before), spansOf(after), "should be held", "hold", "should not be held", shift, spansOf(carried), to);
+                var holds = compareSpans(pair, from.Text, spansOf(before), spansOf(after), "should be held", "hold", "should not be held", shift, spansOf(carried), to);
 
                 // What typing the word's marks in the line box gives: another letter held, or a hold's ticks spread evenly.
                 bool marks = false;
@@ -1101,7 +1161,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                         marks = true;
                     else
                     {
-                        string named = nameOf(LyricEscapes.Escape(from.Text), "hold", after.ToList().IndexOf(hold), after.Count);
+                        string named = nameOf(from.Text, "hold", after.ToList().IndexOf(hold), after.Count);
                         string times = ReviewChangeText.And(ticks.Select(ReviewChangeText.Time).ToArray());
 
                         wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: ticks.Length > max_ticks_written
@@ -1139,7 +1199,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
                 if (after.Length == 0 && before.Length > 0)
                 {
-                    wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: $"{text} {remove}");
+                    wordFlag(pair.UploadLine, pair.UploadWord, ReviewFlagKind.Other, text: $"{ReviewChangeText.Quote(text)} {remove}");
                     return spans;
                 }
 
@@ -1147,8 +1207,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 {
                     string? said = (was, now) switch
                     {
-                        (null, Span n) => $"{text} {add} {ReviewChangeText.Span(n.Start, n.End)}",
-                        (Span w, null) => $"{text} {remove} {ReviewChangeText.Span(w.Start, w.End)}",
+                        (null, Span n) => $"{ReviewChangeText.Quote(text)} {add} {ReviewChangeText.Span(n.Start, n.End)}",
+                        (Span w, null) => $"{ReviewChangeText.Quote(text)} {remove} {ReviewChangeText.Span(w.Start, w.End)}",
                         (Span w, Span n) when Moved(w.Start - n.Start) || Moved(w.End - n.End)
                             => $"{nameOf(text, name, Array.IndexOf(before, w), before.Length)} should be {ReviewChangeText.Span(n.Start, n.End)}",
                         _ => null,
@@ -1230,7 +1290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
             /// <summary><c>gone's pause</c>, or <c>gone's 2nd pause</c> of several. History already names the word as the place.</summary>
             private string nameOf(string word, string what, int index, int count)
-                => say($"{word}'s ", string.Empty) + (count > 1 ? $"{ReviewFlagText.Ordinal(index + 1)} {what}" : what);
+                => say($"{ReviewChangeText.Quote(word)}'s ", string.Empty) + (count > 1 ? $"{ReviewFlagText.Ordinal(index + 1)} {what}" : what);
 
             private static string withCuts(string text, IReadOnlyList<int> cuts)
             {

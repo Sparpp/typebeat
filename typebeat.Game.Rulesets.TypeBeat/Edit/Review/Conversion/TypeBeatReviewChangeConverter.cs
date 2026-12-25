@@ -183,7 +183,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         {
             var lines = flags.Where(f => timesOneLine(f.Flag)).GroupBy(f => (f.Difficulty, f.Flag.LineIndex))
                              .Where(line => line.Count() > 1
-                                            && line.Select(f => f.Flag.UnitIndex).OfType<int>().Distinct().Count() * 2 > found[line.Key.Difficulty!.Value]!.UploadLines[line.Key.LineIndex!.Value].Units.Count)
+                                            && line.SelectMany(wordsTimedBy).OfType<int>().Distinct().Count() * 2 > found[line.Key.Difficulty!.Value]!.UploadLines[line.Key.LineIndex!.Value].Units.Count)
                              .OrderByDescending(line => line.Count()).ToArray();
 
             foreach (var line in lines.TakeWhile(_ => flags.Count > room))
@@ -194,6 +194,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 flags.RemoveAll(line.Contains);
             }
         }
+
+        /// <summary>The word a flag times, and the next one when it is about the edge they share.</summary>
+        private static IEnumerable<int?> wordsTimedBy((APIMapReviewFlag Flag, int? Difficulty) f)
+            => new[] { f.Flag.UnitIndex, f.Flag.Text != null ? f.Flag.UnitIndex + 1 : null };
 
         /// <summary>Whether a flag only says when one line, or part of a word, is sung.</summary>
         private static bool timesOneLine(APIMapReviewFlag flag)

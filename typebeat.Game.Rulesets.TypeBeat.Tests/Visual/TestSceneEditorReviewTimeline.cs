@@ -62,12 +62,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 new TimedUnit { Text = "world", StartTime = 2000, EndTime = 2900 });
 
             // The second carries everything else the strip lets a mapper grab: two words sharing an edge at 4300, a rest
-            // in the first, a hold with a tick in the second, and a backing word whose anchor sits on the line's start.
+            // in the first, a hold with a tick, then a subdivision, in the second, and a backing word whose anchor sits on the line's start.
             addLine(beatmap, 1, 3600, 5000, new[] { new BackingVocal("ooh", 4000, 4600, 0) },
-                new TimedUnit { Text = "second", StartTime = 3600, EndTime = 4300, Pauses = new[] { new WordPause(3850, 3950, 3) } },
+                new TimedUnit { Text = "second", StartTime = 3600, EndTime = 4300, SyllableBoundaries = new[] { 3950.0 }, SyllableSplits = new[] { 5 }, Pauses = new[] { new WordPause(3850, 3950, 3) } },
                 new TimedUnit
                 {
-                    Text = "line", StartTime = 4300, EndTime = 4900,
+                    Text = "line", StartTime = 4300, EndTime = 4900, SyllableBoundaries = new[] { 4850.0 }, SyllableSplits = new[] { 2 },
                     Objects = new WordObjects { Holds = new[] { new WordHold(1, 4450, 4800) { Ticks = new[] { 4600.0 } } } },
                 });
 
@@ -311,26 +311,89 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("with no popover left open", () => !strip().ReviewPopoverAnchor.IsOpen);
 
             ReviewFlagPopover popover = null!;
+            const double stop = 3600 + TypeBeatEditorOperations.MIN_WORD_SPAN_MS;
+            const string both = "\"second\" should end and \"line\" should start at 00:03:605";
 
-            AddStep("Shift-drag the end of \"second\", where \"line\" starts", () =>
+            // From either side of the edge, past the start of "second", where the editor stops it.
+            foreach (float side in new[] { -2f, 2f })
             {
-                InputManager.MoveMouseTo(at(4300, 0.5f, -2));
+                AddStep("grab the edge \"second\" and \"line\" share with Shift", () =>
+                {
+                    InputManager.MoveMouseTo(at(4300, 0.5f) + new Vector2(side, 0));
+                    InputManager.PressKey(Key.ShiftLeft);
+                    InputManager.PressButton(MouseButton.Left);
+                });
+                AddStep("drag", () => InputManager.MoveMouseTo(at(3400, 0.5f)));
+                AddStep("let go", () =>
+                {
+                    InputManager.ReleaseButton(MouseButton.Left);
+                    InputManager.ReleaseKey(Key.ShiftLeft);
+                });
+                AddUntilStep("the popover asks for both words", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                                       && popover.Target.DraggedTime == stop && popover.DetailBox.Text == both);
+                AddStep("add it", () => popover.CommitButton.TriggerClick());
+                AddUntilStep("one flag, as converting an edited copy makes", () => ReviewSession.VisibleFlags.Select(f => (f.WordText, f.Part, f.Kind, f.AnchorMs, f.TargetMs, f.Text)),
+                    () => Is.EqualTo(new[] { ("second", MapReviewWire.PART_END, MapReviewWire.KIND_LATE, (double?)4300, (double?)stop, both) }));
+                AddAssert("the server would take it", () => ReviewFlagDetail.Refusal(ReviewSession.VisibleFlags[0]) == null);
+                AddStep("undo", () => ReviewSession.UndoDraftChange());
+                AddAssert("takes it back", () => ReviewSession.UnsentCount, () => Is.Zero);
+            }
+
+            AddAssert("and the words are as they were", () => lineAt(1).Line.Units[0].EndTime == 4300 && lineAt(1).Line.Units[1].StartTime == 4300);
+        }
+
+        // Past the word's edges and a hold, where the editor stops it too.
+        [TestCase(0, 2100, "\"hello\" should have a pause from 00:01:400 to 00:01:880")]
+        [TestCase(0, 900, "\"hello\" should have a pause from 00:01:020 to 00:01:400")]
+        [TestCase(1, 4600, "\"line\" should have a pause from 00:04:800 to 00:04:850")]
+        public void TestShiftDraggingASubdivisionAsksForAPause(int line, double time, string expected)
+        {
+            double cut = line == 0 ? 1400 : 4850;
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            AddStep("grab the subdivision with Shift", () =>
+            {
+                InputManager.MoveMouseTo(strip().SyllableHandleOf(lineAt(line), line, 0).ScreenSpaceDrawQuad.Centre);
                 InputManager.PressKey(Key.ShiftLeft);
                 InputManager.PressButton(MouseButton.Left);
             });
-            AddStep("drag", () => InputManager.MoveMouseTo(at(4150, 0.5f)));
+            AddStep("drag", () => InputManager.MoveMouseTo(at(time, 0.5f)));
             AddStep("let go", () =>
             {
                 InputManager.ReleaseButton(MouseButton.Left);
                 InputManager.ReleaseKey(Key.ShiftLeft);
             });
-            AddUntilStep("one popover, on the grabbed side", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
-                                                                     && popover.Target.Anchor?.WordText == "second" && popover.Target.Anchor.Part == MapReviewWire.PART_END
-                                                                     && popover.Target.DraggedTime != null);
+            AddUntilStep("the popover asks for a pause", () => (popover = strip().ReviewPopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                               && popover.Kind.Value == ReviewFlagKind.Other && popover.DetailBox.Text == expected);
             AddStep("add it", () => popover.CommitButton.TriggerClick());
-            AddUntilStep("exactly one flag, on the end of \"second\"", () =>
-                ReviewSession.VisibleFlags.Count == 1 && ReviewSession.VisibleFlags[0].WordText == "second" && ReviewSession.VisibleFlags[0].Part == MapReviewWire.PART_END);
-            AddAssert("and the words are as they were", () => lineAt(1).Line.Units[0].EndTime == 4300 && lineAt(1).Line.Units[1].StartTime == 4300);
+            AddUntilStep("one flag, on the whole word", () => ReviewSession.VisibleFlags.Count == 1 && ReviewSession.VisibleFlags[0].Part == MapReviewWire.PART_WHOLE
+                                                              && ReviewSession.VisibleFlags[0].Text == expected
+                                                              && ReviewFlagDetail.Refusal(ReviewSession.VisibleFlags[0]) == null);
+            AddAssert("the subdivision did not move", () => lineAt(line).Line.Units[line].SyllableBoundaries.Single(), () => Is.EqualTo(cut));
+        }
+
+        [Test]
+        public void TestShiftDraggingASubdivisionStopsAtAPause()
+        {
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddUntilStep("compose is read-only", () => state().ReadOnly.Value);
+
+            AddStep("grab the subdivision at the end of the pause with Shift", () =>
+            {
+                InputManager.MoveMouseTo(strip().SyllableHandleOf(lineAt(1), 0, 0).ScreenSpaceDrawQuad.Centre);
+                InputManager.PressKey(Key.ShiftLeft);
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("drag into the pause", () => InputManager.MoveMouseTo(at(3700, 0.5f)));
+            AddUntilStep("it stays put", () => strip().ReviewDragTime, () => Is.EqualTo(3950));
+            AddStep("let go", () =>
+            {
+                InputManager.ReleaseButton(MouseButton.Left);
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            });
         }
 
         [TestCase(Key.ControlLeft)]
@@ -416,6 +479,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("drag", () => InputManager.MoveMouseTo(to()));
             AddUntilStep("it lands where expected", () => strip().ReviewDragTime, () => Is.EqualTo(expected()).Within(0.01));
             AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("one side to flag", () => strip().ReviewPopoverAnchor.Popover?.Target is ReviewFlagTarget { IsNew: true, Note: null });
             closePopover();
         }
 

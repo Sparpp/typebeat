@@ -15,6 +15,7 @@ using osuTK;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -72,7 +73,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// so none of the strip's own gestures can change the map. Hover, the resize cursor and the wheel still reach
         /// the strip, since only presses are claimed. A click on a word, a word edge, a subdivision or a line start
         /// picks it to be flagged; a drag from an edge, a subdivision or a line start shows where it was dragged to
-        /// and picks it with that time; any other drag pans, and a click elsewhere seeks.</item>
+        /// and picks it with that time; any other drag pans, and a click elsewhere seeks. As outside review, Shift+drag
+        /// on an edge two words share is about both words, and on a subdivision it opens a pause.</item>
         /// <item>While placing, the player's own too early, too late and subdivision flags can be dragged along their word.
         /// They snap from spot to spot (its start, its subdivisions and its end, those the kind can go on) and never
         /// stop in between. Dropping an unsent flag moves it; dropping a sent one withdraws it and leaves the moved copy
@@ -146,6 +148,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A drag being placed as a flag: the time the picked thing is at, and where it was dragged to.
             private double dragFrom;
             private double? dragTo;
+
+            // Shift latched at the drag's start, as the strip's own gestures latch it.
+            private bool shiftDrag;
 
             // For a popover opened on something new, the time it hangs from.
             private double? openedAt;
@@ -744,6 +749,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 {
                     dragFrom = from;
                     dragTo = from;
+                    shiftDrag = e.ShiftPressed;
 
                     if (pressed.What == PickKind.WordEdge)
                         strip.SetEdgeDragging(true);
@@ -767,9 +773,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 double to = snapDrag(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
 
+                if (shiftDrag)
+                    to = stopShiftDrag(to);
+
                 dragTo = to;
 
-                var kind = ReviewFlagDetail.SuggestKind(dragFrom, to);
+                var kind = pausesTo(to) ? ReviewFlagKind.Other : ReviewFlagDetail.SuggestKind(dragFrom, to);
                 dragGhost.Colour = kind == ReviewFlagKind.Unknown ? TypeBeatStyle.TypedChar : ReviewFlagColours.For(kind);
             }
 
@@ -791,6 +800,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 pressed = default;
             }
 
+            /// <summary>Whether the drag asks for a pause: a Shift+drag of a subdivision, once long enough to be one.</summary>
+            private bool pausesTo(double to) => shiftDrag && pressed.What == PickKind.Subdivision && Math.Abs(to - dragFrom) >= TypeBeatEditorOperations.MIN_SYLLABLE_MS;
+
+            /// <summary>
+            /// Where a Shift+drag stops, as the editor's own does: a pause at the word's edges, other subdivisions, pauses and
+            /// holds, and a shared edge at the far ends of its two words.
+            /// </summary>
+            private double stopShiftDrag(double to)
+            {
+                if (timeOf(pressed) == null)
+                    return to;
+
+                var units = pressed.HitObject!.Line.Units;
+                double min, max;
+
+                if (pressed.What == PickKind.Subdivision)
+                {
+                    var unit = units[pressed.UnitIndex];
+                    var holds = HoldPlacement.DividerBounds(unit, pressed.BoundaryIndex);
+
+                    // A subdivision on or inside a pause can't be dragged into it.
+                    min = unit.SyllableBoundaries.Where(b => b < dragFrom).Concat(unit.Pauses.Where(p => p.StartTime < dragFrom).Select(p => p.EndTime))
+                              .Append(unit.StartTime).Max() + TypeBeatEditorOperations.MIN_SYLLABLE_MS;
+                    max = unit.SyllableBoundaries.Where(b => b > dragFrom).Concat(unit.Pauses.Where(p => p.EndTime > dragFrom).Select(p => p.StartTime))
+                              .Append(unit.EndTime).Min() - TypeBeatEditorOperations.MIN_SYLLABLE_MS;
+
+                    min = Math.Min(dragFrom, Math.Max(holds.Lower, min));
+                    max = Math.Max(dragFrom, Math.Min(holds.Upper, max));
+                }
+                else if (pressed.What == PickKind.WordEdge && otherSideOf(pressed).What == PickKind.WordEdge)
+                {
+                    int left = pressed.Part == ReviewFlagPart.End ? pressed.UnitIndex : pressed.UnitIndex - 1;
+
+                    min = units[left].StartTime + TypeBeatEditorOperations.MIN_WORD_SPAN_MS;
+                    max = units[left + 1].EndTime - TypeBeatEditorOperations.MIN_WORD_SPAN_MS;
+                }
+                else
+                    return to;
+
+                return max < min ? dragFrom : Math.Clamp(to, min, max);
+            }
+
             /// <summary>
             /// Where a drag placing a flag lands with the cursor at <paramref name="cursor"/>, one rule for every kind (a
             /// word's edge, a subdivision, a line's start). The start or end of any OTHER word in reach of the magnet takes
@@ -798,7 +849,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// the point. Otherwise the grid when it is on; when it is off the caret pulls alongside the words. Neither the
             /// dragged word's own edges nor the time the drag started from pull, so a small nudge is not drawn back to
             /// where it began. And never the gestures' clamps: a reviewer may say a word should end past where its
-            /// neighbour starts now.
+            /// neighbour starts now. Only a Shift+drag stops (<see cref="stopShiftDrag"/>).
             /// </summary>
             private double snapDrag(double cursor)
             {
@@ -870,7 +921,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (!strip.takesInputAt(block, screenSpacePos))
                         continue;
 
-                    // The grabbed side only: a Shift on an edge two words share still makes one flag, on this word.
                     switch (block.GrabAt(screenSpacePos))
                     {
                         case WordBlock.Grab.ResizeStart:
@@ -938,6 +988,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     default:
                         return (unit.StartTime + unit.EndTime) / 2;
                 }
+            }
+
+            /// <summary>The same edge on the word touching <paramref name="edge"/>'s, or nothing when none does.</summary>
+            private static Pick otherSideOf(Pick edge)
+            {
+                bool end = edge.Part == ReviewFlagPart.End;
+                var other = edge with { UnitIndex = edge.UnitIndex + (end ? 1 : -1), Part = end ? ReviewFlagPart.Start : ReviewFlagPart.End };
+
+                return timeOf(other) == timeOf(edge) ? other : default;
             }
 
             /// <summary>Selects what was picked, as a click on it selects it outside review.</summary>
@@ -1009,9 +1068,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     ? ReviewAnchors.CaptureLines(lines, lineIndex, 1)
                     : ReviewAnchors.CaptureWord(lines, lineIndex, pick.UnitIndex, pick.Part, pick.BoundaryIndex);
 
-                var target = draggedTo is double to
-                    ? ReviewFlagTarget.ForNew(anchor, to, ReviewFlagDetail.SuggestKind(at, to))
-                    : ReviewFlagTarget.ForNew(anchor);
+                var target = ReviewFlagTarget.ForNew(anchor);
+
+                if (draggedTo is double to)
+                {
+                    // Worded as converting a copy with that change words it.
+                    string? note = pausesTo(to) ? $"{ReviewChangeText.Quote(anchor.WordText!)} should have a pause {ReviewChangeText.Span(Math.Min(at, to), Math.Max(at, to))}" : null;
+
+                    if (shiftDrag && pick.What == PickKind.WordEdge && otherSideOf(pick) is { What: PickKind.WordEdge } other)
+                    {
+                        int left = Math.Min(pick.UnitIndex, other.UnitIndex);
+                        var units = lines[lineIndex].Units;
+
+                        anchor = ReviewAnchors.CaptureWord(lines, lineIndex, left, ReviewFlagPart.End);
+                        note = ReviewChangeText.SharedEdge(units[left].Text, units[left + 1].Text, to);
+                    }
+
+                    target = ReviewFlagTarget.ForNew(anchor, to, pausesTo(to) ? ReviewFlagKind.Other : ReviewFlagDetail.SuggestKind(at, to), note);
+                }
 
                 openedAt = at;
                 PopoverAnchor.Open(target, new Vector2(strip.PositionOf(at), 0));

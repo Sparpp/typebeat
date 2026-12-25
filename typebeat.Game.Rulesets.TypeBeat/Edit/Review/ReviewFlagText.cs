@@ -20,8 +20,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>
         /// What a flag says, short, for its tooltip and as its popover's heading (owner decisions 2026-12-13). The
         /// reviewer's own words when they wrote any (an other flag's note, or a comment on a timing flag); otherwise
-        /// a short sentence made from what they picked, like <c>wanna should be split as wan|na</c>,
-        /// <c>company should end at 00:37:485</c> or <c>company ends too early</c>. The owner's answer and whether
+        /// a short sentence made from what they picked, like <c>"wanna" should be split as "wan|na"</c>,
+        /// <c>"company" should end at 00:37:485</c> or <c>"company" ends too early</c>. The owner's answer and whether
         /// it was added after the review's first submission follow it. The kind, the severity and the place, which
         /// the flag's colour, fill and position already show, are in <see cref="Details"/>.
         /// </summary>
@@ -243,7 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var scope = ReviewFlags.ScopeOf(flag);
             var part = ReviewFlags.PartOf(flag);
 
-            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : LyricEscapes.Escape(flag.WordText);
+            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : $"\"{LyricEscapes.Escape(flag.WordText)}\"";
             string cut = $"{word}'s {Ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
             bool onWord = scope == ReviewFlagScope.Word;
             bool onCut = onWord && part == ReviewFlagPart.Boundary;
@@ -298,7 +298,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 case ReviewFlagKind.Subdivisions:
                     if (flag.TargetSplit is string split)
-                        return $"{word} should be split as {LyricEscapes.Escape(split)}";
+                        return $"{word} should be split as \"{LyricEscapes.Escape(split)}\"";
 
                     if (flag.TargetCount is int count)
                         return $"{word} should have {count} {(count == 1 ? "piece" : "pieces")}";
