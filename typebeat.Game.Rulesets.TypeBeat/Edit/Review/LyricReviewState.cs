@@ -1,7 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -35,6 +37,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>The signed-in player's online id, or 0 when there is none.</summary>
         public long LocalUserId => api?.LocalUser.Value.OnlineID ?? 0;
+
+        private readonly Dictionary<Spot, TypedFlag> typedFlags = new Dictionary<Spot, TypedFlag>();
+        private readonly IBindable<ReviewSessionMode> mode = new Bindable<ReviewSessionMode>();
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (session == null)
+                return;
+
+            mode.BindTo(session.Mode);
+            mode.BindValueChanged(_ => typedFlags.Clear());
+        }
+
+        /// <summary>What was typed for a new flag on <paramref name="place"/> that was not added, or null.</summary>
+        public TypedFlag? TypedFor(APIMapReviewFlag place) => typedFlags.GetValueOrDefault(Spot.Of(place));
+
+        /// <summary>
+        /// Keeps what was typed for a new flag on <paramref name="place"/> until that spot is flagged again, or the review is no longer
+        /// being placed. Null forgets it.
+        /// </summary>
+        public void KeepTyped(APIMapReviewFlag place, TypedFlag? typed)
+        {
+            if (typed == null || session?.Mode.Value != ReviewSessionMode.Placing)
+                typedFlags.Remove(Spot.Of(place));
+            else
+                typedFlags[Spot.Of(place)] = typed;
+        }
+
+        /// <summary>
+        /// A new flag as it was set up, with what was typed for each kind of detail, and whether its edge had been dragged
+        /// (see <see cref="ReviewFlagTarget.DraggedTime"/>).
+        /// </summary>
+        public sealed record TypedFlag(ReviewFlagKind Kind, ReviewFlagSeverity Severity, bool WholeSet, bool Dragged, IReadOnlyDictionary<ReviewDetailInput, string> Texts);
+
+        /// <summary>What a flag is on. The lines do not change while a review is placed.</summary>
+        private readonly record struct Spot(string? Scope, int? LineIndex, int? LineCount, int? UnitIndex, string? Part, int? BoundaryIndex, string? SettingScreen, string? SettingKey)
+        {
+            public static Spot Of(APIMapReviewFlag place)
+                => new Spot(place.Scope, place.LineIndex, place.LineCount, place.UnitIndex, place.Part, place.BoundaryIndex, place.SettingScreen, place.SettingKey);
+        }
 
         protected override void Update()
         {

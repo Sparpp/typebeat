@@ -447,6 +447,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTextTypedForANewFlagComesBackOnTheSameSpot()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            flagLine(1);
+            AddStep("type a note, as a suggestion", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "this is sung twice";
+            });
+            AddStep("close it by clicking the strip", () =>
+            {
+                var strip = Editor.ChildrenOfType<LyricTimeline>().Single().ScreenSpaceDrawQuad;
+                InputManager.MoveMouseTo(strip.TopLeft + new Vector2(strip.Width * 0.9f, strip.Height * 0.5f));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(2);
+            AddAssert("another line starts empty", () => popover.DetailBox.Text.Length == 0 && popover.Kind.Value != ReviewFlagKind.Other);
+            AddStep("close it", () => InputManager.Key(Key.Escape));
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(1);
+            AddAssert("the note is back", () => (popover.DetailBox.Text, popover.DetailBox.IsPresent, popover.Kind.Value, popover.Severity.Value),
+                () => Is.EqualTo(("this is sung twice", true, ReviewFlagKind.Other, ReviewFlagSeverity.Suggestion)));
+            AddStep("add it", () => popover.CommitButton.TriggerClick());
+            AddUntilStep("added", () => ReviewSession.VisibleFlags.Count(f => f.IsDraft && f.Text == "this is sung twice"), () => Is.EqualTo(1));
+
+            flagLine(1);
+            AddAssert("a further flag starts empty", () => popover.DetailBox.Text, () => Is.Empty);
+            AddStep("type another, and cancel", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = "never mind";
+                popover.CancelButton.TriggerClick();
+            });
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(1);
+            AddAssert("that one is gone", () => popover.DetailBox.Text, () => Is.Empty);
+
+            void flagLine(int index)
+            {
+                AddStep($"select line {index}", () => state().SelectLine(lineAt(index)));
+                AddUntilStep("it is active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(index)));
+                AddStep("flag it", () => banner().FlagLinesButton.TriggerClick());
+                AddUntilStep("popover open", () => banner().PopoverAnchor.Popover is ReviewFlagPopover shown && shown != popover && (popover = shown).State.Value == Visibility.Visible);
+            }
+        }
+
+        [Test]
         public void TestAReviewerWithdrawsTheirOwnFlag()
         {
             ReviewFlagPopover popover = null!;
