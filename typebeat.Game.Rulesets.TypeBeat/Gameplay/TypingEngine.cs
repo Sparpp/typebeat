@@ -1177,7 +1177,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (!AnyOrderWithinWord)
                 caretIndex++;
             advanceCaretToFrontier();
-            raise(CharJudged, new CharJudgement(activeLineIndex, cellIndex, cell.JudgedTier!.Value, cell.JudgedDelta!.Value, combo, Inputs: cell.InputJudgements, Upgraded: upgraded));
+            raise(CharJudged, new CharJudgement(activeLineIndex, cellIndex, cell.JudgedTier!.Value, cell.JudgedDelta!.Value, combo, Inputs: cell.InputJudgements, Upgraded: upgraded,
+                MeasuresOffset: !cell.HeldWrongBeforeJudged)); // a character's first key has the character's start to hit
             rollForwardIfFinishedEarly(finish);
             if (JapaneseInputEra2)
                 protectJapaneseCompletion();

@@ -298,6 +298,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             return pointOf(line, cellIndex);
         }
 
+        /// <summary>
+        /// Whether a press of cell <paramref name="cellIndex"/> says how far the player is from the song: the first letter of
+        /// a syllable (or of a word without any), which has one moment to hit. A letter further in counts as on time anywhere in
+        /// the syllable, a space and a freestyle slot have no moment of their own, the letter after a held one follows the
+        /// player's own release, and a corrected one was typed when they got back to it.
+        /// </summary>
+        private bool measuresOffset(TypingLine line, int cellIndex)
+        {
+            var cell = line.Cells[cellIndex];
+
+            if (cell.Expected == ' ' || cell.IsFreestyle || cell.HandsOffFrom != null || cell.HeldWrongBeforeJudged)
+                return false;
+
+            SyllableGrouping grouping = GroupingOf(line);
+            int syllable = grouping.IndexOf(cellIndex);
+
+            if (syllable >= 0 ? cellIndex != grouping.Groups[syllable].StartCell : cellIndex > 0 && line.Cells[cellIndex - 1].Expected != ' ')
+                return false;
+
+            // Under Easy the whole word is one span, so only its first letter has a moment.
+            var (start, end) = JudgedSpanOf(line, cellIndex);
+            return start == end;
+        }
+
         private static (double Start, double End) pointOf(TypingLine line, int cellIndex)
         {
             double target = line.Cells[cellIndex].TargetTime;

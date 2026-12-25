@@ -37,7 +37,7 @@ namespace typebeat.Game.Rulesets.Scoring
                 {
                     var previous = hitEvents[index];
                     hitEvents[index] = new HitEvent(result.TimeOffset, result.GameplayRate, Ruleset.GetDisplayResultFor(result.Type),
-                        result.HitObject, previous.LastHitObject, previous.Position);
+                        result.HitObject, previous.LastHitObject, previous.Position, result.MeasuresOffset);
                 }
             }
             updateScore();

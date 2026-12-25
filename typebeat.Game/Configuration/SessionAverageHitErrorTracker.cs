@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -38,10 +39,12 @@ namespace typebeat.Game.Configuration
             if (!newScore.HasPlayerTimedInputs())
                 return;
 
-            if (newScore.HitEvents.Count < 50)
+            var measuring = newScore.HitEvents.Where(e => e.MeasuresOffset).ToList();
+
+            if (measuring.Count < 50)
                 return;
 
-            if (newScore.HitEvents.CalculateMedianHitError() is not double medianError)
+            if (measuring.CalculateMedianHitError() is not double medianError)
                 return;
 
             // keep a sane maximum number of entries.

@@ -1,11 +1,13 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using NUnit.Framework;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
@@ -64,6 +66,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(result.JudgedTimeOffset, Is.Null);
             Assert.That(result.TimeOffset, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void OnlyThePressesThatMeasureTheOffsetSaySo()
+        {
+            // "beautiful day": three syllables and a word without any. The 't' is wrong at first.
+            var line = new LyricLine
+            {
+                RawText = "beautiful day", StartTime = 1000, EndTime = 60000, SingEndTime = 5000,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "beautiful", StartTime = 1000, EndTime = 4000, SyllableBoundaries = new[] { 2000.0, 3000.0 }, SyllableSplits = new[] { 4, 6 } },
+                    new TimedUnit { Text = "day", StartTime = 4000, EndTime = 5000 },
+                },
+            };
+            var engine = new TypingEngine(new LyricBeatmap
+            {
+                Metadata = new LyricBeatmapMetadata { Artist = "Test", Title = "Song", FolderPath = @"X:\nowhere", AudioFileName = "a.mp3" },
+                Lines = new[] { line },
+                Granularity = TimingGranularity.Word,
+            })
+            {
+                SyllableTiming = true, CharTimedStretch = true, FirstCharTiming = true, AuthoredSyllablesOnly = true, AlignSubdivisionTargets = true,
+            };
+
+            var measuring = new List<int>();
+            engine.CharJudged += j =>
+            {
+                if (j.MeasuresOffset) measuring.Add(j.CellIndex);
+            };
+
+            engine.Update(1000);
+
+            foreach (char key in "beaux\btiful day")
+                Assert.That(key == '\b' ? engine.ProcessBackspace() : engine.ProcessKey(key, 1000), Is.True, $"'{key}'");
+
+            Assert.That(measuring, Is.EqualTo(new[] { 0, 6, 10 }), "the 'b', the 'f' and the 'd', not the corrected 't' nor a letter further in");
         }
 
         [Test]

@@ -60,6 +60,13 @@ namespace typebeat.Game.Rulesets.Judgements
         public double? JudgedTimeOffset { get; set; }
 
         /// <summary>
+        /// Whether <see cref="TimeOffset"/> says how far the player is from the track, so that an audio offset can be
+        /// suggested from it. False for a type!beat character with no single moment to hit: a letter further into a sung
+        /// syllable counts as on time anywhere in it, which would hide a wrong offset.
+        /// </summary>
+        public bool MeasuresOffset { get; set; } = true;
+
+        /// <summary>
         /// The absolute time at which this <see cref="JudgementResult"/> occurred, clamped by the end time of <see cref="HitObject"/> plus <see cref="typebeat.Game.Rulesets.Objects.HitObject.MaximumJudgementOffset"/>.
         /// </summary>
         /// <remarks>
@@ -134,6 +141,7 @@ namespace typebeat.Game.Rulesets.Judgements
             Type = HitResult.None;
             RawTime = null;
             JudgedTimeOffset = null;
+            MeasuresOffset = true;
         }
 
         public override string ToString() => $"{Type} ({Judgement})";

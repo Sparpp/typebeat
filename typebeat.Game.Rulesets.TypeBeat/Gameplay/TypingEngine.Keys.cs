@@ -751,7 +751,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             advanceCaretToFrontier();
 
-            raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded));
+            raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded, MeasuresOffset: measuresOffset(press.Line, judgedCellIndex)));
             openHoldIfHeld(activeLineIndex, judgedCellIndex, press.Time);
             // Only before input scoring. A number in a Japanese word (8月) has a finish target too, but is graded as one press.
             if (!JapaneseInputScoring && JapaneseCharacterTiming && press.Cell.EndTargetTime is double endTarget && press.Cell.FirstEndDelta == null)
