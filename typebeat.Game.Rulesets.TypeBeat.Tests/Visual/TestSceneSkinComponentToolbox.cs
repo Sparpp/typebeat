@@ -34,7 +34,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             SkinComponentToolbox toolbox = null!;
 
-            AddStep("show the list", () => Child = toolbox = new SkinComponentToolbox(null, null));
+            AddStep("show the list", () => Child = toolbox = new SkinComponentToolbox(null!, null));
             AddUntilStep("others are offered", () => offered<BoxElement>() && offered<BeatmapAttributeText>());
 
             AddAssert("no key counters", () => offered<KeyCounterDisplay>(), () => Is.False);
