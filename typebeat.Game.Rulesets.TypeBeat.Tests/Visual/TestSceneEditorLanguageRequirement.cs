@@ -104,8 +104,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("try to submit", submit);
 
-            AddAssert("submission was refused", () => notifications.Posted.OfType<SimpleNotification>().Any(
-                n => n.Text.ToString() == BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()));
+            AddAssert("submission was refused", refusals, () => Has.Some.EndsWith(BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()));
             // The editor pushes the submission screen onto the screen stack, not under itself, and the
             // stack names a pushed screen as current at once (before it loads), so this is the check.
             AddAssert("submission screen not pushed", () => !(Stack.CurrentScreen is BeatmapSubmissionScreen));
@@ -131,9 +130,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("clear notifications", () => notifications.Posted.Clear());
             AddStep("try to submit", submit);
 
-            AddAssert("no longer refused for language", () => notifications.Posted.OfType<SimpleNotification>().Any(
-                n => n.Text.ToString() == BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()), () => Is.False);
+            AddAssert("no longer refused for language", refusals, () => Has.None.EndsWith(BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()));
         }
+
+        /// <summary>What the notifications say, the name of the difficulty in front included.</summary>
+        private IEnumerable<string> refusals() => notifications.Posted.OfType<SimpleNotification>().Select(n => n.Text.ToString());
 
         /// <summary>
         /// Backlog 472: the setup screen's Language control is a multi-select. Driven with the real mouse: open the menu,
