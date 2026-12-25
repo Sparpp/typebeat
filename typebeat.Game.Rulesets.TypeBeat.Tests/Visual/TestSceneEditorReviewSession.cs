@@ -247,6 +247,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("upload a second difficulty", () => server.List.Beatmaps.Add(ReviewTestSetup.LiveBeatmap(ReviewTestSetup.OTHER_BEATMAP_ID, ReviewTestSetup.OTHER_MD5)));
             refresh();
             AddAssert("missing it makes the copy outdated", () => reviews.LocalCopyResult, () => Is.EqualTo(new ReviewLocalCopyResult(ReviewLocalCopy.Outdated)));
+            AddAssert("placing right here refused", () => !reviews.StartPlacing());
             AddStep("have it locally", () => host.Beatmap.BeatmapSet!.Beatmaps.Add(new BeatmapInfo
             {
                 OnlineID = (int)ReviewTestSetup.OTHER_BEATMAP_ID,
@@ -268,6 +269,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             refresh();
             AddAssert("nothing blocks placing", () => reviews.PlacingBlocker, () => Is.Null);
 
+            AddStep("place a flag", () =>
+            {
+                reviews.StartPlacing();
+                reviews.AddDraft(ReviewTestSetup.CreateDraft());
+                reviews.StopPlacing();
+            });
             AddStep("go offline", () => dummyApi.SetState(APIState.Offline));
             assertBlocker(EditorReviewStrings.SignInToReview);
             AddStep("submit offline", () => reviews.Submit());
@@ -1253,6 +1260,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 reviews.Attach(other = new EditorStandIn(copies.Copy!.ForOnlineId(ReviewTestSetup.OTHER_BEATMAP_ID)!.BeatmapInfo));
             });
             AddAssert("still placing on the copy", () => reviews.Locked.Value && reviews.OnReviewCopy);
+            AddAssert("and not sent back", () => other.Switches, () => Is.Empty);
             AddStep("stop", () => reviews.StopPlacing());
             AddAssert("back to the own difficulty of that id", () => other.Switches.Single(),
                 () => Is.SameAs(host.Beatmap.BeatmapSet!.Beatmaps.Single(b => b.OnlineID == ReviewTestSetup.OTHER_BEATMAP_ID)));
@@ -2090,8 +2098,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public void Cancel()
             {
+                // Unlike the real source, this one can still deliver after a cancel, so the session's own check is what is tested.
                 Cancels++;
-                pending = null;
                 StateBindable.Value = ReviewCopyState.IDLE;
             }
 

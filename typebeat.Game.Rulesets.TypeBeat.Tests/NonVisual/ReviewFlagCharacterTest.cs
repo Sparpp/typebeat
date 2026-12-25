@@ -55,7 +55,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             text.Text = "too\0early";
 
             var split = wordFlag(ReviewFlagKind.Subdivisions);
-            split.WordText = "wan\0na";
             split.TargetSplit = "wan|\0na";
 
             var word = wordFlag(ReviewFlagKind.Early);

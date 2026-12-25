@@ -100,6 +100,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("finish", () => button("finish").TriggerClick());
             AddUntilStep("back in the editor", () => editor?.ReadyForUse == true);
             AddAssert("the map is as it was", () => Game.Beatmap.Value.BeatmapInfo.OnlineID == beatmap_id && Game.Beatmap.Value.BeatmapInfo.File != null);
+            AddAssert("and so is the stored one", () => Game.Realm.Run(r => r.All<BeatmapSetInfo>().AsEnumerable().Single(s => !s.DeletePending && !s.Protected).Beatmaps.Single() is var stored
+                                                                            && stored.OnlineID == beatmap_id && stored.File != null));
             AddAssert("the work is still in the folder", () => File.Exists(Path.Combine(folder, "notes.txt")));
             AddStep("clean up", () => Directory.Delete(folder, true));
         }
