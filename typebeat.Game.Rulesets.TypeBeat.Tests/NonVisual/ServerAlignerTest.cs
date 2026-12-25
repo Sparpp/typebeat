@@ -290,6 +290,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(osu, Does.Contain("Languages:english,japanese"));
         }
 
+        /// <summary>The aligner is sent the lines the import would keep: a translation on the same timestamps is not aligned.</summary>
+        [Test]
+        public async Task OfTheLinesOnOneTimestampTheFirstIsSent()
+        {
+            var (_, sent) = await importWith((_, _, _) => Task.FromResult(RemoteAlignOutcome.Ok(timing_json)),
+                "[00:01.00]hello world\n[00:01.00]hallo welt\n[00:03.00](ooh)\n[00:05.00]\n").ConfigureAwait(false);
+
+            Assert.That(sent.Single().LyricsContent, Is.EqualTo("[00:01.00]hello world\n[00:03.00](ooh)\n[00:05.00]\n"));
+        }
+
         /// <summary>A failed server job fails the import with the server's reason: no silent drop to the line stamps.</summary>
         [Test]
         public async Task AFailedServerJobIsReportedNotFallenBackFrom()

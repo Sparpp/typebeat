@@ -816,6 +816,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return synthesizeFromLrc(lyricsContent, progress, language);
             }
 
+            // The aligner reads the text itself, so it is given the lines the parser would keep.
+            lyricsContent = LrcParser.KeepFirstLineOfEachStamp(lyricsContent, language);
+
             if (remoteAlign != null)
                 return await alignOnServerAsync(remoteAlign, audioPath, lyricsContent, artist, title, language, vocalMode, progress, token).ConfigureAwait(false);
 
