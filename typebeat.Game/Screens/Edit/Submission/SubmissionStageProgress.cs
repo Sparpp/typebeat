@@ -189,7 +189,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             status.Value = StageStatusType.Completed;
         }
 
-        public void SetFailed(string reason)
+        public void SetFailed(LocalisableString reason)
         {
             clearMessage();
             status.Value = StageStatusType.Failed;

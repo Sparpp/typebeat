@@ -101,6 +101,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         private FormFieldCaption? caption;
         private OsuSpriteText placeholderText = null!;
         private OsuSpriteText filenameText = null!;
+        private SpriteIcon folderIcon = null!;
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -169,7 +170,6 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                             RelativeSizeAxes = Axes.X,
                                             Width = 1,
                                             Text = PlaceholderText,
-                                            Colour = colourProvider.Foreground1,
                                         },
                                         filenameText = new OsuSpriteText
                                         {
@@ -180,13 +180,12 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                 }
                             },
                         },
-                        new SpriteIcon
+                        folderIcon = new SpriteIcon
                         {
                             Anchor = Anchor.BottomRight,
                             Origin = Anchor.BottomRight,
                             Icon = FontAwesome.Solid.FolderOpen,
                             Size = new Vector2(16),
-                            Colour = colourProvider.Light1,
                         }
                     },
                 },
@@ -198,7 +197,13 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             base.LoadComplete();
 
             popoverState.BindValueChanged(_ => updateState());
-            current.BindDisabledChanged(_ => updateState());
+            current.BindDisabledChanged(disabled =>
+            {
+                if (disabled && popoverState.Value == Visibility.Visible)
+                    this.HidePopover();
+
+                updateState();
+            });
             current.BindValueChanged(_ =>
             {
                 updateState();
@@ -226,7 +231,9 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         protected override bool OnClick(ClickEvent e)
         {
-            this.ShowPopover();
+            if (!Current.Disabled)
+                this.ShowPopover();
+
             return true;
         }
 
@@ -244,8 +251,10 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private void updateState()
         {
-            caption!.Colour = Current.Disabled ? colourProvider.Foreground1 : colourProvider.Content2;
-            filenameText.Colour = Current.Disabled || Current.Value == null ? colourProvider.Foreground1 : colourProvider.Content1;
+            caption!.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Content2;
+            placeholderText.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Foreground1;
+            filenameText.Colour = Current.Disabled ? colourProvider.Background1 : Current.Value == null ? colourProvider.Foreground1 : colourProvider.Content1;
+            folderIcon.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Light1;
 
             if (Current.Disabled)
                 background.VisualStyle = VisualStyle.Disabled;
@@ -271,7 +280,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             // not update. Dispatch drops on the host's update thread so they still reach it.
             host.UpdateThread.Scheduler.Add(() =>
             {
-                if (!IsDisposed)
+                if (!IsDisposed && !Current.Disabled)
                     Current.Value = new FileInfo(paths.First());
             });
             return Task.CompletedTask;

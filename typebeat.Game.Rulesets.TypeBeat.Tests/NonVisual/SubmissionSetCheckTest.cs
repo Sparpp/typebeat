@@ -62,6 +62,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 => Assert.That(checkBeside(difficulty("Hard", change), false), Is.EqualTo($"Hard: {field} differs between difficulties; it must be identical across the whole set"));
         }
 
+        [Test]
+        public void SomebodyElsesMapIsOnlyCheckedForThePlayersOwnDifficulties()
+        {
+            // The song is the owner's, and so is its language, which older maps do not state.
+            var open = difficulty("Mine", m => (m.Language, m.Author) = (BeatmapLanguage.Unspecified, new RealmUser { Username = "Owner" }));
+            var emptyOfOwner = difficulty("Theirs", m => m.Title = "Another", lyrics: string.Empty);
+            var emptyOwn = difficulty("Mine too", lyrics: string.Empty);
+
+            Assert.That(checkOwn(open, new[] { open }, emptyOfOwner), Is.Null);
+            Assert.That(checkOwn(emptyOfOwner, new[] { open }, open), Is.Null, "with a difficulty of the owner's open");
+            Assert.That(checkOwn(open, new[] { open, emptyOwn }, emptyOwn), Is.EqualTo("Mine too: Empty beatmaps cannot be submitted"));
+            Assert.That(checkOwn(emptyOwn, Array.Empty<IBeatmap>()), Is.EqualTo("Mine too: Empty beatmaps cannot be submitted"), "before the game knows whose they are");
+        }
+
         [TestCase(uploader, null)]
         [TestCase("some mapper", null)]
         [TestCase(LyricImportExtensions.PLACEHOLDER_CREATOR, null)]
@@ -87,6 +101,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var set = new BeatmapSetInfo(difficulties.Select(d => d.BeatmapInfo));
             return SubmissionSetCheck.Check(difficulties[0], set, info => difficulties.Single(d => d.BeatmapInfo.Equals(info)), uploader)?.ToString();
+        }
+
+        /// <summary>Checks somebody else's set, of which <paramref name="own"/> are the player's.</summary>
+        private static string? checkOwn(Beatmap open, IBeatmap[] own, params Beatmap[] others)
+        {
+            var difficulties = others.Prepend(open).Distinct().ToArray();
+            var set = new BeatmapSetInfo(difficulties.Select(d => d.BeatmapInfo));
+            return SubmissionSetCheck.CheckOwn(open, set, info => difficulties.Single(d => d.BeatmapInfo.Equals(info)), info => own.Any(d => d.BeatmapInfo.Equals(info)))?.ToString();
         }
 
         private static Beatmap difficulty(string name, Action<BeatmapMetadata>? change = null, string lyrics = "[00:01.00]hello world\n",

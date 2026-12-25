@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -15,6 +17,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
@@ -23,6 +26,8 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.IO.Archives;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
@@ -30,6 +35,8 @@ using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
+using typebeat.Game.Screens.Edit.History;
+using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Select;
 using osuTK;
 
@@ -65,13 +72,17 @@ namespace typebeat.Game.Screens.Edit.Submission
         private BeatmapManager beatmaps { get; set; } = null!;
 
         [Cached]
-        private BeatmapSubmissionSettings settings { get; } = new BeatmapSubmissionSettings();
+        private BeatmapSubmissionSettings settings { get; }
+
+        private readonly EditorReviewSession? reviewSession;
 
         private Container submissionProgress = null!;
         private SubmissionStageProgress exportStep = null!;
         private SubmissionStageProgress createSetStep = null!;
         private SubmissionStageProgress uploadStep = null!;
         private SubmissionStageProgress updateStep = null!;
+        private FillFlowContainer notes = null!;
+        private RoundedButton getLatestButton = null!;
         private Container successContainer = null!;
         private Container flashLayer = null!;
 
@@ -79,6 +90,39 @@ namespace typebeat.Game.Screens.Edit.Submission
         private MemoryStream? beatmapPackageStream;
         private SubmissionBeatmapExporter? submissionExporter;
         private IReadOnlySet<string> filesInUse = new HashSet<string>();
+
+        /// <summary>The files of the version online that this copy lacks and the submit leaves there (<see cref="SubmissionBeatmapExporter.MissingLocally"/>).</summary>
+        private readonly HashSet<(string Filename, string Sha256)> filesKeptOnline = new HashSet<(string Filename, string Sha256)>();
+
+        /// <summary>
+        /// The online version the local copy came from, 0 if unknown. Read once, when a submit begins.
+        /// </summary>
+        private int baseVersionNo;
+
+        /// <summary>
+        /// The files that were online when the first request was answered.
+        /// </summary>
+        private HashSet<(string Filename, string Sha256)> filesBefore = [];
+
+        /// <summary>
+        /// Whether the submit already restarted itself once (<see cref="refusedAsBehind"/>).
+        /// </summary>
+        private bool begunAgain;
+
+        /// <summary>
+        /// The online IDs of the set's difficulties, as the first request was answered.
+        /// </summary>
+        private int[] onlineIds = [];
+
+        /// <summary>
+        /// The files online once what a collaborator sends is there. Null in the owner's submit, which sends a whole package.
+        /// </summary>
+        private HashSet<(string Filename, string Sha256)>? filesOfCollaborator;
+
+        /// <summary>
+        /// The online IDs of the difficulties given to others, in a collaborator's submit.
+        /// </summary>
+        private IReadOnlySet<int> given = new HashSet<int>();
 
         private ProgressNotification? exportProgressNotification;
         private ProgressNotification? updateProgressNotification;
@@ -151,6 +195,13 @@ namespace typebeat.Game.Screens.Edit.Submission
 
         private Sample completedSample = null!;
 
+        /// <param name="reviewSession">The editor's, which can know whose map it is before the submit does.</param>
+        public BeatmapSubmissionScreen(EditorReviewSession? reviewSession = null)
+        {
+            this.reviewSession = reviewSession;
+            settings = new BeatmapSubmissionSettings { OwnerId = (int)(reviewSession?.List?.OwnerId ?? 0) };
+        }
+
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
         {
@@ -213,6 +264,24 @@ namespace typebeat.Game.Screens.Edit.Submission
                                     Anchor = Anchor.TopCentre,
                                     Origin = Anchor.TopCentre,
                                 },
+                                notes = new FillFlowContainer
+                                {
+                                    RelativeSizeAxes = Axes.X,
+                                    AutoSizeAxes = Axes.Y,
+                                    Direction = FillDirection.Vertical,
+                                    Spacing = new Vector2(5),
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                },
+                                getLatestButton = new RoundedButton
+                                {
+                                    Text = VersionHistoryStrings.GetLatest,
+                                    Width = 200,
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Alpha = 0,
+                                    Action = getLatest,
+                                },
                                 successContainer = new Container
                                 {
                                     Padding = new MarginPadding(20),
@@ -265,6 +334,10 @@ namespace typebeat.Game.Screens.Edit.Submission
                 settings.LatestOnlineStateRequest = req;
             }
 
+            // the song of somebody else's map is not the player's to choose.
+            if (settings.IsOfAnother(api.LocalUser.Value.OnlineID))
+                return;
+
             // Asked for already here so that the songs are usually there by the time the settings step shows.
             var set = Beatmap.Value.BeatmapSetInfo;
             settings.RequestSongOffer(api, FindSongsRequest.ForMap(set.OnlineID > 0 ? set.OnlineID : null, set.Metadata,
@@ -275,15 +348,28 @@ namespace typebeat.Game.Screens.Edit.Submission
         {
             bool beatmapHasOnlineId = Beatmap.Value.BeatmapSetInfo.OnlineID > 0;
 
+            baseVersionNo = realmAccess.Run(r =>
+            {
+                // the update thread's realm can still be from before a write elsewhere.
+                r.Refresh();
+                return r.Find<BeatmapSetInfo>(Beatmap.Value.BeatmapSetInfo.ID)?.OnlineVersionNo;
+            }) ?? 0;
+
             PutBeatmapSetRequest createRequest;
 
             if (beatmapHasOnlineId)
             {
-                createRequest = PutBeatmapSetRequest.UpdateExisting(
-                    (uint)Beatmap.Value.BeatmapSetInfo.OnlineID,
-                    Beatmap.Value.BeatmapSetInfo.Beatmaps.Where(b => b.OnlineID > 0).Select(b => (uint)b.OnlineID).ToArray(),
-                    (uint)Beatmap.Value.BeatmapSetInfo.Beatmaps.Count(b => b.OnlineID <= 0),
-                    settings);
+                var keep = Beatmap.Value.BeatmapSetInfo.Beatmaps.Where(b => b.OnlineID > 0).Select(b => (uint)b.OnlineID);
+                int create = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count(b => b.OnlineID <= 0);
+
+                // only the owner can add or remove a difficulty.
+                if (settings.IsOfAnother(api.LocalUser.Value.OnlineID))
+                {
+                    keep = keep.Union(settings.LatestOnlineStateRequest?.Response?.Beatmaps.Select(b => (uint)b.OnlineID) ?? []);
+                    create = 0;
+                }
+
+                createRequest = PutBeatmapSetRequest.UpdateExisting((uint)Beatmap.Value.BeatmapSetInfo.OnlineID, keep, (uint)create, settings);
                 log($"Updating existing beatmap set (id:{createRequest.BeatmapSetID} beatmapsToKeep:[{string.Join(",", createRequest.BeatmapsToKeep)}] beatmapsToCreate:{createRequest.BeatmapsToCreate})");
             }
             else
@@ -292,10 +378,14 @@ namespace typebeat.Game.Screens.Edit.Submission
                 log($"Creating new beatmap set (beatmapsToCreate:{createRequest.BeatmapsToCreate})");
             }
 
+            createRequest.BaseVersionNo = baseVersionNo;
+
             createRequest.Success += async response =>
             {
                 createSetStep.SetCompleted();
                 beatmapSetId = response.BeatmapSetId;
+                filesBefore = response.Files.Select(f => (f.Filename, f.SHA2Hash.ToLowerInvariant())).ToHashSet();
+                onlineIds = response.BeatmapIds.Select(id => (int)id).ToArray();
 
                 // at this point the set has an assigned online ID.
                 // it's important to proactively store it to the realm database,
@@ -310,12 +400,22 @@ namespace typebeat.Game.Screens.Edit.Submission
                     }).ConfigureAwait(true);
                 }
 
-                await createBeatmapPackage(response).ConfigureAwait(true);
+                if (response.YourBeatmapIds != null)
+                    await createCollaboratorPackage(response, response.YourBeatmapIds.Select(id => (int)id).ToHashSet()).ConfigureAwait(true);
+                else
+                    await createBeatmapPackage(response).ConfigureAwait(true);
             };
             createRequest.Failure += ex =>
             {
-                createSetStep.SetFailed(ex.Message);
                 log($"Beatmap set creation/update failed: {ex}");
+
+                if (isBehind(ex))
+                {
+                    _ = refusedAsBehind(createSetStep);
+                    return;
+                }
+
+                createSetStep.SetFailed(ex.Message);
                 allowExit();
             };
 
@@ -364,11 +464,86 @@ namespace typebeat.Game.Screens.Edit.Submission
                 await replaceBeatmapSet().ConfigureAwait(true);
         }
 
+        /// <summary>
+        /// Sends the difficulties in <paramref name="own"/> and nothing else, as the server takes no more from anyone but the map's owner.
+        /// </summary>
+        private async Task createCollaboratorPackage(PutBeatmapSetResponse response, IReadOnlySet<int> own)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            exportStep.SetInProgress();
+            notes.Clear();
+
+            CollaboratorPackage package;
+
+            try
+            {
+                var localSet = Beatmap.Value.BeatmapSetInfo;
+                var details = settings.LatestOnlineStateRequest?.Response;
+
+                // the server only gets this far with a copy of its latest version.
+                var latest = new APIBeatmapSetVersion
+                {
+                    VersionNo = baseVersionNo,
+                    Files = response.Files.Select(f => new APIMapReviewCopyFile { Filename = f.Filename, Sha256 = f.SHA2Hash }).ToList(),
+                };
+
+                given = own.Union(details?.Beatmaps.Where(b => b.BeatmapOwners.Length > 0).Select(b => b.OnlineID) ?? reviewSession?.Given ?? new HashSet<int>()).ToHashSet();
+
+                package = await realmAccess.Run(r => CollaboratorPackage.BuildAsync(r.Find<BeatmapSetInfo>(localSet.ID)!, latest, own, given,
+                    new VersionFiles(api, realmAccess, storage, response.BeatmapSetId), Beatmap.Value.BeatmapInfo.Ruleset.CreateInstance(), CancellationToken.None, details)).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                exportStep.SetFailed(ex.Message);
+                log($"Preparing the collaborator's files failed: {ex}");
+                allowExit();
+                return;
+            }
+
+            exportStep.SetCompleted();
+
+            foreach (string line in package.NotSent)
+                addNote(line);
+
+            if (package.Changed.Count == 0 && package.Deleted.Count == 0)
+            {
+                log("None of the collaborator's difficulties changed");
+                addNote(BeatmapSubmissionStrings.NothingToSend);
+                allowExit();
+                return;
+            }
+
+            filesOfCollaborator = filesBefore.Where(f => !package.Deleted.Contains(f.Filename) && !package.Changed.ContainsKey(f.Filename))
+                                             .Concat(package.Changed.Select(f => (f.Key, new MemoryStream(f.Value).ComputeSHA2Hash()))).ToHashSet();
+
+            await Task.Delay(200).ConfigureAwait(true);
+
+            // a replace would need every file of the map.
+            if (package.Changed.Keys.FirstOrDefault(f => !fitsInPatch(f)) is string unsendable)
+            {
+                uploadStep.SetFailed(BeatmapSubmissionStrings.FileNameNotSendable(unsendable));
+                allowExit();
+                return;
+            }
+
+            uploadPatch(package.Changed, package.Deleted);
+        }
+
+        private void addNote(LocalisableString text) => notes.Add(new OsuTextFlowContainer
+        {
+            RelativeSizeAxes = Axes.X,
+            AutoSizeAxes = Axes.Y,
+            TextAnchor = Anchor.TopCentre,
+            Text = text,
+        });
+
         private async Task patchBeatmapSet(ICollection<BeatmapSetFile> onlineFiles)
         {
             Debug.Assert(beatmapSetId != null);
             Debug.Assert(beatmapPackageStream != null);
             log("Determining list of files to patch...");
+            filesKeptOnline.Clear();
 
             var onlineFilesByFilename = onlineFiles.ToDictionary(f => f.Filename, f => f.SHA2Hash);
 
@@ -398,7 +573,8 @@ namespace typebeat.Game.Screens.Edit.Submission
             foreach (string file in SubmissionBeatmapExporter.MissingLocally(onlineFilesByFilename.Keys, archiveReader.Filenames, filesToUpdate, filesInUse))
             {
                 log($@"kept online, missing from the local copy: {file}");
-                onlineFilesByFilename.Remove(file);
+                onlineFilesByFilename.Remove(file, out string? hash);
+                filesKeptOnline.Add((file, hash!.ToLowerInvariant()));
             }
 
             if (filesToUpdate.Count == 0 && onlineFilesByFilename.Count == 0)
@@ -410,8 +586,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 return;
             }
 
-            // .NET refuses these in the header that names a changed file. Deleted names are form values, which take any.
-            if (filesToUpdate.Any(f => f.IndexOfAny(['"', '\r', '\n', '\0']) >= 0))
+            if (!filesToUpdate.All(fitsInPatch))
             {
                 log("A changed file has a name that a patch cannot carry");
                 await replaceBeatmapSet().ConfigureAwait(true);
@@ -423,18 +598,27 @@ namespace typebeat.Game.Screens.Edit.Submission
             foreach (string file in filesToUpdate)
                 changedFiles.Add(file, await archiveReader.GetStream(file).ReadAllBytesToArrayAsync().ConfigureAwait(true));
 
+            uploadPatch(changedFiles, onlineFilesByFilename.Keys.ToArray());
+        }
+
+        // .NET refuses these in the header that names a changed file. Deleted names are form values, which take any.
+        private static bool fitsInPatch(string filename) => filename.IndexOfAny(['"', '\r', '\n', '\0']) < 0;
+
+        private void uploadPatch(IReadOnlyDictionary<string, byte[]> changedFiles, IReadOnlyList<string> filesDeleted)
+        {
+            Debug.Assert(beatmapSetId != null);
+
             if (refuseOversizedUpload(changedFiles.Values.Sum(f => (long)f.Length)))
                 return;
 
             uint setId = beatmapSetId.Value;
-            string[] filesDeleted = onlineFilesByFilename.Keys.ToArray();
 
             foreach (string file in filesDeleted)
                 log($@"deleted file: {file}");
 
             beginPackageUpload(() =>
             {
-                var patchRequest = new PatchBeatmapPackageRequest(setId);
+                var patchRequest = new PatchBeatmapPackageRequest(setId) { BaseVersionNo = baseVersionNo };
 
                 foreach ((string filename, byte[] contents) in changedFiles)
                     patchRequest.FilesChanged.Add(filename, contents);
@@ -453,6 +637,9 @@ namespace typebeat.Game.Screens.Edit.Submission
             Debug.Assert(beatmapSetId != null);
             Debug.Assert(beatmapPackageStream != null);
 
+            // the package becomes the whole version.
+            filesKeptOnline.Clear();
+
             uint setId = beatmapSetId.Value;
             // snapshotted once so a retry does not depend on the package stream still being around.
             byte[] package = beatmapPackageStream.ToArray();
@@ -460,7 +647,7 @@ namespace typebeat.Game.Screens.Edit.Submission
             if (refuseOversizedUpload(package.Length))
                 return Task.CompletedTask;
 
-            beginPackageUpload(() => new ReplaceBeatmapPackageRequest(setId, package), new ChunkedPackageUpload.DeferredPayload(() => ChunkedPackageUpload.BuildFullPayloadAsync(package)));
+            beginPackageUpload(() => new ReplaceBeatmapPackageRequest(setId, package) { BaseVersionNo = baseVersionNo }, new ChunkedPackageUpload.DeferredPayload(() => ChunkedPackageUpload.BuildFullPayloadAsync(package)));
             return Task.CompletedTask;
         }
 
@@ -552,6 +739,12 @@ namespace typebeat.Game.Screens.Edit.Submission
             activeUploadRequest = null;
 
             log($"Upload attempt {uploadAttempt}/{UploadRetryPolicy.MAX_ATTEMPTS} failed: {exception}");
+
+            if (isBehind(exception))
+            {
+                _ = refusedAsBehind(uploadStep);
+                return;
+            }
 
             // the first transport failure switches to a chunked upload session rather than repeating the
             // same single request, because the failure this is most often is a per-connection byte
@@ -668,6 +861,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                 uploadRetryDelegate = Scheduler.AddDelayed(action, delay);
             })
             {
+                BaseVersionNo = baseVersionNo,
                 OnProgress = (done, total) =>
                 {
                     if (!ReferenceEquals(chunkedUpload, upload))
@@ -754,6 +948,12 @@ namespace typebeat.Game.Screens.Edit.Submission
                 chunkedResumes = 0;
             }
 
+            if (isBehind(exception))
+            {
+                _ = refusedAsBehind(uploadStep);
+                return;
+            }
+
             if (exiting)
             {
                 uploadStep.SetFailed(exception.Message);
@@ -811,6 +1011,127 @@ namespace typebeat.Game.Screens.Edit.Submission
             }
         }
 
+        /// <summary>
+        /// Whether the server refused a submit because it does not come from the latest version online, which it only does on a map others work on.
+        /// </summary>
+        private static bool isBehind(Exception exception) => InlineChartsReviewCopyFetcher.StatusOf(exception) == HttpStatusCode.PreconditionFailed;
+
+        /// <summary>
+        /// Decides what follows a submit that was refused at <paramref name="step"/> as being behind. It is never sent again as it was.
+        /// </summary>
+        /// <remarks>
+        /// An earlier attempt can have landed with its answer lost: then it counts. A copy that is the latest without knowing gets the number
+        /// and is sent again. Otherwise the player has to get the latest first.
+        /// </remarks>
+        private async Task refusedAsBehind(SubmissionStageProgress step)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            long setId = beatmapSetId ?? (long)Beatmap.Value.BeatmapSetInfo.OnlineID;
+
+            APIBeatmapSetVersion[] versions = [];
+            bool uploaded = false;
+            bool isLatest = false;
+
+            try
+            {
+                versions = await new VersionFiles(api, realmAccess, storage, setId).ListAsync(CancellationToken.None).ConfigureAwait(true);
+
+                if (step == uploadStep)
+                {
+                    var sent = await Task.Run(readPackage).ConfigureAwait(true);
+                    // an older version with the same files is not from this submit.
+                    uploaded = versions.TakeWhile(v => !hasFiles(v, filesBefore)).Any(v => hasFiles(v, sent));
+                }
+
+                if (!uploaded && !begunAgain && versions.Length > 0)
+                    isLatest = await storeNumberIfLatest(versions[0], setId).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                log($"Comparing the local copy with the latest version failed: {ex}");
+            }
+
+            if (exiting)
+                return;
+
+            if (uploaded)
+            {
+                uploadCompleted();
+                return;
+            }
+
+            if (isLatest)
+            {
+                log("The local copy is the latest version, submitting it again");
+                begunAgain = true;
+                exportStep.SetNotStarted();
+                uploadStep.SetNotStarted();
+                createBeatmapSet();
+                return;
+            }
+
+            var uploader = versions.FirstOrDefault()?.Uploader;
+
+            step.SetFailed(uploader == null || uploader.OnlineID == api.LocalUser.Value.OnlineID
+                ? BeatmapSubmissionStrings.BehindLatestVersion
+                : BeatmapSubmissionStrings.BehindVersionBy(uploader.Username));
+            getLatestButton.Show();
+            allowExit();
+        }
+
+        /// <summary>
+        /// If the local copy is the <paramref name="latest"/> version with all its IDs, stores its number and returns true.
+        /// </summary>
+        private async Task<bool> storeNumberIfLatest(APIBeatmapSetVersion latest, long setId)
+        {
+            var localSet = Beatmap.Value.BeatmapSetInfo;
+
+            // one that lost its ID would go up as a new difficulty, in place of the one online.
+            if (localSet.Beatmaps.Any(b => b.OnlineID <= 0))
+                return false;
+
+            // which difficulties are given to others only matters for a merge.
+            var merge = await realmAccess.Run(r => LatestMerge.PlanAsync(r.Find<BeatmapSetInfo>(localSet.ID)!, new VersionFiles(api, realmAccess, storage, setId), [latest],
+                new HashSet<int>(), Beatmap.Value.BeatmapInfo.Ruleset.CreateInstance(), CancellationToken.None)).ConfigureAwait(true);
+
+            if (!merge.SameAsLatest)
+                return false;
+
+            return await realmAccess.WriteAsync(r =>
+            {
+                var managed = r.Find<BeatmapSetInfo>(localSet.ID)!;
+                managed.RecordOnlineVersionNo(latest.VersionNo, merge.OnlineIds);
+                return managed.OnlineVersionNo != null;
+            }).ConfigureAwait(true);
+        }
+
+        /// <summary>
+        /// The files of the version this submit makes. Hashes the whole package, so not for the update thread.
+        /// </summary>
+        private HashSet<(string Filename, string Sha256)> readPackage()
+        {
+            if (filesOfCollaborator != null)
+                return filesOfCollaborator;
+
+            Debug.Assert(beatmapPackageStream != null);
+
+            // a copy, which can also be made when the import has closed the stream.
+            using var archiveReader = new ZipArchiveReader(new MemoryStream(beatmapPackageStream.ToArray()));
+            return archiveReader.Filenames.Select(f => (f, archiveReader.GetStream(f).ComputeSHA2Hash())).Concat(filesKeptOnline).ToHashSet();
+        }
+
+        private static bool hasFiles(APIBeatmapSetVersion version, HashSet<(string Filename, string Sha256)> files)
+            => files.SetEquals(version.Files.Select(f => (f.Filename, f.Sha256.ToLowerInvariant())));
+
+        private void getLatest()
+        {
+            var editor = this.GetParentScreen() as Editor;
+
+            this.Exit();
+            editor?.GetLatest();
+        }
+
         private void uploadCompleted()
         {
             activeUploadRequest = null;
@@ -832,17 +1153,23 @@ namespace typebeat.Game.Screens.Edit.Submission
             log(@"Updating local beatmap set...");
 
             Debug.Assert(beatmapSetId != null);
-            Debug.Assert(beatmapPackageStream != null);
 
             updateStep.SetInProgress();
             await Task.Delay(200).ConfigureAwait(true);
 
             try
             {
-                importedSet = await beatmaps.ImportAsUpdate(
-                    updateProgressNotification = new ProgressNotification(),
-                    new ImportTask(beatmapPackageStream, $"{beatmapSetId}.typb"),
-                    Beatmap.Value.BeatmapSetInfo).ConfigureAwait(true);
+                if (filesOfCollaborator != null)
+                    await mergeSentVersion(beatmapSetId.Value, filesOfCollaborator).ConfigureAwait(true);
+                else
+                {
+                    Debug.Assert(beatmapPackageStream != null);
+
+                    importedSet = await beatmaps.ImportAsUpdate(
+                        updateProgressNotification = new ProgressNotification(),
+                        new ImportTask(beatmapPackageStream, $"{beatmapSetId}.typb"),
+                        Beatmap.Value.BeatmapSetInfo).ConfigureAwait(true);
+                }
             }
             catch (Exception ex)
             {
@@ -853,7 +1180,11 @@ namespace typebeat.Game.Screens.Edit.Submission
                 return;
             }
 
-            if (importedSet == null)
+            if (importedSet != null && filesOfCollaborator == null)
+                _ = Task.Run(() => storeSentVersion(importedSet, beatmapSetId.Value));
+
+            // a collaborator's copy that stays as it was has its own note.
+            if (importedSet == null && filesOfCollaborator == null)
             {
                 log(@"Local update failed: the package was not imported");
                 storeAssignedOnlineIds();
@@ -885,6 +1216,102 @@ namespace typebeat.Game.Screens.Edit.Submission
             catch (Exception ex)
             {
                 log($@"Storing the online IDs failed: {ex}");
+            }
+        }
+
+        /// <summary>
+        /// Brings a collaborator's copy to the version they uploaded. If that needs an answer or fails, the copy stays and "Get the latest" does it later.
+        /// </summary>
+        private async Task mergeSentVersion(long setId, HashSet<(string Filename, string Sha256)> sent)
+        {
+            var localSet = Beatmap.Value.BeatmapSetInfo;
+            var ruleset = Beatmap.Value.BeatmapInfo.Ruleset.CreateInstance();
+            bool keptIds = false;
+
+            try
+            {
+                (importedSet, keptIds) = await Task.Run(async () =>
+                {
+                    var files = new VersionFiles(api, realmAccess, storage, setId);
+                    var all = await files.ListAsync(CancellationToken.None).ConfigureAwait(false);
+                    // without what others uploaded since, which is theirs to get with the next version.
+                    var versions = all.SkipWhile(v => !hasFiles(v, sent)).ToArray();
+
+                    // an older version with the same files is not from this submit.
+                    if (!(versions.FirstOrDefault()?.VersionNo > baseVersionNo))
+                        throw new InvalidDataException(@"The uploaded version is not listed.");
+
+                    (string Name, string Hash)[]? stored = null;
+
+                    var merge = await realmAccess.Run(r =>
+                    {
+                        var managed = r.Find<BeatmapSetInfo>(localSet.ID)!;
+                        stored = GetLatestScreen.FilesOf(managed);
+
+                        var withoutVideos = versions.Select(v => new APIBeatmapSetVersion
+                        {
+                            VersionNo = v.VersionNo,
+                            CreatedAt = v.CreatedAt,
+                            Uploader = v.Uploader,
+                            Files = v.Files.Where(f => !isLeftOut(f.Filename, f.Sha256)).ToList(),
+                        }).ToArray();
+
+                        return LatestMerge.PlanAsync(managed, files, withoutVideos, given, ruleset, CancellationToken.None);
+                    }).ConfigureAwait(false);
+
+                    if (merge.Questions.Count > 0)
+                        throw new InvalidDataException(@"The player has to choose between two changes.");
+
+                    var content = await merge.BuildAsync(new HashSet<LatestQuestion>(), CancellationToken.None).ConfigureAwait(false);
+                    bool isLatest = versions[0] == all[0] && content.Select(f => (f.Name, new MemoryStream(f.Content).ComputeSHA2Hash())).ToHashSet()
+                                                                    .SetEquals(sent.Where(f => !isLeftOut(f.Filename, f.Sha256)));
+
+                    return await VersionPackage.ImportAsync(beatmaps, localSet, content, isLatest, merge.VersionNo, CancellationToken.None, () =>
+                    {
+                        if (stored == null || realmAccess.Run(r => GetLatestScreen.FilesOf(r.Find<BeatmapSetInfo>(localSet.ID)))?.SequenceEqual(stored) != true)
+                            throw new InvalidDataException(@"The local copy changed in the meantime.");
+                    }).ConfigureAwait(false);
+
+                    // a video the copy was downloaded without stays away: it can be large, and nothing here shows or stops its download.
+                    bool isLeftOut(string name, string sha256) => SetFileManifest.IsVideo(name) && stored?.Any(f => string.Equals(f.Hash, sha256, StringComparison.OrdinalIgnoreCase)) != true;
+                }).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                log($"The copy was not brought to the submitted version: {ex}");
+                getLatestButton.Show();
+            }
+
+            if (!keptIds)
+                addNote(BeatmapSubmissionStrings.GetLatestLater);
+        }
+
+        /// <summary>
+        /// Stores the submitted version's number where the lookup on import could not tell it.
+        /// </summary>
+        private async Task storeSentVersion(Live<BeatmapSetInfo> submitted, long setId)
+        {
+            try
+            {
+                // the lookup has just found this very upload.
+                if (submitted.PerformRead(s => s.OnlineVersionNo > baseVersionNo
+                                               && s.Beatmaps.All(b => b.MD5Hash == b.OnlineMD5Hash)
+                                               && !s.Files.Any(f => SetFileManifest.IsVideo(f.Filename))))
+                    return;
+
+                var versions = await new VersionFiles(api, realmAccess, storage, setId).ListAsync(CancellationToken.None).ConfigureAwait(false);
+
+                if (versions.Length == 0)
+                    return;
+
+                var sent = readPackage();
+
+                if (versions.FirstOrDefault(v => hasFiles(v, sent)) is APIBeatmapSetVersion version)
+                    submitted.PerformWrite(s => s.RecordOnlineVersionNo(version.VersionNo, onlineIds));
+            }
+            catch (Exception ex)
+            {
+                log($"Storing the version of the submitted copy failed: {ex}");
             }
         }
 

@@ -264,7 +264,17 @@ namespace typebeat.Game.Rulesets.TypeBeat
             new ResourcesSection(),
             new TypeBeatSetupSection(),
             // Beside the type!beat section, so the second row has two columns like the first (backlog 506).
-            new TypeBeatPaceSection(),
+            new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(25),
+                Children = new Drawable[]
+                {
+                    new TypeBeatPaceSection { RelativeSizeAxes = Axes.X },
+                    new CollaboratorsSection { RelativeSizeAxes = Axes.X },
+                },
+            },
         };
 
         /// <summary>

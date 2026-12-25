@@ -723,7 +723,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
         private ReviewLocalCopyResult classify()
         {
-            if (List == null || ownSet == null || IsOwner || !isSignedIn || setId <= 0)
+            if (List == null || ownSet == null || WorksOnMap || !isSignedIn || setId <= 0)
                 return ReviewLocalCopyResult.NONE;
 
             return ReviewLocalCopyClassifier.Classify(List, ownSet.Beatmaps, HasUnsavedEdits, history, basesFor(setId));

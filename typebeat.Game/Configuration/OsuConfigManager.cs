@@ -282,6 +282,8 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.NotifyOnMapReviewAnswer, true);
 
             SetDefault(OsuSetting.NotifyOnFollowedPresence, true);
+            // On by default: an owner or collaborator hears when somebody else uploads their map.
+            SetDefault(OsuSetting.NotifyOnMapUpload, true);
 
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
@@ -536,6 +538,7 @@ namespace typebeat.Game.Configuration
         NotifyOnMapReview,
         NotifyOnMapReviewAnswer,
         NotifyOnFollowedPresence,
+        NotifyOnMapUpload,
         EditorTimelineShowTimingChanges,
         AlwaysShowHoldForMenuButton,
         AlwaysRequireHoldingForPause,

@@ -172,6 +172,16 @@ namespace typebeat.Game.Screens.Edit
         private bool isReviewLocked => reviewLocked.Value;
 
         /// <summary>
+        /// Whether the open copy is of an uploaded map by somebody else, going by the copy alone.
+        /// </summary>
+        private bool isOthersMap;
+
+        /// <summary>
+        /// Whether the map's owner gave the open difficulty to the player, who then can't add or delete difficulties.
+        /// </summary>
+        private bool isGivenDifficulty;
+
+        /// <summary>
         /// The ruleset's layer for reviews over the setup and timing screens, or null when it has none.
         /// </summary>
         [CanBeNull]
@@ -229,6 +239,7 @@ namespace typebeat.Game.Screens.Edit
         private string lastSavedHash;
         private EditorMenuItem discardChangesMenuItem;
         private EditorMenuItem versionHistoryMenuItem;
+        private EditorMenuItem getLatestMenuItem;
         private VersionHistoryPanel versionHistory;
 
         private ScreenContainer screenContainer;
@@ -277,7 +288,7 @@ namespace typebeat.Game.Screens.Edit
             if (reviewSession?.Mode.Value == ReviewSessionMode.Placing)
                 return new UserActivity.ReviewingBeatmap(Beatmap.Value.BeatmapInfo);
 
-            if (isOwnBeatmap())
+            if (isOwnBeatmap() || reviewSession?.IsOwnDifficulty(Beatmap.Value.BeatmapInfo.OnlineID) == true)
                 return new UserActivity.EditingBeatmap(Beatmap.Value.BeatmapInfo);
 
             return new UserActivity.ModdingBeatmap(Beatmap.Value.BeatmapInfo);
@@ -403,7 +414,7 @@ namespace typebeat.Game.Screens.Edit
             dependencies.CacheAs(timingSettings);
 
             AddInternal(editorBeatmap = new EditorBeatmap(playableBeatmap, loadableBeatmap.GetSkin(), loadableBeatmap.Storyboard, loadableBeatmap.BeatmapInfo));
-            editorBeatmap.KeepsReviewEdits = loadableBeatmap.BeatmapSetInfo.OnlineID > 0 && loadableBeatmap.Metadata.Author.OnlineID != api.LocalUser.Value.OnlineID;
+            editorBeatmap.KeepsReviewEdits = isOthersMap = loadableBeatmap.BeatmapSetInfo.OnlineID > 0 && loadableBeatmap.Metadata.Author.OnlineID != api.LocalUser.Value.OnlineID;
             dependencies.CacheAs(editorBeatmap);
             AddInternal(new EditorMetronome());
 
@@ -652,6 +663,7 @@ namespace typebeat.Game.Screens.Edit
         private OsuMenuItem undoMenuItem;
         private OsuMenuItem redoMenuItem;
         private EditorMenuItem setPreviewPointMenuItem;
+        private EditorMenuItem newDifficultyMenuItem;
         private EditorMenuItem deleteDifficultyMenuItem;
 
         private void updateUndoRedoAvailability()
@@ -671,7 +683,7 @@ namespace typebeat.Game.Screens.Edit
         private void updateSaveRelatedAvailability()
         {
             foreach (var item in saveRelatedMenuItems)
-                item.Action.Disabled = MutationTracker.InProgress.Value || isReviewLocked;
+                item.Action.Disabled = MutationTracker.InProgress.Value || isReviewLocked || (isGivenDifficulty && newDifficultyMenuItem.Items.Contains(item));
         }
 
         [Resolved]
@@ -739,7 +751,7 @@ namespace typebeat.Game.Screens.Edit
             updateClipboardAvailability();
             updateSaveRelatedAvailability();
 
-            deleteDifficultyMenuItem.Action.Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 || locked;
+            deleteDifficultyMenuItem.Action.Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 || locked || isGivenDifficulty;
             setPreviewPointMenuItem.Action.Disabled = locked;
             timingMenuItems.BpmOffset.Action.Disabled = !canSwitchScreens;
             discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges || locked;
@@ -755,6 +767,34 @@ namespace typebeat.Game.Screens.Edit
 
             if (Activity.Value?.GetType() != activity.GetType())
                 Activity.Value = activity;
+        }
+
+        /// <summary>
+        /// Known only once the reviews are read. The player's own difficulty is not reviewed, so its review notes go, also after an undo.
+        /// </summary>
+        private void updateOwnership()
+        {
+            bool given = reviewSession.IsGivenDifficulty(editorBeatmap.BeatmapInfo.OnlineID);
+
+            if (isOthersMap)
+            {
+                bool own = reviewSession.IsOwnDifficulty(editorBeatmap.BeatmapInfo.OnlineID);
+
+                if (editorBeatmap.KeepsReviewEdits == own)
+                {
+                    editorBeatmap.KeepsReviewEdits = !own;
+                    updateReviewActivity();
+                }
+
+                if (own)
+                    editorBeatmap.ReviewEdits = null;
+            }
+
+            if (given == isGivenDifficulty)
+                return;
+
+            isGivenDifficulty = given;
+            applyReviewLock();
         }
 
         /// <summary>
@@ -950,8 +990,10 @@ namespace typebeat.Game.Screens.Edit
             bool unsaved = HasUnsavedChanges;
 
             discardChangesMenuItem.Action.Disabled = !unsaved || isReviewLocked;
-            versionHistoryMenuItem.Visible.Value = reviewSession.IsOwner || reviewSession.CanModerate;
+            versionHistoryMenuItem.Visible.Value = reviewSession.WorksOnMap || reviewSession.CanModerate;
+            getLatestMenuItem.Visible.Value = reviewSession.WorksOnMap;
             versionHistory.GoBack.Value = canGoBack ? goBack : null;
+            updateOwnership();
 
             // Whether there are unsaved edits decides where a review happens; the session is told only when it changes.
             if (unsaved != unsavedChangesReported)
@@ -1660,7 +1702,7 @@ namespace typebeat.Game.Screens.Edit
             int onlineId = editorBeatmap.BeatmapInfo.OnlineID;
             string difficultyName = editorBeatmap.BeatmapInfo.DifficultyName;
 
-            bool isLatest = versionHistory.Rows.Count > 0 && versionHistory.Rows[0].Version == version;
+            var newest = versionHistory.Rows.FirstOrDefault()?.Version;
 
             var dialog = new GoBackDialog(version.VersionNo, askForWholeSet);
             var cancellation = new CancellationTokenSource();
@@ -1699,7 +1741,7 @@ namespace typebeat.Game.Screens.Edit
                 });
             }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
 
-            void askForWholeSet() => ifStillAllowed(() => dialogOverlay.Push(new GoBackSetDialog(version.VersionNo, () => ifStillAllowed(() => goBackWholeSet(files, version, isLatest)))));
+            void askForWholeSet() => ifStillAllowed(() => dialogOverlay.Push(new GoBackSetDialog(version.VersionNo, () => ifStillAllowed(() => goBackWholeSet(files, version, newest)))));
         }
 
         // the map can be locked, or its owner signed out, while a dialog is open.
@@ -1711,7 +1753,7 @@ namespace typebeat.Game.Screens.Edit
                 notifications?.Post(new SimpleNotification { Text = VersionHistoryStrings.GoBackRefused });
         }
 
-        private void goBackWholeSet(VersionFiles files, APIBeatmapSetVersion version, bool isLatest)
+        private void goBackWholeSet(VersionFiles files, APIBeatmapSetVersion version, [CanBeNull] APIBeatmapSetVersion newest)
         {
             var set = editorBeatmap.BeatmapInfo.BeatmapSet!;
             int onlineId = editorBeatmap.BeatmapInfo.OnlineID;
@@ -1721,11 +1763,54 @@ namespace typebeat.Game.Screens.Edit
 
             async Task<BeatmapInfo> restore(Action<float> progress, CancellationToken cancellationToken)
             {
-                var restored = await new VersionRestore(files, beatmapManager, notifications).RunAsync(set, version, isLatest, creator, progress, cancellationToken).ConfigureAwait(false);
+                var restored = await new VersionRestore(files, beatmapManager, notifications).RunAsync(set, version, version == newest, creator, progress, cancellationToken, newest?.VersionNo)
+                                                                                              .ConfigureAwait(false);
 
                 // not on the update thread, whose realm can still be from before the IDs were given back.
                 return restored.PerformRead(s => (s.Beatmaps.FirstOrDefault(b => b.OnlineID == onlineId) ?? s.Beatmaps.First()).Detach());
             }
+        }
+
+        // not during a tap-timing pass, as with going back.
+        private bool canGetLatest => this.IsCurrentScreen() && reviewSession.WorksOnMap && !isReviewLocked && !RulesetAction.Armed.Value;
+
+        /// <summary>
+        /// Brings the local copy up to the latest version online (<see cref="GetLatestScreen"/>). Saves first when there is anything to save.
+        /// </summary>
+        internal void GetLatest()
+        {
+            if (!canGetLatest)
+            {
+                refuse();
+                return;
+            }
+
+            commitPendingText();
+
+            if (HasUnsavedChanges)
+            {
+                dialogOverlay.Push(new SaveRequiredPopupDialog(() => attemptMutationOperation(() =>
+                {
+                    // the map can be locked, or the player signed out, while the dialog is open.
+                    if (!canGetLatest)
+                    {
+                        refuse();
+                        return false;
+                    }
+
+                    if (!Save())
+                        return false;
+
+                    start();
+                    return true;
+                })));
+            }
+            else
+                start();
+
+            void start() => this.Push(new GetLatestScreen(editorBeatmap.BeatmapInfo, reviewSession.Given, reviewSession.IsOwner ? api.LocalUser.Value.Username : null, dropChangesAndSwitch));
+
+            void refuse() => notifications?.Post(new SimpleNotification { Text = VersionHistoryStrings.GetLatestRefused });
         }
 
         private void goBackThisDifficulty(int version, byte[] chart, [CanBeNull] string audio, Action askForWholeSet)
@@ -2045,7 +2130,7 @@ namespace typebeat.Game.Screens.Edit
 
         private IEnumerable<MenuItem> createFileMenuItems()
         {
-            yield return createDifficultyCreationMenu();
+            yield return newDifficultyMenuItem = createDifficultyCreationMenu();
             yield return createDifficultySwitchMenu();
             yield return new OsuMenuItemSpacer();
             yield return deleteDifficultyMenuItem = new EditorMenuItem(EditorStrings.DeleteDifficulty, MenuItemType.Destructive, deleteDifficulty)
@@ -2095,6 +2180,9 @@ namespace typebeat.Game.Screens.Edit
             }
 
             yield return versionHistoryMenuItem = new EditorMenuItem(VersionHistoryStrings.MenuItem, MenuItemType.Standard, () => versionHistory.Show());
+
+            saveRelatedMenuItems.Add(getLatestMenuItem = new EditorMenuItem(VersionHistoryStrings.GetLatest, MenuItemType.Standard, GetLatest));
+            yield return getLatestMenuItem;
 
             yield return new OsuMenuItemSpacer();
             yield return new EditorMenuItem(CommonStrings.Exit, MenuItemType.Standard, this.Exit);
@@ -2158,7 +2246,13 @@ namespace typebeat.Game.Screens.Edit
             // Checked on the LIVE editor state, so a mapper who has just romanised the last word is
             // let through without saving first; the save prompt below still follows. The other
             // difficulties are checked as they were saved.
-            if (SubmissionSetCheck.Check(editorBeatmap, Beatmap.Value.BeatmapSetInfo, b => beatmapManager.GetWorkingBeatmap(b).Beatmap, api.LocalUser.Value.Username) is LocalisableString refusal)
+            // Of somebody else's map only the player's own difficulties go up, and what the set shares is the owner's. Whose each is
+            // may not be known (the reviews were not read): then the server decides.
+            LocalisableString? check = isOthersMap && (reviewSession.IsCollaborator || reviewSession.List == null)
+                ? SubmissionSetCheck.CheckOwn(editorBeatmap, Beatmap.Value.BeatmapSetInfo, b => beatmapManager.GetWorkingBeatmap(b).Beatmap, b => reviewSession.IsOwnDifficulty(b.OnlineID))
+                : SubmissionSetCheck.Check(editorBeatmap, Beatmap.Value.BeatmapSetInfo, b => beatmapManager.GetWorkingBeatmap(b).Beatmap, api.LocalUser.Value.Username);
+
+            if (check is LocalisableString refusal)
             {
                 notifications?.Post(new SimpleNotification
                 {
@@ -2198,7 +2292,7 @@ namespace typebeat.Game.Screens.Edit
                     return;
                 }
 
-                this.Push(new BeatmapSubmissionScreen());
+                this.Push(new BeatmapSubmissionScreen(reviewSession));
             }
         }
 
@@ -2233,7 +2327,7 @@ namespace typebeat.Game.Screens.Edit
 
         private void deleteDifficulty()
         {
-            if (isReviewLocked)
+            if (isReviewLocked || isGivenDifficulty)
                 return;
 
             if (dialogOverlay == null)
@@ -2280,7 +2374,7 @@ namespace typebeat.Game.Screens.Edit
 
         protected internal void CreateNewDifficulty(RulesetInfo rulesetInfo)
         {
-            if (isReviewLocked)
+            if (isReviewLocked || isGivenDifficulty)
                 return;
 
             if (isNewBeatmap)
@@ -2531,6 +2625,15 @@ namespace typebeat.Game.Screens.Edit
 
             reviewSession.ShowReview(reviewId, withAnswered);
             return true;
+        }
+
+        /// <summary>
+        /// Reads the reviews again, which say whose each difficulty is, if this editor is on that set.
+        /// </summary>
+        public void RefreshReviews(int setId)
+        {
+            if (Beatmap.Value.BeatmapSetInfo.OnlineID == setId)
+                reviewSession.Refresh();
         }
 
         // Scheduled for the same reason as a switch: the review may be in hand while this editor is still attaching.

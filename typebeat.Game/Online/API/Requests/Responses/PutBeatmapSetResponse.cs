@@ -17,6 +17,12 @@ namespace typebeat.Game.Online.API.Requests.Responses
 
         [JsonProperty("files")]
         public ICollection<BeatmapSetFile> Files { get; set; } = Array.Empty<BeatmapSetFile>();
+
+        /// <summary>
+        /// The difficulties of somebody else's map the player may upload. Null for the map's owner.
+        /// </summary>
+        [JsonProperty("your_beatmap_ids")]
+        public ICollection<uint>? YourBeatmapIds { get; set; }
     }
 
     public struct BeatmapSetFile

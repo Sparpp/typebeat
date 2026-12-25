@@ -263,7 +263,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkNow();
             AddAssert("still asking, for the answers", () => feed.Requests.Last().Since, () => Is.Not.Null);
 
-            AddStep("turn answer notifications off too", () => config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false));
+            AddStep("turn answer and upload notifications off too", () =>
+            {
+                config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false);
+                config!.SetValue(OsuSetting.NotifyOnMapUpload, false);
+            });
             AddStep("a review and an answer while off", () =>
             {
                 feed.Advance(minutes: 5);
@@ -272,7 +276,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
 
             checkNow(expectRequest: false);
-            AddAssert("nothing asked while both are off", () => feed.Requests, () => Has.Count.EqualTo(2));
+            AddAssert("nothing asked while all are off", () => feed.Requests, () => Has.Count.EqualTo(2));
 
             AddStep("turn answer notifications on", () => config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, true));
             AddUntilStep("asked again", () => feed.Requests.Count == 3 && !notifier!.IsChecking);
@@ -625,8 +629,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
         }
 
-        private void turnBothOff() => AddStep("turn both notifications off", () =>
+        private void turnBothOff() => AddStep("turn all notifications off", () =>
         {
+            config!.SetValue(OsuSetting.NotifyOnMapUpload, false);
             config!.SetValue(OsuSetting.NotifyOnMapReview, false);
             config!.SetValue(OsuSetting.NotifyOnMapReviewAnswer, false);
         });

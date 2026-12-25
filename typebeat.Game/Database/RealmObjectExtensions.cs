@@ -60,6 +60,8 @@ namespace typebeat.Game.Database
              .ForMember(s => s.AlignerVocalModeInt, cc => cc.Ignore())
              // And for keeping online IDs: a copy detached before the set went back, or before it was submitted, is as stale.
              .ForMember(s => s.KeepsOnlineIds, cc => cc.Ignore())
+             // And for the version the set was made from.
+             .ForMember(s => s.OnlineVersionNo, cc => cc.Ignore())
              // And for the two file manifests: lookups and imports write them on the managed set, never the
              // editor, so a copy detached before a lookup must not write a stale value back on save.
              .ForMember(s => s.OnlineFileManifest, cc => cc.Ignore())
@@ -67,6 +69,8 @@ namespace typebeat.Game.Database
              .ForMember(s => s.OnlineDifficulties, cc => cc.Ignore())
              .AfterMap((s, d) =>
              {
+                 int[] onlineIds = d.Beatmaps.AsEnumerable().Select(b => b.OnlineID).Where(id => id > 0).Distinct().ToArray();
+
                  foreach (var beatmap in s.Beatmaps)
                  {
                      // Importantly, search all of realm for the beatmap (not just the set's beatmaps).
@@ -100,6 +104,10 @@ namespace typebeat.Game.Database
                          copyChangesToRealm(beatmap, newBeatmap);
                      }
                  }
+
+                 // a copy detached before a lookup found the IDs has just taken them away again.
+                 if (d.OnlineVersionNo != null)
+                     d.RecordOnlineVersionNo(d.OnlineVersionNo, onlineIds);
              });
 
             c.Internal().ForAllMaps((_, expression) =>

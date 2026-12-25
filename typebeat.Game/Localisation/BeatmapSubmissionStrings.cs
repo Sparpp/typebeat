@@ -180,6 +180,90 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString UploadNewBeatmap => new TranslatableString(getKey(@"upload_new_beatmap"), @"Upload NEW beatmap!");
 
+        /// <summary>
+        /// "Not submitted: the latest version of this map is by {0}. Get it first, then submit again."
+        /// </summary>
+        public static LocalisableString BehindVersionBy(string uploader) => new TranslatableString(getKey(@"behind_version_by"),
+            @"Not submitted: the latest version of this map is by {0}. Get it first, then submit again.", uploader);
+
+        /// <summary>
+        /// "Not submitted: your copy may not have everything that is online. Get the latest version first, then submit again."
+        /// </summary>
+        public static LocalisableString BehindLatestVersion => new TranslatableString(getKey(@"behind_latest_version"),
+            @"Not submitted: your copy may not have everything that is online. Get the latest version first, then submit again.");
+
+        /// <summary>
+        /// "Nothing was sent. Your difficulties are the same online."
+        /// </summary>
+        public static LocalisableString NothingToSend => new TranslatableString(getKey(@"nothing_to_send"),
+            @"Nothing was sent. Your difficulties are the same online.");
+
+        /// <summary>
+        /// "Submitted, but your copy is not on the new version yet. Get the latest to bring it there."
+        /// </summary>
+        public static LocalisableString GetLatestLater => new TranslatableString(getKey(@"get_latest_later"),
+            @"Submitted, but your copy is not on the new version yet. Get the latest to bring it there.");
+
+        /// <summary>
+        /// "Your changes to {0} were not sent. It isn't yours."
+        /// </summary>
+        public static LocalisableString ChangesNotSent(string difficulty) => new TranslatableString(getKey(@"changes_not_sent"),
+            @"Your changes to {0} were not sent. It isn't yours.", difficulty);
+
+        /// <summary>
+        /// "{0} was not sent. Only the map's owner can add a difficulty."
+        /// </summary>
+        public static LocalisableString NewDifficultyNotSent(string difficulty) => new TranslatableString(getKey(@"new_difficulty_not_sent"),
+            @"{0} was not sent. Only the map's owner can add a difficulty.", difficulty);
+
+        /// <summary>
+        /// "{0} stays on the map. Only the map's owner can remove a difficulty."
+        /// </summary>
+        public static LocalisableString DeletionNotSent(string difficulty) => new TranslatableString(getKey(@"deletion_not_sent"),
+            @"{0} stays on the map. Only the map's owner can remove a difficulty.", difficulty);
+
+        /// <summary>
+        /// "Your changes to the audio were not sent. Only the map's owner can change it."
+        /// </summary>
+        public static LocalisableString AudioNotSent => new TranslatableString(getKey(@"audio_not_sent"),
+            @"Your changes to the audio were not sent. Only the map's owner can change it.");
+
+        /// <summary>
+        /// "Your changes to the video were not sent. Only the map's owner can change it."
+        /// </summary>
+        public static LocalisableString VideoNotSent => new TranslatableString(getKey(@"video_not_sent"),
+            @"Your changes to the video were not sent. Only the map's owner can change it.");
+
+        /// <summary>
+        /// "Your changes to the song details, such as the title, tags or volume, were not sent. They belong to the whole map."
+        /// </summary>
+        public static LocalisableString SongDetailsNotSent => new TranslatableString(getKey(@"song_details_not_sent"),
+            @"Your changes to the song details, such as the title, tags or volume, were not sent. They belong to the whole map.");
+
+        /// <summary>
+        /// "Your changes to the background the map shares were not sent. Only the map's owner can change it."
+        /// </summary>
+        public static LocalisableString SharedBackgroundNotSent => new TranslatableString(getKey(@"shared_background_not_sent"),
+            @"Your changes to the background the map shares were not sent. Only the map's owner can change it.");
+
+        /// <summary>
+        /// "Your changes to other files of the map, such as its font, were not sent. Only the map's owner can change them."
+        /// </summary>
+        public static LocalisableString OtherFilesNotSent => new TranslatableString(getKey(@"other_files_not_sent"),
+            @"Your changes to other files of the map, such as its font, were not sent. Only the map's owner can change them.");
+
+        /// <summary>
+        /// "The map already has a difficulty called "{0}". Give yours another name, then submit again."
+        /// </summary>
+        public static LocalisableString DifficultyNameTaken(string difficulty) => new TranslatableString(getKey(@"difficulty_name_taken"),
+            @"The map already has a difficulty called ""{0}"". Give yours another name, then submit again.", difficulty);
+
+        /// <summary>
+        /// "Not submitted: the name of the file {0} can't be sent. Rename the difficulty, then submit again."
+        /// </summary>
+        public static LocalisableString FileNameNotSendable(string filename) => new TranslatableString(getKey(@"file_name_not_sendable"),
+            @"Not submitted: the name of the file {0} can't be sent. Rename the difficulty, then submit again.", filename);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

@@ -25,5 +25,11 @@ namespace typebeat.Game.Online.API.Requests.Responses
         /// </summary>
         [JsonProperty("checksum")]
         public string Checksum { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The players who accepted this difficulty from the owner. Null when there are none, or the server is from before that.
+        /// </summary>
+        [JsonProperty("collaborators")]
+        public long[]? Collaborators { get; set; }
     }
 }

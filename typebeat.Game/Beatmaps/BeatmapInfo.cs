@@ -161,7 +161,14 @@ namespace typebeat.Game.Beatmaps
         public void ResetOnlineInfo(bool resetOnlineId = true)
         {
             if (resetOnlineId)
+            {
+                // see BeatmapSetInfo.OnlineVersionNo. One that was never online costs nothing.
+                if (OnlineID > 0 && BeatmapSet != null)
+                    BeatmapSet.OnlineVersionNo = null;
+
                 OnlineID = -1;
+            }
+
             LastOnlineUpdate = null;
             OnlineMD5Hash = string.Empty;
             if (Status != BeatmapOnlineStatus.LocallyModified)

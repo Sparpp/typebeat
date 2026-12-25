@@ -103,5 +103,11 @@ namespace typebeat.Game.Beatmaps
         /// The IDs of the online set's difficulties, set-level like <see cref="FileManifest"/> and null on the same terms.
         /// </summary>
         public IReadOnlyList<int>? SetBeatmapIDs { get; init; }
+
+        /// <summary>The number of the online set's current version, or null from a source that does not carry it.</summary>
+        public int? VersionNo { get; init; }
+
+        /// <summary>What that version's files add up to (see <see cref="SetFileManifest.DigestOf"/>), or null as for <see cref="VersionNo"/>.</summary>
+        public string? FilesDigest { get; init; }
     }
 }

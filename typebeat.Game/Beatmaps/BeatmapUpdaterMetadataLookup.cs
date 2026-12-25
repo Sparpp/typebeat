@@ -129,6 +129,10 @@ namespace typebeat.Game.Beatmaps
 
                 lookupResults.Add(res);
 
+                // the ID it had is lost.
+                if (beatmapInfo.OnlineID > 0 && beatmapInfo.OnlineID != res.BeatmapID)
+                    beatmapSet.OnlineVersionNo = null;
+
                 beatmapInfo.OnlineID = res.BeatmapID;
                 beatmapInfo.OnlineMD5Hash = res.MD5Hash;
                 beatmapInfo.LastOnlineUpdate = res.LastUpdated;
@@ -169,6 +173,15 @@ namespace typebeat.Game.Beatmaps
             // The same for the difficulties the online set has.
             if (lookupResults.FirstOrDefault(r => r?.SetBeatmapIDs != null && r.BeatmapSetID == beatmapSet.OnlineID) is { } reported)
                 beatmapSet.RecordOnlineDifficulties(reported.SetBeatmapIDs!);
+
+            // Only a copy that holds a version's very files came from it. A newer version merely announced must not move the number.
+            // The digest cannot tell whose video a copy holds, so with one a known number stays.
+            if ((beatmapSet.OnlineVersionNo == null || !beatmapSet.Files.Any(f => SetFileManifest.IsVideo(f.Filename)))
+                && lookupResults.Select(r => (r?.VersionNo, r?.FilesDigest)).Distinct().ToArray() is [(int versionNo, string digest)]
+                && digest == SetFileManifest.DigestOf(beatmapSet.Files.Select(f => (f.Filename, f.File.Hash)))
+                // one whose lookup got no answer can have lost its ID before.
+                && beatmapSet.Beatmaps.All(b => b.OnlineID > 0))
+                beatmapSet.OnlineVersionNo = versionNo;
 
             // What is left of a set after a difficulty was deleted in the editor matches too, and is still not what is online.
             bool deletedHere = beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && beatmapSet.LacksAnOnlineDifficulty;

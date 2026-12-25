@@ -15,6 +15,11 @@ namespace typebeat.Game.Screens.Edit.Submission
     {
         public GetBeatmapSetRequest? LatestOnlineStateRequest { get; set; }
 
+        /// <summary>
+        /// The map's owner as the editor knows them, for as long as <see cref="LatestOnlineStateRequest"/> does not tell. 0 if it does not either.
+        /// </summary>
+        public int OwnerId { get; init; }
+
         public Bindable<BeatmapSubmissionTarget> Target { get; } = new Bindable<BeatmapSubmissionTarget>();
 
         /// <summary>
@@ -83,6 +88,18 @@ namespace typebeat.Game.Screens.Edit.Submission
             SongOfferRequest?.Cancel();
         }
 
+        /// <summary>
+        /// Takes the choice of a song away, also one already offered: it turned out to be the owner's to make (<see cref="IsOfAnother"/>).
+        /// </summary>
+        public void WithdrawSongOffer()
+        {
+            if (songOffer.Value == SongOfferState.None)
+                return;
+
+            setSongOffer(SongOfferState.None, Array.Empty<APISong>(), null);
+            SongOfferRequest?.Cancel();
+        }
+
         private void applySongOffer(FindSongsResponse response)
         {
             var songs = InOrder(response.Songs);
@@ -111,6 +128,17 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// </summary>
         internal static IReadOnlyList<APISong> InOrder(IEnumerable<APISong>? songs)
             => (songs ?? Array.Empty<APISong>()).Where(s => !string.IsNullOrEmpty(s.Key)).Distinct().OrderBy(s => s.IsNew).ToList();
+
+        /// <summary>
+        /// Whether the map is known to be somebody else's than <paramref name="userId"/>'s, so that its status and flag are not theirs to set.
+        /// </summary>
+        public bool IsOfAnother(int userId)
+        {
+            // an author that was not sent has an ID too.
+            int owner = LatestOnlineStateRequest?.Response?.Author is { Username.Length: > 0 } author ? author.Id : OwnerId;
+
+            return owner > 0 && owner != userId;
+        }
     }
 
     public enum SongOfferState

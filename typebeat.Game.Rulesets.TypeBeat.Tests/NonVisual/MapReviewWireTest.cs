@@ -35,7 +35,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
   ""version_no"": 3,
   ""some_future_field"": { ""nested"": [1, 2] },
   ""beatmaps"": [
-    { ""id"": 501, ""version"": ""Hard"", ""checksum"": ""0123456789abcdef0123456789abcdef"", ""extra"": 1 }
+    { ""id"": 501, ""version"": ""Hard"", ""checksum"": ""0123456789abcdef0123456789abcdef"", ""collaborators"": [12], ""extra"": 1 }
   ],
   ""osu_history"": [
     { ""version_no"": 4, ""sha256"": ""aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"", ""filename"": ""future.osu"" },
@@ -82,6 +82,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
           ""resolved_at"": ""2026-12-03T09:15:00Z"",
           ""batch"": 2,
           ""created_at"": ""2026-12-01T10:00:00Z"",
+          ""outdated"": true,
           ""colour_hint"": ""teal""
         }
       ]
