@@ -756,6 +756,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestASingleMarkedLineIsDroppedWhenPlaybackMovesOn()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("mark the first line", () =>
+            {
+                EditorClock.Seek(1000);
+                clickRow(0, ctrl: true);
+            });
+            AddUntilStep("one line marked", () => state().MultiSelectedLines.Count == 1 && state().ActiveLine.Value == rows()[0].HitObject);
+
+            AddStep("play", () => EditorClock.Start());
+            AddUntilStep("playhead reached line 2", () => EditorClock.CurrentTime > 3200);
+            AddStep("stop", () => EditorClock.Stop());
+            AddAssert("no line is marked or selected", () => state().MultiSelectedLines.Count == 0 && state().SelectedLine.Value == null);
+            AddUntilStep("line 2 is active", () => state().ActiveLine.Value == rows()[1].HitObject);
+        }
+
+        [Test]
         public void TestTimeButtonSitsLeftOfTest()
         {
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());

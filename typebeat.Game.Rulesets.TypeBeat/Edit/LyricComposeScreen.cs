@@ -1143,7 +1143,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A lingering PRIMARY selection is dropped once the song moves onto a different line,
             // so pausing keeps the line you just heard instead of snapping back. A multi-line
             // SECTION survives playback: the mapper marks a section then listens to it before
-            // acting on it, and Escape (or any plain click) is the way to drop it. While paused,
+            // acting on it, and Escape (or any plain click) is the way to drop it. One marked line is
+            // no section, and goes as a selected one does (below). While paused,
             // an explicit selection wins; with none, the playhead line is shown. Only listening to the
             // song (the key that started it is held) is no different from being paused: the playhead
             // stays, so what is selected does too. The first moments of the press count as that already,
@@ -1164,6 +1165,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (state.ActiveLine.Value != active)
             {
+                if (playing && active != null && active != replacement)
+                    state.DropSingleMark(active);
+
                 state.ActiveLine.Value = active;
 
                 // Reset word focus on line change (keeping a word one click on another line asked

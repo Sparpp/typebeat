@@ -129,6 +129,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Playback moved on to <paramref name="line"/>: a single line marked with Ctrl+click is dropped, as a plainly selected
+        /// one is. Two or more are a section, which stays.
+        /// </summary>
+        public void DropSingleMark(TypeBeatHitObject line)
+        {
+            if (MultiSelectedLines.Count == 1 && !MultiSelectedLines.Contains(line))
+                MultiSelectedLines.Clear();
+        }
+
+        /// <summary>
         /// The lines a SECTION-level operation should act on, in typing order: the multi-selection
         /// when there is one, else the single primary selection, else empty (the caller decides
         /// what "nothing selected" means for it).
