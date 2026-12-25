@@ -54,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                                 },
                             },
                         };
-                        var derived = PolyglotLine.Derive(source, "japanese").Line;
+                        var derived = PolyglotLine.Derive(source, "japanese", japaneseCharacterTiming: true).Line;
                         reading = source.RawText;
                         original = derived.RawText;
                         Assert.That(derived.Units.Single().SyllableBoundaries, Is.Empty, "a single original character cannot carry two syllables");

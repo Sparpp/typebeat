@@ -127,9 +127,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // The whole point of storing it on metadata: it has to reach the file the server reads.
             AddAssert("encodes into the .osu", encodedMap, () => Does.Contain("Language:japanese"));
 
+            AddStep("make the map the player's own", () => EditorBeatmap.Metadata.Author.Username = API.LocalUser.Value.Username);
             AddStep("clear notifications", () => notifications.Posted.Clear());
             AddStep("try to submit", submit);
 
+            AddUntilStep("asked to save before submitting", () => DialogOverlay.CurrentDialog, () => Is.InstanceOf<SaveRequiredPopupDialog>());
             AddAssert("no longer refused for language", refusals, () => Has.None.EndsWith(BeatmapSubmissionStrings.LanguageMustBeSetBeforeSubmission.ToString()));
         }
 

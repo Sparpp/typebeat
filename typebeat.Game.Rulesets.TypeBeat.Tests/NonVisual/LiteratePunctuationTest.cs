@@ -529,7 +529,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var engine = new TypingEngine(oldStyle);
 
-            // Cell for cell: same count, same chars (lower-cased), same targets, same tiers.
+            // Cell for cell: same count, same chars (lower-cased).
             for (int k = 0; k < oldStyle.Lines.Count; k++)
             {
                 var source = oldStyle.Lines[k];
@@ -538,6 +538,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.AreEqual(source.RawText.Length, flattened.Cells.Count, $"line {k} cell count");
                 Assert.AreEqual(source.RawText.ToLowerInvariant(), flattened.DisplayText, $"line {k} stream");
             }
+
+            // Same targets, as literals: "beggin" spreads its six cells over 7000..8200, then "him" starts.
+            var targets = engine.Lines[1].Cells.Select(c => c.TargetTime).ToArray();
+            Assert.That(targets.Take(6), Is.EqualTo(new[] { 7000d, 7200, 7400, 7600, 7800, 8000 }).Within(1e-9));
+            Assert.That(targets[7], Is.EqualTo(8200));
 
             // And a full perfect play produces the same score/accuracy/sync a pre-punctuation build
             // would have: every cell Correct at delta 0.

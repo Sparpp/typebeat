@@ -270,6 +270,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [Test]
         public void TheMetadataNameSelectsTheTable()
-            => Assert.That(Romaniser.Romanise("жизнь", BeatmapLanguage.Russian.ToCanonicalName()).Text, Is.EqualTo("zhizn"));
+            => Assert.That(Romaniser.Romanise("Київ", BeatmapLanguage.Ukrainian.ToCanonicalName()).Text, Is.EqualTo("Kyiv"));
     }
 }

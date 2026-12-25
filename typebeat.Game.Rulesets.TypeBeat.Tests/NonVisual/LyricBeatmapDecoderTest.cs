@@ -155,8 +155,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => LyricOsuFormat.StripFormatVersion(osu).Insert(LyricBeatmapDecoder.MAGIC.Length, version.ToString());
 
         /// <summary>
-        /// Backlog 255, the other half of the seam, at FORMAT VERSION 2. A bracket that is in a
-        /// stored v2 [Lyrics] line is a literal lyric mark: the decode keeps it, keeps the whole
+        /// Backlog 255, the other half of the seam, at the current FORMAT VERSION. A bracket that is in a
+        /// stored [Lyrics] line is a literal lyric mark: the decode keeps it, keeps the whole
         /// bracketed line, and hands the player its content as ordinary typed lyric. (Only a FILE
         /// IMPORT reads "(oh)" as a backing vocal, and it strips before the map is written, which
         /// is what the round-trip pins above rely on.)

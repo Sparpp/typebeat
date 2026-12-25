@@ -149,8 +149,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var lines = timedSheet();
             var built = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines), System.Array.Empty<double>());
 
-            Assert.That(built.Select(l => (l.StartTime, l.EndTime, l.SingEndTime)),
-                Is.EqualTo(lines.Select(l => (l.StartTime, l.EndTime, l.SingEndTime))));
+            // The very same line objects, so nothing inside them moved either.
+            Assert.That(built, Is.EqualTo(lines));
         }
 
         [Test]
@@ -471,6 +471,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(partial[1].Units[0].StartTime, Is.EqualTo(3500));
             Assert.That(partial[1].Units[0].SyllableBoundaries, Is.Empty, "the second syllable was never tapped");
             Assert.That(partial[1].Units[1].StartTime, Is.EqualTo(4300), "the untapped word kept its still-valid time");
+
+            // Two of three syllables tapped: the cuts are not complete, so none are kept.
+            var three = subdividedSheet();
+            var twoOfThree = TapTimingBuilder.Build(three, TapTimingBuilder.BuildQueue(three, 0, 0, 0, 1), new[] { 1000d, 1250 });
+            Assert.That(twoOfThree[0].Units[0].SyllableBoundaries, Is.Empty);
 
             // A word the pass never touched keeps everything about it.
             var untouched = TapTimingBuilder.Build(lines, TapTimingBuilder.BuildQueue(lines, 0, 0, 0, 1), new[] { 1000d, 1900 });
@@ -814,7 +819,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var lines = timedSheet();
             var built = TapTimingBuilder.Build(lines, new List<TapTarget>(), new[] { 1000d });
-            Assert.That(built.Select(l => l.StartTime), Is.EqualTo(lines.Select(l => l.StartTime)));
+            Assert.That(built, Is.EqualTo(lines));
         }
 
         [Test]

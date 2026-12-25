@@ -20,7 +20,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             const long size = UploadSizeLimit.MAX_BYTES + 5L * 1024 * 1024 / 2;
 
             Assert.That(UploadSizeLimit.TooLargeMessage(size),
-                Does.Contain(UploadSizeLimit.FormatMegabytes(size)).And.Contain(UploadSizeLimit.FormatMegabytes(UploadSizeLimit.MAX_BYTES)));
+                Does.Contain($"{102.5:0.#}").And.Contain($"{100}"));
         }
     }
 }

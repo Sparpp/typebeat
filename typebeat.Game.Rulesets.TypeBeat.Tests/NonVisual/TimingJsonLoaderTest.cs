@@ -270,6 +270,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TimingJsonLoader.TryLoad(writeTemp(json), out var lines), Is.True);
 
             Assert.That(lines.Single().Units.Single().Pauses, Is.EqualTo(new[] { new WordPause(1400, 1700, 3) }));
+
+            string array = json.Replace("\"pause\":{\"start_ms\":1400,\"end_ms\":1700,\"split\":3}",
+                "\"pauses\":[{\"start_ms\":1200,\"end_ms\":1300,\"split\":2},{\"start_ms\":1500,\"end_ms\":1700,\"split\":4}]");
+
+            Assert.That(TimingJsonLoader.TryLoad(writeTemp(array), out var breathed), Is.True);
+            Assert.That(breathed.Single().Units.Single().Pauses, Is.EqualTo(new[] { new WordPause(1200, 1300, 2), new WordPause(1500, 1700, 4) }));
         }
 
         /// <summary>
@@ -364,8 +370,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Real last line end_ms 165300; song_end_ms 183159; tail 3000.
             double expected = Math.Min(183159, 165300 + TimingJsonLoader.LAST_LINE_TAIL_MS);
             Assert.That(lines[^1].EndTime, Is.EqualTo(expected)); // 168300
+        }
 
-            // Synthetic case where song_end_ms is the binding cap.
+        [Test]
+        public void LastLineEndIsCappedAtSongEnd()
+        {
+            // Synthetic case where song_end_ms is the binding cap, which needs no real map.
             string json =
                 "{\"version\":2,\"song_end_ms\":9000,\"lines\":[" +
                 "{\"text\":\"final\",\"start_ms\":5000,\"end_ms\":8000,\"words\":[{\"text\":\"final\",\"start_ms\":5000,\"end_ms\":8000}]}]}";

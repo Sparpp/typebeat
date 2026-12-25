@@ -37,7 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             // The no-sound device: this decodes audio without a speaker, which is exactly how the game
             // applies a map's gain too.
-            Assume.That(Bass.Init(0), Is.True, "BASS could not start a decoding device");
+            Assert.That(Bass.Init(0) || Bass.LastError == Errors.Already, Is.True, "BASS could not start a decoding device");
         }
 
         [OneTimeTearDown]
@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(scaledPeak, Is.EqualTo(2.0).Within(0.05), "the reading reports what the gain asked for, past full scale");
                 Assert.That(played, Is.EqualTo(1.0).Within(0.01), "while what plays is clamped: gain cannot create headroom");
-                Assert.That(played, Is.GreaterThan(0), "clamped, NOT wrapped: a gain must never invert a peak");
+                Assert.That(invertedSamples(tone(), scaled), Is.Zero, "clamped, NOT wrapped: a gain must never invert a peak");
             });
         }
 
@@ -220,6 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 using var stream = store.GetStream(ScaledAudioStore.Key("audio.wav", gain));
                 Assert.That(stream, Is.Not.Null, gain.ToString());
+                Assert.That(peakOf(readAll(stream)), Is.EqualTo(source_amplitude * gain).Within(0.001), $"the gain asked for comes back out of the key: {gain}");
             }
 
             Assert.That(ScaledAudioStore.Key("audio.wav", 1.33), Is.Not.EqualTo(ScaledAudioStore.Key("audio.wav", 1.3333)));
@@ -244,6 +245,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             scaledPeak = stream.ScaledPeak;
 
             return rendered;
+        }
+
+        /// <summary>How many samples of a rendered WAV point the opposite way to the source sample they came from.</summary>
+        private static int invertedSamples(byte[] source, byte[] scaled)
+        {
+            const int header = 44;
+            int inverted = 0;
+
+            for (int i = header; i + 1 < Math.Min(source.Length, scaled.Length); i += 2)
+            {
+                if (BitConverter.ToInt16(source, i) * BitConverter.ToInt16(scaled, i) < 0)
+                    inverted++;
+            }
+
+            return inverted;
         }
 
         private static byte[] readAll(Stream? stream)
