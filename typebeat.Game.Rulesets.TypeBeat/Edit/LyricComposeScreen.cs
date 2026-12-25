@@ -287,7 +287,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// replaced), so there is no per-object event to read the changed location from: the two
         /// shapes are diffed instead.
         /// </summary>
-        private List<(double Time, string Tag)>? historyMarkers;
+        private List<MapMarker>? historyMarkers;
 
         public bool OnPressed(KeyBindingPressEvent<PlatformAction> e)
         {
@@ -362,18 +362,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Fired once the restored state has been applied. With a photograph in hand this pans the
         /// fine-timing strip to the earliest place the two states disagree, which is the edit being
         /// undone. The CARET is left alone: an undo is not a seek. States that are identical, or a
-        /// state change that no undo/redo press armed, do nothing.
+        /// state change that no undo/redo press armed, do nothing, and nor does a change that is already in view.
         /// </summary>
         private void onHistoryStateChanged()
         {
-            if (historyMarkers is not List<(double Time, string Tag)> before)
+            if (historyMarkers is not List<MapMarker> before)
                 return;
 
             historyMarkers = null;
 
-            if (earliestDifference(before, mapMarkers()) is double at)
-                state.RequestViewSnap(at);
+            var after = mapMarkers();
+            var changed = before.Except(after).Concat(after.Except(before)).ToList();
+
+            if (changed.Count > 0 && !inView(changed))
+                state.RequestViewSnap(changed.Min(m => m.Time));
         }
+
+        /// <summary>
+        /// Whether the strip shows one of the <paramref name="changed"/> places, clear of the line list. A word counts by the
+        /// time it is sung for, a line by its two edges, and only when none of its words changed.
+        /// </summary>
+        private bool inView(IReadOnlyCollection<MapMarker> changed)
+        {
+            var (from, to) = detailPanel.TimesInView;
+            var words = changed.Where(m => !m.OfLine).ToList();
+
+            return words.Count > 0
+                ? words.Any(m => m.Time <= to && m.End >= from)
+                : changed.Any(m => (m.Time >= from && m.Time <= to) || (m.End >= from && m.End <= to));
+        }
+
+        /// <summary>One line, word or backing word of the sheet, with all there is to change about it in <paramref name="Tag"/>.</summary>
+        private readonly record struct MapMarker(double Time, double End, string Tag, bool OfLine = false);
 
         /// <summary>
         /// The whole sheet as timed, tagged markers: one per line (its text, original and window), one per
@@ -382,57 +402,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// that line or word moved or was retyped, so the symmetric difference of two snapshots is
         /// exactly the set of places an edit touched.
         /// </summary>
-        private List<(double Time, string Tag)> mapMarkers()
+        private List<MapMarker> mapMarkers()
         {
-            var markers = new List<(double Time, string Tag)>();
+            var markers = new List<MapMarker>();
 
             foreach (var hitObject in TypeBeatEditorOperations.OrderedLines(EditorBeatmap))
             {
                 var line = hitObject.Line;
-                markers.Add((line.StartTime, $"L|{line.RawText}|{line.Original}|{line.EndTime}|{line.SingEndTime}"));
+                markers.Add(new MapMarker(line.StartTime, line.EndTime, $"L|{line.RawText}|{line.Original}|{line.SingEndTime}", OfLine: true));
 
                 foreach (var unit in line.Units)
                 {
                     string holds = string.Join(',', unit.Objects.Holds.Select(h => $"{h.Char} {h.StartTime} {h.EndTime} {string.Join(' ', h.Ticks)}"));
 
-                    markers.Add((unit.StartTime, $"U|{unit.Text}|{unit.EndTime}|{string.Join(',', unit.SyllableBoundaries)}|{string.Join(',', unit.SyllableSplits)}"
+                    markers.Add(new MapMarker(unit.StartTime, unit.EndTime, $"U|{unit.Text}|{string.Join(',', unit.SyllableBoundaries)}|{string.Join(',', unit.SyllableSplits)}"
                                                  + $"|{string.Join(',', unit.Pauses)}|{holds}|{unit.Original}|{string.Join(',', unit.OriginalSplits)}"));
                 }
 
                 foreach (var word in line.UnromanisedWords)
-                    markers.Add((word.StartTime, $"R|{word}"));
+                    markers.Add(new MapMarker(word.StartTime, word.EndTime, $"R|{word}"));
 
                 foreach (var word in line.BackingVocals)
-                    markers.Add((word.StartTime, $"B|{word}"));
+                    markers.Add(new MapMarker(word.StartTime, word.EndTime, $"B|{word}"));
             }
 
             return markers;
-        }
-
-        /// <summary>
-        /// The earliest time carried by a marker present in one snapshot and not the other, or null
-        /// when the two describe the same sheet (a metadata-only undo, say, which has no location).
-        /// </summary>
-        private static double? earliestDifference(List<(double Time, string Tag)> before, List<(double Time, string Tag)> after)
-        {
-            var beforeSet = new HashSet<(double, string)>(before);
-            var afterSet = new HashSet<(double, string)>(after);
-
-            double? earliest = null;
-
-            foreach (var marker in before)
-            {
-                if (!afterSet.Contains(marker))
-                    earliest = earliest is double known ? Math.Min(known, marker.Time) : marker.Time;
-            }
-
-            foreach (var marker in after)
-            {
-                if (!beforeSet.Contains(marker))
-                    earliest = earliest is double known ? Math.Min(known, marker.Time) : marker.Time;
-            }
-
-            return earliest;
         }
 
         #endregion

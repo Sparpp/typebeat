@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -254,7 +255,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Padding = new MarginPadding { Vertical = 6 },
-                                Child = new LyricTimeline(),
+                                Child = strip = new LyricTimeline(),
                             },
                         },
                         new Drawable[]
@@ -291,6 +292,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 },
             };
         }
+
+        /// <summary>The song times the word blocks show right of <see cref="ControlsInset"/>.</summary>
+        public (double From, double To) TimesInView
+            => (strip.TimeAt(Math.Clamp(strip.ToLocalSpace(ToScreenSpace(new Vector2(ControlsInset, 0))).X, 0, strip.DrawWidth)), strip.TimeAt(strip.DrawWidth));
+
+        private LyricTimeline strip = null!;
 
         private readonly List<Container> insetRows = new List<Container>();
         private float controlsInset;
