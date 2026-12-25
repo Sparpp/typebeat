@@ -392,6 +392,9 @@ namespace typebeat.Game.Screens.Select
                                                 {
                                                     titleWedge = new BeatmapTitleWedge
                                                     {
+                                                        // Under a header of another screen this starts above the screen. With no height
+                                                        // either while hidden, it would not be updated there, and never come in.
+                                                        AlwaysPresent = true,
                                                         TopPadding = TopPadding > 0 ? TopPadding + CORNER_RADIUS_HIDE_OFFSET : 0,
                                                     },
                                                     detailsArea = new BeatmapDetailsArea(),
