@@ -65,6 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     TypeBeatRulesetSetting.ManualNewlines,
                     TypeBeatRulesetSetting.UseMapFonts,
                     TypeBeatRulesetSetting.UseTypingFontInEditor,
+                    TypeBeatRulesetSetting.ScrollingLine,
                     TypeBeatRulesetSetting.UseSpaceErrorDot,
                     TypeBeatRulesetSetting.ApproachBars,
                     TypeBeatRulesetSetting.TextPopIn,

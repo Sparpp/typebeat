@@ -102,6 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly BindableFloat approachBarAlignment = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT);
         private readonly BindableBool textPopIn = new BindableBool(true);
         private readonly BindableBool animatedFreestyle = new BindableBool(true);
+        private readonly BindableBool scrollingLine = new BindableBool();
         private readonly BindableFloat textPopInAmount = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_TEXT_POP_IN_AMOUNT);
 
         // The sync tint (TypeBeatRulesetSetting.ShowSyncMetric, off by default since backlog 251),
@@ -498,6 +499,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             bindToDisplays(TypeBeatRulesetSetting.ApproachBarAlignment, approachBarAlignment, (d, v) => d.SetApproachBarAlignment(v));
             bindToDisplays(TypeBeatRulesetSetting.TextPopIn, textPopIn, (d, v) => d.SetTextPopInEnabled(v));
             bindToDisplays(TypeBeatRulesetSetting.AnimatedFreestyle, animatedFreestyle, (d, v) => d.SetFreestyleAnimated(v));
+            bindToDisplays(TypeBeatRulesetSetting.ScrollingLine, scrollingLine, (d, v) =>
+            {
+                d.SetShrinkToFit(!v);
+                if (!v)
+                    d.X = 0;
+            });
+            // Once the rows have taken their new width, which their centring depends on.
+            scrollingLine.BindValueChanged(_ => ScheduleAfterChildren(() =>
+            {
+                pendingSnap = true;
+                // Far enough off that the playhead snaps too.
+                sungCaret.Y = -DrawHeight;
+            }));
             bindToDisplays(TypeBeatRulesetSetting.SyllableBrightness, syllableBrightness, (d, v) => d.SetSungBrightness(v));
 
             // The sync tint (backlog 251) is a DISPLAY setting on those same terms, and the terms
@@ -1152,14 +1166,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Vector2 caretLocal = engine.ActiveHold is { } ridden && ridden.LineIndex == active && caretIndex > ridden.CellIndex
                     ? d.HoldRidePoint(ridden.CellIndex, holdFillAt(Time.Current, ridden.StartTime, ridden.EndTime))
                     : d.PositionOfCell(caretIndex);
+
+                float slid = 0;
+
+                if (scrollingLine.Value)
+                {
+                    float target = centredX(d, caretLocal);
+                    float x = pendingSnap ? target : playerCaret.Damp(d.X, target);
+                    slid = x - d.X;
+                    d.X = x;
+                    // The caret is still, so only this tells it to stay solid while the line moves.
+                    if (Math.Abs(target - x) > 0.75f)
+                        playerCaret.NotifyTyped();
+                    centreRowsFrom(active + 1);
+                }
+
                 Vector2 playerPoint = d.ToSpaceOfOtherDrawable(caretLocal, this);
+                // The line does the moving, so the caret holds the centre while the line catches up with it.
+                if (scrollingLine.Value)
+                    playerPoint.X = DrawWidth / 2;
                 playerCaret.Height = d.LineHeight;
                 playerCaret.SetCellWidth(d.CellWidthAt(caretIndex));
 
                 if (pendingSnap)
                 {
                     playerCaret.SnapTo(playerPoint);
-                    pendingSnap = false;
+                    // A row that has not loaded has not been measured, so its first position is not final.
+                    pendingSnap = scrollingLine.Value && !d.IsLoaded;
                 }
                 else
                 {
@@ -1199,6 +1232,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // which SHAPE is selected, so switching to a cell style always has a live
                     // measurement to build on.
                     sungCaret.SetCellWidth(sd.CellWidthAtFraction(sung));
+                    // Carried along with a sliding line, so its own smoothing only covers the song's movement.
+                    if (sungLine == active)
+                        sungCaret.X += slid;
                     sungCaret.MoveToTarget(sungPoint);
                 }
 
@@ -1234,6 +1270,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     relayoutUpcoming(upcoming);
                     laidOutFocus = encoded;
                 }
+
+                if (scrollingLine.Value)
+                    centreRowsFrom(upcoming);
 
                 // The sung caret is hidden in a line gap, but a neighbouring syllable can
                 // still be inside its early or late Great window.
@@ -1516,7 +1555,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // the last character rather than off the caret, which is somewhere mid-line by
                 // definition while the player is dragging.
                 Vector2 end = d.ToSpaceOfOtherDrawable(d.PositionOfCell(d.Line.Cells.Count), this);
-                var barPos = new Vector2(end.X, end.Y + d.LineHeight + CUE_BAR_OFFSET * sizeRatio);
+                // A scrolling line can end off the screen; the warning must not.
+                float right = Math.Min(end.X, DrawWidth * (1 + LyricLineDisplay.MAX_WIDTH_FRACTION) / 2);
+                var barPos = new Vector2(right, end.Y + d.LineHeight + CUE_BAR_OFFSET * sizeRatio);
                 double opensAt = pushWarningOpensAt(active, cutoff);
                 double closesAt = opensAt + approach_lead_ms;
 
@@ -1670,6 +1711,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             laidOutFocus = active;
             refreshVisible(active);
+        }
+
+        /// <summary>The X that puts the display-local <paramref name="point"/> of a row at the stage's centre.</summary>
+        private static float centredX(LyricLineDisplay d, Vector2 point) => d.DrawWidth / 2 - point.X;
+
+        /// <summary>Scrolling line: rows still to come wait with their first typed character at the centre, where the caret will be.</summary>
+        private void centreRowsFrom(int first)
+        {
+            foreach (int k in mounted)
+            {
+                if (k >= first)
+                    displays[k]!.X = centredX(displays[k]!, displays[k]!.PositionOfCell(firstTypeableIndex(engine.Lines[k])));
+            }
         }
 
         private void relayoutUpcoming(int upcoming)

@@ -1414,6 +1414,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The <see cref="availableWidth"/> the current <see cref="contentScale"/> was fitted to.</summary>
         private float fittedWidth = -1f;
 
+        private bool shrinkToFit = true;
+
+        /// <summary>Whether a line too wide for the stage shrinks to fit it (the default) or keeps its size and runs off the edges.</summary>
+        public void SetShrinkToFit(bool shrink)
+        {
+            shrinkToFit = shrink;
+
+            if (IsLoaded)
+                applyFit();
+        }
+
         /// <summary>
         /// Auto-shrink guard: keep the rendered line within 90% of the available width by scaling the
         /// whole content down, never clipping it. It bounds the WIDTH whatever size the line was
@@ -1428,7 +1439,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             float total = cellX[^1];
             float maxWidth = fittedWidth * MAX_WIDTH_FRACTION;
-            contentScale = total > maxWidth && total > 0f ? maxWidth / total : 1f;
+            contentScale = shrinkToFit && total > maxWidth && total > 0f ? maxWidth / total : 1f;
             content.Scale = new Vector2(contentScale);
         }
 
