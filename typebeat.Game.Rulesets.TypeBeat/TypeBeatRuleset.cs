@@ -169,11 +169,12 @@ namespace typebeat.Game.Rulesets.TypeBeat
             TypeBeatBeatmapEncoder.Encode(beatmap, storyboard, writer);
 
         /// <summary>
-        /// Four things in this format are cosmetic for online status. The intro beatdrop
+        /// Five things in this format are cosmetic for online status. The intro beatdrop
         /// (<c>beatdrop_ms</c>) only soundtracks the main-menu intro, the [Events] video offset only
         /// syncs a decorative clip to the song, the magic line's FORMAT VERSION says how to read
-        /// the file rather than what is in it, and the [Editor] block is what the editor remembers;
-        /// none of the four has any bearing on gameplay or scoring. So a save that changes only those,
+        /// the file rather than what is in it, the [Editor] block is what the editor remembers, and
+        /// no typed character is timed by the BPM of the [TimingPoints] block. The server keeps the
+        /// rank for all five. So a save that changes only those,
         /// or the line endings of the system it is saved on, must not demote a ranked map to
         /// LocallyModified: compare with all of them normalised out. Everything else, the video's FILE
         /// included, still counts.
@@ -207,7 +208,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         private static string normaliseForStatus(string encoded) =>
-            LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n"))))))));
+            LyricOsuFormat.StripTimingPoints(LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n")))))))));
 
         /// <summary>Compose mode is type!beat's own lyric surface, not a circle composer.</summary>
         public override typebeat.Game.Screens.Edit.EditorScreen CreateEditorComposeScreen() => new LyricComposeScreen();
