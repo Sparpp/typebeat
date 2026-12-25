@@ -76,9 +76,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void UntickThenRetickPreservesAuthoredBeatdrop()
+        public void UntickThenRetickClearsTheOverride()
         {
-            // stands in for the beatmap file's "Intro beatdrop (ms)": nothing in this flow may write to it.
             double? authoredBeatdrop = 45210;
             bool? stored = null;
 
@@ -91,7 +90,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(stored, Is.False);
                 Assert.That(item.State.Value, Is.False);
-                Assert.That(authoredBeatdrop, Is.EqualTo(45210));
                 Assert.That(IntroBeatdropPool.IsCandidate(stored, authoredBeatdrop.HasValue), Is.False);
             });
 
@@ -265,6 +263,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result!.Value.Difficulty, Is.EqualTo("hard"));
                 Assert.That(result.Value.DropTime, Is.EqualTo(3000));
                 Assert.That(decoded, Is.EqualTo(new[] { "insane", "hard" }), "descending stars, stopping at the first beatdrop");
+                Assert.That(pick(set, true, out _), Is.EqualTo(result), "opted in, as the demo of a map is, it plays the same");
             });
         }
 

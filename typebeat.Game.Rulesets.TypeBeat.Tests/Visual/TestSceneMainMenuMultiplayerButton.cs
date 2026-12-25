@@ -59,6 +59,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("at the top level", () => buttons.State == ButtonSystemState.TopLevel);
             AddStep("press M for play", () => InputManager.Key(Key.M));
             AddAssert("in the play submenu", () => buttons.State == ButtonSystemState.Play);
+            AddAssert("which holds only back, solo and multi", () => buttons.ChildrenOfType<MainMenuButton>()
+                                                                             .Count(b => b.VisibleStateMin == ButtonSystemState.Play && b.VisibleStateMax == ButtonSystemState.Play), () => Is.EqualTo(3));
             AddStep("press M for multi", () => InputManager.Key(Key.M));
             AddAssert("multiplayer opened once", () => multiplayerCount == 1 && soloCount == 0);
         }

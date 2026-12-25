@@ -15,6 +15,7 @@ using osu.Framework.Testing;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online;
@@ -77,6 +78,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         [Resolved]
         private RealmAccess realm { get; set; } = null!;
+
+        [Resolved]
+        private LyricFontManager fontManager { get; set; } = null!;
 
         private BeatmapInfo beatmapInfo = null!;
 
@@ -1274,6 +1278,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             var mods = new Mod[] { new TypeBeatModPolyglot() };
 
             AddStep("save a Japanese map", () => beatmapInfo = saveMap(beatmap_online_id, japanese: true));
+            // The first look for an installed font that draws the lyric takes seconds, so it is not left to the timed load.
+            AddStep("find a font for the lyric", () => fontManager.EnsureCoverage("月つき"));
 
             playStraight(japaneseStream, mods);
 
@@ -1437,9 +1443,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 LoadScreen(replayPlayer = new ReplayPlayer(score, new PlayerConfiguration { ShowResults = false }));
             });
 
+            // Loading alone can take most of one step's time limit on a busy machine, so it is waited for on its own.
+            AddUntilStep("straight playback loaded", () => replayPlayer.IsLoaded);
             AddUntilStep("straight playback completed", () =>
             {
-                if (!replayPlayer.IsLoaded || !replayPlayer.GameplayState.HasCompleted)
+                if (!replayPlayer.GameplayState.HasCompleted)
                     return false;
 
                 straight = Account.Of(replayPlayer.ChildrenOfType<TypeBeatPlayfield>().Single().Engine, replayPlayer.GameplayState.ScoreProcessor);

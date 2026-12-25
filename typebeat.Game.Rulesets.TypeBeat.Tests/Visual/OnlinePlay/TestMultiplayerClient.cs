@@ -187,7 +187,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                 case MultiplayerRoomState.WaitingForLoad:
                     if (ServerRoom.Users.All(u => u.State != MultiplayerUserState.WaitingForLoad))
                     {
-                        var loadedUsers = ServerRoom.Users.Where(u => u.State == MultiplayerUserState.Loaded).ToArray();
+                        var loadedUsers = ServerRoom.Users.Where(u => u.CanStartGameplay()).ToArray();
 
                         if (loadedUsers.Length == 0)
                         {

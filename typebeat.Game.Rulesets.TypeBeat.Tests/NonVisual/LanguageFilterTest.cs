@@ -61,6 +61,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var criteria = parse("lang:en lang:jp");
 
+            // Both were read as filters: left as search text they would match nothing either.
+            Assert.That(criteria.SearchText.Trim(), Is.Empty);
+
             foreach (var language in System.Enum.GetValues<BeatmapLanguage>())
                 Assert.That(matches(criteria, language), Is.False, language.ToString());
         }

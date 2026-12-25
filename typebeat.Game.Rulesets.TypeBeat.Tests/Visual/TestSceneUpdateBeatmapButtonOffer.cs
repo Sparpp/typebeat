@@ -62,20 +62,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestARankChangeHidesTheButton()
+        public void TestTheButtonFollowsTheMd5()
         {
             AddStep("online MD5 differs", () => button.BeatmapSet = set(other_md5));
             AddUntilStep("button shown", () => button.Alpha == 1);
 
             AddStep("re-stamped online, same files", () => button.BeatmapSet = set(md5));
             AddUntilStep("button hidden", () => button.Alpha == 0);
-        }
-
-        [Test]
-        public void TestAChangedMd5ShowsTheButton()
-        {
-            AddStep("online MD5 differs", () => button.BeatmapSet = set(other_md5));
-            AddUntilStep("button shown", () => button.Alpha == 1);
         }
 
         [Test]

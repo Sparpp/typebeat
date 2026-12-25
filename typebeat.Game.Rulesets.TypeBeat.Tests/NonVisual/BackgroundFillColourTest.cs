@@ -33,6 +33,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [Test]
         public void TestPickedColourIsStoredWithoutAlpha()
-            => Assert.That(OsuConfigManager.FormatOpaqueColour(Colour4.Red), Is.EqualTo("#ff0000"));
+            => Assert.That(OsuConfigManager.FormatOpaqueColour(Colour4.Red.Opacity(0.5f)), Is.EqualTo("#ff0000"));
     }
 }

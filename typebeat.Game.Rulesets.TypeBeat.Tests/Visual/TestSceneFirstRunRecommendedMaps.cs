@@ -158,7 +158,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTheGameplayPresetStepComesRightAfterUIScale()
         {
-            showWizard(ListAnswer.Fails);
+            // With a list to show, so a step ahead of the presets would be seen.
+            showWizard(ListAnswer.Sets);
+            waitForTheList();
+            AddUntilStep("the list arrived", () => overlay.RecommendedBeatmapSets.Value?.Count, () => Is.EqualTo(recommended.Length));
 
             next<ScreenUIScale>();
             AddAssert("the next button names it", () => overlay.NextButton!.Text.ToString(),

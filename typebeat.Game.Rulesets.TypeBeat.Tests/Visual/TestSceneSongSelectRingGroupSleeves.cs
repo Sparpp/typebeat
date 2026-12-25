@@ -12,5 +12,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     public partial class TestSceneSongSelectRingGroupSleeves : TestSceneSongSelectGroupSleeves
     {
         protected override bool Ring => true;
+
+        [Test]
+        public void TestScrollingGoesPastOpenSleeves() => ScrollPastOpenSleeves();
     }
 }

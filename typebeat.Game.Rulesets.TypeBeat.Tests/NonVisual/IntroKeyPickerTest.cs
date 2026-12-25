@@ -40,6 +40,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 if (lit.Count > 6)
                     lit.Dequeue();
             }
+
+            // Above, the keys picked least are never lit ones, so it also has to hold where the lit keys were not picked here:
+            // with one key left dark, that is the pick.
+            for (int dark = 0; dark < IntroKeyboard.KeyPositions.Count; dark++)
+            {
+                if (dark == IntroKeyboard.SPACE_BAR) continue;
+
+                var others = Enumerable.Range(0, IntroKeyboard.KeyPositions.Count).Where(k => k != dark && k != IntroKeyboard.SPACE_BAR).ToArray();
+                Assert.That(new IntroKeyPicker(new Random(seed).Next).Pick(others), Is.EqualTo(dark));
+            }
         }
     }
 }

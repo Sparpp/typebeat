@@ -325,9 +325,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 LoadScreen(replayPlayer = new ReplayPlayer(score, new PlayerConfiguration { ShowResults = false }));
             });
 
+            // Loading alone can take most of one step's time limit on a busy machine, so it is waited for on its own.
+            AddUntilStep("straight playback loaded", () => replayPlayer.IsLoaded);
             AddUntilStep("straight playback completed", () =>
             {
-                if (!replayPlayer.IsLoaded || !replayPlayer.GameplayState.HasCompleted)
+                if (!replayPlayer.GameplayState.HasCompleted)
                     return false;
 
                 straight[userId] = Account.Of(engineOf(replayPlayer), replayPlayer.GameplayState.ScoreProcessor);

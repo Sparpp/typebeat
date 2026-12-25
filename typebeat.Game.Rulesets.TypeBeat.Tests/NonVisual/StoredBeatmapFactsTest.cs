@@ -144,6 +144,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(plainFacts.TargetWpm, Is.EqualTo(headline).Within(1e-9), "the stored figure is the wedge's rate 1.0 headline");
                 Assert.That(droppedFacts.TargetWpm, Is.EqualTo(headline).Within(1e-9), "a beatdrop is not map content");
                 Assert.That(average, Is.GreaterThan(0));
+                Assert.That(average, Is.Not.EqualTo(headline).Within(1), "the fixture must tell the two apart");
                 Assert.That(plainFacts.AverageWpm, Is.EqualTo(average).Within(1e-9), "and the average is the wedge's");
                 Assert.That(plainFacts.HasIntroBeatdrop, Is.False);
                 Assert.That(droppedFacts.HasIntroBeatdrop, Is.True);
@@ -320,7 +321,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var english = new BeatmapSetInfo();
             var englishEasy = difficulty(english, 60, false, BeatmapLanguage.English);
-            var englishHard = difficulty(english, 150, false, BeatmapLanguage.English);
+            var koreanHard = difficulty(english, 150, false, BeatmapLanguage.Korean);
 
             var japanese = new BeatmapSetInfo();
             var japaneseOnly = difficulty(japanese, 90, false, BeatmapLanguage.Japanese);
@@ -333,10 +334,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(groupOf(groups, englishEasy), Is.EqualTo("English"));
-                Assert.That(groupOf(groups, englishHard), Is.EqualTo("English"));
+                Assert.That(groupOf(groups, koreanHard), Is.EqualTo("Korean"));
                 Assert.That(groupOf(groups, japaneseOnly), Is.EqualTo("Japanese"));
                 Assert.That(groupOf(groups, unsetOnly), Is.EqualTo(BeatmapCarouselFilterGroupingStrings.NoLanguageSet.ToString()));
-                Assert.That(groups.Keys, Is.EqualTo(new[] { "English", "Japanese", BeatmapCarouselFilterGroupingStrings.NoLanguageSet.ToString() }), "editor order, unset last");
+                Assert.That(groups.Keys, Is.EqualTo(new[] { "English", "Japanese", "Korean", BeatmapCarouselFilterGroupingStrings.NoLanguageSet.ToString() }), "editor order, unset last");
             });
         }
 
@@ -378,10 +379,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             for (int i = 0; i < 12; i++)
             {
                 double at = i * 2000;
+                // The second half is sung twice as fast, so that the target and the average differ.
+                double word = i < 6 ? 400 : 200;
                 var units = new List<TimedUnit>();
 
                 for (int w = 0; w < 4; w++)
-                    units.Add(new TimedUnit { Text = "flame", StartTime = at + w * 400, EndTime = at + (w + 1) * 400 });
+                    units.Add(new TimedUnit { Text = "flame", StartTime = at + w * word, EndTime = at + (w + 1) * word });
 
                 beatmap.HitObjects.Add(new TypeBeatHitObject
                 {

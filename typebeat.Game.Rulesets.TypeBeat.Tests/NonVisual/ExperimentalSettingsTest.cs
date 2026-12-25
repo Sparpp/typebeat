@@ -34,17 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "the Experimental section is empty unless the ruleset hands it a subsection");
         }
 
-        /// <summary>
-        /// Everything still on trial in the section: the local auto-aligner's high-accuracy tier (its
-        /// on/off switch was hidden by backlog 381 and deleted by backlog 413, so it must NOT be
-        /// listed) and the two install buttons. Pinned by their labels because that is the only thing
-        /// a player sees.
-        ///
-        /// <para>Everything else that used to be listed here settled and moved to the ruleset's own
-        /// settings in Settings &gt; Gameplay: the four typing behaviours first, then (backlog 479) the
-        /// sync metric, pace bar reveal, judgement-coloured bars, the push warning edges and the
-        /// timing tint, pinned by <c>TypeBeatSettingsTest</c>.</para>
-        /// </summary>
         /// <summary>The keyboard hitsounds switch lives in Settings > Audio, per character by default, bound to its setting.</summary>
         [Test]
         public void TheAudioSubsectionHoldsTheKeyboardHitsounds()
@@ -63,6 +52,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// Everything still on trial in the section: the local auto-aligner's high-accuracy tier (its
+        /// on/off switch was hidden by backlog 381 and deleted by backlog 413, so it must NOT be
+        /// listed) and the two install buttons.
+        ///
+        /// <para>Everything else that used to be listed here settled and moved to the ruleset's own
+        /// settings in Settings &gt; Gameplay: the four typing behaviours first, then (backlog 479) the
+        /// sync metric, pace bar reveal, judgement-coloured bars, the push warning edges and the
+        /// timing tint, pinned by <c>TypeBeatSettingsTest</c>.</para>
+        /// </summary>
         [Test]
         public void TheOnTrialSettingsAreAllPresent()
         {
@@ -98,6 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                 // ILocalAlignerManager is resolved CanBeNull and is absent here, exactly as it is in a
                 // headless scene: the buttons must go dead rather than throw on a click nothing services.
+                Assert.That(buttons, Has.Length.EqualTo(2), "the two install buttons");
                 Assert.That(buttons.All(b => !b.Enabled.Value), Is.True);
             }
         }

@@ -13,14 +13,8 @@ using typebeat.Game.Rulesets.TypeBeat.UI;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// Pins the type!beat-specific gameplay/background config defaults so they cannot silently
-    /// regress to upstream osu!lazer values. type!beat ships with the beatmap background
-    /// image/video enabled and 40 percent background dim.
-    ///
-    /// These assertions read <c>Bindable.Default</c> (the value from <c>SetDefault</c>), not the
-    /// current/stored value, mirroring the "change defaults only, never touch stored user
-    /// settings" requirement: existing installs persist every key to game.ini and reload their
-    /// stored value over these defaults, so only fresh installs pick these up.
+    /// Change defaults only, never touch stored user settings: existing installs persist every key to
+    /// game.ini and reload their stored value over the defaults, so only fresh installs pick up new ones.
     /// </summary>
     [TestFixture]
     public class ConfigDefaultsTest

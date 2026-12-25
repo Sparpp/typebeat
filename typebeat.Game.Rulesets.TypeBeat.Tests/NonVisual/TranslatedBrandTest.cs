@@ -42,6 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase(@"Wesprzyj nas jako Osu!supporter", @"Wesprzyj nas jako type!beat supporter")]
         [TestCase("Zgłoszono.\nNapisz na abuse@ppy.sh, jeśli to pilne.\nMożesz też zablokować gracza.", "Zgłoszono.\nMożesz też zablokować gracza.")]
         [TestCase(@"Do edycji (.olz)", @"Do edycji (.typb)")]
+        [TestCase(@"osu! i osu!", @"type!beat i type!beat")]
         public void RebrandRewritesEveryOccurrence(string translated, string expected)
             => Assert.That(ResourceManagerLocalisationStore.Rebrand(translated), Is.EqualTo(expected));
 
