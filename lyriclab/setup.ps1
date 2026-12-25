@@ -253,16 +253,28 @@ function Install-Runtime {
     $script:runtimeInstalled = $true
 }
 
+# What a new install of model file set $modelSet downloads, as the aligner words it ("590 MB"), or nothing when it does
+# not say: its switches decide, and asking may open the graphics card, whose messages are shown as they come. The fetch
+# is given the answer, so that it does not ask again.
+function Get-DownloadSize([string]$modelSet) {
+    & $py -c "import align_lyrics; align_lyrics.print_download_size('$modelSet')" | Where-Object { $_ -match '^[0-9.]+ [MG]B$' } | Select-Object -Last 1
+}
+
 # The model files through the aligner's own ensure_model_files (see the header), each one hashed in
 # full, so a file already in place is kept and a damaged one is replaced. Best effort: one WARNING
 # line on failure, after which the first import that needs a file fetches it itself.
 function Get-ModelFiles {
-    if ($isDemucs -and $runtimeInstalled) { Write-Output 'fetching the model files Demucs needs (~260 MB)...' }
-    elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
-    elseif ($runtimeInstalled) { Write-Output 'fetching the model files the aligner needs, its converted model (about 2.3 GB the first time)...' }
-    else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
     $modelSet = if (-not $runtimeInstalled) { $Component } elseif ($isDemucs) { 'demucs-onnx' } else { 'aligner-onnx' }
-    & $py -c "import align_lyrics; align_lyrics.ensure_model_files(component='$modelSet')"
+    $size = if ($runtimeInstalled) { Get-DownloadSize $modelSet } else { '' }
+    if ($isDemucs -and $runtimeInstalled) {
+        # 84 MB: the converted network is not fetched here, only the published model, as in the next case
+        if ($size -eq '84 MB') { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
+        else { Write-Output "fetching the model files Demucs needs (~$(if ($size) { $size } else { '260 MB' }))..." }
+    }
+    elseif ($isDemucs) { Write-Output 'fetching the model files Demucs needs (84 MB the first time)...' }
+    elseif ($runtimeInstalled) { Write-Output "fetching the model files the aligner needs, its converted model (about $(if ($size) { $size } else { '2.3 GB' }) the first time)..." }
+    else { Write-Output 'fetching the model files the aligner needs (about 2.3 GB the first time)...' }
+    & $py -c "import align_lyrics; align_lyrics.SETUP_SIZE='$size'; align_lyrics.ensure_model_files(component='$modelSet')"
     if ($LASTEXITCODE -ne 0) {
         Write-Output "WARNING: the model files could not all be fetched (exit code $LASTEXITCODE); the first import that needs one fetches it instead"
     }
