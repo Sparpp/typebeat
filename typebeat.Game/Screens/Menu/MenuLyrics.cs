@@ -23,9 +23,13 @@ namespace typebeat.Game.Screens.Menu
     public partial class MenuLyrics : CompositeDrawable
     {
         public const float WIDTH = 900;
-        public const float HEIGHT = 140;
 
         private const float font_size = 64;
+
+        /// <summary>
+        /// The space above the text, which puts it in the middle, and below it, with the line at the end.
+        /// </summary>
+        private const float padding = 12;
 
         private const float caret_gap = 6;
 
@@ -72,14 +76,12 @@ namespace typebeat.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load()
         {
-            Size = new Vector2(WIDTH, HEIGHT);
+            Size = new Vector2(WIDTH, font_size + padding * 2);
 
             // Hidden apart from this, which has to keep updating to notice the next song.
             InternalChild = content = new Container
             {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Size = new Vector2(WIDTH, font_size + 12),
+                RelativeSizeAxes = Axes.Both,
                 Alpha = 0,
                 Children = new Drawable[]
                 {
@@ -89,7 +91,7 @@ namespace typebeat.Game.Screens.Menu
                     {
                         Anchor = Anchor.BottomCentre,
                         Origin = Anchor.BottomLeft,
-                        Y = -12,
+                        Y = -padding,
                         Size = new Vector2(4, font_size),
                     },
                     new Box
@@ -106,7 +108,7 @@ namespace typebeat.Game.Screens.Menu
         {
             Anchor = Anchor.BottomCentre,
             Origin = Anchor.BottomLeft,
-            Y = -12,
+            Y = -padding,
             Font = OsuFont.GetFont(size: font_size, weight: FontWeight.Bold),
         };
 

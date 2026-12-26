@@ -39,16 +39,18 @@ namespace typebeat.Game.Screens.Menu
         public Action? OnSettings;
 
         /// <summary>
-        /// Where the middle of the logo is, as a share of the screen from its top left.
+        /// The height of the screen from which on everything is at its own size. Where there is less, as with a larger UI scale, it is
+        /// all smaller.
         /// </summary>
-        private static readonly Vector2 logo_position = new Vector2(0.5f, 0.28f);
+        private const float full_height = 768;
 
         private const float logo_scale = 0.75f;
 
         /// <summary>
-        /// Half the size of the logo, with some space around it.
+        /// How far the middle of the logo is below the top of the screen. With the lyrics in the middle of the screen, this leaves the same
+        /// space between the logo and the lyrics as between the lyrics and the cards, however high the screen is.
         /// </summary>
-        private const float logo_radius = 130 * logo_scale;
+        private const float logo_y = 178;
 
         private readonly IBindable<bool> isIdle = new BindableBool();
 
@@ -72,14 +74,21 @@ namespace typebeat.Game.Screens.Menu
             if (state == ButtonSystemState.EnteringMode)
             {
                 // Coming back from another screen, which had the logo in a place of its own.
-                logo.Position = logo_position;
-                logo.ScaleTo(logo_scale, 200, Easing.OutQuint);
+                logo.Position = logoPosition;
+                logo.ScaleTo(logo_scale * contentScale, 200, Easing.OutQuint);
             }
             else
-            {
-                logo.MoveTo(logo_position, 800, Easing.OutExpo);
-                logo.ScaleTo(logo_scale, 800, Easing.OutExpo);
-            }
+                placeLogo();
+        }
+
+        private float contentScale => Math.Clamp(DrawHeight / full_height, 0.1f, 1);
+
+        private Vector2 logoPosition => new Vector2(0.5f, logo_y * contentScale / DrawHeight);
+
+        private void placeLogo()
+        {
+            logo?.MoveTo(logoPosition, 800, Easing.OutExpo);
+            logo?.ScaleTo(logo_scale * contentScale, 800, Easing.OutExpo);
         }
 
         private readonly MainMenuHand hand;
@@ -101,7 +110,7 @@ namespace typebeat.Game.Screens.Menu
             {
                 lyrics = new MenuLyrics
                 {
-                    Anchor = Anchor.BottomCentre,
+                    Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                 },
                 hand = new MainMenuHand(),
@@ -350,16 +359,22 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
+        private float lastHeight;
+
         protected override void Update()
         {
             base.Update();
 
-            // Smaller where there is less room below the logo, as with a larger UI scale, to stay clear of it and of each other.
-            float room = DrawHeight * (1 - logo_position.Y) - logo_radius;
-            float scale = Math.Clamp(room / (MainMenuHand.HEIGHT + MenuLyrics.HEIGHT), 0.1f, 1);
+            if (DrawHeight == lastHeight)
+                return;
 
-            hand.Scale = lyrics.Scale = new Vector2(scale);
-            lyrics.Y = -(MainMenuHand.HEIGHT + MenuLyrics.HEIGHT / 2) * scale;
+            hand.Scale = lyrics.Scale = new Vector2(contentScale);
+
+            // The first time round, the logo is on its way already.
+            if (lastHeight > 0 && State != ButtonSystemState.Exit && State != ButtonSystemState.EnteringMode)
+                placeLogo();
+
+            lastHeight = DrawHeight;
         }
     }
 
