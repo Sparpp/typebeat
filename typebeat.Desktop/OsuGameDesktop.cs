@@ -8,6 +8,7 @@ using typebeat.Desktop.IPC;
 using typebeat.Desktop.Security;
 using osu.Framework.Platform;
 using typebeat.Game;
+using typebeat.Game.Configuration;
 using typebeat.Desktop.Updater;
 using osu.Framework;
 using osu.Framework.Logging;
@@ -52,8 +53,11 @@ namespace typebeat.Desktop
 
         protected override UpdateManager CreateUpdateManager()
         {
-            // Upstream reset the stored release stream here on a first run; there is no stored stream
-            // any more (backlog 483), see UpdateManager.ReleaseStream.
+            // An install starts on the stream of its installer, whatever was chosen before: somebody who installs the game again
+            // because a Tactile build doesn't start must not be updated straight back to that build.
+            if (IsFirstRun)
+                LocalConfig.SetValue(OsuSetting.UpdateStream, ReleaseStreams.OfBuild(Version));
+
             if (IsPackageManaged)
                 return new NoActionUpdateManager();
 

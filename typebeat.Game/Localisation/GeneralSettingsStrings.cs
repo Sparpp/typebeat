@@ -85,6 +85,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString VisitWebsiteTooltip => new TranslatableString(getKey(@"visit_website_tooltip"), @"Browse beatmaps, rankings and more in your browser");
 
         /// <summary>
+        /// "Release stream"
+        /// </summary>
+        public static LocalisableString ReleaseStream => new TranslatableString(getKey(@"release_stream"), @"Release stream");
+
+        /// <summary>
+        /// "Tactile has upgraded your library, so you'll move back with the next update that can open it."
+        /// </summary>
+        public static LocalisableString TactileUpgradedLibrary => new TranslatableString(getKey(@"tactile_upgraded_library"), @"Tactile has upgraded your library, so you'll move back with the next update that can open it.");
+
+        /// <summary>
         /// "You are running the latest release ({0})"
         /// </summary>
         public static LocalisableString RunningLatestRelease(string version) => new TranslatableString(getKey(@"running_latest_release"), @"You are running the latest release ({0})", version);

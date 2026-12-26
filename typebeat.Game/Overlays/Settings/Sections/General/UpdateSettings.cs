@@ -2,9 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Threading.Tasks;
+using osu.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Overlays.Notifications;
@@ -27,11 +31,33 @@ namespace typebeat.Game.Overlays.Settings.Sections.General
         [Resolved]
         private OsuGame? game { get; set; }
 
+        private readonly IBindable<bool> waitingToSwitch = new BindableBool();
+
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuConfigManager config)
         {
-            // There is no release stream selection: updates follow the build's own stream
-            // (UpdateManager.ReleaseStream).
+            // Phones have no test releases.
+            if (RuntimeInfo.IsDesktop && updateManager != null && updateManager.FixedReleaseStream == null)
+            {
+                var chosenStream = config.GetBindable<ReleaseStream>(OsuSetting.UpdateStream);
+
+                SettingsItemV2 streamSetting;
+
+                Add(streamSetting = new SettingsItemV2(new FormEnumDropdown<ReleaseStream>
+                {
+                    Caption = GeneralSettingsStrings.ReleaseStream,
+                    Current = chosenStream,
+                })
+                {
+                    Keywords = new[] { @"version", @"beta", @"prerelease" },
+                });
+
+                waitingToSwitch.BindTo(updateManager.WaitingToSwitch);
+                waitingToSwitch.BindValueChanged(waiting => streamSetting.Note.Value = waiting.NewValue
+                    ? new SettingsNote.Data(GeneralSettingsStrings.TactileUpgradedLibrary, SettingsNote.Type.Informational)
+                    : null, true);
+            }
+
             Add(checkForUpdatesButton = new SettingsButtonV2
             {
                 Text = GeneralSettingsStrings.CheckUpdate,

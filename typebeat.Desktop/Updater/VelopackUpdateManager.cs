@@ -8,13 +8,13 @@ using osu.Framework.Allocation;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
 using typebeat.Game;
+using typebeat.Game.Database;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Updater;
 using Velopack;
 using Velopack.Locators;
-using Velopack.Sources;
 using UpdateManager = typebeat.Game.Updater.UpdateManager;
 
 namespace typebeat.Desktop.Updater
@@ -89,14 +89,17 @@ namespace typebeat.Desktop.Updater
 
             try
             {
-                // the feed URLs, why there are two of them and their order live in UpdateFeed.
+                // the feed URLs, why there are two of them and their order live in UpdateFeed, and which builds may be
+                // installed in ReleaseStreams.
                 string[] feeds = UpdateFeed.InCheckOrder(preferOriginFeed);
-                Velopack.UpdateManager updateManager = createUpdateManager(feeds[0]);
-                UpdateInfo? update;
+                var check = new StreamUpdateCheck(FindInstall(), downloader, ReleaseStreams.OfBuild(game.Version), ReleaseStream, RealmAccess.SchemaVersion, log);
+                StreamUpdateCheck.Result found;
+
+                check.DiscardLeftStream();
 
                 try
                 {
-                    update = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
+                    found = await check.FindAsync(feeds[0]).ConfigureAwait(false);
                 }
                 catch (Exception e)
                 {
@@ -104,8 +107,7 @@ namespace typebeat.Desktop.Updater
                     // other feed before giving up for this cycle.
                     log($"Update check against {feeds[0]} failed ({e.Message}), retrying against {feeds[1]}");
 
-                    updateManager = createUpdateManager(feeds[1]);
-                    update = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
+                    found = await check.FindAsync(feeds[1]).ConfigureAwait(false);
                 }
 
                 if (cancellationToken.IsCancellationRequested)
@@ -115,17 +117,20 @@ namespace typebeat.Desktop.Updater
                     return true;
                 }
 
-                if (update == null)
+                SetWaitingToSwitch(found.WaitingToSwitch);
+
+                if (found.Manager == null || found.Update == null)
                 {
-                    // No update is available.
-                    log("No update found");
+                    log(found.WaitingToSwitch ? "Waiting for a build that can open the database" : "No update found");
                     scheduleNextUpdateCheck();
-                    return false;
+
+                    // Somebody who waits is not on the latest release of their stream.
+                    return found.WaitingToSwitch;
                 }
 
                 // Download update in the background while notifying awaiters of the update being available.
-                log($"New update available: {update.TargetFullRelease.Version}");
-                downloadUpdate(updateManager, update, cancellationToken);
+                log($"New update available: {found.Update.TargetFullRelease.Version}");
+                downloadUpdate(found.Manager, found.Update, cancellationToken);
                 return true;
             }
             catch (Exception e)
@@ -136,18 +141,6 @@ namespace typebeat.Desktop.Updater
                 scheduleNextUpdateCheck();
                 return true;
             }
-        }
-
-        private Velopack.UpdateManager createUpdateManager(string feedUrl)
-        {
-            IUpdateSource updateSource = new SimpleWebSource(feedUrl, downloader);
-
-            // No downgrades: the feed is trusted for what the newest build is, not to put players back on
-            // an older one with known holes. There is one release stream, so nothing switches down to it.
-            return new Velopack.UpdateManager(updateSource, new UpdateOptions
-            {
-                AllowVersionDowngrade = false
-            }, FindInstall());
         }
 
         /// <summary>

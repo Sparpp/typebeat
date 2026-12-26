@@ -19,9 +19,8 @@ namespace typebeat.Game.Updater
     /// </summary>
     public partial class NoActionUpdateManager : UpdateManager
     {
-        public override ReleaseStream? FixedReleaseStream => externalReleaseStream;
-
-        private static ReleaseStream? externalReleaseStream => Enum.TryParse(Environment.GetEnvironmentVariable("OSU_EXTERNAL_UPDATE_STREAM"), true, out ReleaseStream stream) ? stream : null;
+        /// <summary>Whoever packages the game decides the stream.</summary>
+        public override ReleaseStream? FixedReleaseStream => Enum.TryParse(Environment.GetEnvironmentVariable("OSU_EXTERNAL_UPDATE_STREAM"), true, out ReleaseStream stream) ? stream : Configuration.ReleaseStream.Linear;
 
         private string version = string.Empty;
 
@@ -36,7 +35,7 @@ namespace typebeat.Game.Updater
             try
             {
                 ReleaseStream stream = ReleaseStream;
-                bool includePrerelease = stream == Configuration.ReleaseStream.Tachyon;
+                bool includePrerelease = stream == Configuration.ReleaseStream.Tactile;
 
                 OsuJsonWebRequest<GitHubRelease[]> releasesRequest = new OsuJsonWebRequest<GitHubRelease[]>("https://api.github.com/repos/Sparpp/typebeat/releases?per_page=10&page=1");
                 await releasesRequest.PerformAsync(cancellationToken).ConfigureAwait(false);

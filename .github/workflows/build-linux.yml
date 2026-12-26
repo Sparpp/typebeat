@@ -29,15 +29,24 @@
 #      served by the existing /releases/{file} route and needs no config.
 #
 # ---------------------------------------------------------------------------------------------
+# STREAMS
+#   Players choose between two release streams in the game's settings: Linear, the releases
+#   everybody gets, and Tactile, test releases. The `stream` input picks which one a run ships.
+#   A Tactile run packs into channels of its own (the Linear name with -tactile behind it) in the
+#   same feed folder, and leaves the installers on the /download page alone: a player gets to
+#   Tactile through the setting. ship-client.ps1 -Stream tactile dispatches it, on the branch
+#   Tactile is built from.
+#
+# ---------------------------------------------------------------------------------------------
 # RETENTION (the "Prune release feed" step at the bottom)
 #   /data/downloads/releases used to keep EVERY version ever shipped. On 2026-09-04 that was 235
 #   packages and 46G against a live feed referencing 5 assets, the box's disk hit 100%, Postgres
 #   went read-only and the whole site 500'd. So after a successful upload this workflow deletes
 #   the packages nothing can reach: it keeps every asset the PUBLIC feed manifests reference,
 #   plus the 3 newest versions per channel, plus every manifest and every file it cannot
-#   positively classify as a package, and deletes the rest. It prunes ALL FOUR channels
-#   (win/linux/osx/osx-x64, the last being the Intel Mac build since backlog 555), so whichever
-#   platform ships last tidies the whole directory, and it prints the keep summary and the exact
+#   positively classify as a package, and deletes the rest. It prunes EVERY channel of
+#   both streams (win/linux/osx/osx-x64 and their -tactile ones), so whichever platform ships
+#   last tidies the whole directory, and it prints the keep summary and the exact
 #   delete list before deleting anything.
 #   Sibling: the Windows ship path never runs this workflow, so its own copy of this retention
 #   lives in ship-client.ps1 (the superrepo). The step here is byte-identical to
@@ -55,6 +64,14 @@ on:
         description: "Release version (yyyy.Mdd.r, e.g. 2026.722.0)"
         required: true
         type: string
+      stream:
+        description: "Release stream (see STREAMS)"
+        required: false
+        default: linear
+        type: choice
+        options:
+          - linear
+          - tactile
       prune:
         description: "Prune old packages from the release feed after uploading (see RETENTION)"
         required: false
@@ -81,7 +98,30 @@ jobs:
           echo "${{ inputs.version }}" | grep -qE '^[0-9]{4}\.[0-9]{1,2}[0-9]{2}\.[0-9]+$' \
             || { echo "::error::version must be yyyy.Mdd.r (e.g. 2026.722.0)"; exit 1; }
 
+      # A Tactile build differs from a Linear one in the version it shows and in its channels. The number
+      # itself stays plain: Velopack's packages, the assembly version and a Mac's Info.plist all use it.
+      - name: Choose the stream
+        run: |
+          case "${{ inputs.stream }}" in
+            linear|"") suffix="" ;;
+            tactile)   suffix="-tactile" ;;
+            *) echo "::error::stream must be linear or tactile"; exit 1 ;;
+          esac
+          echo "STREAM_SUFFIX=${suffix}" >> "${GITHUB_ENV}"
+          echo "BUILD_VERSION=${{ inputs.version }}${suffix}" >> "${GITHUB_ENV}"
+          echo "building ${{ inputs.version }}${suffix}"
+
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # What the game reads to know whether this build can open a player's database (ReleaseStreams in
+      # typebeat.Game). A release without it can't be gone back to.
+      - name: Write the release notes
+        run: |
+          db=$(sed -n 's/^ *private const int schema_version = \([0-9]*\);.*/\1/p' typebeat.Game/Database/RealmAccess.cs)
+          case "$db" in
+            ""|*[!0-9]*) echo "::error::expected one schema_version in RealmAccess.cs, found '${db}'"; exit 1 ;;
+          esac
+          echo "Database version: ${db}" | tee "${RUNNER_TEMP}/notes.md"
 
       # VPK_VERSION retypes the Velopack library version from typebeat.Desktop.csproj, and a vpk that
       # does not match the library packs releases shipped clients cannot apply. Fail here, before
@@ -102,7 +142,7 @@ jobs:
       - name: Publish linux-x64 (self-contained)
         run: |
           dotnet publish typebeat.Desktop -c Release -r linux-x64 --self-contained \
-            -p:Version="${{ inputs.version }}" -o "${GITHUB_WORKSPACE}/publish-linux"
+            -p:Version="${BUILD_VERSION}" -o "${GITHUB_WORKSPACE}/publish-linux"
           # The apphost the SDK emits has no extension and keeps the AssemblyName verbatim,
           # including the '!' — verified by a linux-x64 publish on the dev box.
           test -f "${GITHUB_WORKSPACE}/publish-linux/type!beat" \
@@ -140,6 +180,8 @@ jobs:
             --mainExe "type!beat" \
             --packTitle "type!beat" \
             --icon "${GITHUB_WORKSPACE}/assets/typebeat.png" \
+            --channel "linux${STREAM_SUFFIX}" \
+            --releaseNotes "${RUNNER_TEMP}/notes.md" \
             --outputDir "${GITHUB_WORKSPACE}/release-linux"
           echo "---- vpk output ----"
           ls -la "${GITHUB_WORKSPACE}/release-linux"
@@ -175,13 +217,16 @@ jobs:
           $SSH "rm -rf ${REMOTE_TMP} && mkdir -p ${REMOTE_TMP}"
           $SCP "${GITHUB_WORKSPACE}"/release-linux/* "${DEPLOY_USER}@${DEPLOY_HOST}:${REMOTE_TMP}/"
 
-          # Land the AppImage under its stable name in /data/downloads/.
-          APPIMAGE=$(basename "$(ls "${GITHUB_WORKSPACE}"/release-linux/*.AppImage | head -n1)")
-          $SSH "set -e
-            docker exec ${APP_CONTAINER} mkdir -p /data/downloads/releases
-            docker cp '${REMOTE_TMP}/${APPIMAGE}' ${APP_CONTAINER}:/data/downloads/.incoming-${APPIMAGE_NAME}
-            docker exec ${APP_CONTAINER} mv -f /data/downloads/.incoming-${APPIMAGE_NAME} /data/downloads/${APPIMAGE_NAME}
-            echo 'AppImage deployed as ${APPIMAGE_NAME}'"
+          # Land the AppImage under its stable name in /data/downloads/. A Tactile run has no installer
+          # of its own (see STREAMS).
+          if [ -z "${STREAM_SUFFIX}" ]; then
+            APPIMAGE=$(basename "$(ls "${GITHUB_WORKSPACE}"/release-linux/*.AppImage | head -n1)")
+            $SSH "set -e
+              docker exec ${APP_CONTAINER} mkdir -p /data/downloads/releases
+              docker cp '${REMOTE_TMP}/${APPIMAGE}' ${APP_CONTAINER}:/data/downloads/.incoming-${APPIMAGE_NAME}
+              docker exec ${APP_CONTAINER} mv -f /data/downloads/.incoming-${APPIMAGE_NAME} /data/downloads/${APPIMAGE_NAME}
+              echo 'AppImage deployed as ${APPIMAGE_NAME}'"
+          fi
 
           # Land every feed asset (releases.linux.json, assets.linux.json, *.nupkg) into
           # /data/downloads/releases/ with the same temp-then-atomic-mv dance. The AppImage is a
@@ -211,8 +256,8 @@ jobs:
       # RETENTION. /data/downloads/releases accumulated EVERY version ever shipped and filled the
       # box's disk on 2026-09-04: 235 packages, 46G, while the live feeds referenced 5 assets.
       # Postgres went read-only and every page 500'd, so this is not housekeeping. Every ship now
-      # prunes, and prunes ALL FOUR channels (win, linux, osx and since backlog 555 osx-x64, the
-      # Intel Mac build), so whichever platform ships last tidies the whole directory.
+      # prunes, and prunes EVERY channel of both streams (win, linux, osx and osx-x64, the
+      # Intel Mac build, and their -tactile ones), so whichever ships last tidies the whole directory.
       # Delete-list-first: the keep summary and the exact delete list are printed to this
       # log BEFORE anything is removed, and only *.nupkg names the script can fully parse are ever
       # handed to rm. continue-on-error because the release is already live by the time this runs:
@@ -234,7 +279,7 @@ jobs:
           # OTHER curl failure is not evidence of an empty feed, so it disarms the prune entirely.
           FEED_LIST=""
           FEED_OK=1
-          for ch in win linux osx osx-x64; do
+          for ch in win linux osx osx-x64 win-tactile linux-tactile osx-tactile osx-x64-tactile; do
             rc=0
             # `|| rc=$?` rather than a bare call: the runner's default shell is `bash -e`, where a
             # non-zero curl inside an assignment would abort the step before it could be handled.
@@ -313,6 +358,8 @@ jobs:
               *) return 1 ;;
             esac
             rest=${stem#typebeat-}
+            stream=""
+            case "${rest}" in *-tactile) stream=-tactile; rest=${rest%-tactile} ;; esac
             case "${rest}" in
               *-win)   CH=win;   VER=${rest%-win} ;;
               *-linux) CH=linux; VER=${rest%-linux} ;;
@@ -320,20 +367,16 @@ jobs:
               *-osx)   CH=osx;   VER=${rest%-osx} ;;
               *)       CH=win;   VER=${rest} ;;
             esac
+            CH="${CH}${stream}"
             case "${VER}" in ""|*[!0-9.]*) return 1 ;; esac
             return 0
           }
 
           # Pass 1: bucket every package by channel, and collect what cannot be classified.
-          vers_win=""; vers_linux=""; vers_osx=""; vers_osx_x64=""; unclassified=""
+          versions=""; unclassified=""
           while IFS= read -r f; do
             if classify "${f}"; then
-              case "${CH}" in
-                win)   vers_win="${vers_win}${VER}${NL}" ;;
-                linux) vers_linux="${vers_linux}${VER}${NL}" ;;
-                osx)   vers_osx="${vers_osx}${VER}${NL}" ;;
-                osx-x64) vers_osx_x64="${vers_osx_x64}${VER}${NL}" ;;
-              esac
+              versions="${versions}${CH} ${VER}${NL}"
             else
               unclassified="${unclassified}${f}${NL}"
             fi
@@ -345,11 +388,9 @@ jobs:
           # 2026-09-04 disk recovery kept by hand, and it covers the delta chain a recent client walks.
           # A client older than the window is not broken by a prune, it falls back to the newest Full
           # package (always feed-referenced, so always kept) and takes a full download instead of a delta.
-          newest() { printf '%s' "$1" | sed '/^$/d' | sort -u | sort -V | tail -n "${KEEP_N}"; }
-          keep_win=$(newest "${vers_win}")
-          keep_linux=$(newest "${vers_linux}")
-          keep_osx=$(newest "${vers_osx}")
-          keep_osx_x64=$(newest "${vers_osx_x64}")
+          channels=$(printf '%s' "${versions}" | cut -d' ' -f1 | sort -u)
+          newest() { printf '%s' "${versions}" | sed -n "s/^$1 //p" | sort -u | sort -V | tail -n "${KEEP_N}"; }
+          keep=$(for ch in ${channels}; do newest "${ch}" | sed "s/^/${ch} /"; done)
 
           # Pass 2: sort every file into keep-with-a-reason or delete. Nothing is deleted in this pass.
           keep_feed=""; keep_recent=""; to_delete=""
@@ -359,13 +400,7 @@ jobs:
             elif ! classify "${f}"; then
               :
             else
-              case "${CH}" in
-                win)   keepset="${keep_win}" ;;
-                linux) keepset="${keep_linux}" ;;
-                osx)   keepset="${keep_osx}" ;;
-                osx-x64) keepset="${keep_osx_x64}" ;;
-              esac
-              if in_list "${VER}" "${keepset}"; then
+              if in_list "${CH} ${VER}" "${keep}"; then
                 keep_recent="${keep_recent}${f}${NL}"
               else
                 to_delete="${to_delete}${f}${NL}"
@@ -381,10 +416,7 @@ jobs:
           printf '%s' "${keep_feed}" | sed 's/^/   /'
           echo "-- KEEP, within the ${KEEP_N} newest versions of its channel ($(count "${keep_recent}")):"
           printf '%s' "${keep_recent}" | sed 's/^/   /'
-          echo "   win:   $(printf '%s' "${keep_win}" | tr '\n' ' ')"
-          echo "   linux: $(printf '%s' "${keep_linux}" | tr '\n' ' ')"
-          echo "   osx:   $(printf '%s' "${keep_osx}" | tr '\n' ' ')"
-          echo "   osx-x64: $(printf '%s' "${keep_osx_x64}" | tr '\n' ' ')"
+          for ch in ${channels}; do echo "   ${ch}: $(newest "${ch}" | tr '\n' ' ')"; done
           echo "-- KEEP, manifests and anything not classifiable as a package ($(count "${unclassified}")):"
           printf '%s' "${unclassified}" | sed 's/^/   /'
           echo "-- DELETE, unreferenced packages older than the window ($(count "${to_delete}")):"

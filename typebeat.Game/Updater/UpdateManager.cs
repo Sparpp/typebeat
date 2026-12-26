@@ -7,6 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -43,13 +44,26 @@ namespace typebeat.Game.Updater
         protected INotificationOverlay Notifications { get; private set; } = null!;
 
         /// <summary>
-        /// The stream updates are checked against: the build's own <see cref="FixedReleaseStream"/>, else Lazer.
-        /// It used to be a stored setting that the build pinned on startup (ReleaseStream, removed in backlog
-        /// 483; it never had a settings control).
+        /// The stream updates are checked against: the <see cref="FixedReleaseStream"/> if there is one, else the player's choice.
         /// </summary>
-        protected ReleaseStream ReleaseStream => FixedReleaseStream ?? Configuration.ReleaseStream.Lazer;
+        protected ReleaseStream ReleaseStream => FixedReleaseStream ?? chosenStream.Value;
+
+        private readonly Bindable<ReleaseStream> chosenStream = new Bindable<ReleaseStream>();
+
+        /// <summary>
+        /// Whether the player left a stream, and stays on its build until there is one of the other stream that can open their database.
+        /// </summary>
+        public IBindable<bool> WaitingToSwitch => waitingToSwitch;
+
+        private readonly BindableBool waitingToSwitch = new BindableBool();
 
         private CancellationTokenSource updateCancellationSource = new CancellationTokenSource();
+
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config)
+        {
+            config.BindWith(OsuSetting.UpdateStream, chosenStream);
+        }
 
         protected override void LoadComplete()
         {
@@ -59,8 +73,17 @@ namespace typebeat.Game.Updater
             // assembly lacks OfficialBuildAttribute. type!beat's own signed releases ARE the
             // official build and DO submit scores, so that warning is false for us, removed.
 
-            CheckForUpdate();
+            chosenStream.BindValueChanged(_ =>
+            {
+                waitingToSwitch.Value = false;
+                CheckForUpdate();
+            }, true);
         }
+
+        /// <summary>
+        /// Says whether a switch of stream has to wait, see <see cref="WaitingToSwitch"/>. May be called from any thread.
+        /// </summary>
+        protected void SetWaitingToSwitch(bool waiting) => Schedule(() => waitingToSwitch.Value = waiting);
 
         /// <summary>
         /// Immediately checks for any available update.

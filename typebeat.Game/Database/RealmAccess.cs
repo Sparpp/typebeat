@@ -193,6 +193,12 @@ namespace typebeat.Game.Database
         private const int schema_version = 75;
 
         /// <summary>
+        /// The version of the database this build writes. A build with a lower one can't open it. The release scripts read it from the
+        /// line above and publish it with every release (see <see cref="Updater.ReleaseStreams.DatabaseVersionOf"/>).
+        /// </summary>
+        public static int SchemaVersion => schema_version;
+
+        /// <summary>
         /// Lock object which is held during <see cref="BlockAllOperations"/> sections, blocking realm retrieval during blocking periods.
         /// </summary>
         private readonly SemaphoreSlim realmRetrievalLock = new SemaphoreSlim(1);
