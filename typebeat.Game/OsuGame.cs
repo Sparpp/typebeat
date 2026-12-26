@@ -1199,18 +1199,19 @@ namespace typebeat.Game
                 Margin = new MarginPadding(5),
             }, topMostOverlayContent.Add);
 
-            if (!IsDeployedBuild)
+            // For testing the new sounds, in development and Tactile builds and never in Linear: always show which sound effect played last.
+            if (!IsDeployedBuild || ReleaseStreams.OfBuild(Version) == ReleaseStream.Tactile)
             {
-                // Testing only, for the sound rework branch: always show which sound effect played last.
                 loadComponentSingleFile(new LastSoundPlayedDisplay
                 {
                     Anchor = Anchor.BottomLeft,
                     Origin = Anchor.BottomLeft,
                     Margin = new MarginPadding(5),
                 }, topMostOverlayContent.Add);
-
-                loadComponentSingleFile(devBuildBanner = new DevBuildBanner(), ScreenContainer.Add);
             }
+
+            if (!IsDeployedBuild)
+                loadComponentSingleFile(devBuildBanner = new DevBuildBanner(), ScreenContainer.Add);
 
             loadComponentSingleFile(osuLogo, _ =>
             {

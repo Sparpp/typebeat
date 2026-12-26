@@ -19,8 +19,8 @@ using osuTK.Graphics;
 namespace typebeat.Game.Graphics.UserInterface
 {
     /// <summary>
-    /// TESTING ONLY, for the sound rework branch: a label that always shows the name of the last sound effect the game
-    /// played, so each sound can be matched to what triggered it. Remove before shipping.
+    /// For testing the new sounds, in development and Tactile builds only: a label that always shows the name of the last
+    /// sound effect the game played, so each sound can be matched to what triggered it.
     /// </summary>
     /// <remarks>
     /// Every played sample channel sits in its mixer's active channel list until it is freed, whichever code path
