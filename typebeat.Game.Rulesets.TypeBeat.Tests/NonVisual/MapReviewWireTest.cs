@@ -310,6 +310,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 (new HideMapReviewRequest(41, 900, true), HttpMethod.Post, "beatmapsets/41/reviews/900/hide"),
                 (new DeleteMapReviewRequest(41, 900), HttpMethod.Delete, "beatmapsets/41/reviews/900"),
                 (new GetMapReviewCopyRequest(41), HttpMethod.Get, "beatmapsets/41/reviews/copy"),
+                (new EditMapReviewFlagRequest(41, 7001, new APIMapReviewFlag()), HttpMethod.Patch, "beatmapsets/41/reviews/flags/7001"),
+                (new GetMapReviewActivityRequest(null), HttpMethod.Get, "me/map-review-activity"),
             };
 
             Assert.Multiple(() =>

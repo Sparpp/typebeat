@@ -288,6 +288,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(storage.Exists($"{folder}/{SHA256(Bytes(normal_v3))}.osu"), Is.True);
                 Assert.That(storage.Exists($"{folder}/{SHA256(Bytes(hard_v2))}.osu"), Is.True);
             });
+
+            // The same version with another checksum is rebuilt too.
+            var changed = Listing(3, (NORMAL_ID, normal_v2), (HARD_ID, hard_v2));
+            server.Serve(changed, normal_v2, hard_v2);
+
+            var third = await ensure(source, changed).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(server.FetchCount, Is.EqualTo(3));
+                Assert.That(third, Is.Not.SameAs(second));
+                Assert.That(third!.ForOnlineId(NORMAL_ID)!.MD5, Is.EqualTo(MD5(normal_v2)));
+            });
         }
 
         [Test]

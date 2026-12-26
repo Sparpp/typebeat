@@ -1235,6 +1235,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "lines 1 other Re-time this line",
                 "word 2:1 whole other Should read \"other\"",
             }));
+
+            // One room less: the line with one word retimed is still not folded, though that would make the flags fit.
+            Assert.That(signatures(convert(chart(up), chart(local), 3)), Has.Member("word 0:1 start early @1520"));
         }
 
         [Test]
@@ -1363,8 +1366,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string text = chart(up);
 
             Assert.That(convert(text, text).Flags, Is.Empty);
-            Assert.That(convert(text, text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("\n", "\r\n", StringComparison.Ordinal)).Flags, Is.Empty,
-                "a chart that reads the same is the same, whatever its bytes");
+            // The other line ending, whichever the encoder wrote: the two texts differ, so they are compared as maps.
+            string endings = text.Contains("\r\n", StringComparison.Ordinal) ? text.Replace("\r\n", "\n", StringComparison.Ordinal) : text.Replace("\n", "\r\n", StringComparison.Ordinal);
+
+            Assert.That(endings, Is.Not.EqualTo(text));
+            Assert.That(convert(text, endings).Flags, Is.Empty, "a chart that reads the same is the same, whatever its bytes");
         }
 
         [Test]
