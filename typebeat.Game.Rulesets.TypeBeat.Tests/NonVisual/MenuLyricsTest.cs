@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -48,11 +49,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 new SungWord("boat", 3000, 3040),
                 // Sung before the last word is typed at its own pace, so that one is typed faster.
                 new SungWord("go", 3100, 4000, false, 1),
-            });
+            }, Array.Empty<BackingWord>());
 
             Assert.That(lines.Select(l => l.Text), Is.EqualTo(new[] { "paper boat", "go" }));
             Assert.That(lines[0].Times, Is.EqualTo(new[] { 1000.0, 1050, 1200, 1250, 1300, 1350, 3000, 3025, 3050, 3075 }));
             Assert.That(lines[1].Times, Is.EqualTo(new[] { 3100.0, 3150 }));
+        }
+
+        [Test]
+        public void TestBackingVocalsBelongToTheirLine()
+        {
+            var ruleset = new TypeBeatRuleset();
+            var map = Map(
+                new[] { new TimedUnit { Text = "paper", StartTime = 1000, EndTime = 1500 } },
+                new[] { new TimedUnit { Text = "boats", StartTime = 3000, EndTime = 3500 } });
+
+            WithBacking(map, 1, new BackingVocal("ooh", 2000, 2500), new BackingVocal("ah", 3400, 4000, 0.9));
+
+            var lines = MenuLyrics.LinesFrom(ruleset.GetSungWords(map), ruleset.GetBackingWords(map));
+
+            Assert.That(lines.Select(l => (l.Text, l.StartTime, l.EndTime)), Is.EqualTo(new[] { ("paper", 1000.0, 1500.0), ("boats", 2000, 4000) }));
+            Assert.That(lines[0].Backing, Is.Empty);
+            Assert.That(lines[1].Backing.Select(w => (w.Text, w.StartTime, w.Anchor)), Is.EqualTo(new[] { ("ooh", 2000.0, (double?)null), ("ah", 3400, 0.9) }));
+        }
+
+        /// <summary>
+        /// Gives a line of <paramref name="beatmap"/> backing vocals.
+        /// </summary>
+        internal static TypeBeatBeatmap WithBacking(TypeBeatBeatmap beatmap, int line, params BackingVocal[] words)
+        {
+            var hitObject = (TypeBeatHitObject)beatmap.HitObjects[line];
+
+            hitObject.Line = new LyricLine
+            {
+                RawText = hitObject.Line.RawText,
+                StartTime = hitObject.Line.StartTime,
+                EndTime = hitObject.Line.EndTime,
+                SingEndTime = hitObject.Line.SingEndTime,
+                Units = hitObject.Line.Units,
+                BackingVocals = words,
+            };
+
+            return beatmap;
         }
 
         /// <summary>

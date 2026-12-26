@@ -143,6 +143,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        [Test]
+        public void TestBackingVocalsPopUpAsTheyAreSung()
+        {
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.WithBacking(MenuLyricsTest.Map(
+                    new[] { new TimedUnit { Text = "paper", StartTime = 10000, EndTime = 10500 } },
+                    new[] { new TimedUnit { Text = "sail", StartTime = 14000, EndTime = 14500 } }), 0, new BackingVocal("ooh", 11000, 11500), new BackingVocal("ah", 12000, 12500)));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+            });
+
+            shownAt(10900);
+            shownAt(11900, "ooh");
+            shownAt(13900, "ooh", "ah");
+            shownAt(14400);
+            shownAt(11900, "ooh");
+
+            void shownAt(double time, params string[] words)
+            {
+                AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
+                AddUntilStep($"{words.Length} shown", () => buttons.ChildrenOfType<MenuLyrics>().Single().ShownBacking, () => Is.EqualTo(words));
+            }
+        }
+
         [TestCase(1366, 768)]
         [TestCase(854, 480)]
         [TestCase(1024, 768)]

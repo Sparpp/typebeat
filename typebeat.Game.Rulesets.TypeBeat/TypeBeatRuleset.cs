@@ -234,6 +234,15 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         /// <summary>
+        /// The backing vocals of the lyric lines, each leaning as it does in a play.
+        /// </summary>
+        public override IReadOnlyList<BackingWord> GetBackingWords(IBeatmap beatmap)
+            => beatmap.HitObjects.OfType<TypeBeatHitObject>()
+                      .OrderBy(h => h.LineIndex)
+                      .SelectMany(h => h.Line.BackingVocals.Select((w, i) => new BackingWord(w.Text, w.StartTime, w.EndTime, w.Anchor, LyricLineDisplay.BackingTilt(w, i), h.LineIndex)))
+                      .ToArray();
+
+        /// <summary>
         /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by
         /// spaces. Empty when neither has one.
         /// </summary>

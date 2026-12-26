@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Logging;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
@@ -18,7 +19,7 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line as they are sung. Shows nothing for a song without lyrics.
+    /// The lyrics of the song that is playing, typed out line by line as they are sung, with the backing vocals popping up over them. Shows nothing for a song without lyrics.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -29,6 +30,20 @@ namespace typebeat.Game.Screens.Menu
         private const float caret_gap = 6;
 
         private const float opacity = 0.5f;
+
+        private const float backing_font_size = 27;
+
+        /// <summary>
+        /// The space between a line and the backing vocals over it.
+        /// </summary>
+        private const float backing_gap = 6;
+
+        /// <summary>
+        /// How far below its place a backing vocal comes from.
+        /// </summary>
+        private const float backing_rise = 38;
+
+        private const double backing_pop_duration = 280;
 
         /// <summary>
         /// Once the typing stops, the caret is on for this long, then off for this long, and so on.
@@ -56,6 +71,11 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public string TypedText => text.Text.ToString();
 
+        /// <summary>
+        /// The backing vocals on screen.
+        /// </summary>
+        public IEnumerable<string> ShownBacking => backing.Where(t => t.Alpha > 0).Select(t => t.Text.ToString());
+
         // Null until the map is loaded.
         private IReadOnlyList<Line>? lines;
 
@@ -63,6 +83,7 @@ namespace typebeat.Game.Screens.Menu
         private OsuSpriteText text = null!;
         private OsuSpriteText wholeText = null!;
         private Box caret = null!;
+        private Container<OsuSpriteText> backing = null!;
 
         private Line? shownLine;
         private int shownCount;
@@ -88,6 +109,7 @@ namespace typebeat.Game.Screens.Menu
                         Origin = Anchor.CentreLeft,
                         Size = new Vector2(4, font_size),
                     },
+                    backing = new Container<OsuSpriteText> { RelativeSizeAxes = Axes.Both },
                 }
             };
         }
@@ -122,11 +144,28 @@ namespace typebeat.Game.Screens.Menu
 
             double now = beatSyncSource.Clock.CurrentTime;
 
-            var line = lines?.LastOrDefault(l => l.Times[0] <= now);
+            var line = lines?.LastOrDefault(l => l.StartTime <= now);
             if (now > line?.EndTime + linger)
                 line = null;
 
             int count = line?.Times.Count(t => t <= now) ?? 0;
+
+            if (line != shownLine)
+            {
+                backing.Clear();
+
+                foreach (var word in line?.Backing ?? Array.Empty<BackingWord>())
+                {
+                    backing.Add(new OsuSpriteText
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.BottomCentre,
+                        Alpha = 0,
+                        Text = word.Text,
+                        Font = OsuFont.GetFont(size: backing_font_size, weight: FontWeight.Bold),
+                    });
+                }
+            }
 
             if (line != shownLine || count != shownCount)
             {
@@ -145,13 +184,37 @@ namespace typebeat.Game.Screens.Menu
             text.X = -wholeText.DrawWidth * scale / 2;
             caret.X = text.X + (count > 0 ? text.DrawWidth + caret_gap : 0) * scale;
             caret.Alpha = (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
+
+            for (int i = 0; i < backing.Count; i++)
+                updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale);
+        }
+
+        /// <param name="drawable">The backing vocal.</param>
+        /// <param name="word">What it shows.</param>
+        /// <param name="share">Where it is over the line if the mapper did not place it, from 0 at the line's start to 1 at its end.</param>
+        /// <param name="now">The song's time.</param>
+        /// <param name="lineScale">The scale of the line below it.</param>
+        private void updateBacking(OsuSpriteText drawable, BackingWord word, float share, double now, float lineScale)
+        {
+            double progress = Math.Clamp((now - word.StartTime) / backing_pop_duration, 0, 1);
+            float popped = (float)Interpolation.ValueAt(progress, 0d, 1d, 0d, 1d, Easing.OutBack);
+
+            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * WIDTH : (share - 0.5f) * wholeText.DrawWidth * lineScale;
+            float furthest = Math.Max(0, (WIDTH - drawable.DrawWidth) / 2);
+
+            drawable.Position = new Vector2(Math.Clamp(x, -furthest, furthest), -font_size * lineScale / 2 - backing_gap + backing_rise * (1 - popped));
+            drawable.Scale = new Vector2(0.55f + 0.45f * popped);
+            drawable.Rotation = word.Tilt * popped;
+            drawable.Alpha = (float)Math.Min(1, progress * 3);
         }
 
         private static IReadOnlyList<Line> readLines(WorkingBeatmap working)
         {
             try
             {
-                return LinesFrom(working.BeatmapInfo.Ruleset.CreateInstance().GetSungWords(working.Beatmap));
+                var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
+
+                return LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
             }
             catch (Exception e)
             {
@@ -165,31 +228,41 @@ namespace typebeat.Game.Screens.Menu
         /// The lines of a song and when each character lands. A word starts when it is sung, a word split into syllables one syllable
         /// at a time, and is typed faster only where the next one comes sooner.
         /// </summary>
-        public static IReadOnlyList<Line> LinesFrom(IReadOnlyList<SungWord> words)
+        public static IReadOnlyList<Line> LinesFrom(IReadOnlyList<SungWord> words, IReadOnlyList<BackingWord> backing)
         {
-            var sung = words.GroupBy(w => w.Line).Select(l => l.ToArray()).OrderBy(l => l[0].StartTime).ToArray();
+            var wordsOf = words.ToLookup(w => w.Line);
+            var backingOf = backing.ToLookup(w => w.Line);
+
+            var parts = words.Select(w => w.Line).Union(backing.Select(w => w.Line))
+                             .Select(l => (Words: wordsOf[l].ToArray(), Backing: backingOf[l].ToArray()))
+                             .Select(l => (l.Words, l.Backing, Start: l.Words.Select(w => w.StartTime).Concat(l.Backing.Select(w => w.StartTime)).Min()))
+                             .OrderBy(l => l.Start)
+                             .ToArray();
             var lines = new List<Line>();
 
-            for (int i = 0; i < sung.Length; i++)
+            for (int i = 0; i < parts.Length; i++)
             {
+                var sung = parts[i].Words;
                 string text = string.Empty;
                 var times = new List<double>();
 
-                for (int j = 0; j < sung[i].Length; j++)
+                for (int j = 0; j < sung.Length; j++)
                 {
-                    var word = sung[i][j];
-                    SungWord? next = j + 1 < sung[i].Length ? sung[i][j + 1] : null;
+                    var word = sung[j];
+                    SungWord? next = j + 1 < sung.Length ? sung[j + 1] : null;
 
                     string typed = next?.ContinuesWord == false ? word.Text + ' ' : word.Text;
                     double start = times.Count > 0 ? Math.Max(times[^1], word.StartTime) : word.StartTime;
-                    double end = next?.StartTime ?? (i + 1 < sung.Length ? sung[i + 1][0].StartTime : double.PositiveInfinity);
+                    double end = next?.StartTime ?? (i + 1 < parts.Length ? parts[i + 1].Start : double.PositiveInfinity);
                     double interval = Math.Clamp((end - start) / typed.Length, 0, key_interval);
 
                     text += typed;
                     times.AddRange(Enumerable.Range(0, typed.Length).Select(k => start + k * interval));
                 }
 
-                lines.Add(new Line(text, times, sung[i][^1].EndTime));
+                double lineEnd = sung.Select(w => w.EndTime).Concat(parts[i].Backing.Select(w => w.EndTime)).Max();
+
+                lines.Add(new Line(text, times, parts[i].Backing, parts[i].Start, lineEnd));
             }
 
             return lines;
@@ -197,7 +270,9 @@ namespace typebeat.Game.Screens.Menu
 
         /// <param name="Text">The line once it is typed out.</param>
         /// <param name="Times">When each character of <paramref name="Text"/> lands, on the song's clock (ms).</param>
+        /// <param name="Backing">The words sung in its background.</param>
+        /// <param name="StartTime">When its first word starts being sung, in its background or not (ms).</param>
         /// <param name="EndTime">When its last word stops being sung (ms).</param>
-        public record Line(string Text, IReadOnlyList<double> Times, double EndTime);
+        public record Line(string Text, IReadOnlyList<double> Times, IReadOnlyList<BackingWord> Backing, double StartTime, double EndTime);
     }
 }
