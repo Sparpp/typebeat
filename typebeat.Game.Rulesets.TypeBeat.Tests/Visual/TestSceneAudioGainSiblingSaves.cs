@@ -96,12 +96,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TheLastOfTwoQuickReleasesWins()
         {
+            var earlierSave = new TaskCompletionSource();
+
             showSetup();
 
-            AddStep("release twice before the first save is done", () =>
+            AddStep("release twice while an earlier save is still running", () =>
             {
-                gainBar().Current.Value = 1.5;
-                gainBar().Current.Value = 2;
+                typeof(ResourcesSection).GetField("siblingGainSaves", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+                                        .SetValue(null, earlierSave.Task);
+
+                try
+                {
+                    gainBar().Current.Value = 1.5;
+                    gainBar().Current.Value = 2;
+                    Assert.That(resources().LastSiblingGainSave.Wait(TimeSpan.FromSeconds(3)), Is.False, "the saves did not wait for the earlier one");
+                }
+                finally
+                {
+                    earlierSave.SetResult();
+                }
             });
             waitForSiblingSaves();
 

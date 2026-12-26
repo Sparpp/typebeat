@@ -160,13 +160,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private (TypeBeatHitObject? Line, int Index) draggedBacking = (null, -1);
 
         /// <summary>A container over the main track: <see cref="MAIN_TRACK_HEIGHT"/> of the strip, centred on it, so the word blocks sit in the middle of the view.</summary>
-        private static Container mainTrack(Drawable content) => new Container
+        private static Container mainTrack(params Drawable[] content) => new Container
         {
             Anchor = Anchor.CentreLeft,
             Origin = Anchor.CentreLeft,
             RelativeSizeAxes = Axes.Both,
             Height = MAIN_TRACK_HEIGHT,
-            Child = content,
+            Children = content,
         };
 
         /// <summary>

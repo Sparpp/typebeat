@@ -152,20 +152,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string audio = Path.Combine(Path.GetTempPath(), $"tb_audio_{Guid.NewGuid():N}.mp3");
             await File.WriteAllBytesAsync(audio, new byte[16]).ConfigureAwait(false);
 
+            // A ready aligner is installed, so only the off-switch keeps it from running.
+            string lab = Path.Combine(Path.GetTempPath(), $"tb_lab_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(lab);
+            File.WriteAllText(Path.Combine(lab, "align_lyrics.py"), "# stub");
+            LyricMapImporterTest.writeFakePython(lab, importsLoad: true);
+            File.WriteAllText(AlignerEnvironment.SetupSentinelFor(lab), "python=3.11\n");
+
             try
             {
                 (var result, string? timingJson) = await LyricMapImporter.ProduceTimingJsonAsync(
                     audio, "[00:01.00]hello world\n[00:03.50]second line\n", "Artist", "Title",
-                    null, new[] { Path.GetTempPath() }, _ => { }, CancellationToken.None,
+                    lab, Array.Empty<string>(), _ => { }, CancellationToken.None,
                     useAutomaticAlignment: false).ConfigureAwait(false);
 
                 Assert.That(result.Success, Is.True, result.Error);
+                Assert.That(result.Notice, Is.Null, "no aligner run, so no word timing that could fail");
                 Assert.That(TimingJsonLoader.TryParse(timingJson!, out var lines), Is.True);
                 Assert.That(lines.Count, Is.EqualTo(2));
             }
             finally
             {
                 File.Delete(audio);
+                Directory.Delete(lab, true);
             }
         }
 

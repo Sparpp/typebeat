@@ -33,7 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     ///
     /// <para>The engine's <c>TypingEngine.SyllableTiming</c> flag is asserted to move nothing,
     /// because the highlight and the flag used to be the same switch. Since backlog 179 the flag is
-    /// simply ON in every build, so both tests below assert it is on and get the whole lit-group
+    /// simply ON in every build, so the first test below asserts it is on and gets the whole lit-group
     /// rendering anyway, off <c>TypingLine.Syllables</c>, which is built for every line regardless
     /// of what the engine is judging on.</para>
     ///

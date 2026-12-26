@@ -276,6 +276,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var reloaded = OriginalTextFormatTest.Decode(encoded).HitObjects.OfType<TypeBeatHitObject>().Single().Line;
             Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(reloaded, "japanese"), Is.EqualTo("し|か"));
             Assert.That(reloaded.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 700d }));
+
+            var lineOnly = OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                new LyricLine { RawText = "shika", Original = "し か", StartTime = 0, EndTime = 3000, SingEndTime = 2000, Units = new[] { new TimedUnit { Text = "shika", StartTime = 0, EndTime = 2000 } } },
+            });
+            var saved = OriginalTextFormatTest.Decode(OriginalTextFormatTest.Encode(lineOnly)).HitObjects.OfType<TypeBeatHitObject>().Single().Line;
+            Assert.That(saved.Original, Is.EqualTo("し か"));
         }
 
         [Test]
@@ -329,12 +336,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.AddOriginalScript(map), Is.False);
         }
 
-        [TestCase("watashi", "私")]
-        [TestCase("shika", "しか")]
-        public void AutomaticallyGeneratedImportSubdivisionsStayAtOriginalBoundaries(string romaji, string original)
+        [TestCase("watashi", "私", new int[0])]
+        [TestCase("shika", "しか", new[] { 3 })]
+        public void AutomaticallyGeneratedImportSubdivisionsStayAtOriginalBoundaries(string romaji, string original, int[] splits)
         {
             var (_, hit) = create(romaji, original);
             var imported = ImportSyllables.Apply(hit.Line.Units.Single(), "japanese");
+            Assert.That(imported.SyllableSplits, Is.EqualTo(splits));
             Assert.That(imported.SyllableSplits.All(c => OriginalLyricSubdivisions.SourceCut(imported, c, "japanese").HasValue), Is.True);
             var (_, authored) = create(romaji, original, new[] { 1 }, new[] { 500d });
             Assert.That(ImportSyllables.Apply(authored.Line.Units.Single()), Is.SameAs(authored.Line.Units.Single()), "authored cuts are retained");

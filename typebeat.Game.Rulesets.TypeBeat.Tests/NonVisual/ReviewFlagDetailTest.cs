@@ -94,8 +94,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
                         // A part the kind cannot take, and a setting flagged with anything but a note, is refused
                         // whatever the detail.
-                        if ((scope == ReviewFlagScope.Word || scope == ReviewFlagScope.Setting) && ReviewFlagDetail.Refusal(bare) != null)
+                        bool forbidden = (scope == ReviewFlagScope.Setting && kind != ReviewFlagKind.Other)
+                                         || (scope == ReviewFlagScope.Word && kind == ReviewFlagKind.Other && part != ReviewFlagPart.Whole)
+                                         || (kind == ReviewFlagKind.Subdivisions && (part == ReviewFlagPart.Start || part == ReviewFlagPart.End));
+
+                        if (forbidden)
+                        {
+                            Assert.That(ReviewFlagDetail.Refusal(bare), Is.Not.Null, $"{kind} on {scope} {part}");
                             continue;
+                        }
 
                         foreach (bool dragged in new[] { false, true })
                         {
@@ -177,7 +184,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             yield return data("two details", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f =>
             {
                 f.TargetCount = 2;
-                f.Text = "two pieces";
+                f.TargetSplit = "wa|nna";
             });
             yield return data("time on other", ReviewFlagKind.Other, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetMs = 900);
             yield return data("time on a whole-word subdivision flag", ReviewFlagKind.Subdivisions, ReviewFlagScope.Word, ReviewFlagPart.Whole, f => f.TargetMs = 900);
@@ -244,11 +251,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             setting.SettingLabel = "x";
             setting.Text = new string('x', 500);
 
+            var longWord = flag(ReviewFlagKind.Early, ReviewFlagScope.Word, ReviewFlagPart.Start);
+            longWord.WordText = new string('a', 200);
+
+            var longLine = flag(ReviewFlagKind.Other, ReviewFlagScope.Lines);
+            longLine.LineText = new string('a', 400);
+
+            var label = flag(ReviewFlagKind.Other, ReviewFlagScope.Setting);
+            label.SettingLabel = new string('x', 200);
+
             Assert.Multiple(() =>
             {
                 Assert.That(split.TargetSplit, Has.Length.EqualTo("wanna".Length + 63));
 
-                foreach (var subject in new[] { count, split, text, times, lineText, setting })
+                foreach (var subject in new[] { count, split, text, times, lineText, setting, longWord, longLine, label })
                     Assert.That(ReviewFlagDetail.Refusal(subject), Is.Null, ReviewFlagText.Describe(subject));
             });
         }

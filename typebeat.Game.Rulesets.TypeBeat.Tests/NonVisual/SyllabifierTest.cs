@@ -175,6 +175,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, Syllabifier.CountSyllables(""));
             Assert.IsEmpty(Syllabifier.SplitPoints("").ToArray());
             Assert.IsEmpty(Syllabifier.SplitPoints("", 5).ToArray());
+            Assert.AreEqual(0, Syllabifier.CountSyllables(null!));
+            Assert.IsEmpty(Syllabifier.SplitPoints(null!).ToArray());
         }
 
         [Test]
@@ -199,6 +201,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // the apostrophe is transparent: "don't" is one group, not don|t.
             Assert.AreEqual(1, Syllabifier.CountSyllables("don't"));
             Assert.AreEqual(new[] { 3 }, Syllabifier.SplitPoints("singin'").ToArray());
+            // a mark beside a cut stays with the syllable before it.
+            Assert.AreEqual(new[] { 4 }, Syllabifier.SplitPoints("lit'tle").ToArray());
         }
 
         // ---- forcedCount reconciliation ----
@@ -348,6 +352,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // answer for a stylised word, because a mapper's hand-authored subtimings have to be
             // honoured on one (TypingLine's forced arm skips the gate entirely).
             Assert.GreaterOrEqual(Syllabifier.CountSyllables("wooooooords"), 1);
+            Assert.IsFalse(Syllabifier.IsSyllabifiable("babyyyyy"));
+            Assert.IsNotEmpty(Syllabifier.SplitPoints("babyyyyy"));
             Assert.AreEqual(new[] { 1, 8 }, Syllabifier.SplitPoints("wooooooords", 3).ToArray());
         }
 

@@ -106,13 +106,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestCountFollowsTheSearch()
         {
             searchFor("stars>5", total: 1234, cards: 3);
-            AddUntilStep("shows 1,234 results", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1234)));
+            AddUntilStep("shows 1,234 results", () => shownCount(), () => Is.EqualTo("1,234 results"));
 
             searchFor("stars>9", total: 1, cards: 1);
-            AddUntilStep("one is singular", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(1)));
+            AddUntilStep("one is singular", () => shownCount(), () => Is.EqualTo("1 result"));
 
             searchFor("stars>99", total: 0, cards: 0);
-            AddUntilStep("none is 0 results", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(0)));
+            AddUntilStep("none is 0 results", () => shownCount(), () => Is.EqualTo("0 results"));
 
             AddStep("switch the category filter", () =>
             {
@@ -120,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 nextPageCount = 2;
                 overlay.ChildrenOfType<BeatmapListingSearchControl>().Single().Category.Value = SearchCategory.Ranked;
             });
-            AddUntilStep("a filter change updates it", () => shownCount(), () => Is.EqualTo(BeatmapListingFilterControl.FormatResultCount(42)));
+            AddUntilStep("a filter change updates it", () => shownCount(), () => Is.EqualTo("42 results"));
         }
 
         [Test]

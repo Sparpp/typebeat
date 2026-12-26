@@ -35,6 +35,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>The shown flags, resolved. Read it again after each frame; see <see cref="ReviewFlagIndex"/>.</summary>
         public ReviewFlagIndex Index { get; } = new ReviewFlagIndex();
 
+        /// <summary>
+        /// The flag's mark the pointer came onto last, which may have left it since. Null once it was pressed, which opens or moves the flag.
+        /// </summary>
+        public ReviewFlagMarker? HoveredMarker;
+
         /// <summary>The signed-in player's online id, or 0 when there is none.</summary>
         public long LocalUserId => api?.LocalUser.Value.OnlineID ?? 0;
 

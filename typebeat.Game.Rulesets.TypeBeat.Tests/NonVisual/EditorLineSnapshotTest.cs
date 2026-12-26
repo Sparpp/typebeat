@@ -294,13 +294,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             string editDir = Path.Combine(repositoryRoot(), "typebeat.Game.Rulesets.TypeBeat", "Edit");
             var assignment = new Regex(@"\.Line\s*=[^=>]");
 
-            var found = Directory.EnumerateFiles(editDir, "*.cs")
+            var found = Directory.EnumerateFiles(editDir, "*.cs", SearchOption.AllDirectories)
                                  .SelectMany(file => File.ReadLines(file).Select(line => (File: Path.GetFileName(file), Line: line.Trim())))
                                  .Where(l => !l.Line.StartsWith("//", StringComparison.Ordinal) && assignment.IsMatch(l.Line))
                                  .Select(l => $"{l.File}: {l.Line}")
                                  .ToArray();
 
-            Assert.That(found, Is.EqualTo(new[] { "TypeBeatEditorOperations.cs: hitObject.Line = line;" }));
+            // ReviewBase assigns on a private copy of the map that nothing displays.
+            Assert.That(found, Is.EquivalentTo(new[]
+            {
+                "TypeBeatEditorOperations.cs: hitObject.Line = line;",
+                "ReviewBase.cs: hitObject.Line = line;",
+            }));
         }
     }
 }

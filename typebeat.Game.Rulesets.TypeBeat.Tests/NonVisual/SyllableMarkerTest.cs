@@ -147,8 +147,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// A one-syllable subtimed word is a contradiction the data can express (an empty boundary
-        /// list) and it produces nothing, as does a word too short to cut at all.
+        /// A word too short to cut produces no mark even when it carries a boundary, and neither does
+        /// an empty line.
         /// </summary>
         [Test]
         public void NothingToCutMeansNothingToMark()

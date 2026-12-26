@@ -20,6 +20,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString After(int version) => new TranslatableString(getKey(@"after"), @"After (v{0})", version);
 
         /// <summary>
+        /// "Before"
+        /// </summary>
+        public static LocalisableString BeforeSuggestion => new TranslatableString(getKey(@"before_suggestion"), @"Before");
+
+        /// <summary>
+        /// "After"
+        /// </summary>
+        public static LocalisableString AfterSuggestion => new TranslatableString(getKey(@"after_suggestion"), @"After");
+
+        /// <summary>
         /// "Play"
         /// </summary>
         public static LocalisableString Play => new TranslatableString(getKey(@"play"), @"Play");

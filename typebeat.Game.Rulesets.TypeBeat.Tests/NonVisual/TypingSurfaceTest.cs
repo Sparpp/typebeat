@@ -27,7 +27,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>Every letter the old tables could produce, in either case, types itself.</summary>
         [Test]
-        public void QwertyMapsLettersByPosition()
+        public void LettersTypeThemselvesAndLetterKeysAreTypingKeys()
         {
             for (char c = 'a'; c <= 'z'; c++)
             {
@@ -67,6 +67,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 }
 
                 Assert.IsTrue(TypingKeys.AlwaysSwallowed(delivered), $"{layout} {physical}");
+
+                if (layout == KeyboardLayout.Qwertz)
+                    Assert.AreEqual(physical == Key.Y ? Key.Z : physical == Key.Z ? Key.Y : physical, delivered, $"{layout} {physical}");
             }
 
             // And the semicolon position that carries AZERTY's 'm' keycap is delivered as the M key.
@@ -75,7 +78,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>Backlog 215: a French player's own apostrophe types the apostrophe under the mod.</summary>
         [Test]
-        public void AzertyApostropheLivesOnTheFourKey()
+        public void ApostrophesTypeOnlyUnderPunctuation()
         {
             Assert.AreEqual("'", fold("'", true));
             Assert.AreEqual(string.Empty, fold("'", false));
@@ -85,7 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void QwertySemicolonKeepsItsUsLegend()
+        public void SemicolonAndColonTypeOnlyUnderPunctuation()
         {
             Assert.AreEqual(";", fold(";", true));
             Assert.AreEqual(":", fold(":", true));
@@ -120,14 +123,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>The fold's default is the WIDE surface (marks on), the one the website's parity harness calls with no second argument.</summary>
         [Test]
-        public void DefaultOverloadIsQwerty()
+        public void DefaultOverloadKeepsPunctuation()
         {
             CollectionAssert.AreEqual(new[] { ',' }, TextInputFold.Fold(",").ToArray());
             CollectionAssert.AreEqual(TextInputFold.Fold("a,b", true).ToArray(), TextInputFold.Fold("a,b").ToArray());
         }
 
         [Test]
-        public void ShiftLeavesDigitsAndSpaceUnchanged()
+        public void ShiftedDigitSymbolsAreInertWithoutLiterate()
         {
             // Without Literate a shifted digit key still types its digit (positional), and what the
             // OS commits for it is inert there.
@@ -136,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void CapsLockLeavesDigitsSpaceAndPunctuationOnShiftOnlySemantics()
+        public void DigitsSpaceAndPunctuationFoldToThemselves()
         {
             Assert.AreEqual("0123456789 ", fold("0123456789 ", true));
             Assert.AreEqual(",.'-?!", fold(",.'-?!", true));
@@ -144,8 +147,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// AZERTY's Verr Maj is a shift LOCK (backlog 238), which the OS applies before it commits:
-        /// whichever legend it selected, the fold types that legend. The French legends of the
-        /// bottom row and the circumflex key, and the digit a locked digit key commits.
+        /// whichever legend it selected, the fold types that legend if it is
+        /// on the surface and drops it if not. The French legends of the bottom row and the circumflex
+        /// key, and the digit a locked digit key commits.
         /// </summary>
         [TestCase(";", ";")]
         [TestCase("!", "!")]
@@ -153,6 +157,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("1", "1")]
         [TestCase("&", "")]
         [TestCase("^", "^")]
-        public void AzertyCapsLockShiftLocksThePunctuationSurface(string committed, string expected) => Assert.AreEqual(expected, fold(committed, true));
+        public void CommittedFrenchLegendsAreTypedOrDropped(string committed, string expected) => Assert.AreEqual(expected, fold(committed, true));
     }
 }

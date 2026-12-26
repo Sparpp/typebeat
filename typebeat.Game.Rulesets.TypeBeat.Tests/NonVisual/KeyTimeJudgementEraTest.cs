@@ -69,7 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void EverySecondWordBitRoundTripsBesideIt()
+        public void TheFirstTenSecondWordBitsRoundTripTogether()
         {
             var frame = TypeBeatReplayFrame.CreateExtendedConfigFrame(0, rushCapCostsAccuracy: true, inputEra2: true, authoredSyllablesOnly: true,
                 alignSubdivisionTargets: true, earlyFinish: true, japaneseRomajiInput: true, japaneseWordTiming: true, japaneseInputEra2: true,

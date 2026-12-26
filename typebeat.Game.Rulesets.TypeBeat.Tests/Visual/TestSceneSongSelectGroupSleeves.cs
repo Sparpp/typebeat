@@ -335,13 +335,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which was not started", () => songSelect.IsCurrentScreen());
         }
 
-        [Test]
-        public void TestScrollingGoesPastOpenSleeves()
+        // The ring's only: in the row these cards all fit on screen. TestSceneSongSelectHandRest has a row that does not.
+        protected void ScrollPastOpenSleeves()
         {
-            // The cards all fit on screen: see TestSceneSongSelectHandRest for a row that does not.
-            if (!Ring)
-                return;
-
             GroupDefinition[] groups = null!;
 
             startWithFirstGroupOpen(g => groups = g);

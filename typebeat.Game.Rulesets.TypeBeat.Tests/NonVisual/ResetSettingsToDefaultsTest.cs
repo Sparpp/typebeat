@@ -55,16 +55,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                         Assert.That(config.Get<string>(OsuSetting.Version), Is.EqualTo("2026.1025.0"));
                         Assert.That(config.Get<bool>(OsuSetting.ShowFirstRunSetup), Is.False);
                     });
-                }
 
-                // The reset was saved, not only applied in memory.
-                using var reloaded = new OsuConfigManager(storage);
-                Assert.Multiple(() =>
-                {
-                    Assert.That(reloaded.GetBindable<float>(OsuSetting.UIScale).IsDefault, Is.True);
-                    Assert.That(reloaded.GetBindable<bool>(OsuSetting.ShowFpsDisplay).IsDefault, Is.True);
-                    Assert.That(reloaded.Get<string>(OsuSetting.Username), Is.EqualTo("someone"));
-                });
+                    // The reset was saved, not only applied in memory.
+                    using var reloaded = new OsuConfigManager(storage);
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(reloaded.GetBindable<float>(OsuSetting.UIScale).IsDefault, Is.True);
+                        Assert.That(reloaded.GetBindable<bool>(OsuSetting.ShowFpsDisplay).IsDefault, Is.True);
+                        Assert.That(reloaded.Get<string>(OsuSetting.Username), Is.EqualTo("someone"));
+                    });
+                }
             }
             finally
             {
@@ -119,10 +119,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Assert.That(config.ResetToDefaults(), Is.GreaterThan(0));
 
                     assertDefaults(config, defaults);
-                }
 
-                using var reloaded = new TypeBeatRulesetConfigManager(settings, ruleset.RulesetInfo);
-                assertDefaults(reloaded, defaults);
+                    using var reloaded = new TypeBeatRulesetConfigManager(settings, ruleset.RulesetInfo);
+                    assertDefaults(reloaded, defaults);
+                }
             });
         }
 

@@ -21,8 +21,8 @@
 // rest of the line keeps the span rule, carried as an ERA on the CONFIG frame's flags bit 6
 // (TypingEngine.CharTimedStretch).
 //
-// The deltas here are CROSS-CHECKS, worked out from the fixtures' own targets and the Line-tier
-// window ladder (Great [-250, 400], Ok [-600, 1000], Meh [-1200, 2000]).
+// The deltas here are CROSS-CHECKS, worked out from the fixtures' own targets and the window ladder
+// (Great 150, Ok 300, Meh 600, early and late alike).
 
 using System;
 using System.Collections.Generic;
@@ -324,11 +324,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The flags are ADDITIVE: not one group, membership or target moves, which is what lets the
-        /// construction parity fixtures (here and in the server's mirror) stay untouched.
+        /// The flags are ADDITIVE to the grouping: a stretch cell stays a member of its group. Targets
+        /// are pinned by the judgement tests below.
         /// </summary>
         [Test]
-        public void TheStretchFlagsMoveNoGroupOrTarget()
+        public void TheStretchFlagsLeaveEveryStretchCellInItsGroup()
         {
             foreach (var beatmap in new[] { freestyleSpam(), digitRun(), doubledChar(), subtimedStretch() })
             {
@@ -369,7 +369,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             for (int i = 0; i < 6; i++)
                 Assert.IsTrue(engine.ProcessKey('q', 1000), $"press {i}");
 
-            // Targets are 1000 + 2000 i, so press i is 2000 i early. MehEarly is 1200.
+            // Targets are 1000 + 2000 i, so press i is 2000 i early. The Meh window is 600.
             Assert.AreEqual(new double[] { 0, -2000, -4000, -6000, -8000, -10000 }, judged.Select(j => j.Delta).ToArray());
             Assert.AreEqual(JudgementType.Great, judged[0].Type);
 

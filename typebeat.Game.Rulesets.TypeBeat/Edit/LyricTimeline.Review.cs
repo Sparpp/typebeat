@@ -172,6 +172,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 InternalChildren = new Drawable[]
                 {
+                    suggestionPanels = new Container<SuggestionPanel> { RelativeSizeAxes = Axes.Both },
+                    suggestedLines = new Container<SuggestedMark> { RelativeSizeAxes = Axes.Both },
                     ghostContainer = new Container<Box> { RelativeSizeAxes = Axes.Both },
                     // Over the other ghosts, so a neighbour on the same time cannot cover it.
                     openGhost = new Box
@@ -305,6 +307,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         assign(review.Index.TimelineEntries, review.Index.UnanchoredAndDetached, ordered);
                     }
                 }
+
+                updateSuggestion(ordered);
 
                 for (int i = 0; i < usedPins; i++)
                     layOut(pins[i], ordered);
@@ -1294,16 +1298,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 // Only the icon grows, so a tall flag high on a stack does not jump upwards.
-                protected override bool OnHover(HoverEvent e)
-                {
-                    flag.ScaleTo(1.25f, 100, Easing.OutQuint);
-                    return true;
-                }
-
-                protected override void OnHoverLost(HoverLostEvent e)
-                {
-                    flag.ScaleTo(1, 100, Easing.OutQuint);
-                }
+                protected override Drawable Grown => flag;
 
                 protected override bool OnMouseMove(MouseMoveEvent e)
                 {

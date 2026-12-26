@@ -90,7 +90,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region It reproduces the stored era's groups
 
         /// <summary>
-        /// The real LRC fixture through the PRODUCTION synthesis and loader: every imported line's live
+        /// The real LRC (the maps checkout's copy when TYPEBEAT_MAPS_DIR is set, else the text embedded in
+        /// <see cref="LrcParserTest"/>) through the PRODUCTION synthesis and loader: every imported line's live
         /// (authored) grouping equals the stored era's natural grouping of the same line as parsed
         /// without the pass, groups and cut cells EXACTLY, every other target within 1e-9 ms. So the
         /// import moves nothing a player was judged on; it only makes the cut visible and editable.
@@ -98,7 +99,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ARealLrcImportReproducesTheNaturalGroupsExactly()
         {
-            string lyrics = File.ReadAllText(StandaloneMaps.Require("Friday Pilots Club - Spectator", "lyrics.txt"));
+            string lyrics = string.IsNullOrEmpty(StandaloneMaps.MapsDir)
+                ? LrcParserTest.SPECTATOR_LYRICS
+                : File.ReadAllText(StandaloneMaps.Require("Friday Pilots Club - Spectator", "lyrics.txt"));
 
             string? timing = LyricMapImporter.SynthesizeTimingJsonFromLrc(lyrics);
             Assert.That(timing, Is.Not.Null);

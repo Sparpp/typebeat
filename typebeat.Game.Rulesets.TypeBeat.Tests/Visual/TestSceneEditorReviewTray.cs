@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -245,6 +246,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("a reviewer sees both", () => rowSections(), () => Is.EqualTo(listed));
             AddAssert("without hide", () => rowButtons(501).Concat(rowButtons(502)), () => Is.Empty);
             AddAssert("under their own block", () => hasTrayButton(EditorReviewStrings.StartReview));
+            AddAssert("with its heading", () => messages(), () => Does.Contain(EditorReviewStrings.YourReview.ToString()));
 
             closeTray();
             AddStep("the same map, now theirs", () => server.List.OwnerId = DummyAPIAccess.DUMMY_USER_ID);
@@ -255,6 +257,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("with hide", () => rowButtons(501).Concat(rowButtons(502)),
                 () => Is.EqualTo(new[] { EditorReviewStrings.HideReview.ToString(), EditorReviewStrings.HideReview.ToString() }));
             AddAssert("and no block to start or continue one", () => trayButtons(), () => Is.Empty);
+            AddAssert("nor its heading", () => messages(), () => Does.Not.Contain(EditorReviewStrings.YourReview.ToString()));
 
             AddStep("open a review", () => row(502).TriggerClick());
             AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 502);
@@ -604,7 +607,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             closeTray();
             openTray();
-            AddAssert("said only once", () => messages(), () => Does.Not.Contain(EditorReviewStrings.DiscardedDrafts(1).ToString()));
+            // Any count: one that is never cleared comes back higher.
+            AddAssert("said only once", () => messages().Where(m => m.EndsWith("removed", StringComparison.Ordinal)), () => Is.Empty);
         }
 
         [Test]

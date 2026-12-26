@@ -88,6 +88,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
+            AddAssert("tooltip says where to install", () => tooltipOf(screen), () => Does.StartWith(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP));
+            AddAssert("tooltip names the server option", () => tooltipOf(screen), () => Does.EndWith(ImportLyricsScreen.SERVER_ALIGNER_ALTERNATIVE));
             // Clicking a disabled checkbox must not tick it.
             AddStep("hover the checkbox", () => InputManager.MoveMouseTo(screen.AutomaticAlignment));
             AddStep("click the checkbox", () => InputManager.Click(osuTK.Input.MouseButton.Left));
@@ -120,6 +122,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
+            AddAssert("tooltip starts with the reason", () => tooltipOf(screen), () => Does.StartWith(expectedTooltip));
             AddAssert("tooltip names both versions and the place to update", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(expectedTooltip, true));
         }
 
@@ -183,7 +186,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("tooltip says sign in", () => serverTooltipOf(screen), () => Is.EqualTo(ImportLyricsScreen.SERVER_ALIGNER_SIGN_IN_TOOLTIP));
             AddAssert("automatic alignment stays greyed out", () => screen.AutomaticAlignment.Current.Disabled && !screen.AutomaticAlignment.Current.Value);
             AddAssert("its tooltip tells a guest to sign in for the server", () => tooltipOf(screen),
-                () => Is.EqualTo(ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP, false)));
+                () => Does.StartWith(ImportLyricsScreen.ALIGNER_NOT_INSTALLED_TOOLTIP).And.EndWith(ImportLyricsScreen.SERVER_ALIGNER_ALTERNATIVE_GUEST));
             AddAssert("the stored choice is left alone", () => importer.Preference.Value);
 
             // Signing in on the screen brings the remembered choice back.
@@ -540,6 +543,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// tooltip whatever the aligner's state, and the stored choice is left alone.
         /// </summary>
         [TestCase(false, false, ImportLyricsScreen.ISOLATE_VOCALS_NEEDS_DEMUCS_TOOLTIP)]
+        [TestCase(false, true, ImportLyricsScreen.ISOLATE_VOCALS_DEMUCS_NEEDS_REPAIR_TOOLTIP)]
         public void IsolateVocalsGreysOutWithoutDemucs(bool demucsInstalled, bool demucsNeedsRepair, string expectedTooltip)
         {
             AddStep("Demucs", () =>
@@ -721,6 +725,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
+            AddAssert("tooltip gives the reason", () => ((IHasTooltip)screen.AutomaticAlignment).TooltipText.ToString(),
+                () => Does.StartWith(ImportLyricsScreen.ALIGNER_UNAVAILABLE_TOOLTIP));
             AddAssert("tooltip says unavailable", () => ((IHasTooltip)screen.AutomaticAlignment).TooltipText.ToString()
                                                            == ImportLyricsScreen.AutomaticAlignmentTooltip(ImportLyricsScreen.ALIGNER_UNAVAILABLE_TOOLTIP, true));
         }

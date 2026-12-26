@@ -126,7 +126,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [Test]
         public void Compute_MissingEveryNoteIsExactlyZero()
-            => Assert.That(PerformancePoints.Compute(6, notes: 400, difficultCharacters: 400, misses: 400, accuracy: 0, maxCombo: 0, no_mods), Is.Zero);
+            => Assert.That(PerformancePoints.Compute(6, notes: 400, difficultCharacters: 400, misses: 400, accuracy: 1, maxCombo: 0, no_mods), Is.Zero);
 
         [Test]
         public void Compute_MissingATenthOfTheMapCostsMoreThanLooseTiming()
@@ -150,7 +150,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // exactly 1 for every steepness, which is what makes the floor and the price of a
         // perfect play dial-independent.
         [Test]
-        public void Compute_TheAccuracyCurveIsExactAtBothEndsAndZeroBelowTheFloor()
+        public void Compute_TheAccuracyCurveIsZeroAtAndBelowTheFloor()
         {
             Assert.Multiple(() =>
             {
@@ -172,7 +172,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             for (double acc = 0.5; acc <= 1.0001; acc += 0.01)
             {
                 double pp = PerformancePoints.Compute(4, 500, 500, 0, acc, 500, no_mods);
-                Assert.That(pp, Is.GreaterThanOrEqualTo(last), $"pp fell at accuracy {acc}");
+                Assert.That(pp, Is.GreaterThan(last), $"pp did not rise at accuracy {acc}");
                 last = pp;
             }
         }
@@ -398,10 +398,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             double last = double.PositiveInfinity;
             for (int misses = 0; misses <= 500; misses += 25)
             {
-                double pp = PerformancePoints.Compute(4, 500, 500, misses, 0.9, 500 - misses, no_mods);
+                // Combo held still, so only the miss term can move the price.
+                double pp = PerformancePoints.Compute(4, 500, 500, misses, 0.9, 0, no_mods);
                 Assert.That(pp, Is.LessThanOrEqualTo(last + 1e-12), $"pp rose at {misses} misses");
                 last = pp;
             }
+
+            Assert.That(PerformancePoints.Compute(4, 500, 500, 25, 0.9, 0, no_mods),
+                Is.LessThan(PerformancePoints.Compute(4, 500, 500, 0, 0.9, 0, no_mods)));
         }
 
         [Test]
@@ -725,10 +729,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ForPlay_IsComputeWithTheCountsUnpackedInTheRightOrder()
         {
-            var counts = new PerformancePoints.NoteCounts(500, 12, 60);
+            var counts = new PerformancePoints.NoteCounts(500, 12, 60) { DifficultCharacters = 100 };
 
             Assert.That(PerformancePoints.ForPlay(4.2, counts, 0.87, 400, no_mods),
-                Is.EqualTo(PerformancePoints.Compute(4.2, 500, difficultCharacters: 12, 12, 0.87, 400, no_mods, 60)).Within(1e-12));
+                Is.EqualTo(PerformancePoints.Compute(4.2, 500, difficultCharacters: 100, 12, 0.87, 400, no_mods, 60)).Within(1e-12).And.GreaterThan(0));
         }
 
         [Test]

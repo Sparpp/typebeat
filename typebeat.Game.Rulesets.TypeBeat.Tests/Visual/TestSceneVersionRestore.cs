@@ -739,7 +739,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                         string path = Path.GetTempFileName();
                         lock (TemporaryFiles) TemporaryFiles.Add(path);
-                        File.WriteAllBytes(path, Corrupt ? new byte[] { 0 } : match.Content);
+                        File.WriteAllBytes(path, Corrupt ? match.Content.Append((byte)'\n').ToArray() : match.Content);
                         typeof(APIDownloadRequest).GetMethod("TriggerSuccess", BindingFlags.Instance | BindingFlags.NonPublic, new[] { typeof(string) })!.Invoke(download, new object[] { path });
                         return true;
                     }

@@ -6,7 +6,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
-using osu.Framework.Input.Events;
 using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
@@ -72,15 +71,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         // The icon grows about its own centre, so the fan it sits in does not shift.
-        protected override bool OnHover(HoverEvent e)
-        {
-            flag.ScaleTo(1.25f, 100, Easing.OutQuint);
-            return true;
-        }
-
-        protected override void OnHoverLost(HoverLostEvent e)
-        {
-            flag.ScaleTo(1, 100, Easing.OutQuint);
-        }
+        protected override Drawable Grown => flag;
     }
 }

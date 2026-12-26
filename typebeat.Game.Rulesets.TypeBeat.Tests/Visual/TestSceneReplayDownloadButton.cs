@@ -75,6 +75,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddStep("server reports a replay", () => button.Score.Value = onlineRow(true));
             AddUntilStep("button enabled", () => innerButton.Enabled.Value);
+            AddAssert("offers the download", () => innerButton.TooltipText.ToString() == "download replay");
 
             AddStep("server reports none", () => button.Score.Value = onlineRow(false));
             AddUntilStep("button disabled again", () => !innerButton.Enabled.Value);

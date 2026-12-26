@@ -89,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// No multiplier of any kind. Gatekeeper swaps one wrong-key model for another rather than
         /// stacking a handicap on the same one, so it is priced at exactly 1.0 everywhere: the
-        /// authoritative calculator, the obsolete self-report, and pp's own mod table (which is
+        /// authoritative calculator and pp's own mod table (which is
         /// neutral for any acronym it does not list, which is how GK gets there).
         /// </summary>
         [Test]
@@ -137,9 +137,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ItsOnlyEffectIsClearingTheEngineFlag()
         {
-            var mod = new TypeBeatModGatekeeper();
+            IApplicableToTypingEngine mod = new TypeBeatModGatekeeper();
 
-            Assert.IsTrue(mod is IApplicableToTypingEngine);
+            var engine = new TypingEngine(map());
+            mod.ApplyToEngine(engine);
+            Assert.IsFalse(engine.AllowWrongInput);
+
+            var bare = new TypingEngine(map());
+
+            foreach (var property in typeof(TypingEngine).GetProperties().Where(p => p.SetMethod?.IsPublic == true && p.Name != nameof(TypingEngine.AllowWrongInput)))
+                Assert.AreEqual(property.GetValue(bare), property.GetValue(engine), property.Name);
+
             Assert.IsFalse(mod is IApplicableToDrawableRuleset<TypeBeatHitObject>);
             Assert.IsFalse(mod is IApplicableToScoreProcessor);
             Assert.IsFalse(mod is IApplicableToHealthProcessor);

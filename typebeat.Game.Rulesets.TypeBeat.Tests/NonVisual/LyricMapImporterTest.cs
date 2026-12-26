@@ -769,9 +769,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public async Task LrcOnlyFallbackPackagesLineGranularityMap()
+        public async Task LrcOnlyFallbackPackagesSyllableGranularityMap()
         {
-            // No aligner reachable from the start dir + line-stamped lyrics -> line-granularity map.
+            // No aligner reachable from the start dir + line-stamped lyrics -> map from the line stamps alone.
             string audioPath = Path.Combine(tempRoot, "Some Artist - Some Song.mp3");
             AudioFixtures.WriteMinimalMp3(audioPath);
 
@@ -824,7 +824,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// An enhanced LRC short-circuits the ladder like a TTML: with a working aligner INSTALLED
-        /// it is still never run, and the map lands at Word granularity rather than Line.
+        /// it is still never run, and the word-stamped map lands at Syllable granularity.
         /// </summary>
         [Test]
         public async Task EnhancedLrcSkipsAnInstalledAlignerAndImportsWordTimed()
@@ -1722,7 +1722,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// non-zero (they do not). On Windows a copy of doskey.exe / where.exe, which do exactly that
         /// for "-c ..." without reading stdin; elsewhere a shell script.
         /// </summary>
-        private static void writeFakePython(string lab, bool importsLoad)
+        internal static void writeFakePython(string lab, bool importsLoad)
         {
             string python = AlignerEnvironment.PythonExeFor(lab);
             Directory.CreateDirectory(Path.GetDirectoryName(python)!);
@@ -3031,6 +3031,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(result.Success, Is.True, result.Error);
                 Assert.That(separation.Runs, Has.Count.EqualTo(1));
                 Assert.That(carriesAStem(result), Is.True);
+                Assert.That(result.Notice, Is.Null, "the server's timing was used: no local run and no line-timed fallback");
             }
             finally
             {

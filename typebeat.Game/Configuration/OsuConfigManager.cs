@@ -238,6 +238,8 @@ namespace typebeat.Game.Configuration
             // Applied before the window exists by Input.RawKeyboardFallback, which reads game.ini itself.
             SetDefault(OsuSetting.DisableRawKeyboard, false);
 
+            SetDefault(OsuSetting.UpdateStream, ReleaseStream.Linear);
+
             SetDefault(OsuSetting.Version, string.Empty);
 
             SetDefault(OsuSetting.ShowFirstRunSetup, true);
@@ -325,8 +327,8 @@ namespace typebeat.Game.Configuration
 
         /// <summary>
         /// Settings a reset leaves alone: they are not preferences the player tunes but identity or
-        /// bookkeeping, and resetting them would sign the player out, re-run first-run setup or replay the
-        /// changelog.
+        /// bookkeeping, and resetting them would sign the player out, re-run first-run setup, replay the
+        /// changelog or move the install to another release stream.
         /// </summary>
         public static bool KeepOnReset(OsuSetting lookup)
         {
@@ -340,6 +342,7 @@ namespace typebeat.Game.Configuration
                 case OsuSetting.ClientInstance:
                 // Bookkeeping and one-time flows.
                 case OsuSetting.Version:
+                case OsuSetting.UpdateStream:
                 case OsuSetting.ShowFirstRunSetup:
                 case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
@@ -639,6 +642,11 @@ namespace typebeat.Game.Configuration
         /// round behind it, instead of in a straight row. See <see cref="Screens.Select.HandGeometry.Ring"/>.
         /// </summary>
         SongSelectRing,
+
+        /// <summary>
+        /// The <see cref="ReleaseStream"/> this install follows. Named apart from the retired ReleaseStream below, whose stored line means nothing here.
+        /// </summary>
+        UpdateStream,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

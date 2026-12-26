@@ -145,6 +145,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(mod is IApplicableToDifficulty);
             Assert.IsFalse(mod is IApplicableFailOverride);
             Assert.IsFalse(mod is ICreateReplayData);
+            Assert.IsFalse(mod is IApplicableToTypingEngine);
             Assert.IsFalse(mod is IApplicableToDrawableHitObject);
 
             // NOT ApplyToRate: song select and the star-rating calculator ask for one number that

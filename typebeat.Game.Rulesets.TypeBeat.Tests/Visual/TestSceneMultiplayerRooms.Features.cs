@@ -464,8 +464,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the overlay counts it", () => player()!.ChildrenOfType<MultiplayerSkipOverlay.Button>().Single().SkippedCount.Value == 1);
             AddAssert("one vote does not skip", () => gameplayTime(), () => Is.LessThan(200_000));
 
+            // The seek is noted, as the headless clock can also run through the intro by itself in time.
+            bool sought = false;
+            AddStep("watch the play's clock", () => player()!.ChildrenOfType<GameplayClockContainer>().First().OnSeek += () => sought = true);
+
             AddStep("the other player votes too", () => client.UserVoteToSkipIntro(other_user_id).WaitSafely());
             AddStep("the server says the vote passed", () => ((IMultiplayerClient)client).VoteToSkipIntroPassed().WaitSafely());
+            AddUntilStep("the play jumped ahead", () => sought);
             AddUntilStep("the intro was skipped", () => gameplayTime(), () => Is.GreaterThan(250_000));
         }
 
@@ -489,6 +494,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             startTheMatchWithTheOtherPlayer();
 
+            // The press is counted, as the headless clock can also run through the intro by itself in time.
+            AddUntilStep("the skip was pressed for the player", () => player()?.ChildrenOfType<MultiplayerSkipOverlay>().SingleOrDefault()?.SkipCount, () => Is.EqualTo(1));
             AddUntilStep("the intro was skipped", () => gameplayTime(), () => Is.GreaterThan(250_000));
             AddAssert("with no vote", () => client.ClientRoom?.Users.All(u => !u.VotedToSkipIntro) == true);
         }
@@ -691,7 +698,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             pressReadyButton();
             pressReadyButton();
 
-            AddUntilStep("local user loaded", () => client.LocalUser?.State == MultiplayerUserState.Loaded);
+            AddUntilStep("local user ready for gameplay", () => client.LocalUser?.State == MultiplayerUserState.ReadyForGameplay);
             AddStep("other player loads and starts playing", () =>
             {
                 components.SpectatorClient.SendStartPlay(other_user_id, importedBeatmap.OnlineID);

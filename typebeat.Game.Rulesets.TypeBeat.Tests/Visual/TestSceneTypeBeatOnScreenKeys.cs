@@ -174,6 +174,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAHoldOutlivesItsKeyComingUp()
+        {
+            load("hoo");
+
+            typeOnScreen("h");
+            AddStep("o goes down", () =>
+            {
+                playfield.FreezePairingClock(true);
+                os.CommitOnNextPress("o");
+                InputManager.PressKey(Key.O);
+            });
+            AddUntilStep("the hold is down", () => engine.ActiveHold != null);
+            AddStep("o comes up", () => InputManager.ReleaseKey(Key.O));
+            AddWaitStep("wait", 2);
+            AddAssert("the hold is still down", () => engine.ActiveHold != null && recorded == "ho");
+            AddStep("unfreeze", () => playfield.FreezePairingClock(false));
+        }
+
+        [Test]
         public void TestAConnectedKeyboard()
         {
             Stopwatch held = null!;
@@ -229,18 +248,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("wait for a keyboard that does not come", () => waited = Stopwatch.StartNew());
             AddUntilStep("waited", () => waited.ElapsedMilliseconds > 1100);
 
-            tap();
-            AddAssert("asked for anew", () => os.ActivationQueue.Count, () => Is.EqualTo(asked + 1));
-
-            tap();
-            AddAssert("but not while it is on its way", () => os.ActivationQueue.Count, () => Is.EqualTo(asked));
-
-            void tap() => AddStep("tap the play", () =>
+            // Both taps in one step: two steps can be further apart than the wait for the keyboard.
+            AddStep("tap the play twice", () =>
             {
                 asked = os.ActivationQueue.Count;
                 InputManager.MoveMouseTo(playfield);
                 InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
             });
+            AddAssert("asked for anew, once", () => os.ActivationQueue.Count, () => Is.EqualTo(asked + 1));
         }
 
         [Test]

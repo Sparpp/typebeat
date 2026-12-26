@@ -116,9 +116,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// EXACTLY the loop <c>TypeBeatKeyHandler.eraseBackTo</c> runs (the same mirror
-        /// <see cref="WordInputTest"/> keeps), so these tests exercise the composition the real
-        /// Ctrl+A gesture builds rather than a private one.
+        /// The loop <c>TypeBeatKeyHandler.eraseBackTo</c> runs, without its parked typo and pending
+        /// romaji cases, which these shapes never reach; the real loop is driven by
+        /// <c>TestSceneTypeBeatWordInput</c>.
         /// </summary>
         private static int eraseBackTo(TypingEngine engine, int target)
         {

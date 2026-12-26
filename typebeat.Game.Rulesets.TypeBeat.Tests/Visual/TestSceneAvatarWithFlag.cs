@@ -66,6 +66,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("country becomes Kenya", () => avatar.CountryCode = CountryCode.KE);
             AddAssert("badge shows", () => avatar.BadgeVisible);
+            AddAssert("a third of the avatar's height", () => avatar.Badge.ScreenSpaceDrawQuad.Height / avatar.ScreenSpaceDrawQuad.Height, () => Is.EqualTo(1 / 3f).Within(0.01f));
+            AddAssert("in its bottom-right corner", () => Vector2.Distance(avatar.Badge.ScreenSpaceDrawQuad.BottomRight, avatar.ScreenSpaceDrawQuad.BottomRight) / avatar.ScreenSpaceDrawQuad.Height, () => Is.LessThan(0.1f));
             AddAssert("the flag is Kenya's", () => avatar.Flag.CountryCode, () => Is.EqualTo(CountryCode.KE));
 
             AddStep("country cleared", () => avatar.CountryCode = CountryCode.Unknown);

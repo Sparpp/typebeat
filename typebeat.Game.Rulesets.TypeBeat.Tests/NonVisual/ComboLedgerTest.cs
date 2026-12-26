@@ -298,7 +298,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             ledger.DropClaimOn(0);
             Assert.That(ledger.HasClaim, Is.False);
 
+            // A second claim, so Reset has one to clear.
             ledger.Credit(0, 4);
+            ledger.SnapshotRedeemableBreak(0, 5, 1, ledger.Break(), live);
+            Assert.That(ledger.HasClaim, Is.True);
+            ledger.Credit(0, 6);
             ledger.Reset();
 
             Assert.Multiple(() =>

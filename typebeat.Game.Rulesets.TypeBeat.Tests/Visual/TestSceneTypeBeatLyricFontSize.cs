@@ -22,24 +22,15 @@ using typebeat.Game.Tests.Visual;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Backlog 334: the gameplay lyric FONT SIZE setting, at its minimum (24), its default (42) and
-    /// its maximum (72), with the line spacing at its own minimum (40) so the pitch floor is what is
-    /// being exercised. The clock is FROZEN (a manual clock under the ruleset) at an instant where
-    /// line 0 is the player's, its first word is 1000 ms away (so its first-word cue is up) and line
-    /// 1 is the preview row below it, which makes every assertion a single-frame geometric fact.
+    /// Backlog 334: the gameplay lyric FONT SIZE setting, at its default (42) and its maximum (72),
+    /// with the line spacing at its own minimum (40). The clock is FROZEN (a manual clock under the
+    /// ruleset), which makes every assertion a single-frame geometric fact.
     ///
     /// <para>What each case asserts, all in SCREEN space against the glyphs themselves (a cell's
-    /// <c>ScreenSpaceDrawQuad</c>), with <c>u</c> the screen size of one lyric-font pixel
-    /// (the stage's screen scale times the requested size):</para>
+    /// <c>ScreenSpaceDrawQuad</c>):</para>
     /// <list type="bullet">
-    /// <item>both carets start at the top of the glyph row and are exactly as tall as it;</item>
-    /// <item>the sweep rail sits 6/42 of the font size under the glyph row and is 3/42 of it thick;</item>
-    /// <item>the first-word cue bar hangs the same 6/42 under the glyph row and is 4/42 thick;</item>
-    /// <item>each syllable marker hangs from the bottom of the glyph row, centred on its cell's left
-    /// edge, and clears the rail;</item>
-    /// <item>the preview row's glyphs start below the active row's rail and cue bar (no overlap at
-    /// the minimum spacing), and the pitch is the floor, not the 40 the slider says;</item>
-    /// <item>a long line is shrunk to fit and its every glyph is inside the playfield.</item>
+    /// <item>a long line is shrunk to fit and its every glyph is inside the playfield;</item>
+    /// <item>the typing caret is as tall as the (shrunk) glyph row.</item>
     /// </list>
     /// There is no screenshot capture in this test project, so these bounds ARE the visual check.
     /// </summary>

@@ -313,10 +313,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(second, Is.SameAs(first), "a resumed session must send the very same payload");
             });
 
-            var failing = new ChunkedPackageUpload.DeferredPayload(() => throw new InvalidOperationException("export gone"));
+            int failedBuilds = 0;
+            var failing = new ChunkedPackageUpload.DeferredPayload(() =>
+            {
+                Interlocked.Increment(ref failedBuilds);
+                throw new InvalidOperationException("export gone");
+            });
 
             Assert.ThrowsAsync<InvalidOperationException>(() => failing.GetAsync());
             Assert.ThrowsAsync<InvalidOperationException>(() => failing.GetAsync());
+            Assert.That(failedBuilds, Is.EqualTo(1), "a failed build is not run again");
         }
 
         [Test]

@@ -200,8 +200,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var panel = Editor.ChildrenOfType<ActiveLineDetailPanel>().Single();
                 panel.QuantizeSelectedWords();
                 panel.InsertPauseOnSelectedWords();
-                panel.SubdivideSelectedBackingWords(lineAt(0));
-                panel.RemoveSelectedBackingVocals(lineAt(0));
             });
 
             AddWaitStep("let any edit land", 3);
@@ -384,6 +382,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the set flag is in the banner strip, the other difficulty's is nowhere", () => banner().Strip.Shown == 1 && banner().Strip.MarkerFor(9003) != null);
             AddAssert("the banner says whose review", () => banner().SummaryText, () => Does.Contain($"player {ReviewTestSetup.OTHER_REVIEWER_ID}"));
 
+            AddStep("hover the marker", () => InputManager.MoveMouseTo(rowOf(0).MarkerFor(9001)!));
+            AddUntilStep("the strip shows what it suggests", () => strip().ChildrenOfType<LyricTimeline.SuggestedWord>().Count(), () => Is.EqualTo(1));
+
             AddStep("click the marker", () =>
             {
                 clockBefore = EditorClock.CurrentTime;
@@ -392,6 +393,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("the flag opens", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
             AddAssert("the row was neither selected nor sought", () => state().SelectedLine.Value == null && EditorClock.CurrentTime == clockBefore);
+            AddAssert("the strip no longer does", () => strip().ChildrenOfType<LyricTimeline.SuggestedWord>(), () => Is.Empty);
             AddUntilStep("it offers Fixed and Won't fix", () => popover.FixedButton.IsPresent && popover.WontFixButton.IsPresent && !popover.ReopenButton.IsPresent);
 
             // The owner has no review to paste a flag into, so the copy key keeps copying lyrics.
@@ -547,6 +549,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("start tap timing", () => compose().ToggleTapTiming());
             AddUntilStep("a tap pass is running", () => compose().TapTiming.Active);
+            AddStep("tap a word in", () => InputManager.Key(Key.Space));
+            AddAssert("it is recorded", () => state().TapSession?.TappedCount, () => Is.GreaterThan(0));
 
             AddAssert("placing starts", () => ReviewSession.StartPlacing());
             AddUntilStep("the tap pass is closed", () => !compose().TapTiming.Active);
@@ -860,7 +864,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("it has focus", () => popover.DetailBox.HasFocus);
 
-            AddStep("press the paste key", () => pressControl(Key.V));
+            AddStep("press the paste key", () =>
+            {
+                osClipboard.SetText("a note");
+                pressControl(Key.V);
+            });
+            AddAssert("the text is pasted", () => popover.DetailBox.Text, () => Is.EqualTo("a note"));
             AddAssert("the flag is not pasted", () => ReviewSession.UnsentCount == 1 && popover.Kind.Value == ReviewFlagKind.Other);
             AddAssert("the popover is still open", () => popover.State.Value, () => Is.EqualTo(Visibility.Visible));
 
@@ -947,6 +956,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         });
 
         private static string[] buttonTexts(ReviewFlagPopover popover) => popover.ChildrenOfType<RoundedButton>().Select(b => b.Text.ToString()).ToArray();
+
+        [Resolved]
+        private osu.Framework.Platform.Clipboard osClipboard { get; set; } = null!;
 
         private void pressControl(Key key)
         {

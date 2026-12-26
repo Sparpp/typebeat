@@ -133,7 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("pulse still present", () => display.CellVisualScale(0) > 1);
             at("feedback settles", () => 1140);
             AddUntilStep("normal typed size restored", () => display.CellVisualScale(0) == 1);
-            AddAssert("judgement stays Great", () => display.Line.Cells[0].State == CellState.Correct);
+            AddAssert("judgement stays Great", () => display.Line.Cells[0].JudgedTier, () => Is.EqualTo(JudgementType.Great));
         }
 
         [TestCase(false)]

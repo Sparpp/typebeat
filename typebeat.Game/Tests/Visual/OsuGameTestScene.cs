@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
@@ -62,6 +63,12 @@ namespace typebeat.Game.Tests.Visual
         {
             CreateNewGame();
             ConfirmAtMainMenu();
+
+            // The game loads its components one after another, long after the main menu is up, and a screen such as song select waits
+            // for the last of them. Each stage gets a step of its own, so that the wait for a pushed screen times that screen alone.
+            AddUntilStep("Wait for the mapset overlay", () => Game.ChildrenOfType<BeatmapSetOverlay>().Any());
+            AddUntilStep("Wait for the settings overlay", () => Game.ChildrenOfType<SettingsOverlay>().Any());
+            AddUntilStep("Wait for the mapset store", () => Game.ChildrenOfType<RealmDetachedBeatmapStore>().Any());
         }
 
         protected void CreateNewGame()

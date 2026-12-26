@@ -382,10 +382,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>
         /// A word skip the player never came back for (backlog 167): the skip's one combo break is
-        /// written by hand at <see cref="TypingEngine.WordAbandoned"/>, and the Miss the abandoned
-        /// cell finally takes at the seal is marked combo-neutral at
-        /// <see cref="TypingEngine.AbandonSealed"/> so it cannot take that break again. Both writes
-        /// are hand-mirrored on each side, so this is the scene that holds the two copies together.
+        /// written by hand at <see cref="TypingEngine.WordAbandoned"/>, and this scene holds the
+        /// rescored account to the live one over it.
         ///
         /// <para>Run under both carets. Unpinned (the default stack) the abandoned cell's own
         /// judgement arrives with a combo of 0, so the rush-cap arm writes the same break a moment

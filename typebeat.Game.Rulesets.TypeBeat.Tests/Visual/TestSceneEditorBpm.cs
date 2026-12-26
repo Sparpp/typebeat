@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TimingControlsCommitAndUndoWithWaveformGrid()
+        public void TimingControlsCommitAndUndo()
         {
             AddStep("open timing", () => Editor.Mode.Value = EditorScreenMode.Timing);
             AddUntilStep("timing loaded", () => Editor.ChildrenOfType<TimingScreen>().Any(s => s.IsLoaded));
@@ -255,8 +255,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("metronome stays enabled on the timing tab", () => Editor.TimingToggle(TimingMenuItems.METRONOME).State.Value);
             AddAssert("only one metronome across tabs", () => Editor.ChildrenOfType<EditorMetronome>().Count() == 1);
             AddStep("disable metronome", () => Editor.TimingToggle(TimingMenuItems.METRONOME).Press());
+            // Rewound first: a slow run can already be past any fixed time when playback paused.
+            AddStep("rewind", () => EditorClock.Seek(0));
+            AddUntilStep("rewound", () => EditorClock.CurrentTime < 100);
             AddStep("resume playback", () => EditorClock.Start());
-            AddUntilStep("pass next beat", () => EditorClock.CurrentTime > 1400);
+            AddUntilStep("pass several beats", () => EditorClock.CurrentTime > 1400);
             AddAssert("disabled metronome silent", () => ticks.Count == count);
             AddStep("stop playback", () => EditorClock.Stop());
         }

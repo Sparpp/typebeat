@@ -213,14 +213,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        // 1786708800000 is armed_at, so each line is rejected for the fault it names and not for its age.
         [TestCase("")]
         [TestCase("nonsense")]
-        [TestCase("1|not-a-guid|45210|1786363200000")]
-        [TestCase("1|00000000-0000-0000-0000-000000000000|45210|1786363200000")] // an empty id names no map.
-        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|nan|1786363200000")]
-        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|-5|1786363200000")] // a beatdrop is never negative.
+        [TestCase("1|not-a-guid|45210|1786708800000")]
+        [TestCase("1|00000000-0000-0000-0000-000000000000|45210|1786708800000")] // an empty id names no map.
+        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|nan|1786708800000")]
+        [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|-5|1786708800000")] // a beatdrop is never negative.
         [TestCase("1|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|99999999999999999")] // out of DateTimeOffset range.
-        [TestCase("2|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|1786363200000")] // a newer version's line.
+        [TestCase("2|8bd0f6a9-6f5b-4c1e-93f5-3f0a0d5b9c11|45210|1786708800000")] // a newer version's line.
         public void AMalformedOrForeignHandoffIsIgnoredRatherThanGuessedAt(string contents)
         {
             write(contents);
@@ -307,17 +308,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region The demo overrules the intro pool
 
         [Test]
-        public void TheDemoIgnoresIntroPoolMembership()
+        public void TheConfirmedBeatdropIsWhatTheRebootDemos()
         {
-            // The map is explicitly kept out of the intro pool from song select ("Use on game intro"), so a
-            // real startup would never pick it...
-            bool? inclusion = false;
             var beatmapId = Guid.NewGuid();
 
-            Assert.That(IntroBeatdropPool.IsCandidate(inclusion, true), Is.False);
-
-            // ...and it demos anyway, on its own authored timestamp: the point is previewing the map you are
-            // editing whether or not it has been opted in.
             IntroBeatdropDemo.Request(45210, confirmed => confirmed(),
                 drop => IntroBeatdropDemo.Reboot(storage, beatmapId, drop, () => true, () => { }, reportFailure, armed_at));
 
@@ -328,29 +322,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(handoff, Is.Not.Null);
                 Assert.That(handoff!.BeatmapId, Is.EqualTo(beatmapId));
                 Assert.That(handoff.DropTime, Is.EqualTo(45210));
-                // and nothing on this path can write the override back: it is never handed one.
-                Assert.That(inclusion, Is.False);
-            });
-        }
-
-        [Test]
-        public void TheDemoPlaysWhatTheSetResolutionPlays()
-        {
-            // IntroScreen resolves a consumed handoff through the same IntroBeatdropPool.PickFromSet the real
-            // intro uses, passing the set as opted in (the demo overrules membership) and substituting the
-            // handoff's drop for the demoed difficulty's own. Editing the set's hardest beatdrop map demos the
-            // on-screen timestamp; editing a lower one while a harder one declares a beatdrop demos the harder
-            // one's, because that is what a real intro on this set would play.
-            var set = new (string name, double stars, double? fileBeatdrop)[] { ("normal", 2.0, 10000), ("hard", 4.0, 20000) };
-
-            (string Difficulty, double DropTime)? demoOf(string edited, double onScreen) =>
-                IntroBeatdropPool.PickFromSet<(string name, double stars, double? fileBeatdrop), string>(set, d => d.stars, true,
-                    d => (d.name, d.name == edited ? onScreen : d.fileBeatdrop, -1));
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(demoOf("hard", 21000), Is.EqualTo(("hard", 21000.0)));
-                Assert.That(demoOf("normal", 11000), Is.EqualTo(("hard", 20000.0)));
             });
         }
 

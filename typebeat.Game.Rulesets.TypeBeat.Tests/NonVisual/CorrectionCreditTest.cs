@@ -338,6 +338,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(capped.BuildResults().SyncPercent, Is.EqualTo(full.BuildResults().SyncPercent).Within(1e-9));
+                Assert.That(capped.BuildResults().SyncTimeline, Is.EqualTo(full.BuildResults().SyncTimeline));
                 Assert.That(capped.BuildResults().SyncPercent, Is.EqualTo(100).Within(1e-9), "every press was dead on target");
                 Assert.That(capped.Lines[0].Cells[3].JudgedDelta, Is.EqualTo(0));
             });
@@ -473,11 +474,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// Everything the submitted account carries EXCEPT the tier counts, the accuracy they produce
-        /// and the total score is identical under the two arms, on a correction-heavy run. That is
-        /// the reach of the axis, stated as an equality rather than as a claim: <c>max_combo</c>, the
-        /// miss count, the mistype count, completion and rank all come out the same, because a capped
-        /// cell is still a hit that extends the run and still counts as typed.
+        /// Everything the submitted account carries EXCEPT the tier counts, the accuracy they produce,
+        /// the rank that follows and the total score is identical under the two arms, on a
+        /// correction-heavy run. That is the reach of the axis, stated as an equality rather than as a
+        /// claim: <c>max_combo</c>, the miss count, the mistype count and completion all come out the
+        /// same, because a capped cell is still a hit that extends the run and still counts as typed.
         /// </summary>
         [Test]
         public void TheCapCostsAccuracyTotalScoreAndAccuracyGrade()
@@ -565,8 +566,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// The same fixture under the live arm, spelled out so the DIFFERENCE the era makes is on the
         /// record rather than only its direction. One Great becomes an Ok (the fix inside the Great
-        /// window) and the Meh-timed fix is untouched, so accuracy falls by 200 of the cell's 300 and
-        /// nothing else about the account moves. The replay round-trips whole under this arm too.
+        /// window) and the Meh-timed fix is untouched, so accuracy falls by 200 of the cell's 300, and
+        /// the rank and total score follow. Nothing else about the account moves. The replay
+        /// round-trips whole under this arm too.
         /// </summary>
         [Test]
         public void TheCappedEraGradesTheSameRunOneTierDown()

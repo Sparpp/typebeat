@@ -69,8 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// leaderboard follows the other player's live score through the spectator client), and the results screen shows every
     /// player's score on the item. Everything else inside a room (team versus, the queue modes, free and user mods, freestyle,
     /// countdowns and auto start, the intro skip vote, maximum participants, room chat and watching a match) has scenes of its
-    /// own in the other parts of this class; what stays outside a room (the lounge's status, privacy and full room filters,
-    /// room website links) is checked to be absent.
+    /// own in the other parts of this class.
     /// </summary>
     public partial class TestSceneMultiplayerRooms : ScreenTestScene
     {
@@ -374,7 +373,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestReadyStartPlayAndResultsShowAllPlayers()
+        public void TestReadyStartPlayAndResultsShowTheLocalPlay()
         {
             createRoom(() => createRoomModel("Play room"));
 
@@ -419,6 +418,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             checkRoomSubmissionRequests();
 
             AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
+
+            // Results push themselves a moment after the play finishes, so give that moment the chance to pass.
+            var waited = new System.Diagnostics.Stopwatch();
+            AddStep("give results the time to show too early", () => waited.Restart());
+            AddUntilStep("a few seconds pass", () => waited.ElapsedMilliseconds > 3000);
             AddAssert("results wait for the other player", () => components.CurrentScreen is MultiplayerPlayer);
             AddStep("other player finishes", () => client.ChangeUserState(other_user_id, MultiplayerUserState.FinishedPlay));
 
