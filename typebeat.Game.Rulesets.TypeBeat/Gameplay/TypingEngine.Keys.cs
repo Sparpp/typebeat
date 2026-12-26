@@ -348,9 +348,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // space (every cell behind it is resolved, so the scan could only look backwards into a
             // word with nothing left to find), and the gap a typo has PARKED the caret on under
             // StrictSpaces, where the press must keep its ordinary meaning or the park is not a park.
+            //
+            // A HELD letter under the caret is typed as it is without the mod, so its own key is its
+            // own before the word is searched (matchWithinWord never offers it ahead of its turn).
             press.TargetIndex = caretIndex;
 
-            if (AnyOrderWithinWord && !isWordGap(press.Cell) && matchWithinWord(press.Line.Cells, press.Char) is int outOfOrder)
+            if (AnyOrderWithinWord && !isWordGap(press.Cell) && !(press.Cell.HoldStart != null && pressMatches(press))
+                && matchWithinWord(press.Line.Cells, press.Char) is int outOfOrder)
             {
                 press.TargetIndex = outOfOrder;
                 press.Cell = press.Line.Cells[press.TargetIndex];
@@ -887,7 +891,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// feature promises, and a non-typeable one is the auto-skip's business. A FREESTYLE slot is
         /// excluded for the reason given on <see cref="AnyOrderWithinWord"/>: it matches every key
         /// except space, so offering it here would swallow the first press of the word and starve every
-        /// exact match in it.</para>
+        /// exact match in it. A HELD letter is excluded too: it is only typed AT the caret, which
+        /// <see cref="aimWithinTheWord"/> has already tried.</para>
         ///
         /// <para>The match is the SAME test the caret cell is matched with in
         /// <see cref="ProcessKey"/>, <see cref="CaseSensitive"/> included, so a wrong-case letter
@@ -908,7 +913,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 var cell = cells[i];
 
-                if (!cell.IsTypeable || cell.IsFreestyle || cell.State != CellState.Untyped)
+                if (!cell.IsTypeable || cell.IsFreestyle || cell.HoldStart != null || cell.State != CellState.Untyped)
                     continue;
 
                 if (charMatches(c, cell.Expected))

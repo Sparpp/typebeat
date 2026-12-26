@@ -509,6 +509,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// reached whenever the scan finds nothing (so the slot fills with the key that fits nothing
         /// else, which is the character it stands for).</para>
         ///
+        /// <para>A HELD letter is exempt from the mod: it is typed in its own turn, once every letter
+        /// before it is, and until then its key is a wrong key unless another letter of the word wants
+        /// it. The letters either side of it still come in any order, across it included. No stored run
+        /// played otherwise: the mod was refused on maps with holds until this rule.</para>
+        ///
         /// <para>Deterministic, which is what makes a Dyslexia replay re-derive: first match
         /// ascending is a pure function of (the cells' states, the pressed char), and a replay stores
         /// (char, time) alone.</para>

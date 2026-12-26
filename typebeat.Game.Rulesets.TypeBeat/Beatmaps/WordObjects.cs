@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -99,18 +98,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// </summary>
     public static class WordObjectsSubmission
     {
-        private static readonly ConditionalWeakTable<IBeatmap, object> uses_word_objects = new ConditionalWeakTable<IBeatmap, object>();
-
-        /// <summary>Whether any word of <paramref name="beatmap"/> carries objects, cached per beatmap instance.</summary>
-        public static bool UsesWordObjects(IBeatmap? beatmap)
-        {
-            if (beatmap == null)
-                return false;
-
-            return (bool)uses_word_objects.GetValue(beatmap,
-                b => b.HitObjects.OfType<TypeBeatHitObject>().Any(h => h.Line.Units.Any(u => !u.Objects.IsEmpty)));
-        }
-
         public static string? Refusal(IBeatmap beatmap)
         {
             var units = beatmap.HitObjects.OfType<TypeBeatHitObject>().SelectMany(h => h.Line.Units).Where(u => !u.Objects.IsEmpty).ToList();
