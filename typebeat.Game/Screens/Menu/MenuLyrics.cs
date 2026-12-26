@@ -215,7 +215,7 @@ namespace typebeat.Game.Screens.Menu
 
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
-            caret.Alpha = (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
+            caret.Alpha = !string.IsNullOrEmpty(line?.Text) && (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
 
             for (int i = 0; i < backing.Count; i++)
                 updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale);
