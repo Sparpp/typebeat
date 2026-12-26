@@ -211,7 +211,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// THE STORED ERA'S LADDER, which every Hard Rock row on the leaderboards was graded on
-        /// (backlog 150 to 264): a press 201 ms late is comfortably Great on the unscaled ladder
+        /// (backlog 150 to 264): a press 100 ms late is comfortably Great on the unscaled ladder
         /// (Great edge 150) and an Ok on the halved one (75), and a press 500 ms late is a paid Meh
         /// unscaled (Meh edge 600) but falls off the halved ladder entirely (300) and scores nothing
         /// at all. That is a lot of grade to move, which is why the era has to travel per replay
@@ -414,9 +414,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 "Hard Rock must judge on per-character point targets, or the halved windows grade almost nothing.");
 
             Assert.IsTrue(liveEngine().SyllableTiming, "a no-mod play keeps the backlog 179 syllable rule");
-            Assert.IsTrue(liveEngine(new TypeBeatModEasy()).SyllableTiming, "Easy keeps it");
-            Assert.IsTrue(liveEngine(new TypeBeatModDoubleTime()).SyllableTiming, "a rate mod keeps it");
             Assert.IsTrue(liveEngine(new TypeBeatModLiterate(), new TypeBeatModFlashlight()).SyllableTiming, "the rest of the stack keeps it");
+
+            foreach (var other in new TypeBeatRuleset().AllMods.OfType<Mod>().Where(m => m is not TypeBeatModHardRock))
+                Assert.IsTrue(liveEngine(other).SyllableTiming, $"{other.Acronym} keeps it");
 
             // Composed with something else, HR still wins: the arm is "any HR in the list".
             Assert.IsFalse(liveEngine(new TypeBeatModDoubleTime(), new TypeBeatModHardRock()).SyllableTiming);
@@ -429,10 +430,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// prices as a Meh (Great ends 150, Ok 300, Meh 600). One press, two
         /// rules, and the mod is the only difference between the two engines.
         ///
-        /// <para>500 rather than backlog 180's 300: at the halved windows the mod used to carry, 300
-        /// was already past the Great window, and since backlog 264 it is not. The point of the test
-        /// is the RULE, so the delta was moved into the Ok tier of the ladder the mod now judges on
-        /// rather than left where it would quietly assert a Great.</para>
+        /// <para>500 rather than backlog 180's 300: since backlog 264 the mod judges on the normal
+        /// ladder, where 300 is still an Ok, so the delta was moved into the Meh tier.</para>
         ///
         /// <para>The demonstrating cell is 'a', the span's second char, and deliberately NOT 'c':
         /// since backlog 247 the FIRST char of a syllable is judged on its distance from the span's

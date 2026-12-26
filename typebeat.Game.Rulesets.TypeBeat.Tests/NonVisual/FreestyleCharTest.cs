@@ -262,7 +262,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void FreestyleCellScoresExactlyLikeAnOrdinaryCell()
+        public void FreestyleCellTypedOnTargetScoresLikeAnOrdinaryCell()
         {
             // Same map shape, letters only, played identically: score/combo/counts must match.
             var plain = new TypingEngine(map(line("axb", 1000, 5000, 4000, unit("axb", 1000, 4000))));

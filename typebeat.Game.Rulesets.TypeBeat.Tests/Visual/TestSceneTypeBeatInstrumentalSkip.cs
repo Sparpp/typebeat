@@ -29,14 +29,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// exact shape of the user's "immortal flame" / "neon rain" maps, on which two prior
     /// hole-between-lines synthetic tests falsely passed. Drives a real <see cref="Player"/> and
     /// pushes actual key presses through the whole input stack: Space while the line is being
-    /// typed is consumed by typing; after the line is fully typed Space falls through to the
-    /// deferred mid-song <see cref="SkipOverlay"/> and performs the skip.
+    /// typed is consumed by typing; after the line is fully typed Space is the global skip key, which the offered
+    /// mid-song <see cref="SkipOverlay"/> takes before the typing handler and performs the skip.
     ///
     /// <para>Since backlog 208 the caret is UNPINNED by default, so finishing line 0 parks the
     /// player, untouched, at the head of line 1 while the song is still inside line 0's window.
-    /// That is exactly the state <c>TypeBeatPlayfield</c>'s narrow Space fall-through is gated on
-    /// (no song window open, active line untouched), so the scene now drives the shipped arm of
-    /// that gate rather than the pinned one it was written against.</para>
+    /// An offered skip takes Space, the global skip key, before the typing handler sees it; the typing
+    /// handler's own gate is tested in <c>TypeBeatKeyGateTest</c>.</para>
     ///
     /// <para>The player here can PAUSE, as a real one can, because a skip taken while the game was
     /// paused froze the run (a Discord report): the tests at the bottom pin that no skip, intro or
@@ -156,8 +155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // Finishing it PARKS the caret past the end of line 0: the rush bound (backlog 218) does
             // not open entry into line 1 until 12500 (its activation, 14000, less the 1500 ms drag
             // grace it mirrors), and the song is still inside line 0's window. A complete line takes
-            // no input, so Space is still the skip key rather than a typing key, through the key
-            // handler's own IsLineComplete fall-through.
+            // no input, and Space is the global skip key, which an offered skip takes before the typing handler.
             AddAssert("line 0 done, caret parked past its end", () =>
                 playfield.Engine.ActiveLineIndex == 0
                 && playfield.Engine.IsLineComplete
@@ -166,7 +164,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // Once the vocals have ended (+ settle) the overlay opens its skip period, with the
             // player parked on a finished line and the song still on it too. The song's window never
             // closes here (the windows are contiguous), which is why neither that nor the caret's
-            // own line can be what tells the key handler a skip is possible: being FINISHED is.
+            // own line can be what says a skip is possible: being FINISHED is.
             AddAssert("the song's own window is still open", () => playfield.Engine.SongWindowOpen);
 
             AddUntilStep("in the instrumental gap", () =>
@@ -181,7 +179,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // A real Space press in the gap must skip through the full input stack, landing the
             // player at the run-up before line 1 (skip target 11000 = activation 14000 - 3000).
             AddStep("press Space in the gap", () => InputManager.Key(Key.Space));
-            AddUntilStep("clock seeked past the gap", () => Player.GameplayClockContainer.CurrentTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
 
             // Clean up like the intro overlay: no ghost overlay lingering or reappearing.
@@ -222,7 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the skip is offered now", () => instrumentalOverlay.InSkipPeriod && instrumentalOverlay.IsButtonVisible);
             AddStep("press Space", () => InputManager.Key(Key.Space));
-            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
         }
 
@@ -255,12 +253,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// the caret is parked past the end of an INCOMPLETE line, with one character typed and one
         /// still owed.
         ///
-        /// <para>That state passes through the key handler by exactly the same route a finished line
-        /// does, because the skip parks the caret rather than inventing a state of its own, and
-        /// nothing narrower covers it: the handler's Space carve-out wants an UNTOUCHED active line,
-        /// which a player who typed a character and then gave up is not, and the song's own window
-        /// never closes here (the decoder's windows are contiguous). Both of those are asserted
-        /// below, so the test cannot quietly start passing through some other door.</para>
+        /// <para>Space is the global skip key, which an offered skip takes before the typing handler. The
+        /// line is neither untouched nor past the song's window (the decoder's windows are contiguous),
+        /// and both are asserted below.</para>
         ///
         /// <para>Pinned on the AUTOMATIC hand-over, which is the arm where Enter parks the caret: under
         /// manual newlines (the shipped default since PR 2) Enter is the newline and hands the caret
@@ -291,8 +286,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 && playfield.Engine.NextUnsealedLineIndex == 0
                 && playfield.Engine.Lines[0].Cells[1].State == CellState.Untyped);
 
-            // Neither of the narrower conditions the handler tests for holds in this state, so the
-            // skip below cannot be passing for either of those reasons.
+            // The line was given up part way, and the song is still on it.
             AddAssert("the narrow Space carve-out cannot fire here", () => !playfield.Engine.ActiveLineUntouched);
             AddAssert("and the song's own window never closes", () => playfield.Engine.SongWindowOpen);
 
@@ -300,7 +294,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("overlay button shown", () => instrumentalOverlay.IsButtonVisible);
 
             AddStep("press Space in the gap", () => InputManager.Key(Key.Space));
-            AddUntilStep("clock seeked past the gap", () => Player.GameplayClockContainer.CurrentTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
 
             // And the run carries on: the deferred roll hands the parked caret to line 1 at 12500,
@@ -315,9 +309,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// The same promise on the SHIPPED arm, manual newlines: a player who presses Enter part way
         /// through the line before a long instrumental must still be able to skip it. Here Enter is
         /// the newline, so it gives the rest of line 0 up AND hands the caret to line 1, which waits
-        /// untouched for its entry window. Space then reaches the overlay through the handler's
-        /// narrow carve-out (an untouched line the song is not on), not the parked-caret arm the test
-        /// above drives.
+        /// untouched for its entry window. Space is the global skip key, which an offered skip takes before
+        /// the typing handler.
         /// </summary>
         [Test]
         public void TestSpaceStillSkipsAfterAManualNewline()
@@ -341,7 +334,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("overlay button shown", () => instrumentalOverlay.IsButtonVisible);
 
             AddStep("press Space in the gap", () => InputManager.Key(Key.Space));
-            AddUntilStep("clock seeked past the gap", () => Player.GameplayClockContainer.CurrentTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
             AddAssert("and the space typed nothing onto line 1", () => playfield.Engine.ActiveLineUntouched);
 
@@ -386,7 +379,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.MoveMouseTo(instrumentalOverlay);
                 InputManager.Click(MouseButton.Left);
             });
-            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
 
             AddUntilStep("line 1 becomes active", () => playfield.Engine.ActiveLineIndex == 1);
@@ -425,7 +418,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("start the clock again", () => Player.GameplayClockContainer.Start());
             AddUntilStep("the skip is offered again", () => instrumentalOverlay.InSkipPeriod);
             AddStep("press Space", () => InputManager.Key(Key.Space));
-            AddUntilStep("clock seeked past the gap", () => gameplayTime >= 10900);
+            assertSkipJumpsTo(() => instrumentalOverlay, 10900);
             AddAssert("exactly one skip recorded", () => instrumentalOverlay.SkipCount == 1);
         }
 
@@ -454,8 +447,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("the intro skip is offered again", () => introOverlay.InSkipPeriod);
             AddStep("press Space", () => InputManager.Key(Key.Space));
-            AddUntilStep("the intro was skipped", () => gameplayTime >= 7900);
+            assertSkipJumpsTo(() => introOverlay, 7900);
             AddAssert("exactly one skip recorded", () => introOverlay.SkipCount == 1);
+        }
+
+        /// <summary>
+        /// Left alone, the song plays past the target too, so where the clock stands is asked as soon as the skip is taken.
+        /// </summary>
+        private void assertSkipJumpsTo(Func<SkipOverlay> overlay, double target)
+        {
+            AddUntilStep("the skip was taken", () => overlay().SkipCount == 1);
+            AddAssert("the clock jumped to the target", () => gameplayTime, () => Is.GreaterThanOrEqualTo(target));
         }
 
         /// <summary>Type line 0 out, then wait in the instrumental gap until its skip is offered.</summary>

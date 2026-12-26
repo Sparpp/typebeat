@@ -19,9 +19,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
+using typebeat.Game.Rulesets.TypeBeat.UI;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
@@ -184,7 +186,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.IsFalse(bare.BoundedRush, "and the unbounded roll, which is what every pre-218 run was played with");
             Assert.IsFalse(bare.FlexibleCaretFromMod);
 
-            var shipped = engine(twoLineMap(), flexible: true);
+            var shipped = new DrawableTypeBeatRuleset(new TypeBeatRuleset(), new TypeBeatBeatmap(), Array.Empty<Mod>()).Engine;
 
             Assert.IsTrue(shipped.FletcherEnabled);
             Assert.IsTrue(shipped.FlexibleLineSnap);
@@ -483,7 +485,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, typing.CaretCountablePosition);
 
             // Presses 1..6 at t = 1000 put the caret 0, 1, 2, 3, 4 and 5 chars ahead: all inside the
-            // cap, and all still inside the timing windows (-500 ms is Ok at Line granularity), so
+            // cap, and all still inside the timing windows (-500 ms is Meh), so
             // the combo climbs to 6 untouched.
             for (int i = 0; i < 6; i++)
                 Assert.IsTrue(typing.ProcessKey(dense_chars[i], 1000));
@@ -1026,7 +1028,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, typing.NextUnsealedLineIndex);
             Assert.AreEqual(1, typing.CaretIndex);
 
-            // 'b' typed 1700 ms after its target: accepted, judged Meh (Line MehLate is 2000), and it
+            // 'b' typed 1700 ms after its target: accepted, judged Lagging (Meh ends at 600), and it
             // still scores, 50 * (1 + 1/50) = 51. Dragging costs judgement quality, not the char.
             Assert.IsTrue(typing.ProcessKey('b', 3200));
             Assert.AreEqual(1700, typing.Lines[0].Cells[1].JudgedDelta);
@@ -1759,8 +1761,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             foreach ((char c, double t) in script)
             {
-                replayed.Update(t);
-                replayed.ProcessKey(c, t);
+                ReplayEngineFeed.Apply(replayed, new TypeBeatReplayFrame(t, c));
             }
 
             replayed.Update(21500);
@@ -1789,8 +1790,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             foreach ((char c, double t) in script)
             {
-                unmodded.Update(t);
-                unmodded.ProcessKey(c, t);
+                ReplayEngineFeed.Apply(unmodded, new TypeBeatReplayFrame(t, c));
             }
 
             unmodded.Update(21500);

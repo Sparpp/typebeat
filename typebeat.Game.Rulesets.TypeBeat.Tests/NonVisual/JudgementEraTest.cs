@@ -62,8 +62,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// "ab cd" as two words far apart: a = 0, b = 3000, ' ' = 6000 (the first unit's end),
         /// c = 20000, d = 23000. The gap is what lets the SPACE be pressed grossly late while every
         /// later press still lands dead on its own target, so the only thing an era switch can move
-        /// is the space's own judgement. Line-granularity windows: Great [-250, 400], Ok [-600,
-        /// 1000], Meh [-1200, 2000].
+        /// is the space's own judgement. The windows are one symmetric ladder: Great 150, Ok 300,
+        /// Meh 600.
         /// </summary>
         private static TypeBeatBeatmap spacedMap()
         {
@@ -211,7 +211,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// Every cell struck on target except the SPACE, which lands 2500 ms late: outside even the
-        /// Meh window (2000 late), so under the pre-148 rule it is a Lagging press that resolves its
+        /// Meh window (600 late), so under the pre-148 rule it is a Lagging press that resolves its
         /// cell as a Miss and breaks the run.
         /// </summary>
         private static Replay lateSpaceReplay()
@@ -250,6 +250,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(implicitEra.MaxCombo, Is.EqualTo(explicitLive.MaxCombo));
                 Assert.That(implicitEra.TotalScore, Is.EqualTo(explicitLive.TotalScore));
                 Assert.That(implicitEra.Accuracy, Is.EqualTo(explicitLive.Accuracy));
+
+                // Most axes leave this run alone, so the defaults themselves are pinned on the signature.
+                Assert.That(typeof(TypeBeatReplayScorer).GetMethod(nameof(TypeBeatReplayScorer.Score))!.GetParameters().Where(p => p.HasDefaultValue).Select(p => p.DefaultValue),
+                    Is.EqualTo(new object[]
+                    {
+                        SpaceTimingRule.Untimed, RateWindowRule.ScaledByRate, WordSkipRule.Reclaimable, ComboClaimRule.StreakedBreakWins,
+                        OffTimeRule.MehHit, CorrectionCreditRule.Capped, UnfixedTypoWorthRule.Nothing, SkipSpaceCreditRule.NotAStreakOfItsOwn
+                    }));
 
                 // ...and the engine's own defaults agree, which is what live play takes.
                 Assert.That(new TypingEngine(lyricBeatmap()).SpaceTiming, Is.EqualTo(SpaceTimingRule.Untimed));
@@ -376,8 +384,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // -----------------------------------------------------------------------------------------
 
         /// <summary>
-        /// Three presses 500 ms late. Unmodded that is an Ok apiece (GreatLate 400); at 1.50x today's
-        /// rule stretches the Great window to 600 and pays all three, and the pre-150 rule leaves the
+        /// Three presses 200 ms late. Unmodded that is an Ok apiece (the Great edge is 150); at 1.50x
+        /// today's rule stretches the Great edge to 225 and pays all three, and the pre-150 rule leaves the
         /// ladder in beatmap milliseconds, where the run is exactly the Ok run it always was.
         /// </summary>
         [Test]
@@ -654,7 +662,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var map = plainMap();
 
-            // Cells target 0, 4000 and 8000; Line-granularity MehLate is 2000, so 6100 on the middle
+            // Cells target 0, 4000 and 8000; Line-granularity MehLate is 600, so 6100 on the middle
             // cell is 2100 late: off the ladder, and the right character.
             var r = replay((0, 'a'), (6100, 'b'), (8000, 'c'));
 

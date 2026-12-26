@@ -13,7 +13,7 @@
 //     of "the value the SERVER stores" is the two implementations agreeing, which is pinned in
 //     typebeat-web/tests/Typebeat.WireCompat/PerformancePointsParityTest.cs.)
 //
-//  2. THE DISPLAY GATE. Unranked mods show local estimates without changing ranked eligibility.
+//  2. THE DISPLAY GATE. What the counter itself shows is pinned in TestSceneTypeBeatPpCounter.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -75,7 +75,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// The converted beatmap the drawable ruleset hands the HUD: one line object per lyric line,
         /// each carrying one nested <see cref="TypeBeatCharObject"/> per typeable cell.
         /// </summary>
-        private static Beatmap<TypeBeatHitObject> playable(BeatmapOnlineStatus status = BeatmapOnlineStatus.Ranked)
+        internal static Beatmap<TypeBeatHitObject> playable(BeatmapOnlineStatus status = BeatmapOnlineStatus.Ranked)
             => playable(lines(), status);
 
         private static Beatmap<TypeBeatHitObject> playable(IReadOnlyList<LyricLine> source, BeatmapOnlineStatus status = BeatmapOnlineStatus.Ranked)
@@ -224,7 +224,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 var counts = new PerformancePoints.NoteCounts(500, 12, 15) { DifficultCharacters = 500 };
 
                 Assert.That(PerformancePoints.ForPlay(plain!.Value, counts, 0.93, 480, halfTime),
-                    Is.EqualTo(PerformancePoints.Compute(LyricDifficulty.Compute(source, 0.75), 500, difficultCharacters: 500, 12, 0.93, 480, halfTime, 15)).Within(1e-12));
+                    Is.EqualTo(PerformancePoints.Compute(LyricDifficulty.Compute(source, 0.75), 500, difficultCharacters: 500, 12, 0.93, 480, mods(), 15)).Within(1e-12));
             });
         }
 
@@ -240,75 +240,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatHudOverlay.StarRatingFor(beatmap, mods(doubleTime)), Is.Null);
         }
 
-        [Test]
-        public void AnUnrankedModPlayShowsItsLocalPrice()
-        {
-            // Mashing is Mod.Ranked = false, which is exactly what makes the submission path store
-            // the score ranked = false, which is what makes the server pay it nothing.
-            var beatmap = playable();
-
-            Assert.Multiple(() =>
-            {
-                Assert.That(new TypeBeatModMashing().Ranked, Is.False, "the premise of the gate");
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(beatmap, mods(new TypeBeatModMashing())), Is.GreaterThan(0));
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(beatmap, mods(new TypeBeatModLiterate(), new TypeBeatModMashing())), Is.GreaterThan(0));
-            });
-        }
-
-        [TestCase(BeatmapOnlineStatus.None)]
-        [TestCase(BeatmapOnlineStatus.WIP)]
-        [TestCase(BeatmapOnlineStatus.Loved)]
-        public void TheLiveCounterPricesAMapThatGrantsNoPpAsIfItWereRanked(BeatmapOnlineStatus status)
-        {
-            // The live counter answers "what would this run be worth", so an unranked map still
-            // gets a number, and the same number a ranked copy of it would: the status is the only
-            // thing that differs between the two beatmaps here.
-            Assert.Multiple(() =>
-            {
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(status), null), Is.GreaterThan(0));
-                Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(status), null),
-                    Is.EqualTo(TypeBeatHudOverlay.StarRatingFor(playable(BeatmapOnlineStatus.Ranked), null)));
-            });
-        }
-
         [TestCase(BeatmapOnlineStatus.None)]
         [TestCase(BeatmapOnlineStatus.WIP)]
         [TestCase(BeatmapOnlineStatus.Qualified)]
         [TestCase(BeatmapOnlineStatus.Loved)]
-        public void EveryFinishedSurfaceStillPricesAMapThatGrantsNoPpAtNothingAtAll(BeatmapOnlineStatus status)
+        public void AMapThatGrantsNoPpHasNoRatingToPriceWith(BeatmapOnlineStatus status)
         {
             // The default of the shared helper is the finished-surface rule (ForScore, the results
-            // table); only the HUD overlay opts out of the map gate.
+            // table); only the live counter opts out of the map gate.
             Assert.That(PerformancePointsDisplay.StarRatingFor(playable(status), null), Is.Null);
-        }
-
-        [Test]
-        public void TheLiveCounterPricesUnrankedModsOnUnrankedMaps()
-        {
-            // Dropping the map gate must not drop the mod gate with it: an unranked mod makes the
-            // play worthless wherever it is set.
-            Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(BeatmapOnlineStatus.Pending), mods(new TypeBeatModMashing())), Is.GreaterThan(0));
         }
 
         [TestCase(BeatmapOnlineStatus.Ranked)]
         [TestCase(BeatmapOnlineStatus.Approved)]
         public void AMapThatGrantsPpIsPriced(BeatmapOnlineStatus status)
-            => Assert.That(TypeBeatHudOverlay.StarRatingFor(playable(status), null), Is.GreaterThan(0));
+            => Assert.That(PerformancePointsDisplay.StarRatingFor(playable(status), null), Is.GreaterThan(0));
 
         #endregion
 
         #region Convergence on the submitted score
 
         /// <summary>
-        /// One pp reading taken exactly as <c>TypeBeatHudOverlay.updatePerformancePoints</c> takes
-        /// it: from the LIVE score-processor state, nothing else.
+        /// One pp reading priced from the LIVE score-processor state, nothing else. This is the
+        /// test's own reading: it does not run <see cref="TypeBeatPpCounter"/> or its cache.
         /// </summary>
         private static double liveReading(ScoreProcessor processor, double stars, IReadOnlyList<Mod>? withMods, IBeatmap beatmap)
             => PerformancePoints.ForPlay(
                 stars,
                 PerformancePoints.CountNotes(processor.Statistics) with
                 {
-                    // Exactly what TypeBeatHudOverlay.updatePerformancePoints carries: the map's own
+                    // As the counter carries them: the map's own
                     // difficult characters. Without them a live play with one miss reads 0.
                     DifficultCharacters = PerformancePoints.DifficultCharactersFor(beatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line), withMods),
                 },
@@ -319,7 +280,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
 
         [Test]
-        public void ARewoundJudgementUnwindsTheCounterRatherThanStrandingIt()
+        public void ARewoundJudgementUnwindsTheStatisticsThePriceIsReadFrom()
         {
             // Replays scrub backwards, which reverts results. The counter reads live state, so it
             // must simply follow; a cached count that only ever grew would strand it.
