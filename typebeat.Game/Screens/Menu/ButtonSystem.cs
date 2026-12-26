@@ -51,6 +51,8 @@ namespace typebeat.Game.Screens.Menu
 
             logo.Action = null;
             logo.Interactive = false;
+            // It is behind the lyrics instead.
+            logo.Visualiser = false;
             logo.ClearTransforms(targetMember: nameof(Position));
 
             if (State == ButtonSystemState.EnteringMode)

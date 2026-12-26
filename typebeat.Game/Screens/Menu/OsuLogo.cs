@@ -94,6 +94,14 @@ namespace typebeat.Game.Screens.Menu
             set => rippleContainer.FadeTo(value ? 1 : 0, transition_length, Easing.OutQuint);
         }
 
+        /// <summary>
+        /// Whether there are bars around the logo which move with the music.
+        /// </summary>
+        public bool Visualiser
+        {
+            set => visualizer.FadeTo(value ? visualizer_default_alpha : 0, transition_length, Easing.OutQuint);
+        }
+
         private const float visualizer_default_alpha = 0.5f;
 
         private readonly Box flashLayer;

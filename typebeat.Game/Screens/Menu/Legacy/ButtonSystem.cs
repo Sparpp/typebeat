@@ -39,6 +39,7 @@ namespace typebeat.Game.Screens.Menu.Legacy
             if (logo != null)
             {
                 logo.Interactive = true;
+                logo.Visualiser = true;
                 logo.Action = onOsuLogo;
 
                 // osuLogo.SizeForFlow relies on loading to be complete.

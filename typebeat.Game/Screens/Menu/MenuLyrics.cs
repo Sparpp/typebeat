@@ -19,7 +19,8 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them. Shows nothing for a song without lyrics.
+    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them
+    /// and the bars of the visualiser lighting them up from behind. Shows nothing for a song without lyrics.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -30,6 +31,11 @@ namespace typebeat.Game.Screens.Menu
         private const float brightness = 0.5f;
 
         private const float untyped_brightness = 0.25f;
+
+        /// <summary>
+        /// The height of what the visualiser lights up for the height of the font, which some letters reach out of.
+        /// </summary>
+        private const float light_height = 1.2f;
 
         private const float backing_font_size = 27;
 
@@ -82,6 +88,8 @@ namespace typebeat.Game.Screens.Menu
         private Container content = null!;
         private OsuSpriteText text = null!;
         private OsuSpriteText wholeText = null!;
+        private OsuSpriteText litText = null!;
+        private LyricsVisualisation visualisation = null!;
         private Box caret = null!;
         private Container<OsuSpriteText> backing = null!;
 
@@ -104,6 +112,23 @@ namespace typebeat.Game.Screens.Menu
                     // Solid colours, as what is typed is drawn over the same characters untyped.
                     wholeText = createText(untyped_brightness),
                     text = createText(brightness),
+                    new BufferedContainer
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(WIDTH, font_size * light_height),
+                        EffectBlending = BlendingParameters.Additive,
+                        Children = new Drawable[]
+                        {
+                            // Black adds nothing itself, but is what the bars show on. Its shadow would be lit too.
+                            litText = createText(0).With(t => t.Shadow = false),
+                            visualisation = new LyricsVisualisation
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                            },
+                        }
+                    },
                     caret = new Box
                     {
                         Colour = OsuColour.Gray(brightness),
@@ -181,14 +206,16 @@ namespace typebeat.Game.Screens.Menu
                 lastTyped = Time.Current;
 
                 text.Text = line?.Text[..count] ?? string.Empty;
-                wholeText.Text = line?.Text ?? string.Empty;
+                wholeText.Text = litText.Text = line?.Text ?? string.Empty;
             }
 
             // The whole line is in the middle from its first character on, so what is typed stays where it is as more comes.
             float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, wholeText.DrawWidth));
 
-            text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
-            text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
+            text.Scale = wholeText.Scale = litText.Scale = caret.Scale = new Vector2(scale);
+            text.X = wholeText.X = litText.X = -wholeText.DrawWidth * scale / 2;
+            visualisation.Size = new Vector2(WIDTH, font_size * light_height * scale);
+
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
             caret.Alpha = (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
