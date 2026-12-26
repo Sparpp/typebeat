@@ -213,7 +213,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                 }
             };
 
-            swishSample = audio.Samples.Get(@"SongSelect/mod-column-pop-in");
+            swishSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
         }
 
         protected override void LoadComplete()
