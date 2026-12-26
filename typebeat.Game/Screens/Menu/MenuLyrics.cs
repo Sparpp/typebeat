@@ -26,11 +26,6 @@ namespace typebeat.Game.Screens.Menu
 
         private const float font_size = 64;
 
-        /// <summary>
-        /// The space above the text, which puts it in the middle, and below it, with the line at the end.
-        /// </summary>
-        private const float padding = 12;
-
         private const float caret_gap = 6;
 
         private const float opacity = 0.5f;
@@ -76,7 +71,7 @@ namespace typebeat.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load()
         {
-            Size = new Vector2(WIDTH, font_size + padding * 2);
+            Size = new Vector2(WIDTH, font_size);
 
             // Hidden apart from this, which has to keep updating to notice the next song.
             InternalChild = content = new Container
@@ -89,16 +84,9 @@ namespace typebeat.Game.Screens.Menu
                     wholeText = createText().With(t => t.Alpha = 0),
                     caret = new Box
                     {
-                        Anchor = Anchor.BottomCentre,
-                        Origin = Anchor.BottomLeft,
-                        Y = -padding,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.CentreLeft,
                         Size = new Vector2(4, font_size),
-                    },
-                    new Box
-                    {
-                        Anchor = Anchor.BottomCentre,
-                        Origin = Anchor.BottomCentre,
-                        Size = new Vector2(WIDTH, 3),
                     },
                 }
             };
@@ -106,9 +94,8 @@ namespace typebeat.Game.Screens.Menu
 
         private static OsuSpriteText createText() => new OsuSpriteText
         {
-            Anchor = Anchor.BottomCentre,
-            Origin = Anchor.BottomLeft,
-            Y = -padding,
+            Anchor = Anchor.Centre,
+            Origin = Anchor.CentreLeft,
             Font = OsuFont.GetFont(size: font_size, weight: FontWeight.Bold),
         };
 
