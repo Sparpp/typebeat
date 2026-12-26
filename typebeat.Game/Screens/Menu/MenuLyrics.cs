@@ -19,7 +19,7 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line as they are sung, with the backing vocals popping up over them. Shows nothing for a song without lyrics.
+    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them. Shows nothing for a song without lyrics.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -27,9 +27,9 @@ namespace typebeat.Game.Screens.Menu
 
         private const float font_size = 64;
 
-        private const float caret_gap = 6;
+        private const float brightness = 0.5f;
 
-        private const float opacity = 0.5f;
+        private const float untyped_brightness = 0.25f;
 
         private const float backing_font_size = 27;
 
@@ -101,21 +101,28 @@ namespace typebeat.Game.Screens.Menu
                 Alpha = 0,
                 Children = new Drawable[]
                 {
-                    text = createText(),
-                    wholeText = createText().With(t => t.Alpha = 0),
+                    // Solid colours, as what is typed is drawn over the same characters untyped.
+                    wholeText = createText(untyped_brightness),
+                    text = createText(brightness),
                     caret = new Box
                     {
+                        Colour = OsuColour.Gray(brightness),
                         Anchor = Anchor.Centre,
                         Origin = Anchor.CentreLeft,
                         Size = new Vector2(4, font_size),
                     },
-                    backing = new Container<OsuSpriteText> { RelativeSizeAxes = Axes.Both },
+                    backing = new Container<OsuSpriteText>
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = OsuColour.Gray(brightness),
+                    },
                 }
             };
         }
 
-        private static OsuSpriteText createText() => new OsuSpriteText
+        private static OsuSpriteText createText(float brightness) => new OsuSpriteText
         {
+            Colour = OsuColour.Gray(brightness),
             Anchor = Anchor.Centre,
             Origin = Anchor.CentreLeft,
             Font = OsuFont.GetFont(size: font_size, weight: FontWeight.Bold),
@@ -139,7 +146,7 @@ namespace typebeat.Game.Screens.Menu
             if (lines == null && beatmap.Value.BeatmapLoaded)
             {
                 lines = readLines(beatmap.Value);
-                content.FadeTo(lines.Count > 0 ? opacity : 0, 300, Easing.OutQuint);
+                content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
             }
 
             double now = beatSyncSource.Clock.CurrentTime;
@@ -178,11 +185,12 @@ namespace typebeat.Game.Screens.Menu
             }
 
             // The whole line is in the middle from its first character on, so what is typed stays where it is as more comes.
-            float scale = Math.Min(1, (WIDTH - caret_gap - caret.Width) / Math.Max(1, wholeText.DrawWidth));
+            float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, wholeText.DrawWidth));
 
-            text.Scale = caret.Scale = new Vector2(scale);
-            text.X = -wholeText.DrawWidth * scale / 2;
-            caret.X = text.X + (count > 0 ? text.DrawWidth + caret_gap : 0) * scale;
+            text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
+            text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
+            // Centred between two characters, to not cover the next one.
+            caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
             caret.Alpha = (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
 
             for (int i = 0; i < backing.Count; i++)
