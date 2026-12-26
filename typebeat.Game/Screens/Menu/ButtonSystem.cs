@@ -128,14 +128,15 @@ namespace typebeat.Game.Screens.Menu
             if (host.CanExit)
                 topLevel.Add(new MainMenuTile(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, new Color4(255, 106, 90, 255), e => OnExit?.Invoke(e), Key.Q));
 
-            row.AddRow(ButtonSystemState.TopLevel, topLevel);
+            row.AddRow(ButtonSystemState.TopLevel, topLevel, topLevel.Count);
 
             backTile = new MainMenuTile(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, new Color4(51, 58, 94, 255), _ => State = ButtonSystemState.TopLevel);
             soloTile = new MainMenuTile(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, new Color4(102, 68, 204, 255), _ => OnSolo?.Invoke(), Key.P);
             // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
             var multiTile = new MainMenuTile(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => OpenMultiplayer(), Key.M);
 
-            row.AddRow(ButtonSystemState.Play, new[] { backTile, soloTile, multiTile });
+            // From where the first row starts, which has solo come out where play was.
+            row.AddRow(ButtonSystemState.Play, new[] { backTile, soloTile, multiTile }, topLevel.Count);
 
             sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
         }

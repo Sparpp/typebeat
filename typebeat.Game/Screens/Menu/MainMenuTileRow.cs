@@ -44,13 +44,14 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         /// <param name="state">The step the row is for.</param>
         /// <param name="tiles">The tiles, from left to right.</param>
-        public void AddRow(ButtonSystemState state, IReadOnlyList<MainMenuTile> tiles)
+        /// <param name="places">How many tiles there is space for, in the middle of the screen. The tiles start from the left of it.</param>
+        public void AddRow(ButtonSystemState state, IReadOnlyList<MainMenuTile> tiles, int places)
         {
             rows.Add(state, tiles);
 
             for (int i = 0; i < tiles.Count; i++)
             {
-                tiles[i].RowX = (i - (tiles.Count - 1) / 2f) * (MainMenuTile.WIDTH + gap);
+                tiles[i].RowX = (i - (places - 1) / 2f) * (MainMenuTile.WIDTH + gap);
                 Add(tiles[i]);
             }
         }
