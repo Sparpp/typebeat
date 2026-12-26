@@ -21,6 +21,7 @@ namespace typebeat.Game.Screens.Menu
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
     /// They cover the bars of the visualiser behind them, which is all there is for a song without lyrics.
+    /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -72,6 +73,9 @@ namespace typebeat.Game.Screens.Menu
         [Resolved]
         private IBeatSyncProvider beatSyncSource { get; set; } = null!;
 
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
         /// <summary>
         /// The characters on screen.
         /// </summary>
@@ -82,7 +86,12 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public IEnumerable<string> ShownBacking => backing.Where(t => t.Alpha > 0).Select(t => t.Text.ToString());
 
-        // Null until the map is loaded.
+        /// <summary>
+        /// The difficulty the lyrics are from.
+        /// </summary>
+        private WorkingBeatmap source = null!;
+
+        // Null until the source is loaded.
         private IReadOnlyList<Line>? lines;
 
         private Container content = null!;
@@ -146,7 +155,8 @@ namespace typebeat.Game.Screens.Menu
             beatmap.BindValueChanged(b =>
             {
                 lines = null;
-                b.NewValue.BeginAsyncLoad();
+                source = highestDifficulty(b.NewValue);
+                source.BeginAsyncLoad();
             }, true);
         }
 
@@ -154,9 +164,9 @@ namespace typebeat.Game.Screens.Menu
         {
             base.Update();
 
-            if (lines == null && beatmap.Value.BeatmapLoaded)
+            if (lines == null && source.BeatmapLoaded)
             {
-                lines = readLines(beatmap.Value);
+                lines = readLines(source);
                 content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
             }
 
@@ -228,6 +238,34 @@ namespace typebeat.Game.Screens.Menu
             drawable.Scale = new Vector2(0.55f + 0.45f * popped);
             drawable.Rotation = word.Tilt * popped;
             drawable.Alpha = (float)Math.Min(1, progress * 3);
+        }
+
+        /// <summary>
+        /// The difficulty with the most stars out of the set of <paramref name="playing"/>, or <paramref name="playing"/> itself for a map that is not in the library.
+        /// </summary>
+        private WorkingBeatmap highestDifficulty(WorkingBeatmap playing)
+        {
+            if (playing.BeatmapInfo.BeatmapSet == null)
+                return playing;
+
+            var id = playing.BeatmapInfo.BeatmapSet.ID;
+
+            // Looked up rather than taken from the playing map, whose copy of the set can be from before an edit.
+            return beatmaps.QueryBeatmapSet(s => s.ID == id)?.PerformRead(set =>
+            {
+                // One with a song file of its own may be timed differently.
+                string? audio = audioOf(playing.BeatmapInfo);
+
+                var highest = set.Beatmaps.AsEnumerable()
+                                 .Where(b => audioOf(b) == audio)
+                                 .OrderByDescending(b => b.StarRating)
+                                 .ThenByDescending(b => b.ID == playing.BeatmapInfo.ID)
+                                 .FirstOrDefault();
+
+                return highest == null || highest.ID == playing.BeatmapInfo.ID ? playing : beatmaps.GetWorkingBeatmap(highest);
+
+                string? audioOf(BeatmapInfo b) => set.GetFile(b.Metadata.AudioFile)?.File.Hash;
+            }) ?? playing;
         }
 
         private static IReadOnlyList<Line> readLines(WorkingBeatmap working)

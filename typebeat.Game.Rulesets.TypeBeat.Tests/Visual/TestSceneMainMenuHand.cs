@@ -3,13 +3,18 @@
 
 #nullable enable
 
+using System;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
+using typebeat.Game.Online.API;
+using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Screens.Menu;
@@ -25,6 +30,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// </summary>
     public partial class TestSceneMainMenuHand : OsuManualInputManagerTestScene
     {
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
         private Container screen = null!;
         private ButtonSystem buttons = null!;
         private OsuLogo logo = null!;
@@ -140,6 +151,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
                 AddUntilStep($"typed \"{text}\"", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo(text));
+            }
+        }
+
+        [Test]
+        public void TestLyricsAreFromTheHighestDifficulty()
+        {
+            Guid easy = default;
+            Guid hard = default;
+
+            AddStep("save a set of two difficulties", () =>
+            {
+                var ruleset = Realm.Run(r => r.Find<RulesetInfo>("typebeat")!.Detach());
+
+                var first = beatmaps.CreateNew(ruleset, api.LocalUser.Value);
+                easy = save(first, "easy");
+                hard = save(beatmaps.CreateNewDifficulty(first.BeatmapSetInfo, first, ruleset), "hard");
+            });
+
+            play("the lower one", () => easy, 2, 5);
+            AddUntilStep("lyrics of the higher one", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo("hard"));
+
+            play("the higher one", () => hard, 2, 5);
+            AddUntilStep("the same lyrics", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo("hard"));
+
+            play("the other, now lower", () => hard, 5, 2);
+            AddUntilStep("lyrics of the first", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo("easy"));
+
+            Guid save(WorkingBeatmap working, string lyrics)
+            {
+                var content = MenuLyricsTest.Map(new[] { new TimedUnit { Text = lyrics, StartTime = 2000, EndTime = 6000 } });
+
+                content.BeatmapInfo = working.BeatmapInfo;
+                beatmaps.Save(working.BeatmapInfo, content);
+                return working.BeatmapInfo.ID;
+            }
+
+            void play(string which, Func<Guid> id, double easyStars, double hardStars)
+            {
+                AddStep($"play {which}", () =>
+                {
+                    Realm.Write(r =>
+                    {
+                        r.Find<BeatmapInfo>(easy)!.StarRating = easyStars;
+                        r.Find<BeatmapInfo>(hard)!.StarRating = hardStars;
+                    });
+
+                    Beatmap.SetDefault();
+                    Beatmap.Value = beatmaps.GetWorkingBeatmap(Realm.Run(r => r.Find<BeatmapInfo>(id())!.Detach()));
+                    MusicController.Play();
+                    MusicController.CurrentTrack.Stop();
+                    MusicController.CurrentTrack.Seek(4000);
+                });
             }
         }
 
