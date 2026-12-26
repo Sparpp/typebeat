@@ -406,6 +406,13 @@ namespace typebeat.Game.Rulesets
         public virtual (string Typed, string Original) GetLyrics(IBeatmap beatmap) => (string.Empty, string.Empty);
 
         /// <summary>
+        /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics, a word split into
+        /// syllables as one entry per syllable. The main menu types them out (see <see cref="Screens.Menu.MenuLyrics"/>).
+        /// Empty for a ruleset with no lyrics.
+        /// </summary>
+        public virtual IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap) => Array.Empty<SungWord>();
+
+        /// <summary>
         /// The drain length of <paramref name="beatmap"/> in milliseconds: the time that is actually
         /// gameplay, which song select and the IPC data source show beside the map length. Defaults
         /// to <see cref="BeatmapExtensions.CalculateDrainLength"/> (the playable length minus break

@@ -7,7 +7,11 @@ using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -17,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// The main menu's buttons are a hand of cards below the logo, in two steps: play leads to solo and multi, the latter straight into
-    /// the lounge.
+    /// the lounge. In between, the lyrics of the song that is playing are typed out.
     /// </summary>
     public partial class TestSceneMainMenuHand : OsuManualInputManagerTestScene
     {
@@ -108,11 +112,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("solo opened once", () => soloCount == 1 && multiplayerCount == 0);
         }
 
+        [Test]
+        public void TestLyricsAreTypedAsTheyAreSung()
+        {
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.Map(
+                    new[] { word("paper", 10000, 10500), word("boats", 11000, 11500) },
+                    new[] { word("sail", 12000, 12500) }));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+            });
+
+            typedAt(9000, string.Empty);
+            typedAt(10900, "paper ");
+            typedAt(11900, "paper boats");
+            typedAt(12900, "sail");
+            typedAt(20000, string.Empty);
+            typedAt(10900, "paper ");
+
+            AddStep("play a song without lyrics", () => Beatmap.Value = CreateWorkingBeatmap(new Beatmap()));
+            AddUntilStep("nothing left", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.Empty);
+
+            static TimedUnit word(string text, double start, double end) => new TimedUnit { Text = text, StartTime = start, EndTime = end };
+
+            void typedAt(double time, string text)
+            {
+                AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
+                AddUntilStep($"typed \"{text}\"", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo(text));
+            }
+        }
+
         [TestCase(1366, 768)]
         [TestCase(854, 480)]
         [TestCase(1024, 768)]
         [TestCase(1707, 960)]
-        public void TestCardsStayClearOfTheLogo(float width, float height)
+        public void TestNothingOverlaps(float width, float height)
         {
             AddStep("set the size", () => screen.Size = new Vector2(width, height));
 
@@ -122,12 +157,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("logo in place", () => !logo.Transforms.Any(t => t.TargetMember is nameof(Position) or nameof(Scale)));
                 AddUntilStep("all dealt", () => inHand().Length > 0 && inHand().All(c => c.Position == c.HandPosition));
 
-                AddAssert("below the logo, lifted or not", () =>
+                AddAssert("lyrics below the logo", () => lyricsBounds().Top - screen.ToLocalSpace(logo.ScreenSpaceDrawQuad).AABBFloat.Bottom, () => Is.GreaterThanOrEqualTo(0));
+
+                AddAssert("cards below the lyrics, lifted or not", () =>
                 {
-                    float logoBottom = screen.ToLocalSpace(logo.ScreenSpaceDrawQuad).AABBFloat.Bottom;
                     float highest = inHand().Min(c => screen.ToLocalSpace(c.ScreenSpaceDrawQuad).AABBFloat.Top);
-                    return highest - MainMenuCard.HOVER_LIFT * 1.12f * buttons.ChildrenOfType<MainMenuHand>().Single().Scale.Y - logoBottom;
-                }, () => Is.GreaterThan(0));
+                    return highest - MainMenuCard.HOVER_LIFT * 1.12f * buttons.ChildrenOfType<MainMenuHand>().Single().Scale.Y - lyricsBounds().Bottom;
+                }, () => Is.GreaterThanOrEqualTo(0));
+
+                AddAssert("lyrics within the sides", () => lyricsBounds().Left >= 0 && lyricsBounds().Right <= width);
 
                 AddAssert("within the sides", () => inHand().All(c =>
                 {
@@ -136,6 +174,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 }));
             }
         }
+
+        private RectangleF lyricsBounds() => screen.ToLocalSpace(buttons.ChildrenOfType<MenuLyrics>().Single().ScreenSpaceDrawQuad).AABBFloat;
 
         private MainMenuCard[] inHand() => buttons.ChildrenOfType<MainMenuCard>().Where(c => c.InHand).ToArray();
 

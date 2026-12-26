@@ -1,0 +1,88 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Screens.Menu;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
+{
+    /// <summary>
+    /// What the main menu types of a map's lyrics, and when.
+    /// </summary>
+    [TestFixture]
+    public class MenuLyricsTest
+    {
+        [Test]
+        public void TestWordsAreAsTheMapperWroteThem()
+        {
+            var sung = new TypeBeatRuleset().GetSungWords(Map(
+                new[]
+                {
+                    new TimedUnit { Text = "Pa&per,", StartTime = 1000, EndTime = 1600, SyllableBoundaries = new[] { 1200.0 }, SyllableSplits = new[] { 3 } },
+                    new TimedUnit { Text = "&&&", StartTime = 1600, EndTime = 1700 },
+                    new TimedUnit { Text = Typeability.ToStandIn('&').ToString(), StartTime = 1700, EndTime = 1800 },
+                },
+                new[] { new TimedUnit { Text = "boats", StartTime = 2000, EndTime = 2500 } }));
+
+            Assert.That(sung, Is.EqualTo(new[]
+            {
+                new SungWord("Pa", 1000, 1200),
+                new SungWord("per,", 1200, 1600, true),
+                new SungWord("&", 1700, 1800),
+                new SungWord("boats", 2000, 2500, false, 1),
+            }));
+        }
+
+        [Test]
+        public void TestCharactersLandAsTheyAreSung()
+        {
+            var lines = MenuLyrics.LinesFrom(new[]
+            {
+                new SungWord("pa", 1000, 1200),
+                new SungWord("per", 1200, 3000, true),
+                new SungWord("boat", 3000, 3040),
+                // Sung before the last word is typed at its own pace, so that one is typed faster.
+                new SungWord("go", 3100, 4000, false, 1),
+            });
+
+            Assert.That(lines.Select(l => l.Text), Is.EqualTo(new[] { "paper boat", "go" }));
+            Assert.That(lines[0].Times, Is.EqualTo(new[] { 1000.0, 1050, 1200, 1250, 1300, 1350, 3000, 3025, 3050, 3075 }));
+            Assert.That(lines[1].Times, Is.EqualTo(new[] { 3100.0, 3150 }));
+        }
+
+        /// <summary>
+        /// A map of the given words, a line for each array.
+        /// </summary>
+        internal static TypeBeatBeatmap Map(params TimedUnit[][] lines)
+        {
+            var beatmap = new TypeBeatBeatmap { BeatmapInfo = { Ruleset = new TypeBeatRuleset().RulesetInfo } };
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                IReadOnlyList<TimedUnit> units = lines[i];
+
+                beatmap.HitObjects.Add(new TypeBeatHitObject
+                {
+                    StartTime = units[0].StartTime,
+                    Granularity = TimingGranularity.Syllable,
+                    LineIndex = i,
+                    Line = new LyricLine
+                    {
+                        RawText = string.Join(' ', units.Select(u => u.Text)),
+                        StartTime = units[0].StartTime,
+                        EndTime = units[^1].EndTime,
+                        SingEndTime = units[^1].EndTime,
+                        Units = units,
+                    },
+                });
+            }
+
+            return beatmap;
+        }
+    }
+}

@@ -83,6 +83,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         private readonly MainMenuHand hand;
+        private readonly MenuLyrics lyrics;
 
         private MainMenuCard playCard = null!;
         private MainMenuCard backCard = null!;
@@ -96,7 +97,15 @@ namespace typebeat.Game.Screens.Menu
         {
             RelativeSizeAxes = Axes.Both;
 
-            Child = hand = new MainMenuHand();
+            Children = new Drawable[]
+            {
+                lyrics = new MenuLyrics
+                {
+                    Anchor = Anchor.BottomCentre,
+                    Origin = Anchor.Centre,
+                },
+                hand = new MainMenuHand(),
+            };
         }
 
         [Resolved]
@@ -345,8 +354,12 @@ namespace typebeat.Game.Screens.Menu
         {
             base.Update();
 
-            // Smaller where there is less room below the logo, as with a larger UI scale, to stay clear of it.
-            hand.Scale = new Vector2(Math.Clamp((DrawHeight * (1 - logo_position.Y) - logo_radius) / MainMenuHand.HEIGHT, 0.1f, 1));
+            // Smaller where there is less room below the logo, as with a larger UI scale, to stay clear of it and of each other.
+            float room = DrawHeight * (1 - logo_position.Y) - logo_radius;
+            float scale = Math.Clamp(room / (MainMenuHand.HEIGHT + MenuLyrics.HEIGHT), 0.1f, 1);
+
+            hand.Scale = lyrics.Scale = new Vector2(scale);
+            lyrics.Y = -(room + MainMenuHand.HEIGHT * scale) / 2;
         }
     }
 

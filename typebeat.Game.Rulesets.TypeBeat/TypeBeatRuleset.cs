@@ -199,6 +199,41 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         /// <summary>
+        /// The words of the lyric lines as the mapper wrote them, with their sung times, in line order. A word with syllable boundaries
+        /// comes as one entry per syllable (its text cut as <see cref="SyllableSegments"/> cuts it), each from its boundary to the next.
+        /// A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) stands for no written lyric and is dropped.
+        /// </summary>
+        public override IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap)
+        {
+            var sung = new List<SungWord>();
+
+            foreach (var hitObject in beatmap.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex))
+            {
+                foreach (var unit in hitObject.Line.Units)
+                {
+                    var texts = SyllableSegments.SegmentTexts(unit.Text, SyllableSegments.SplitsFor(unit));
+                    bool continuesWord = false;
+
+                    for (int i = 0; i < texts.Count; i++)
+                    {
+                        string text = Typeability.ToPlain(string.Concat(texts[i].Where(c => !Typeability.IsFreestyle(c))));
+
+                        if (text.Length == 0)
+                            continue;
+
+                        double start = i == 0 ? unit.StartTime : unit.SyllableBoundaries[i - 1];
+                        double end = i + 1 < texts.Count ? unit.SyllableBoundaries[i] : unit.EndTime;
+
+                        sung.Add(new SungWord(text, start, end, continuesWord, hitObject.LineIndex));
+                        continuesWord = true;
+                    }
+                }
+            }
+
+            return sung;
+        }
+
+        /// <summary>
         /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by
         /// spaces. Empty when neither has one.
         /// </summary>
