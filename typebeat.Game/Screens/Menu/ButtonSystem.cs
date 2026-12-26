@@ -41,7 +41,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// Where the middle of the logo is, as a share of the screen from its top left.
         /// </summary>
-        private static readonly Vector2 logo_position = new Vector2(0.5f, 0.36f);
+        private static readonly Vector2 logo_position = new Vector2(0.5f, 0.28f);
 
         private const float logo_scale = 0.75f;
 
@@ -359,7 +359,7 @@ namespace typebeat.Game.Screens.Menu
             float scale = Math.Clamp(room / (MainMenuHand.HEIGHT + MenuLyrics.HEIGHT), 0.1f, 1);
 
             hand.Scale = lyrics.Scale = new Vector2(scale);
-            lyrics.Y = -(room + MainMenuHand.HEIGHT * scale) / 2;
+            lyrics.Y = -(MainMenuHand.HEIGHT + MenuLyrics.HEIGHT / 2) * scale;
         }
     }
 

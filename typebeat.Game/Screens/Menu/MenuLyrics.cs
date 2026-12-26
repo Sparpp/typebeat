@@ -23,11 +23,13 @@ namespace typebeat.Game.Screens.Menu
     public partial class MenuLyrics : CompositeDrawable
     {
         public const float WIDTH = 900;
-        public const float HEIGHT = 110;
+        public const float HEIGHT = 140;
 
         private const float font_size = 64;
 
         private const float caret_gap = 6;
+
+        private const float opacity = 0.5f;
 
         /// <summary>
         /// Once the typing stops, the caret is on for this long, then off for this long, and so on.
@@ -126,7 +128,7 @@ namespace typebeat.Game.Screens.Menu
             if (lines == null && beatmap.Value.BeatmapLoaded)
             {
                 lines = readLines(beatmap.Value);
-                content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
+                content.FadeTo(lines.Count > 0 ? opacity : 0, 300, Easing.OutQuint);
             }
 
             double now = beatSyncSource.Clock.CurrentTime;
