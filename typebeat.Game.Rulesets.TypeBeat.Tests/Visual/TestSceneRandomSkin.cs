@@ -67,7 +67,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("select an edited copy", () => skins.CurrentSkinInfo.Value = new SkinInfo("copy", "me", instantiationInfo).ToLiveUnmanaged());
             AddAssert("it is an ordinary imported skin", () => skins.CurrentSkin.Value.GetType() == typeof(LegacySkin));
             AddAssert("its HUD is Default's", () => hud(null).OfType<ArgonScoreCounter>().Any() && hud(Ruleset.Value).OfType<ArgonComboCounter>().Any());
-            AddAssert("its sounds are there", () => skins.GetSample(new SampleInfo("Gameplay/combobreak")) != null);
+            AddAssert("its sounds are there", () => skins.GetSample(new SampleInfo("Gameplay/restart")) != null);
         }
 
         [Test]
