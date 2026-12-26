@@ -61,13 +61,14 @@ namespace typebeat.Game.Overlays.Mods
             var allMods = ruleset.Value.CreateInstance().AllMods;
 
             incompatibleMods.Value = allMods.Where(m => m.GetType() != mod.GetType() && incompatibleTypes.Any(t => t.IsInstanceOfType(m))).Select(m => m.CreateInstance()).ToList();
-            incompatibleText.Text = incompatibleMods.Value.Any() ? "Incompatible with:" : "Compatible with all mods";
-            incompatibleDisplay.Show();
+            incompatibleText.Text = "Incompatible with:";
+            incompatibleText.Alpha = incompatibleDisplay.Alpha = incompatibleMods.Value.Any() ? 1 : 0;
 
             // A mod the beatmap cannot carry (backlog 331) says why instead: that is the reason it is greyed.
             if (beatmap != null && !mod.IsAvailableFor(beatmap.Value))
             {
                 incompatibleText.Text = mod.UnavailableReason;
+                incompatibleText.Show();
                 incompatibleDisplay.Hide();
             }
         }
