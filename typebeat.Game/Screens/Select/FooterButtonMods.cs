@@ -65,7 +65,9 @@ namespace typebeat.Game.Screens.Select
 
         private Container modDisplayBar = null!;
 
-        private Drawable unrankedBadge = null!;
+        private Container modDisplayContent = null!;
+
+        private UnrankedBadge unrankedBadge = null!;
 
         private ModDisplay modDisplay = null!;
 
@@ -103,7 +105,7 @@ namespace typebeat.Game.Screens.Select
 
             Vector2 shear = StraightEdges ? Vector2.Zero : OsuGame.SHEAR;
 
-            AddRange(new[]
+            AddRange(new Drawable[]
             {
                 unrankedBadge = new UnrankedBadge(shear),
                 // Above the button before the footer turns it (see ScreenFooterButtonRow): upright again, so out from the button's top,
@@ -126,58 +128,65 @@ namespace typebeat.Game.Screens.Select
                         Colour = Colour4.Black.Opacity(0.25f),
                         Offset = new Vector2(0, 2),
                     },
-                    Children = new Drawable[]
+                    // The bar is mirrored with the button at the right edge of the screen, what is on it is not.
+                    Child = modDisplayContent = new Container
                     {
-                        new Box
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        RelativeSizeAxes = Axes.Both,
+                        Children = new Drawable[]
                         {
-                            Colour = colourProvider.Background4,
-                            RelativeSizeAxes = Axes.Both,
-                        },
-                        new Container
-                        {
-                            Anchor = Anchor.CentreRight,
-                            Origin = Anchor.CentreRight,
-                            RelativeSizeAxes = Axes.Both,
-                            Width = 1f - mod_display_portion,
-                            Masking = true,
-                            Child = multiplierText = new OsuSpriteText
+                            new Box
                             {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                Shear = -shear,
-                                UseFullGlyphHeight = false,
-                                Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold)
-                            }
-                        },
-                        modContainer = new Container
-                        {
-                            CornerRadius = CORNER_RADIUS,
-                            RelativeSizeAxes = Axes.Both,
-                            Width = mod_display_portion,
-                            Masking = true,
-                            Children = new Drawable[]
+                                Colour = colourProvider.Background4,
+                                RelativeSizeAxes = Axes.Both,
+                            },
+                            new Container
                             {
-                                new Box
-                                {
-                                    Colour = colourProvider.Background3,
-                                    RelativeSizeAxes = Axes.Both,
-                                },
-                                modDisplay = new ModDisplay(showExtendedInformation: true)
+                                Anchor = Anchor.CentreRight,
+                                Origin = Anchor.CentreRight,
+                                RelativeSizeAxes = Axes.Both,
+                                Width = 1f - mod_display_portion,
+                                Masking = true,
+                                Child = multiplierText = new OsuSpriteText
                                 {
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
                                     Shear = -shear,
-                                    Scale = new Vector2(0.5f),
-                                    Current = { BindTarget = Mods },
-                                    ExpansionMode = ExpansionMode.AlwaysContracted,
-                                },
-                                overflowModCountDisplay = new ModCountText
+                                    UseFullGlyphHeight = false,
+                                    Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold)
+                                }
+                            },
+                            modContainer = new Container
+                            {
+                                CornerRadius = CORNER_RADIUS,
+                                RelativeSizeAxes = Axes.Both,
+                                Width = mod_display_portion,
+                                Masking = true,
+                                Children = new Drawable[]
                                 {
-                                    Mods = { BindTarget = Mods },
-                                    StraightEdges = StraightEdges,
-                                },
-                            }
-                        },
+                                    new Box
+                                    {
+                                        Colour = colourProvider.Background3,
+                                        RelativeSizeAxes = Axes.Both,
+                                    },
+                                    modDisplay = new ModDisplay(showExtendedInformation: true)
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Shear = -shear,
+                                        Scale = new Vector2(0.5f),
+                                        Current = { BindTarget = Mods },
+                                        ExpansionMode = ExpansionMode.AlwaysContracted,
+                                    },
+                                    overflowModCountDisplay = new ModCountText
+                                    {
+                                        Mods = { BindTarget = Mods },
+                                        StraightEdges = StraightEdges,
+                                    },
+                                }
+                            },
+                        }
                     }
                 },
             });
@@ -275,6 +284,9 @@ namespace typebeat.Game.Screens.Select
         protected override void Update()
         {
             base.Update();
+
+            modDisplayContent.Scale = ReadableScale;
+            unrankedBadge.TextScale = ReadableScale;
 
             if (Mods.Value.Count == 0)
                 return;
@@ -408,6 +420,13 @@ namespace typebeat.Game.Screens.Select
         {
             public LocalisableString TooltipText { get; }
 
+            private readonly OsuSpriteText text;
+
+            public Vector2 TextScale
+            {
+                set => text.Scale = value;
+            }
+
             public UnrankedBadge(Vector2 shear)
             {
                 // Under the selected-mods bar, upright like it (see the bar).
@@ -424,6 +443,18 @@ namespace typebeat.Game.Screens.Select
                 BorderColour = Color4.White;
                 BorderThickness = 2f;
                 TooltipText = ModSelectOverlayStrings.UnrankedExplanation;
+
+                text = new OsuSpriteText
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Shear = -Shear,
+                    Text = ModSelectOverlayStrings.Unranked.ToUpper(),
+                    Margin = new MarginPadding { Horizontal = 15 },
+                    UseFullGlyphHeight = false,
+                    Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold),
+                    Colour = Color4.Black,
+                };
             }
 
             [BackgroundDependencyLoader]
@@ -436,17 +467,7 @@ namespace typebeat.Game.Screens.Select
                         Colour = colours.Orange2,
                         RelativeSizeAxes = Axes.Both,
                     },
-                    new OsuSpriteText
-                    {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Shear = -Shear,
-                        Text = ModSelectOverlayStrings.Unranked.ToUpper(),
-                        Margin = new MarginPadding { Horizontal = 15 },
-                        UseFullGlyphHeight = false,
-                        Font = OsuFont.Torus.With(size: 14f, weight: FontWeight.Bold),
-                        Colour = Color4.Black,
-                    }
+                    text,
                 };
             }
         }

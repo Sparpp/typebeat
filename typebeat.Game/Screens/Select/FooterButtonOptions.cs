@@ -88,6 +88,7 @@ namespace typebeat.Game.Screens.Select
         {
             base.Update();
             popoverTarget.Size = new Vector2(DrawHeight, DrawWidth);
+            popoverTarget.Scale = ReadableScale;
         }
 
         // no list in the moment between an update removing the row and song select choosing another map.
@@ -95,8 +96,10 @@ namespace typebeat.Game.Screens.Select
         {
             ColourProvider = colourProvider,
             SongSelect = songSelect,
-            // Beside the column of buttons at the left edge, not over it.
-            AllowableAnchors = new[] { Anchor.CentreRight, Anchor.TopRight, Anchor.BottomRight },
+            // Beside the column of buttons at the edge of the screen, not over it.
+            AllowableAnchors = Mirrored
+                ? new[] { Anchor.CentreLeft, Anchor.TopLeft, Anchor.BottomLeft }
+                : new[] { Anchor.CentreRight, Anchor.TopRight, Anchor.BottomRight },
         };
 
         private partial class UprightTarget : Drawable, IHasPopover

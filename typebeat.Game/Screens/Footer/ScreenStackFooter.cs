@@ -199,7 +199,10 @@ namespace typebeat.Game.Screens.Footer
 
             // On a screen's way out the buttons leave from where they were.
             if (buttonsScreen?.IsCurrentScreen() == true)
+            {
                 Footer.ButtonsTop = buttonsScreen.FooterButtonsTop;
+                Footer.ButtonsCoveredTo = buttonsScreen.FooterButtonsCoveredTo;
+            }
         }
 
         // The game's one back key receptor goes to whichever footer is shown (the game's footer took it when it was made).

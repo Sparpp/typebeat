@@ -104,6 +104,11 @@ namespace typebeat.Game.Screens.Footer
         /// </summary>
         public float? ButtonsTop { private get; set; }
 
+        /// <summary>
+        /// How far down the screen what may cover the column of buttons reaches (<see cref="OsuScreen.FooterButtonsCoveredTo"/>).
+        /// </summary>
+        public float? ButtonsCoveredTo { private get; set; }
+
         private Bindable<bool> touchActive = null!;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
@@ -175,9 +180,19 @@ namespace typebeat.Game.Screens.Footer
             if ((touchActive.Value || buttonRow.TwoColumns) && ButtonsTop is float panelBottom)
                 top = panelBottom + ScreenFooterButtonRow.SPACING;
 
+            // Where a panel covers the column, it comes in at the other edge of the screen instead. The overlays have their room for a
+            // button at the left edge, and a list opened from a button stays beside it.
+            if (ActiveOverlay != null)
+                buttonRow.WantsRightEdge = false;
+            else if (!buttonRow.AnythingOpen)
+                buttonRow.WantsRightEdge = ButtonsCoveredTo > top;
+
+            buttonRow.X = buttonRow.AtRightEdge ? DrawWidth : 0;
             buttonRow.Y = top - height;
             // Smaller where the rest of the height is too short for all of them, as with a room's five buttons and a large interface.
-            buttonRow.Scale = new Vector2(Math.Clamp((height - OsuGame.SCREEN_EDGE_MARGIN - top) / Math.Max(1, buttonRow.FullLength), 0.5f, 1));
+            float scale = Math.Clamp((height - OsuGame.SCREEN_EDGE_MARGIN - top) / Math.Max(1, buttonRow.FullLength), 0.5f, 1);
+            // Up is out from the edge, as the row is turned.
+            buttonRow.Scale = new Vector2(scale, buttonRow.AtRightEdge ? -scale : scale);
 
             updateButtonsPlacement();
         }
