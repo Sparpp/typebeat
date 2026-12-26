@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -100,12 +101,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var cache = new JapaneseTextCache<string, string>(2);
             int searches = 0;
+            using var overlapped = new ManualResetEventSlim();
             string lookup(string key)
             {
-                Interlocked.Increment(ref searches);
+                // Hold the first search open so the other callers arrive while it runs. A second search ends the wait.
+                if (Interlocked.Increment(ref searches) > 1) overlapped.Set();
+                else overlapped.Wait(500);
                 return key.ToUpperInvariant();
             }
-            Parallel.For(0, 32, _ => Assert.That(cache.GetOrAdd("shared", lookup), Is.EqualTo("SHARED")));
+            // Own threads: the pool may not start a second caller while the first one waits.
+            string[] results = new string[8];
+            var callers = Enumerable.Range(0, results.Length).Select(i => new Thread(() => results[i] = cache.GetOrAdd("shared", lookup))).ToList();
+            callers.ForEach(t => t.Start());
+            callers.ForEach(t => t.Join());
+            Assert.That(results, Is.All.EqualTo("SHARED"));
             Assert.That(searches, Is.EqualTo(1));
         }
 

@@ -538,7 +538,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 decoded.Time = legacy.Time;
                 ReplayEngineFeed.Apply(replayed, decoded);
             }
-            return engine.Lines.SelectMany(l => l.Cells).Zip(replayed.Lines.SelectMany(l => l.Cells)).All(p => p.First.State == p.Second.State && p.First.TypedChar == p.Second.TypedChar && p.First.JudgedDelta == p.Second.JudgedDelta)
+            return engine.Lines.SelectMany(l => l.Cells).Select(c => (c.State, c.TypedChar, c.JudgedDelta))
+                         .SequenceEqual(replayed.Lines.SelectMany(l => l.Cells).Select(c => (c.State, c.TypedChar, c.JudgedDelta)))
                    && engine.Mistypes == replayed.Mistypes && engine.Combo == replayed.Combo;
         }
     }

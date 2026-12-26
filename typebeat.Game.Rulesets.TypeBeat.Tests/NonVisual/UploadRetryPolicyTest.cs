@@ -593,7 +593,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(UploadRetryPolicy.SwitchesToChunked(new APIException("shutting down", null, HttpStatusCode.ServiceUnavailable)), Is.True);
 
                 Assert.That(UploadRetryPolicy.SwitchesToChunked(new APIException("beatmap has no audio", null, HttpStatusCode.UnprocessableEntity)), Is.False);
-                Assert.That(UploadRetryPolicy.SwitchesToChunked(new WebException(@"Request cancelled")), Is.False,
+                Assert.That(UploadRetryPolicy.SwitchesToChunked(new WebException("Request timed out after 600 seconds idle", WebExceptionStatus.Timeout)), Is.False,
                     "an idle-timeout WebException is not retried on the 600s monolith, so it does not switch either; the ceiling surfaces as HttpRequestException there");
                 Assert.That(UploadRetryPolicy.SwitchesToChunked(new OperationCanceledException()), Is.False);
                 Assert.That(UploadRetryPolicy.SwitchesToChunked(null), Is.False);

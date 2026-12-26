@@ -168,6 +168,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             };
             var projected = PolyglotDifficulty.LinesFor(new[] { lineOnly }, polyglot, "german");
             Assert.That(LyricDifficulty.BuildWords(projected, 1, false).Sum(w => w.Cells), Is.EqualTo(6));
+
+            var partial = new LyricLine
+            {
+                RawText = "strasse ab", StartTime = source.StartTime, EndTime = source.EndTime, SingEndTime = source.SingEndTime,
+                Units = new[]
+                {
+                    new TimedUnit { Text = "strasse", Original = "straße", StartTime = 1000, EndTime = 4000 },
+                    new TimedUnit { Text = "ab", StartTime = 4000, EndTime = 6000 },
+                },
+            };
+            projected = PolyglotDifficulty.LinesFor(new[] { partial }, polyglot, "german");
+            Assert.That(LyricDifficulty.BuildWords(projected, 1, false).Sum(w => w.Cells), Is.EqualTo(9), "six original letters, the space and the two letters with no original");
         }
 
         [Test]

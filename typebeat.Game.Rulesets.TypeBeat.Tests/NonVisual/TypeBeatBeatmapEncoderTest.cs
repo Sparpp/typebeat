@@ -54,31 +54,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void EditedTimesSurviveRoundTrip()
         {
-            // Two simple lines; shift and re-word as an editor would, then round-trip.
+            // Two simple lines, on times that are not round; shift and re-word as an editor would, then round-trip.
             var lines = new List<LyricLine>
             {
                 new LyricLine
                 {
                     RawText = "hello world",
-                    StartTime = 1000,
-                    EndTime = 3000,
-                    SingEndTime = 2800,
+                    StartTime = 1003.25,
+                    EndTime = 3007.5,
+                    SingEndTime = 2803.5,
                     // Overlapping-vocals grace: derived from raw overruns at import time, but the
                     // editor model only holds clamped unit times; must persist explicitly.
                     SealGraceMs = 600,
                     Units = new[]
                     {
-                        new TimedUnit { Text = "hello", StartTime = 1000, EndTime = 1900, Source = TimingSource.Explicit },
-                        new TimedUnit { Text = "world", StartTime = 1900, EndTime = 2800, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "hello", StartTime = 1003.25, EndTime = 1907, Source = TimingSource.Explicit },
+                        new TimedUnit { Text = "world", StartTime = 1907, EndTime = 2803.5, Source = TimingSource.Explicit },
                     },
                 },
                 new LyricLine
                 {
                     RawText = "yeaaaaaaaah",
-                    StartTime = 3000,
-                    EndTime = 6000,
-                    SingEndTime = 5500,
-                    Units = new[] { new TimedUnit { Text = "yeaaaaaaaah", StartTime = 3000, EndTime = 5500, Source = TimingSource.Explicit } },
+                    StartTime = 3007.5,
+                    EndTime = 6011.75,
+                    SingEndTime = 5509.25,
+                    Units = new[] { new TimedUnit { Text = "yeaaaaaaaah", StartTime = 3007.5, EndTime = 5509.25, Source = TimingSource.Explicit } },
                 },
             };
 

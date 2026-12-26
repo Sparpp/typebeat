@@ -176,6 +176,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(actual.Select(l => (l.StartTime, l.EndTime, l.SingEndTime)),
                 Is.EqualTo(expected.Select(l => (l.StartTime, l.EndTime, l.SingEndTime))));
+            Assert.That(actual.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime)),
+                Is.EqualTo(expected.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime))));
         }
     }
 }

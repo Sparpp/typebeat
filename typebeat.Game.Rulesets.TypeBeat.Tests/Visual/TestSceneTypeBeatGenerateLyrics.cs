@@ -84,6 +84,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 EditorBeatmap.Metadata.Title = EditorBeatmap.Metadata.TitleUnicode = string.Empty;
             });
             AddUntilStep("ready for Japanese", () => button().Enabled.Value);
+            // The first use reads the whole bundled dictionary, which takes longer than an until step allows on a busy machine.
+            AddStep("load the Japanese dictionary", () => JapaneseLyricGenerator.Generate("a"));
             AddStep("click Generate lyrics", () => button().Action?.Invoke());
             AddUntilStep("Japanese originals generated", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.Original == "こんにちは 世界");
             AddUntilStep("disabled once originals are present", () => !button().Enabled.Value);

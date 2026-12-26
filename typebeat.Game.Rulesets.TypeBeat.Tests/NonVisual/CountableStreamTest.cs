@@ -61,6 +61,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(stream.PlayheadPosition(targets[0]), Is.EqualTo(1), "a target exactly on the time is reached");
                 Assert.That(stream.PlayheadPosition(targets[^1]), Is.EqualTo(targets.Length));
                 Assert.That(stream.PlayheadPosition(double.PositiveInfinity), Is.EqualTo(targets.Length));
+
+                foreach (double target in targets)
+                    Assert.That(stream.PlayheadPosition(target), Is.EqualTo(targets.Count(t => t <= target)), $"at {target}");
             });
         }
 

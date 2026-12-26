@@ -87,6 +87,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(engine.Lines[0].Cells[2].State, Is.EqualTo(CellState.Abandoned));
                 Assert.That(engine.Mistypes, Is.Zero);
             });
+
+            var skipping = create();
+            ReplayEngineFeed.RebuildTo(skipping, frames.Take(2).Append(new TypeBeatReplayFrame(1100, 'a')).Append(new TypeBeatReplayFrame(1200, ' ')).ToArray(), 1300);
+            Assert.That(skipping.CaretIndex, Is.EqualTo(era3 ? 2 : 1), "the word, or one character in the older era");
         }
 
         [Test]
