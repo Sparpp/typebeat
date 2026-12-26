@@ -115,8 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The intro is what the menu goes back to when the game closes. The words of the menu stay where they are, while the logo of the classic menu goes to
-        /// the middle.
+        /// The intro is what the menu goes back to when the game closes. The logo of the menu is gone by then, while that of the classic menu goes to the middle.
         /// </summary>
         [TestCase(false)]
         [TestCase(true)]
@@ -135,9 +134,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddUntilStep("logo in the middle", () => logo!.Y == 0.5f && logo.LogoElements.Alpha == 1);
             else
             {
-                AddUntilStep("closing", () => game.Alpha < 0.9f);
-                AddAssert("logo still there", () => logo!.Y == menu_y && logo.Alpha == 1);
-                AddAssert("and still the words", () => logo!.Wordmark && logo.LogoElements.Alpha == 0);
+                AddUntilStep("logo gone", () => logo!.Alpha == 0);
+                AddUntilStep("closing", () => game.Alpha < 0.5f);
+                AddAssert("logo not back", () => logo!.Y == menu_y && logo.Alpha == 0);
             }
 
             restoreGame();
@@ -161,6 +160,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 logo.Wordmark = wordmark;
                 logo.Y = logoY;
                 logo.FadeIn();
+            }
+
+            protected override void LogoExiting(OsuLogo logo)
+            {
+                base.LogoExiting(logo);
+
+                if (wordmark)
+                    logo.FadeOut(100);
             }
         }
 

@@ -38,7 +38,17 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How far the tile comes up as it appears.
         /// </summary>
-        private const float rise = 40;
+        public const float RISE = 40;
+
+        /// <summary>
+        /// How long the tile takes to come up into the row.
+        /// </summary>
+        public const double RISE_DURATION = 600;
+
+        /// <summary>
+        /// How long the tile takes to go back down, fading out.
+        /// </summary>
+        public const double SINK_DURATION = 200;
 
         private const float corner_radius = 5;
 
@@ -152,10 +162,10 @@ namespace typebeat.Game.Screens.Menu
             ClearTransforms();
 
             if (Alpha == 0)
-                Position = new Vector2(RowX, rise);
+                Position = new Vector2(RowX, RISE);
 
             this.Delay(delay)
-                .MoveTo(new Vector2(RowX, 0), 600, Easing.OutQuint)
+                .MoveTo(new Vector2(RowX, 0), RISE_DURATION, Easing.OutQuint)
                 .FadeIn(250, Easing.OutQuint);
         }
 
@@ -171,8 +181,8 @@ namespace typebeat.Game.Screens.Menu
 
             ClearTransforms();
 
-            this.MoveTo(new Vector2(RowX, rise), 200, Easing.InQuad)
-                .FadeOut(200, Easing.InQuad);
+            this.MoveTo(new Vector2(RowX, RISE), SINK_DURATION, Easing.InQuad)
+                .FadeOut(SINK_DURATION, Easing.InQuad);
         }
 
         public void StopSamplePlayback() => sampleChannel?.Stop();

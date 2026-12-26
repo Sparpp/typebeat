@@ -411,8 +411,6 @@ namespace typebeat.Game.Screens.Menu
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
         {
-            bool wordmark = logo.Wordmark;
-
             base.LogoArriving(logo, resuming);
 
             logo.Colour = Color4.White;
@@ -434,19 +432,8 @@ namespace typebeat.Game.Screens.Menu
                 logo.ScaleTo(Vector2.One);
                 logo.Hide();
             }
-            else if (!classicMenu.Value)
-            {
-                // The logo of the menu stays as it is, to go dark with everything else. Any other fades away where it is.
-                if (wordmark)
-                {
-                    logo.Interactive = false;
-                    logo.Visualiser = false;
-                    logo.Wordmark = true;
-                    logo.FinishTransitions();
-                    logo.FadeIn();
-                }
-            }
-            else
+            // The logo of the other menu has left with its buttons.
+            else if (classicMenu.Value)
             {
                 const int quick_appear = 350;
                 int initialMovementTime = logo.Alpha > 0.2f ? quick_appear : 0;

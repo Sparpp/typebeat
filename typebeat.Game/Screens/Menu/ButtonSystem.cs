@@ -84,6 +84,11 @@ namespace typebeat.Game.Screens.Menu
             logoArrival = 0;
             this.TransformTo(nameof(logoArrival), 1f, hidden ? 0 : returning ? 200 : 800, returning ? Easing.OutQuint : Easing.OutExpo);
 
+            // Coming from the intro, it comes down into its place as the buttons come up into theirs.
+            ClearTransforms(targetMember: nameof(logoLift));
+            logoLift = hidden && !returning ? MainMenuTile.RISE : 0;
+            this.TransformTo(nameof(logoLift), 0f, MainMenuTile.RISE_DURATION, Easing.OutQuint);
+
             PlaceLogo();
         }
 
@@ -107,12 +112,17 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private float logoArrival { get; set; } = 1;
 
+        /// <summary>
+        /// How far the logo is above its place.
+        /// </summary>
+        private float logoLift { get; set; }
+
         public override void PlaceLogo()
         {
             if (Logo?.Parent == null)
                 return;
 
-            Vector2 position = Vector2.Lerp(logoStartPosition, logoPosition, logoArrival);
+            Vector2 position = Vector2.Lerp(logoStartPosition, logoPosition, logoArrival) - new Vector2(0, logoLift * contentScale);
             Logo.Position = Vector2.Divide(Logo.Parent.ToLocalSpace(logoSpace.ToScreenSpace(position)), Logo.Parent.ChildSize);
 
             // On the way to another screen it shrinks.
@@ -250,6 +260,10 @@ namespace typebeat.Game.Screens.Menu
 
                     if (lastState == ButtonSystemState.TopLevel)
                         sampleLogoSwoosh?.Play();
+
+                    // The menu fades it out with this.
+                    if (State == ButtonSystemState.Exit)
+                        this.TransformTo(nameof(logoLift), MainMenuTile.RISE, MainMenuTile.SINK_DURATION, Easing.InQuad);
                     break;
 
                 case ButtonSystemState.TopLevel:

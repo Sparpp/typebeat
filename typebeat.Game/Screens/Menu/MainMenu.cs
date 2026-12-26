@@ -48,6 +48,8 @@ namespace typebeat.Game.Screens.Menu
 
         public const float FADE_OUT_DURATION = 400;
 
+        private const double buttons_fade_in_duration = 500;
+
         public override bool HideOverlaysOnEnter => Buttons == null || Buttons.State == ButtonSystemState.Initial;
 
         public override bool AllowUserExit => false;
@@ -242,7 +244,7 @@ namespace typebeat.Game.Screens.Menu
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
-            Buttons.FadeInFromZero(500);
+            Buttons.FadeInFromZero(buttons_fade_in_duration);
 
             if (e.Last is IntroScreen && musicController.TrackLoaded)
             {
@@ -270,7 +272,11 @@ namespace typebeat.Game.Screens.Menu
             Buttons.SetOsuLogo(logo);
 
             logo.FadeColour(Color4.White, 100, Easing.OutQuint);
-            logo.FadeIn(100, Easing.OutQuint);
+
+            if (resuming || classicMenu.Value)
+                logo.FadeIn(100, Easing.OutQuint);
+            else
+                logo.FadeIn(buttons_fade_in_duration);
 
             logoProxy = logo.ProxyToContainer(logoTarget);
 
@@ -316,6 +322,10 @@ namespace typebeat.Game.Screens.Menu
         protected override void LogoExiting(OsuLogo logo)
         {
             base.LogoExiting(logo);
+
+            // The classic menu leaves it to the intro, which has it in the middle at the end.
+            if (!classicMenu.Value)
+                logo.FadeOut(MainMenuTile.SINK_DURATION, Easing.InQuad);
 
             logoProxy?.Dispose();
             logoProxy = null;

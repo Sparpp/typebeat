@@ -108,8 +108,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestTheLogoComesUpInItsPlace()
+        public void TestTheLogoComesAndGoesWithTheButtons()
         {
+            float place = 0;
+
+            AddUntilStep("logo in place", () => logo.Scale.X < 1 && !buttons.Transforms.Any());
+            AddStep("note the place", () => place = logo.Y);
+
             AddStep("arrive with the logo away", () =>
             {
                 buttons.SetOsuLogo(null);
@@ -123,10 +128,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 buttons.SetOsuLogo(logo);
 
-                Assert.That(logo.Y, Is.LessThan(0.2f));
+                Assert.That(logo.Y, Is.EqualTo(place - MainMenuTile.RISE / 768).Within(0.0001f));
                 Assert.That(logo.Scale.X, Is.LessThan(1));
                 Assert.That(logo.LogoElements.Alpha, Is.Zero);
             });
+            AddUntilStep("down in its place", () => logo.Y, () => Is.EqualTo(place).Within(0.0001f));
+            AddStep("close the game", () => buttons.State = ButtonSystemState.Exit);
+            AddUntilStep("up again", () => logo.Y, () => Is.EqualTo(place - MainMenuTile.RISE / 768).Within(0.0001f));
         }
 
         [Test]
