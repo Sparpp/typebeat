@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
@@ -49,6 +51,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// <c>Ruleset.AllMods</c> rather than against a list written out by hand.
         /// </summary>
         public override string Acronym => "DX";
+
+        public override IconUsage? Icon => OsuIcon.ModDyslexia;
 
         public override LocalisableString Description => "Type the letters of a word in any order";
 

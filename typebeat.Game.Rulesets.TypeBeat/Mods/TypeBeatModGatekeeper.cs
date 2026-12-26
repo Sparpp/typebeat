@@ -1,7 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
@@ -43,6 +45,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public override string Name => "Gatekeeper";
 
         public override string Acronym => "GK";
+
+        public override IconUsage? Icon => OsuIcon.ModGatekeeper;
 
         // CONVERSION, not DifficultyIncrease (backlog 144). It changes the INPUT MODEL rather than
         // tightening anything: a wrong key is rejected instead of typed through, so the caret waits

@@ -6,8 +6,10 @@
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -57,6 +59,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public override string Name => "Polyglot";
 
         public override string Acronym => "PG";
+
+        public override IconUsage? Icon => OsuIcon.ModPolyglot;
 
         public override LocalisableString Description => "Type the lyrics under their original language";
 

@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -50,6 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public override string Name => "Recite";
 
         public override string Acronym => "RE";
+
+        public override IconUsage? Icon => OsuIcon.ModRecite;
 
         public override LocalisableString Description => "The words are hidden until you type them";
 

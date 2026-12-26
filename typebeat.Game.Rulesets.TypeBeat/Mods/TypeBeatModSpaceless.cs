@@ -3,8 +3,10 @@
 
 using System;
 using System.Linq;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 
@@ -50,6 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// <c>TypeBeatModSpacelessTest</c> pins against <c>Ruleset.AllMods</c>.
         /// </summary>
         public override string Acronym => "SL";
+
+        public override IconUsage? Icon => OsuIcon.ModSpaceless;
 
         public override LocalisableString Description => "You don't have to press space between words";
 

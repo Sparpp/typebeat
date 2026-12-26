@@ -62,14 +62,22 @@ namespace typebeat.Game.Graphics
         public static IconUsage ModClassic => get(OsuIconMapping.ModClassic);
         public static IconUsage ModDaycore => get(OsuIconMapping.ModDaycore);
         public static IconUsage ModDoubleTime => get(OsuIconMapping.ModDoubleTime);
+        public static IconUsage ModDyslexia => get(OsuIconMapping.ModDyslexia);
         public static IconUsage ModEasy => get(OsuIconMapping.ModEasy);
         public static IconUsage ModFlashlight => get(OsuIconMapping.ModFlashlight);
+        public static IconUsage ModFletcher => get(OsuIconMapping.ModFletcher);
+        public static IconUsage ModGatekeeper => get(OsuIconMapping.ModGatekeeper);
         public static IconUsage ModHalfTime => get(OsuIconMapping.ModHalfTime);
         public static IconUsage ModHardRock => get(OsuIconMapping.ModHardRock);
+        public static IconUsage ModLiterate => get(OsuIconMapping.ModLiterate);
         public static IconUsage ModMuted => get(OsuIconMapping.ModMuted);
         public static IconUsage ModNightcore => get(OsuIconMapping.ModNightcore);
         public static IconUsage ModNoFail => get(OsuIconMapping.ModNoFail);
+        public static IconUsage ModPolyglot => get(OsuIconMapping.ModPolyglot);
+        public static IconUsage ModRecite => get(OsuIconMapping.ModRecite);
         public static IconUsage ModRelax => get(OsuIconMapping.ModRelax);
+        public static IconUsage ModShorthand => get(OsuIconMapping.ModShorthand);
+        public static IconUsage ModSpaceless => get(OsuIconMapping.ModSpaceless);
         public static IconUsage ModSuddenDeath => get(OsuIconMapping.ModSuddenDeath);
         public static IconUsage ModWindDown => get(OsuIconMapping.ModWindDown);
         public static IconUsage ModWindUp => get(OsuIconMapping.ModWindUp);
@@ -176,17 +184,29 @@ namespace typebeat.Game.Graphics
             [Description(@"Mods/mod-double-time")]
             ModDoubleTime,
 
+            [Description(@"Mods/mod-dyslexia")]
+            ModDyslexia,
+
             [Description(@"Mods/mod-easy")]
             ModEasy,
 
             [Description(@"Mods/mod-flashlight")]
             ModFlashlight,
 
+            [Description(@"Mods/mod-fletcher")]
+            ModFletcher,
+
+            [Description(@"Mods/mod-gatekeeper")]
+            ModGatekeeper,
+
             [Description(@"Mods/mod-half-time")]
             ModHalfTime,
 
             [Description(@"Mods/mod-hard-rock")]
             ModHardRock,
+
+            [Description(@"Mods/mod-literate")]
+            ModLiterate,
 
             [Description(@"Mods/mod-muted")]
             ModMuted,
@@ -197,8 +217,20 @@ namespace typebeat.Game.Graphics
             [Description(@"Mods/mod-no-fail")]
             ModNoFail,
 
+            [Description(@"Mods/mod-polyglot")]
+            ModPolyglot,
+
+            [Description(@"Mods/mod-recite")]
+            ModRecite,
+
             [Description(@"Mods/mod-relax")]
             ModRelax,
+
+            [Description(@"Mods/mod-shorthand")]
+            ModShorthand,
+
+            [Description(@"Mods/mod-spaceless")]
+            ModSpaceless,
 
             [Description(@"Mods/mod-sudden-death")]
             ModSuddenDeath,
