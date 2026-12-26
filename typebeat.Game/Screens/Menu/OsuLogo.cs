@@ -126,6 +126,16 @@ namespace typebeat.Game.Screens.Menu
             set => visualizer.FadeTo(value ? visualizer_default_alpha : 0, transition_length, Easing.OutQuint);
         }
 
+        /// <summary>
+        /// Has the last changes to <see cref="Wordmark"/> and <see cref="Visualiser"/> show at once, instead of fading over.
+        /// </summary>
+        public void FinishTransitions()
+        {
+            LogoElements.FinishTransforms();
+            wordmarkSprite.FinishTransforms();
+            visualizer.FinishTransforms();
+        }
+
         private const float visualizer_default_alpha = 0.5f;
 
         private readonly Box flashLayer;

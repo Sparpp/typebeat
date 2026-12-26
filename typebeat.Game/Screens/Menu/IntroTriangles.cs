@@ -15,6 +15,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Timing;
 using osu.Framework.Utils;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
@@ -83,6 +84,8 @@ namespace typebeat.Game.Screens.Menu
 
             private IntroKeyboard keyboard;
 
+            private bool classicMenu;
+
             private readonly IntroKeyLights keyLights = new IntroKeyLights(MENU_LOAD_TIME - keyboard_rest, RNG.Next);
 
             public Action LoadMenu;
@@ -97,8 +100,10 @@ namespace typebeat.Game.Screens.Menu
             private OsuGameBase game { get; set; }
 
             [BackgroundDependencyLoader]
-            private void load()
+            private void load(OsuConfigManager config)
             {
+                classicMenu = config.Get<bool>(OsuSetting.ClassicMainMenu);
+
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
@@ -193,7 +198,9 @@ namespace typebeat.Game.Screens.Menu
                         {
                             keyboard.Expire();
 
-                            logo.FadeIn();
+                            // The classic menu starts with the logo in the middle. The other one brings it up itself, in its place.
+                            if (classicMenu)
+                                logo.FadeIn();
 
                             showBackgroundAction();
 

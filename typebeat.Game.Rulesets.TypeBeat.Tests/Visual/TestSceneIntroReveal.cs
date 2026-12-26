@@ -9,6 +9,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Testing;
+using typebeat.Game.Configuration;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Menu;
@@ -18,13 +19,16 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up as lines come in, until the logo comes up, under the white flash and
-    /// never on its own for a frame before it.
+    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up as lines come in, until the menu comes up under the white flash. For the
+    /// classic menu the logo comes up with it, never on its own for a frame before the flash.
     /// </summary>
     public partial class TestSceneIntroReveal : OsuTestScene
     {
         [Resolved]
         private OsuGameBase game { get; set; } = null!;
+
+        [Resolved]
+        private OsuConfigManager config { get; set; } = null!;
 
         private OsuLogo? logo;
         private OsuScreenStack? stack;
@@ -74,18 +78,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return;
             }
 
-            flashOverLogo.Add(game.ChildrenOfType<Box>()
-                                  .Where(b => b.GetType().Name == "GameWideFlash" && b.IsLoaded && b.IsAlive)
-                                  .Select(b => b.Alpha)
-                                  .DefaultIfEmpty(0)
-                                  .Max());
+            flashOverLogo.Add(flash());
+        }
+
+        private float flash() => game.ChildrenOfType<Box>()
+                                     .Where(b => b.GetType().Name == "GameWideFlash" && b.IsLoaded && b.IsAlive)
+                                     .Select(b => b.Alpha)
+                                     .DefaultIfEmpty(0)
+                                     .Max();
+
+        [Test]
+        public void TestLogoIsLeftToTheMenu()
+        {
+            runIntro(false);
+
+            AddUntilStep("the flash goes off", () => flash() > 0);
+            AddAssert("no logo in the middle", () => flashOverLogo, () => Is.Empty);
+
+            restoreGame();
         }
 
         [Test]
         public void TestLogoNeverShowsBeforeTheFlash()
         {
-            AddStep("run the intro", () =>
+            runIntro(true);
+
+            AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
+            AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
+            AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
+            AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
+            AddAssert("and lines coming in all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
+            AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
+
+            restoreGame();
+        }
+
+        private void runIntro(bool classicMenu)
+        {
+            AddStep($"run the intro{(classicMenu ? " to the classic menu" : string.Empty)}", () =>
             {
+                config.SetValue(OsuSetting.ClassicMainMenu, classicMenu);
+
                 flashOverLogo.Clear();
                 keysLit.Clear();
 
@@ -115,17 +148,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                 stack.Push(new IntroTriangles());
             });
+        }
 
-            AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
-            AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
-            AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
-            AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
-            AddAssert("and lines coming in all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
-            AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
-
+        private void restoreGame()
+        {
             AddStep("restore the game", () =>
             {
                 logo = null;
+                config.SetValue(OsuSetting.ClassicMainMenu, false);
                 game.FadeIn();
                 Beatmap.Disabled = false;
             });

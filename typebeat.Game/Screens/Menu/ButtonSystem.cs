@@ -60,24 +60,31 @@ namespace typebeat.Game.Screens.Menu
             logo.Wordmark = true;
             logo.ClearTransforms(targetMember: nameof(Position));
 
-            if (State == ButtonSystemState.EnteringMode)
+            bool returning = State == ButtonSystemState.EnteringMode;
+            bool hidden = logo.Alpha == 0;
+
+            // It comes up as the words, and in its place, rather than changing into them on its way there.
+            if (returning || hidden)
+                logo.FinishTransitions();
+
+            if (returning)
             {
                 // Coming back from another screen, which had the logo in a place of its own.
                 logo.Position = logoPosition;
                 logo.ScaleTo(logo_scale * contentScale, 200, Easing.OutQuint);
             }
             else
-                placeLogo();
+                placeLogo(hidden ? 0 : 800);
         }
 
         private float contentScale => Math.Clamp(DrawHeight / full_height, 0.1f, 1);
 
         private Vector2 logoPosition => new Vector2(0.5f, logo_y * contentScale / Math.Max(1, DrawHeight));
 
-        private void placeLogo()
+        private void placeLogo(double duration = 800)
         {
-            Logo?.MoveTo(logoPosition, 800, Easing.OutExpo);
-            Logo?.ScaleTo(logo_scale * contentScale, 800, Easing.OutExpo);
+            Logo?.MoveTo(logoPosition, duration, Easing.OutExpo);
+            Logo?.ScaleTo(logo_scale * contentScale, duration, Easing.OutExpo);
         }
 
         private readonly MainMenuTileRow row;

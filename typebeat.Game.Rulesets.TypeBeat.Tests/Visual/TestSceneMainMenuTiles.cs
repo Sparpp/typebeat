@@ -108,6 +108,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTheLogoComesUpInItsPlace()
+        {
+            AddStep("arrive with the logo away", () =>
+            {
+                buttons.SetOsuLogo(null);
+
+                logo.FinishTransforms();
+                logo.Hide();
+                logo.Position = new Vector2(0.5f);
+                logo.Scale = Vector2.One;
+                logo.Wordmark = false;
+                logo.FinishTransitions();
+
+                buttons.SetOsuLogo(logo);
+
+                Assert.That(logo.Y, Is.LessThan(0.2f));
+                Assert.That(logo.Scale.X, Is.LessThan(1));
+                Assert.That(logo.LogoElements.Alpha, Is.Zero);
+            });
+        }
+
+        [Test]
         public void TestThroughTheRowsAndBack()
         {
             AddStep("bring out the buttons", () => buttons.State = ButtonSystemState.TopLevel);
