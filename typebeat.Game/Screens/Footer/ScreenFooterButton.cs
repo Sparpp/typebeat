@@ -107,6 +107,17 @@ namespace typebeat.Game.Screens.Footer
         /// </summary>
         public float ShownDepth { get; set; } = ScreenFooterButtonRow.UP_DEPTH;
 
+        /// <summary>
+        /// Whether the button is drawn mirrored, as it is at the right edge of the screen: the row it is in sets this (see
+        /// <see cref="ScreenFooterButtonRow.AtRightEdge"/>). What has to be readable is mirrored back by <see cref="ReadableScale"/>.
+        /// </summary>
+        public bool Mirrored { get; set; }
+
+        /// <summary>
+        /// The scale that keeps what is upright on the button the right way round, whichever edge the button is at.
+        /// </summary>
+        protected Vector2 ReadableScale => new Vector2(Mirrored ? -1 : 1, 1);
+
         private readonly bool straightEdges;
 
         /// <summary>
@@ -285,6 +296,7 @@ namespace typebeat.Game.Screens.Footer
 
             sideways.Size = new Vector2(uprightContent.DrawHeight, uprightContent.DrawWidth);
             sidewaysContent.X = -ShownDepth / 2;
+            sidewaysContent.Scale = ReadableScale;
             // Only the icon fits in what is out while the button sits low; the text comes in as it pops out.
             TextContainer.Alpha = Math.Clamp((ShownDepth - ScreenFooterButtonRow.LOW_DEPTH) / (ScreenFooterButtonRow.UP_DEPTH - ScreenFooterButtonRow.LOW_DEPTH), 0, 1);
         }

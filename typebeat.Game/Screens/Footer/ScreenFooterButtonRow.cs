@@ -17,6 +17,9 @@ namespace typebeat.Game.Screens.Footer
     /// tops facing out of it (the first button at the top; the buttons keep their icon and text upright themselves). They sit in,
     /// with only their tops in view, and pop out while the mouse is near them, or stay out on a touch screen (<see cref="StayOut"/>).
     /// The row's origin, its bottom left before the turn, is the top of the column.
+    ///
+    /// The column can also stand at the right edge, as a mirror image of itself with the icons and text still readable
+    /// (<see cref="WantsRightEdge"/>).
     /// </summary>
     public partial class ScreenFooterButtonRow : CompositeDrawable
     {
@@ -54,6 +57,27 @@ namespace typebeat.Game.Screens.Footer
         private InputManager inputManager = null!;
 
         private bool up;
+
+        /// <summary>
+        /// How far past the edge the buttons go before they change sides, so their shadow is out of sight as well.
+        /// </summary>
+        private const float past_edge = 8;
+
+        /// <summary>
+        /// Whether the column belongs at the right edge of the screen rather than the left. It leaves at the one before it comes in at
+        /// the other (see <see cref="AtRightEdge"/>).
+        /// </summary>
+        public bool WantsRightEdge { private get; set; }
+
+        /// <summary>
+        /// The edge the column is at for now: the footer places and mirrors the row by it.
+        /// </summary>
+        public bool AtRightEdge { get; private set; }
+
+        /// <summary>
+        /// Whether something one of the buttons opened is open.
+        /// </summary>
+        public bool AnythingOpen => visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible);
 
         public ScreenFooterButtonRow()
         {
@@ -173,20 +197,30 @@ namespace typebeat.Game.Screens.Footer
             nearArea.Size = visibleFlow.Count == 0 ? Vector2.Zero : new Vector2(ButtonsWidth + near_distance * 2, up_height + near_distance);
 
             // The button of an open overlay is what closes it, on the bar with the overlay's other controls.
-            if (StayOut || visibleFlow.Any(b => b.OverlayState.Value == Visibility.Visible))
+            if (StayOut || AnythingOpen)
                 up = true;
             // Not while something is being dragged past.
             else if (!inputManager.CurrentState.Mouse.Buttons.HasAnyButtonPressed)
                 up = nearArea.IsHovered || visibleFlow.Any(b => b.IsHovered);
 
-            buttons.Y = (float)Interpolation.DampContinuously(buttons.Y, ScreenFooterButton.HEIGHT - (up ? up_height : low_height), pop_half_time, Math.Abs(Time.Elapsed));
+            bool leaving = AtRightEdge != WantsRightEdge;
 
-            float shown = ScreenFooterButton.HEIGHT - buttons.Y;
+            if (leaving)
+                up = false;
 
-            foreach (var button in visibleFlow)
+            float target = leaving ? ScreenFooterButton.HEIGHT + past_edge : ScreenFooterButton.HEIGHT - (up ? up_height : low_height);
+            buttons.Y = (float)Interpolation.DampContinuously(buttons.Y, target, pop_half_time, Math.Abs(Time.Elapsed));
+
+            if (leaving && buttons.Y > target - 1)
+                AtRightEdge = WantsRightEdge;
+
+            float shown = Math.Max(0, ScreenFooterButton.HEIGHT - buttons.Y);
+
+            foreach (var button in visibleFlow.Concat(hiddenContainer))
+            {
                 button.ShownDepth = shown;
-            foreach (var button in hiddenContainer)
-                button.ShownDepth = shown;
+                button.Mirrored = AtRightEdge;
+            }
         }
 
         /// <summary>

@@ -88,8 +88,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private void moveMouseTo(string description, Func<Vector2> position) => AddStep($"move the mouse {description}", () =>
             InputManager.MoveMouseTo(screen.ToScreenSpace(position())));
 
-        private void enterSongSelect()
+        /// <param name="dropdownOpen">Whether the tags and the typing pace are dropped down, which sends the buttons to the right edge.</param>
+        private void enterSongSelect(bool dropdownOpen = false)
         {
+            AddStep($"{(dropdownOpen ? "open" : "close")} the details", () => Game.LocalConfig.SetValue(OsuSetting.SongSelectMetadataExpanded, dropdownOpen));
             PushAndConfirm(() => new SoloSongSelect());
 
             moveMouseTo("to the middle of the screen", () => screen.DrawSize / 2);
@@ -200,6 +202,60 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("leave song select", () => Game.ScreenStack.CurrentScreen.Exit());
             AddUntilStep("in front on a screen that did not ask", footerInFront);
+        }
+
+        /// <summary>
+        /// The dropdown with the typing pace covers the column, which then stands at the right edge at the same height.
+        /// </summary>
+        [Test]
+        public void TestTheColumnMovesToTheRightEdgeWhileTheDropdownCoversIt()
+        {
+            AddStep("a map", () =>
+            {
+                var ruleset = Game.Realm.Run(r => r.Find<RulesetInfo>(new TypeBeatRuleset().RulesetInfo.ShortName)!.Detach());
+                var working = Game.BeatmapManager.CreateNew(ruleset, API.LocalUser.Value);
+                working.BeatmapInfo.Metadata.Tags = string.Join(' ', Enumerable.Range(0, 60).Select(i => $"averylongtag{i}"));
+                Game.BeatmapManager.Save(working.BeatmapInfo, working.Beatmap);
+            });
+
+            enterSongSelect();
+
+            float[] tops = [];
+            AddUntilStep("in at the left edge", () => allButtons.All(b => widthInView(b) is > 20 and < 45));
+            AddStep("select a mod", () =>
+            {
+                tops = allButtons.Select(top).ToArray();
+                Game.SelectedMods.Value = new Mod[] { new TypeBeatModHardRock() };
+            });
+
+            AddStep("open the dropdown", () => Game.LocalConfig.SetValue(OsuSetting.SongSelectMetadataExpanded, true));
+            AddUntilStep("they go out at the left", () => allButtons.All(b => widthInView(b) < 1));
+            AddUntilStep("and come in at the right", () => allButtons.All(b => widthFromRight(b) is > 20 and < 45));
+            AddAssert("at the same height", () => allButtons.Select(top).Zip(tops).All(t => Math.Abs(t.First - t.Second) < 0.5f));
+            AddUntilStep("icons and text can be read", () => allButtons.All(b => b.ChildrenOfType<SpriteIcon>().All(upright) && b.ChildrenOfType<SpriteText>().All(upright)));
+            AddUntilStep("the mods are left of their button", () =>
+                corners(modsButton.ChildrenOfType<ModDisplay>().Single()).Max(c => c.X) < corners(modsButton).Min(c => c.X));
+
+            moveMouseTo("near them", () => new Vector2(screen.DrawWidth - 100, (top(modsButton) + bottom(modsButton)) / 2));
+            AddUntilStep("they come out", () => allButtons.All(b => widthFromRight(b) > 60));
+
+            AddUntilStep("options can be used", () => optionsButton.Enabled.Value);
+            AddStep("open the options", () => optionsButton.TriggerClick());
+            AddUntilStep("the list is left of the button, on the screen", () => Game.ChildrenOfType<FooterButtonOptions.Popover>().SingleOrDefault() is { State.Value: Visibility.Visible } l
+                                                                               && corners(l.ChildrenOfType<OsuScrollContainer>().Single()).Max(c => c.X) < corners(optionsButton).Min(c => c.X)
+                                                                               && corners(l.ChildrenOfType<OsuScrollContainer>().Single()).Min(c => c.X) > 0);
+            AddStep("close it", () => optionsButton.TriggerClick());
+            moveMouseTo("away", () => screen.DrawSize / 2);
+
+            AddStep("open the mods", () => modsButton.TriggerClick());
+            AddUntilStep("mods is out at the left edge, where the overlay has room for it", () => widthInView(modsButton) is > 60 and < 80);
+            AddStep("close them", () => modOverlay.Hide());
+            AddUntilStep("back at the right", () => allButtons.All(b => widthFromRight(b) is > 20 and < 45));
+
+            AddStep("close the dropdown", () => Game.LocalConfig.SetValue(OsuSetting.SongSelectMetadataExpanded, false));
+            AddUntilStep("back at the left", () => allButtons.All(b => widthInView(b) is > 20 and < 45));
+
+            float widthFromRight(Drawable button) => screen.DrawWidth - corners(button).Min(c => c.X);
         }
 
         /// <summary>

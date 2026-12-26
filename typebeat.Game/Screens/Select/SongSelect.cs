@@ -201,6 +201,11 @@ namespace typebeat.Game.Screens.Select
             ? leftWing.ScreenSpaceDrawQuad.BottomLeft
             : leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
 
+        // The dropdown with the tags and the typing pace, while it is open.
+        public override float? FooterButtonsCoveredTo => detailsArea.DropdownOpen && detailsArea.State.Value == Visibility.Visible
+            ? ToLocalSpace(leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y
+            : null;
+
         /// <summary>
         /// How many buttons are below each other where they stand in two columns (<see cref="ScreenFooterButton.Column"/>), 0 where they do not.
         /// </summary>

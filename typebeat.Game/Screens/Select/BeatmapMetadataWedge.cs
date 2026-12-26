@@ -46,6 +46,11 @@ namespace typebeat.Game.Screens.Select
         private readonly BindableBool expanded = new BindableBool();
 
         /// <summary>
+        /// Whether the tags and the typing pace are dropped down, or on their way.
+        /// </summary>
+        public bool Expanded => expanded.Value;
+
+        /// <summary>
         /// How far the dropdown is open, from 0 to 1.
         /// </summary>
         private float openProgress { get; set; }

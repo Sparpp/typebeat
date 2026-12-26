@@ -31,6 +31,11 @@ namespace typebeat.Game.Screens.Select
             set => scroll.LeavesScrolling = value;
         }
 
+        /// <summary>
+        /// Whether the tags and the typing pace are dropped down, or on their way.
+        /// </summary>
+        public bool DropdownOpen => metadataWedge.Expanded;
+
         private DetailsScrollContainer scroll = null!;
 
         public BeatmapDetailsArea()

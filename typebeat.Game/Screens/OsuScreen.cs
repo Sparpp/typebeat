@@ -56,6 +56,12 @@ namespace typebeat.Game.Screens
         /// </summary>
         public virtual float? FooterButtonsTop => null;
 
+        /// <summary>
+        /// How far down this screen something at its left edge reaches that the footer's column of buttons has to make way for, or null
+        /// for nothing. Where that covers the column, the buttons are at the right edge of the screen instead, at the same height.
+        /// </summary>
+        public virtual float? FooterButtonsCoveredTo => null;
+
         public virtual bool AllowExternalScreenChange => false;
 
         public virtual bool HideOverlaysOnEnter => false;
