@@ -41,7 +41,7 @@ namespace typebeat.Game.Screens.Menu
 
                 var decouplingClock = new DecouplingFramedClock(null);
 
-                LoadComponentAsync(intro = new TrianglesIntroSequence(logo)
+                LoadComponentAsync(intro = new TrianglesIntroSequence(logo, () => FadeInBackground())
                 {
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
@@ -77,6 +77,7 @@ namespace typebeat.Game.Screens.Menu
         private partial class TrianglesIntroSequence : CompositeDrawable
         {
             private readonly OsuLogo logo;
+            private readonly Action showBackgroundAction;
             private OsuSpriteText welcomeText;
             private Box caret;
 
@@ -86,9 +87,10 @@ namespace typebeat.Game.Screens.Menu
 
             public Action LoadMenu;
 
-            public TrianglesIntroSequence(OsuLogo logo)
+            public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
             {
                 this.logo = logo;
+                this.showBackgroundAction = showBackgroundAction;
             }
 
             [Resolved]
@@ -192,6 +194,8 @@ namespace typebeat.Game.Screens.Menu
                             keyboard.Expire();
 
                             logo.FadeIn();
+
+                            showBackgroundAction();
 
                             flash.Flash();
 

@@ -108,7 +108,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             "FadePlayfieldWhenHealthLow = False",
             "MenuVoice = True",
             "MenuBackgroundSource = Skin",
-            "ScalingBackgroundDim = 0.9",
             "ShowConvertedBeatmaps = False",
             "TouchDisableGameplayTaps = True",
             "EditorSubmissionNotifyOnDiscussionReplies = True",

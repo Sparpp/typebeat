@@ -9,8 +9,12 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Layout;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using typebeat.Game.Configuration;
+using typebeat.Game.Screens;
+using typebeat.Game.Screens.Backgrounds;
 using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Graphics.Containers
 {
@@ -39,6 +43,10 @@ namespace typebeat.Game.Graphics.Containers
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) => true;
 
         private readonly Container sizableContainer;
+
+        private BackgroundScreenStack? backgroundStack;
+
+        private Bindable<float> scalingMenuBackgroundDim = null!;
 
         private RectangleF? customRect;
         private bool customRectIsRelativePosition;
@@ -138,6 +146,10 @@ namespace typebeat.Game.Graphics.Containers
 
             safeAreaPadding = safeArea.SafeAreaPadding.GetBoundCopy();
             safeAreaPadding.BindValueChanged(_ => Scheduler.AddOnce(updateSize));
+
+            scalingMenuBackgroundDim = config.GetBindable<float>(OsuSetting.ScalingBackgroundDim);
+            scalingMenuBackgroundDim.ValueChanged += _ => Scheduler.AddOnce(updateSize);
+
         }
 
         protected override void LoadComplete()
@@ -148,8 +160,36 @@ namespace typebeat.Game.Graphics.Containers
             sizableContainer.FinishTransforms();
         }
 
+        private bool requiresBackgroundVisible => (scalingMode.Value == ScalingMode.Everything || scalingMode.Value == ScalingMode.ExcludeOverlays)
+                                                  && (sizeX.Value != 1 || sizeY.Value != 1)
+                                                  && scalingMenuBackgroundDim.Value < 1;
+
         private void updateSize()
         {
+            if (targetMode == ScalingMode.Everything)
+            {
+                // the top level scaling container manages the background to be displayed while scaling.
+                if (requiresBackgroundVisible)
+                {
+                    if (backgroundStack == null)
+                    {
+                        AddInternal(backgroundStack = new BackgroundScreenStack
+                        {
+                            Alpha = 0,
+                            Colour = Color4.Black,
+                            Depth = float.MaxValue
+                        });
+
+                        backgroundStack.Push(new ScalingBackgroundScreen());
+                    }
+
+                    backgroundStack.FadeIn(TRANSITION_DURATION);
+                    backgroundStack.FadeColour(OsuColour.Gray(1.0f - scalingMenuBackgroundDim.Value), TRANSITION_DURATION, Easing.OutQuint);
+                }
+                else
+                    backgroundStack?.FadeOut(TRANSITION_DURATION);
+            }
+
             RectangleF targetRect = new RectangleF(Vector2.Zero, Vector2.One);
 
             if (customRect != null)
@@ -185,6 +225,14 @@ namespace typebeat.Game.Graphics.Containers
             sizableContainer.TransformTo(nameof(CornerRadius), requiresMasking ? corner_radius : 0, TRANSITION_DURATION, requiresMasking ? Easing.OutQuart : Easing.None)
                             .OnComplete(_ => { sizableContainer.Masking = requiresMasking; });
 
+        }
+
+        private partial class ScalingBackgroundScreen : BackgroundScreenDefault
+        {
+            public override void OnEntering(ScreenTransitionEvent e)
+            {
+                this.FadeInFromZero(4000, Easing.OutQuint);
+            }
         }
 
         private partial class SizeableAlwaysInputContainer : Container

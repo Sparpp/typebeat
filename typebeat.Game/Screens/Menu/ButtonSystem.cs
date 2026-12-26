@@ -3,41 +3,26 @@
 
 using System;
 using System.Collections.Generic;
-using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
-using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Containers;
-using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
-using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
 using typebeat.Game.Graphics;
-using typebeat.Game.Input;
-using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
-using typebeat.Game.Online.API;
-using typebeat.Game.Overlays;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
 
 namespace typebeat.Game.Screens.Menu
 {
-    public partial class ButtonSystem : Container, IStateful<ButtonSystemState>, IKeyBindingHandler<GlobalAction>
+    /// <summary>
+    /// The main menu: a logo to be looked at, the lyrics of the song that is playing and a hand of cards, which comes out by itself.
+    /// </summary>
+    public partial class ButtonSystem : MenuButtonSystem
     {
-        public event Action<ButtonSystemState>? StateChanged;
-
-        public Action<UIEvent>? OnExit;
-        public Action? OnImportLyrics;
-        public Action? OnBrowse;
-        public Action? OnSolo;
-        public Action? OnMultiplayer;
-        public Action? OnSettings;
-
         /// <summary>
         /// The height of the screen from which on everything is at its own size. Where there is less, as with a larger UI scale, it is
         /// all smaller.
@@ -52,26 +37,23 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private const float logo_y = 178;
 
-        private readonly IBindable<bool> isIdle = new BindableBool();
-
-        private OsuLogo? logo;
-
         /// <summary>
         /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's hand of cards.
         /// It is there to be looked at only: the cards come out by themselves.
         /// </summary>
         /// <param name="logo">The instance of the logo to be assigned. If null, we are suspending from the screen that uses this ButtonSystem.</param>
-        public void SetOsuLogo(OsuLogo? logo)
+        public override void SetOsuLogo(OsuLogo? logo)
         {
-            this.logo = logo;
+            base.SetOsuLogo(logo);
 
             if (logo == null)
                 return;
 
+            logo.Action = null;
             logo.Interactive = false;
             logo.ClearTransforms(targetMember: nameof(Position));
 
-            if (state == ButtonSystemState.EnteringMode)
+            if (State == ButtonSystemState.EnteringMode)
             {
                 // Coming back from another screen, which had the logo in a place of its own.
                 logo.Position = logoPosition;
@@ -83,12 +65,12 @@ namespace typebeat.Game.Screens.Menu
 
         private float contentScale => Math.Clamp(DrawHeight / full_height, 0.1f, 1);
 
-        private Vector2 logoPosition => new Vector2(0.5f, logo_y * contentScale / DrawHeight);
+        private Vector2 logoPosition => new Vector2(0.5f, logo_y * contentScale / Math.Max(1, DrawHeight));
 
         private void placeLogo()
         {
-            logo?.MoveTo(logoPosition, 800, Easing.OutExpo);
-            logo?.ScaleTo(logo_scale * contentScale, 800, Easing.OutExpo);
+            Logo?.MoveTo(logoPosition, 800, Easing.OutExpo);
+            Logo?.ScaleTo(logo_scale * contentScale, 800, Easing.OutExpo);
         }
 
         private readonly MainMenuHand hand;
@@ -100,12 +82,8 @@ namespace typebeat.Game.Screens.Menu
 
         private Sample? sampleLogoSwoosh;
 
-        public bool ReturnToTopOnIdle { get; set; } = true;
-
         public ButtonSystem()
         {
-            RelativeSizeAxes = Axes.Both;
-
             Children = new Drawable[]
             {
                 lyrics = new MenuLyrics
@@ -118,19 +96,10 @@ namespace typebeat.Game.Screens.Menu
         }
 
         [Resolved]
-        private OsuGame? game { get; set; }
-
-        [Resolved]
-        private IAPIProvider api { get; set; } = null!;
-
-        [Resolved]
-        private LoginOverlay? loginOverlay { get; set; }
-
-        [Resolved]
         private GameHost host { get; set; } = null!;
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, IdleTracker? idleTracker)
+        private void load(AudioManager audio)
         {
             var topLevel = new List<MainMenuCard>
             {
@@ -140,7 +109,7 @@ namespace typebeat.Game.Screens.Menu
 
             // type!beat: Import snaps to the brand's deep lime (#8db12e: the accent itself is too
             // light behind white text); Exit was osu-pink #ee3399, now the website's coral --bad.
-            if (game?.AllowEditing != false)
+            if (OsuGame?.AllowEditing != false)
                 topLevel.Add(new MainMenuCard(ButtonSystemStrings.Import, @"button-default-select", OsuIcon.Beatmap, new Color4(141, 177, 46, 255), _ => OnImportLyrics?.Invoke(), Key.I));
 
             topLevel.Add(new MainMenuCard(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(51, 153, 204, 255), _ => OnBrowse?.Invoke(), Key.B));
@@ -153,42 +122,14 @@ namespace typebeat.Game.Screens.Menu
             backCard = new MainMenuCard(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, new Color4(51, 58, 94, 255), _ => State = ButtonSystemState.TopLevel);
             soloCard = new MainMenuCard(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, new Color4(102, 68, 204, 255), _ => OnSolo?.Invoke(), Key.P);
             // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
-            var multiCard = new MainMenuCard(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => onMultiplayer(), Key.M);
+            var multiCard = new MainMenuCard(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => OpenMultiplayer(), Key.M);
 
             hand.AddHand(ButtonSystemState.Play, soloCard, new[] { backCard, soloCard, multiCard });
-
-            isIdle.ValueChanged += idle => updateIdleState(idle.NewValue);
-
-            if (idleTracker != null) isIdle.BindTo(idleTracker.IsIdle);
 
             sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
         }
 
-        private void onMultiplayer()
-        {
-            if (api.State.Value != APIState.Online)
-            {
-                loginOverlay?.Show();
-                return;
-            }
-
-            OnMultiplayer?.Invoke();
-        }
-
-        private void updateIdleState(bool isIdle)
-        {
-            if (!ReturnToTopOnIdle)
-                return;
-
-            if (isIdle && State != ButtonSystemState.Exit && State != ButtonSystemState.EnteringMode)
-                State = ButtonSystemState.Initial;
-        }
-
-        /// <summary>
-        /// Brings the cards out if they are away, for the player has come back.
-        /// </summary>
-        /// <returns>Whether the cards were away.</returns>
-        private bool wake()
+        protected override bool Wake()
         {
             if (State != ButtonSystemState.Initial)
                 return false;
@@ -202,79 +143,14 @@ namespace typebeat.Game.Screens.Menu
         protected override bool OnMouseMove(MouseMoveEvent e)
         {
             if (host.IsActive.Value)
-                wake();
+                Wake();
 
             return base.OnMouseMove(e);
         }
 
-        protected override bool OnKeyDown(KeyDownEvent e)
+        protected override void Select()
         {
-            if (e.Repeat || e.ControlPressed || e.ShiftPressed || e.AltPressed || e.SuperPressed)
-                return false;
-
-            if (e.Key >= Key.F1 && e.Key <= Key.F35)
-                return false;
-
-            if (e.Key >= Key.Mute && e.Key <= Key.TrackNext)
-                return false;
-
-            switch (e.Key)
-            {
-                case Key.Escape:
-                    return false;
-            }
-
-            if (wake())
-                return true;
-
-            return base.OnKeyDown(e);
-        }
-
-        protected override bool OnJoystickPress(JoystickPressEvent e)
-        {
-            if (wake())
-                return true;
-
-            return base.OnJoystickPress(e);
-        }
-
-        protected override bool OnMidiDown(MidiDownEvent e)
-        {
-            if (wake())
-                return true;
-
-            return base.OnMidiDown(e);
-        }
-
-        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
-        {
-            if (e.Repeat)
-                return false;
-
-            switch (e.Action)
-            {
-                case GlobalAction.Back:
-                    return goBack();
-
-                case GlobalAction.Select:
-                    select();
-                    return true;
-
-                default:
-                    return false;
-            }
-        }
-
-        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
-        {
-        }
-
-        /// <summary>
-        /// Triggers the main card of the hand, or brings the cards out if they are away.
-        /// </summary>
-        private void select()
-        {
-            if (wake())
+            if (Wake())
                 return;
 
             switch (State)
@@ -289,7 +165,7 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
-        private bool goBack()
+        protected override bool GoBack()
         {
             if (State != ButtonSystemState.Play)
                 return false;
@@ -299,50 +175,26 @@ namespace typebeat.Game.Screens.Menu
             return true;
         }
 
-        public void StopSamplePlayback()
+        public override void StopSamplePlayback()
         {
             foreach (var card in hand)
                 card.StopSamplePlayback();
 
-            logo?.StopSamplePlayback();
-        }
-
-        private ButtonSystemState state = ButtonSystemState.Initial;
-
-        public override bool HandleNonPositionalInput => state != ButtonSystemState.Exit;
-        public override bool HandlePositionalInput => state != ButtonSystemState.Exit;
-
-        public ButtonSystemState State
-        {
-            get => state;
-
-            set
-            {
-                if (state == value) return;
-
-                ButtonSystemState lastState = state;
-                state = value;
-
-                updateToolbar(lastState);
-
-                Logger.Log($"{nameof(ButtonSystem)}'s state changed from {lastState} to {state}");
-
-                hand.ShowHand(state);
-
-                StateChanged?.Invoke(State);
-            }
+            Logo?.StopSamplePlayback();
         }
 
         private ScheduledDelegate? toolbarDelayedAction;
 
-        private void updateToolbar(ButtonSystemState lastState)
+        protected override void UpdateState(ButtonSystemState lastState)
         {
-            switch (state)
+            hand.ShowHand(State);
+
+            switch (State)
             {
                 case ButtonSystemState.Exit:
                 case ButtonSystemState.Initial:
                     toolbarDelayedAction?.Cancel();
-                    toolbarDelayedAction = Scheduler.AddDelayed(() => game?.Toolbar.Hide(), 150);
+                    toolbarDelayedAction = Scheduler.AddDelayed(() => OsuGame?.Toolbar.Hide(), 150);
 
                     if (lastState == ButtonSystemState.TopLevel)
                         sampleLogoSwoosh?.Play();
@@ -352,7 +204,7 @@ namespace typebeat.Game.Screens.Menu
                     if (lastState == ButtonSystemState.Initial)
                     {
                         toolbarDelayedAction?.Cancel();
-                        toolbarDelayedAction = Scheduler.AddDelayed(() => game?.Toolbar.Show(), 200);
+                        toolbarDelayedAction = Scheduler.AddDelayed(() => OsuGame?.Toolbar.Show(), 200);
                     }
 
                     break;
@@ -376,14 +228,5 @@ namespace typebeat.Game.Screens.Menu
 
             lastHeight = DrawHeight;
         }
-    }
-
-    public enum ButtonSystemState
-    {
-        Exit,
-        Initial,
-        TopLevel,
-        Play,
-        EnteringMode,
     }
 }

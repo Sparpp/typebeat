@@ -153,6 +153,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.ClassicSongSelect, false);
+            SetDefault(OsuSetting.ClassicMainMenu, false);
             SetDefault(OsuSetting.SongSelectRing, false);
 
             // Online settings
@@ -253,6 +254,7 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.Scaling, ScalingMode.Off);
             SetDefault(OsuSetting.SafeAreaConsiderations, true);
+            SetDefault(OsuSetting.ScalingBackgroundDim, 0.9f, 0.5f, 1f, 0.01f);
 
             SetDefault(OsuSetting.ScalingSizeX, 0.8f, 0.2f, 1f, 0.01f);
             SetDefault(OsuSetting.ScalingSizeY, 0.8f, 0.2f, 1f, 0.01f);
@@ -514,11 +516,11 @@ namespace typebeat.Game.Configuration
         ScalingPositionY,
         ScalingSizeX,
         ScalingSizeY,
+        ScalingBackgroundDim,
         UIScale,
         // NOTE (2026-10-25): IntroSequence was retired; the intro is always Triangles (Screens.Loader). A
         // stored "IntroSequence = ..." line in game.ini needs no migration (the ini loader skips a key it
         // cannot parse into this enum). Do not reuse the name.
-        // The same goes for ScalingBackgroundDim, which dimmed the picture around a scaled game: it is black there now.
         UIHoldActivationDelay,
         GameplayDisableWinKey,
         EditorWaveformOpacity,
@@ -635,6 +637,12 @@ namespace typebeat.Game.Configuration
         /// (an experimental setting, see <see cref="Screens.Select.SongSelectChoice"/>).
         /// </summary>
         ClassicSongSelect,
+
+        /// <summary>
+        /// Whether the main menu is the classic one, with a logo that opens into a row of buttons and a picture behind it, in place of the
+        /// current one (an experimental setting, see <see cref="Screens.Menu.Legacy.ButtonSystem"/>).
+        /// </summary>
+        ClassicMainMenu,
 
         /// <summary>
         /// Experimental: song select's cards stand in a ring seen from the front, the selected one in the middle and the rest going
