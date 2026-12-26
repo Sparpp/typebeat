@@ -107,7 +107,10 @@ namespace typebeat.Game.Screens.Select.Legacy
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
-        private Sample? appearSample;
+        /// <summary>
+        /// A riffle of five cards, after versions of it that are cut to one, two, three and four cards.
+        /// </summary>
+        private Sample?[] appearSamples = Array.Empty<Sample?>();
 
         private ScheduledDelegate? appearSampleDelegate;
 
@@ -212,7 +215,14 @@ namespace typebeat.Game.Screens.Select.Legacy
                 }
             };
 
-            appearSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
+            appearSamples = new Sample?[]
+            {
+                audio.Samples.Get(@"SongSelect/leaderboard-score-1"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-2"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-3"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-4"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score"),
+            };
         }
 
         protected override void LoadComplete()
@@ -393,9 +403,13 @@ namespace typebeat.Game.Screens.Select.Legacy
                 int delay = 200;
                 int i = 0;
 
-                // Once for the whole list, as its first row appears.
-                if (loadedScores.Any())
+                int scoreCount = loadedScores.Count();
+
+                // Once for the whole list, as its first row appears, with a card for each score up to five.
+                if (scoreCount > 0)
                 {
+                    var appearSample = appearSamples[Math.Min(scoreCount, appearSamples.Length) - 1];
+
                     appearSampleDelegate = Scheduler.AddDelayed(() =>
                     {
                         var chan = appearSample?.GetChannel();
