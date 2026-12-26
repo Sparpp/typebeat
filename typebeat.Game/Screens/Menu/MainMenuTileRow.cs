@@ -9,15 +9,10 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The main menu's buttons, next to each other: one row for each step of the menu.
+    /// The main menu's buttons, side by side as one bar: one row for each step of the menu.
     /// </summary>
     public partial class MainMenuTileRow : Container<MainMenuTile>
     {
-        /// <summary>
-        /// The space between two tiles.
-        /// </summary>
-        private const float gap = 18;
-
         /// <summary>
         /// The time between two tiles coming out.
         /// </summary>
@@ -36,7 +31,7 @@ namespace typebeat.Game.Screens.Menu
         {
             // The tiles are placed from the middle whatever the size, but without one the row can count as off the screen, where nothing
             // in it would move.
-            Size = new Vector2((MainMenuTile.WIDTH + gap) * 5, MainMenuTile.HEIGHT);
+            Size = new Vector2(MainMenuTile.WIDTH * 5, MainMenuTile.HEIGHT);
         }
 
         /// <summary>
@@ -51,7 +46,8 @@ namespace typebeat.Game.Screens.Menu
 
             for (int i = 0; i < tiles.Count; i++)
             {
-                tiles[i].RowX = (i - (places - 1) / 2f) * (MainMenuTile.WIDTH + gap);
+                tiles[i].RowX = (i - (places - 1) / 2f) * MainMenuTile.WIDTH;
+                tiles[i].BarEnds = (i == 0 ? Edges.Left : Edges.None) | (i == tiles.Count - 1 ? Edges.Right : Edges.None);
                 Add(tiles[i]);
             }
         }

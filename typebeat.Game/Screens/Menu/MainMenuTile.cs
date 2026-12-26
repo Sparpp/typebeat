@@ -52,12 +52,21 @@ namespace typebeat.Game.Screens.Menu
 
         private const float corner_radius = 5;
 
+        /// <summary>
+        /// The thickness of the light edge there is when pointed at.
+        /// </summary>
+        private const float edge_thickness = 1.5f;
+
         public readonly Key[] TriggerKeys;
 
         private readonly string sampleName;
         private readonly Action<UIEvent> clickAction;
 
         private readonly Container body;
+        private readonly Container shape;
+        private readonly Container face;
+        private readonly Box leftEdge;
+        private readonly Box rightEdge;
         private readonly SpriteIcon icon;
         private readonly OsuSpriteText name;
         private readonly Box flash;
@@ -75,6 +84,25 @@ namespace typebeat.Game.Screens.Menu
         /// Where the middle of the tile is, from the middle of the row.
         /// </summary>
         public float RowX;
+
+        /// <summary>
+        /// The sides of the tile that are an end of the bar and rounded for it. There is another tile at the others.
+        /// </summary>
+        public Edges BarEnds
+        {
+            set
+            {
+                float left = value.HasFlag(Edges.Left) ? 0 : corner_radius;
+                float right = value.HasFlag(Edges.Right) ? 0 : corner_radius;
+
+                // All corners are rounded, but those at another tile are outside of the body, which cuts them off.
+                body.Padding = new MarginPadding { Left = -left, Right = -right };
+                face.Padding = new MarginPadding { Left = left, Right = right };
+
+                leftEdge.Width = left > 0 ? edge_thickness : 0;
+                rightEdge.Width = right > 0 ? edge_thickness : 0;
+            }
+        }
 
         // From the moment it is on its way, for its keys to work without waiting for the animation.
         public override bool IsPresent => base.IsPresent || InRow;
@@ -103,30 +131,44 @@ namespace typebeat.Game.Screens.Menu
                 {
                     RelativeSizeAxes = Axes.Both,
                     Masking = true,
-                    CornerRadius = corner_radius,
-                    BorderColour = Color4.White.Opacity(0.55f),
-                    Children = new Drawable[]
+                    Child = shape = new Container
                     {
-                        new Box
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = corner_radius,
+                        BorderColour = Color4.White.Opacity(0.55f),
+                        Children = new Drawable[]
                         {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = colour,
-                        },
-                        icon = new SpriteIcon
-                        {
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.Centre,
-                            Size = new Vector2(36),
-                            Shadow = true,
-                            Icon = symbol,
-                        },
-                        flash = new Box
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Blending = BlendingParameters.Additive,
-                            Colour = Color4.White,
-                            Alpha = 0,
-                        },
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = colour,
+                            },
+                            face = new Container
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Children = new Drawable[]
+                                {
+                                    leftEdge = createEdge(Anchor.TopLeft),
+                                    rightEdge = createEdge(Anchor.TopRight),
+                                    icon = new SpriteIcon
+                                    {
+                                        Anchor = Anchor.Centre,
+                                        Origin = Anchor.Centre,
+                                        Size = new Vector2(36),
+                                        Shadow = true,
+                                        Icon = symbol,
+                                    },
+                                }
+                            },
+                            flash = new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Blending = BlendingParameters.Additive,
+                                Colour = Color4.White,
+                                Alpha = 0,
+                            },
+                        }
                     }
                 },
                 name = new OsuSpriteText
@@ -140,6 +182,19 @@ namespace typebeat.Game.Screens.Menu
                 },
             };
         }
+
+        /// <summary>
+        /// The light edge of a side at another tile, where the border is cut off. About as bright as the border, which is smoothed.
+        /// </summary>
+        private static Box createEdge(Anchor side) => new Box
+        {
+            Anchor = side,
+            Origin = side,
+            RelativeSizeAxes = Axes.Y,
+            Width = 0,
+            Colour = Color4.White.Opacity(0.3f),
+            Alpha = 0,
+        };
 
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
@@ -193,7 +248,8 @@ namespace typebeat.Game.Screens.Menu
 
             body.MoveToY(-HOVER_LIFT, 200, Easing.OutQuint);
             icon.ScaleTo(1.2f, 200, Easing.Out);
-            body.BorderThickness = 1.5f;
+            shape.BorderThickness = edge_thickness;
+            leftEdge.Alpha = rightEdge.Alpha = 1;
             name.FadeIn(200, Easing.OutQuint);
 
             return true;
@@ -203,7 +259,8 @@ namespace typebeat.Game.Screens.Menu
         {
             body.MoveToY(0, 300, Easing.OutQuint);
             icon.ScaleTo(1, 200, Easing.Out);
-            body.BorderThickness = 0;
+            shape.BorderThickness = 0;
+            leftEdge.Alpha = rightEdge.Alpha = 0;
             name.FadeOut(200, Easing.OutQuint);
         }
 
