@@ -158,7 +158,7 @@ namespace typebeat.Game.Screens.Select
                         AlwaysPresent = true,
                     },
                 },
-                new HoverSounds(),
+                new HoverSounds(HoverSampleSet.Card),
             };
         }
 
