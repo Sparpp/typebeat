@@ -248,9 +248,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             moveMouseTo("away", () => screen.DrawSize / 2);
 
             AddStep("open the mods", () => modsButton.TriggerClick());
-            AddUntilStep("mods is out at the left edge, where the overlay has room for it", () => widthInView(modsButton) is > 60 and < 80);
+            AddUntilStep("the overlay is open", () => modOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddWaitStep("wait", 20);
+            AddAssert("mods is still at the right edge, out", () => widthFromRight(modsButton) is > 60 and < 80);
+            AddStep("scroll to the last column", () => modOverlay.ChildrenOfType<ModSelectOverlay.ColumnScrollContainer>().Single().ScrollToEnd(false));
+            AddUntilStep("which it does not cover", () => modOverlay.ChildrenOfType<ModColumn>().Max(c => corners(c).Max(p => p.X)) - corners(modsButton).Min(c => c.X), () => Is.LessThanOrEqualTo(0));
             AddStep("close them", () => modOverlay.Hide());
-            AddUntilStep("back at the right", () => allButtons.All(b => widthFromRight(b) is > 20 and < 45));
+            AddUntilStep("all in at the right", () => allButtons.All(b => widthFromRight(b) is > 20 and < 45));
 
             AddStep("close the dropdown", () => Game.LocalConfig.SetValue(OsuSetting.SongSelectMetadataExpanded, false));
             AddUntilStep("back at the left", () => allButtons.All(b => widthInView(b) is > 20 and < 45));

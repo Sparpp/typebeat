@@ -180,11 +180,9 @@ namespace typebeat.Game.Screens.Footer
             if ((touchActive.Value || buttonRow.TwoColumns) && ButtonsTop is float panelBottom)
                 top = panelBottom + ScreenFooterButtonRow.SPACING;
 
-            // Where a panel covers the column, it comes in at the other edge of the screen instead. The overlays have their room for a
-            // button at the left edge, and a list opened from a button stays beside it.
-            if (ActiveOverlay != null)
-                buttonRow.WantsRightEdge = false;
-            else if (!buttonRow.AnythingOpen)
+            // Where a panel covers the column, it comes in at the other edge of the screen instead. While something opened from a button
+            // is open, the buttons stay at the edge they are at.
+            if (ActiveOverlay == null && !buttonRow.AnythingOpen)
                 buttonRow.WantsRightEdge = ButtonsCoveredTo > top;
 
             buttonRow.X = buttonRow.AtRightEdge ? DrawWidth : 0;
