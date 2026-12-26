@@ -12,6 +12,7 @@ using osu.Framework.Platform;
 using osu.Framework.Threading;
 using typebeat.Game.Graphics;
 using typebeat.Game.Localisation;
+using typebeat.Game.Overlays.Toolbar;
 using osuTK;
 using osuTK.Graphics;
 using osuTK.Input;
@@ -37,6 +38,11 @@ namespace typebeat.Game.Screens.Menu
         private const float logo_y = 100;
 
         /// <summary>
+        /// The least there is from the bottom of the toolbar to the middle of the logo, which does not make way for the toolbar.
+        /// </summary>
+        private const float logo_clearance = 52;
+
+        /// <summary>
         /// How far the middle of the buttons is below the middle of the screen, which the lyrics are in.
         /// </summary>
         private const float row_y = 176;
@@ -48,6 +54,10 @@ namespace typebeat.Game.Screens.Menu
         /// <param name="logo">The instance of the logo to be assigned. If null, we are suspending from the screen that uses this ButtonSystem.</param>
         public override void SetOsuLogo(OsuLogo? logo)
         {
+            // First, as what it was doing may end with taking it away from here.
+            logo?.ClearTransforms(targetMember: nameof(Position));
+            logo?.ClearTransforms(targetMember: nameof(Scale));
+
             base.SetOsuLogo(logo);
 
             if (logo == null)
@@ -58,7 +68,6 @@ namespace typebeat.Game.Screens.Menu
             // It is behind the lyrics instead.
             logo.Visualiser = false;
             logo.Wordmark = true;
-            logo.ClearTransforms(targetMember: nameof(Position));
 
             bool returning = State == ButtonSystemState.EnteringMode;
             bool hidden = logo.Alpha == 0;
@@ -67,24 +76,48 @@ namespace typebeat.Game.Screens.Menu
             if (returning || hidden)
                 logo.FinishTransitions();
 
-            if (returning)
-            {
-                // Coming back from another screen, which had the logo in a place of its own.
-                logo.Position = logoPosition;
-                logo.ScaleTo(logo_scale * contentScale, 200, Easing.OutQuint);
-            }
-            else
-                placeLogo(hidden ? 0 : 800);
+            // Coming back from another screen, which had the logo in a place of its own, it only grows.
+            logoStartPosition = returning || logo.Parent == null ? logoPosition : logoSpace.ToLocalSpace(logo.Parent.ToScreenSpace(logo.Position * logo.Parent.ChildSize));
+            logoStartScale = logo.Scale.X / logoSpace.Scale.X;
+
+            ClearTransforms(targetMember: nameof(logoArrival));
+            logoArrival = 0;
+            this.TransformTo(nameof(logoArrival), 1f, hidden ? 0 : returning ? 200 : 800, returning ? Easing.OutQuint : Easing.OutExpo);
+
+            PlaceLogo();
         }
+
+        [Resolved]
+        private ToolbarIndependentContainer? toolbarIndependentContainer { get; set; }
+
+        /// <summary>
+        /// What the logo is placed in. Not this, which moves with the mouse.
+        /// </summary>
+        private Drawable logoSpace => toolbarIndependentContainer ?? (Drawable)this;
 
         private float contentScale => Math.Clamp(DrawHeight / full_height, 0.1f, 1);
 
-        private Vector2 logoPosition => new Vector2(0.5f, logo_y * contentScale / Math.Max(1, DrawHeight));
+        private Vector2 logoPosition => new Vector2(DrawWidth / 2, Math.Max(logo_y * contentScale, Toolbar.HEIGHT + logo_clearance * contentScale));
 
-        private void placeLogo(double duration = 800)
+        private Vector2 logoStartPosition;
+        private float logoStartScale;
+
+        /// <summary>
+        /// How far the logo is on its way from where it was to its place, from 0 to 1.
+        /// </summary>
+        private float logoArrival { get; set; } = 1;
+
+        public override void PlaceLogo()
         {
-            Logo?.MoveTo(logoPosition, duration, Easing.OutExpo);
-            Logo?.ScaleTo(logo_scale * contentScale, duration, Easing.OutExpo);
+            if (Logo?.Parent == null)
+                return;
+
+            Vector2 position = Vector2.Lerp(logoStartPosition, logoPosition, logoArrival);
+            Logo.Position = Vector2.Divide(Logo.Parent.ToLocalSpace(logoSpace.ToScreenSpace(position)), Logo.Parent.ChildSize);
+
+            // On the way to another screen it shrinks.
+            if (State != ButtonSystemState.EnteringMode)
+                Logo.Scale = new Vector2((logoStartScale + (logo_scale * contentScale - logoStartScale) * logoArrival) * logoSpace.Scale.X);
         }
 
         private readonly MainMenuTileRow row;
@@ -230,23 +263,14 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
-        private float lastHeight;
-
         protected override void Update()
         {
             base.Update();
 
-            if (DrawHeight == lastHeight)
-                return;
-
             row.Scale = lyrics.Scale = new Vector2(contentScale);
             row.Y = row_y * contentScale;
 
-            // The first time round, the logo is on its way already.
-            if (lastHeight > 0 && State != ButtonSystemState.Exit && State != ButtonSystemState.EnteringMode)
-                placeLogo();
-
-            lastHeight = DrawHeight;
+            PlaceLogo();
         }
     }
 }

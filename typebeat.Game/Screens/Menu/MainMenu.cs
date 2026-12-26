@@ -87,6 +87,7 @@ namespace typebeat.Game.Screens.Menu
         private bool exitConfirmedViaDialog;
         private bool exitConfirmedViaHoldOrClick;
 
+        private ToolbarIndependentContainer toolbarIndependentContainer;
         private ParallaxContainer buttonsContainer;
         private Bindable<bool> classicMenu;
         private SongTicker songTicker;
@@ -120,9 +121,12 @@ namespace typebeat.Game.Screens.Menu
             AddRangeInternal(new[]
             {
                 new ScrollAdjustsVolume(),
-                buttonsContainer = new ParallaxContainer
+                toolbarIndependentContainer = new ToolbarIndependentContainer
                 {
-                    ParallaxAmount = 0.01f,
+                    Child = buttonsContainer = new ParallaxContainer
+                    {
+                        ParallaxAmount = 0.01f,
+                    },
                 },
                 logoTarget = new Container { RelativeSizeAxes = Axes.Both, },
                 sideFlashes = new MenuSideFlashes(),
@@ -170,6 +174,7 @@ namespace typebeat.Game.Screens.Menu
 
             void createButtons()
             {
+                toolbarIndependentContainer.Enabled = !classicMenu.Value;
                 buttonsContainer.Child = Buttons = classicMenu.Value ? new Legacy.ButtonSystem() : new ButtonSystem();
 
                 Buttons.StateChanged += onButtonsStateChanged;
@@ -209,6 +214,18 @@ namespace typebeat.Game.Screens.Menu
         {
             base.LoadComplete();
             GetContainingInputManager();
+        }
+
+        /// <summary>
+        /// Puts what stays where it is as the toolbar comes and goes back in place. Called every frame after the screens have made way for the toolbar.
+        /// </summary>
+        public void UpdatePlace()
+        {
+            if (Parent == null)
+                return;
+
+            toolbarIndependentContainer.UpdatePlace();
+            Buttons.PlaceLogo();
         }
 
         private bool returnedToOsuLogo;

@@ -66,6 +66,13 @@ namespace typebeat.Game.Screens.Menu
         /// <param name="logo">The instance of the logo to be assigned. If null, we are suspending from the screen that uses this.</param>
         public virtual void SetOsuLogo(OsuLogo? logo) => Logo = logo;
 
+        /// <summary>
+        /// Called every frame once the screens have made way for the toolbar, to put the logo where it belongs.
+        /// </summary>
+        public virtual void PlaceLogo()
+        {
+        }
+
         public abstract void StopSamplePlayback();
 
         /// <summary>

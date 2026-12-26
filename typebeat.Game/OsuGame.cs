@@ -134,7 +134,7 @@ namespace typebeat.Game
 
         protected ScalingContainer ScreenContainer { get; private set; }
 
-        protected Container ScreenOffsetContainer { get; private set; }
+        protected internal Container ScreenOffsetContainer { get; private set; }
 
         private Container overlayOffsetContainer;
 
@@ -1742,6 +1742,7 @@ namespace typebeat.Game
             overlayOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
 
             adjustGlobalScreenOffset();
+            menuScreen?.UpdatePlace();
 
             GlobalCursorDisplay.ShowCursor = (ScreenStack.CurrentScreen as IOsuScreen)?.CursorVisible ?? false;
         }
