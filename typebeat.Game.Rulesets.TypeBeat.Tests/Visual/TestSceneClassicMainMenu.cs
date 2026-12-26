@@ -21,7 +21,7 @@ using Classic = typebeat.Game.Screens.Menu.Legacy;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The experimental classic main menu (<see cref="OsuSetting.ClassicMainMenu"/>): the main menu from before the hand of cards, whose
+    /// The experimental classic main menu (<see cref="OsuSetting.ClassicMainMenu"/>): the main menu whose
     /// logo opens into a row of buttons, with a picture behind it.
     /// </summary>
     public partial class TestSceneClassicMainMenu : OsuGameTestScene

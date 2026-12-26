@@ -25,10 +25,10 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The main menu's buttons are a hand of cards below the logo, in two steps: play leads to solo and multi, the latter straight into
+    /// The main menu's buttons are a row below the lyrics, in two steps: play leads to solo and multi, the latter straight into
     /// the lounge. In between, the lyrics of the song that is playing are typed out.
     /// </summary>
-    public partial class TestSceneMainMenuHand : OsuManualInputManagerTestScene
+    public partial class TestSceneMainMenuTiles : OsuManualInputManagerTestScene
     {
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("at the top level", () => buttons.State == ButtonSystemState.TopLevel);
             AddStep("press M for play", () => InputManager.Key(Key.M));
             AddAssert("in the play submenu", () => buttons.State == ButtonSystemState.Play);
-            AddAssert("which holds only back, solo and multi", () => inHand().Length, () => Is.EqualTo(3));
+            AddAssert("which holds only back, solo and multi", () => inRow().Length, () => Is.EqualTo(3));
             AddStep("press M for multi", () => InputManager.Key(Key.M));
             AddAssert("multiplayer opened once", () => multiplayerCount == 1 && soloCount == 0);
         }
@@ -88,7 +88,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestMovingTheMouseWakesTheMenu()
         {
-            AddAssert("no cards", () => inHand(), () => Is.Empty);
+            AddAssert("no buttons", () => inRow(), () => Is.Empty);
             AddStep("move the mouse", () => InputManager.MoveMouseTo(screen, new Vector2(-300, -200)));
             AddStep("and again", () => InputManager.MoveMouseTo(screen, new Vector2(-310, -200)));
             AddAssert("at the top level", () => buttons.State == ButtonSystemState.TopLevel);
@@ -97,7 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTheLogoIsNotAButton()
         {
-            AddStep("deal the cards", () => buttons.State = ButtonSystemState.TopLevel);
+            AddStep("bring out the buttons", () => buttons.State = ButtonSystemState.TopLevel);
             AddStep("click the logo", () =>
             {
                 InputManager.MoveMouseTo(logo);
@@ -108,10 +108,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestThroughTheHandAndBack()
+        public void TestThroughTheRowsAndBack()
         {
-            AddStep("deal the cards", () => buttons.State = ButtonSystemState.TopLevel);
-            clickCard(Key.L);
+            AddStep("bring out the buttons", () => buttons.State = ButtonSystemState.TopLevel);
+            clickTile(Key.L);
             AddAssert("in the play submenu", () => buttons.State == ButtonSystemState.Play);
             AddStep("press escape", () => InputManager.Key(Key.Escape));
             AddAssert("back at the top level", () => buttons.State == ButtonSystemState.TopLevel);
@@ -119,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still there", () => buttons.State == ButtonSystemState.TopLevel);
             AddStep("press enter", () => InputManager.Key(Key.Enter));
             AddAssert("in the play submenu", () => buttons.State == ButtonSystemState.Play);
-            clickCard(Key.P);
+            clickTile(Key.P);
             AddAssert("solo opened once", () => soloCount == 1 && multiplayerCount == 0);
         }
 
@@ -241,21 +241,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             foreach (var state in new[] { ButtonSystemState.TopLevel, ButtonSystemState.Play })
             {
-                AddStep($"deal for {state}", () => buttons.State = state);
+                AddStep($"bring out {state}", () => buttons.State = state);
                 AddUntilStep("logo in place", () => !logo.Transforms.Any(t => t.TargetMember is nameof(Position) or nameof(Scale)));
-                AddUntilStep("all dealt", () => inHand().Length > 0 && inHand().All(c => c.Position == c.HandPosition));
+                AddUntilStep("all out", () => inRow().Length > 0 && inRow().All(t => t.Y == 0 && t.Alpha == 1));
 
                 AddAssert("lyrics below the logo", () => lyricsBounds().Top - screen.ToLocalSpace(logo.ScreenSpaceDrawQuad).AABBFloat.Bottom, () => Is.GreaterThanOrEqualTo(0));
 
-                AddAssert("cards below the lyrics, lifted or not", () =>
+                AddAssert("buttons below the lyrics, lifted or not", () =>
                 {
-                    float highest = inHand().Min(c => screen.ToLocalSpace(c.ScreenSpaceDrawQuad).AABBFloat.Top);
-                    return highest - MainMenuCard.HOVER_LIFT * 1.12f * buttons.ChildrenOfType<MainMenuHand>().Single().Scale.Y - lyricsBounds().Bottom;
+                    float highest = inRow().Min(t => screen.ToLocalSpace(t.ScreenSpaceDrawQuad).AABBFloat.Top);
+                    return highest - MainMenuTile.HOVER_LIFT * buttons.ChildrenOfType<MainMenuTileRow>().Single().Scale.Y - lyricsBounds().Bottom;
                 }, () => Is.GreaterThanOrEqualTo(0));
 
                 AddAssert("lyrics within the sides", () => lyricsBounds().Left >= 0 && lyricsBounds().Right <= width);
 
-                AddAssert("within the sides", () => inHand().All(c =>
+                AddAssert("within the sides", () => inRow().All(c =>
                 {
                     var bounds = screen.ToLocalSpace(c.ScreenSpaceDrawQuad).AABBFloat;
                     return bounds.Left >= 0 && bounds.Right <= width;
@@ -265,14 +265,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private RectangleF lyricsBounds() => screen.ToLocalSpace(buttons.ChildrenOfType<MenuLyrics>().Single().ScreenSpaceDrawQuad).AABBFloat;
 
-        private MainMenuCard[] inHand() => buttons.ChildrenOfType<MainMenuCard>().Where(c => c.InHand).ToArray();
+        private MainMenuTile[] inRow() => buttons.ChildrenOfType<MainMenuTile>().Where(t => t.InRow).ToArray();
 
-        private void clickCard(Key key)
+        private void clickTile(Key key)
         {
-            AddUntilStep("wait for the cards", () => inHand().All(c => c.Position == c.HandPosition));
-            AddStep($"click the card for {key}", () =>
+            AddUntilStep("wait for the buttons", () => inRow().All(t => t.Y == 0 && t.Alpha == 1));
+            AddStep($"click the button for {key}", () =>
             {
-                InputManager.MoveMouseTo(inHand().Single(c => c.TriggerKeys.Contains(key)));
+                InputManager.MoveMouseTo(inRow().Single(t => t.TriggerKeys.Contains(key)));
                 InputManager.Click(MouseButton.Left);
             });
         }

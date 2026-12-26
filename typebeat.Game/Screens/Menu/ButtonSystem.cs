@@ -19,7 +19,7 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The main menu: a logo to be looked at, the lyrics of the song that is playing and a hand of cards, which comes out by itself.
+    /// The main menu: a logo to be looked at, the lyrics of the song that is playing and a row of buttons, which comes out by itself.
     /// </summary>
     public partial class ButtonSystem : MenuButtonSystem
     {
@@ -37,8 +37,13 @@ namespace typebeat.Game.Screens.Menu
         private const float logo_y = 100;
 
         /// <summary>
-        /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's hand of cards.
-        /// It is there to be looked at only: the cards come out by themselves.
+        /// How far the middle of the buttons is below the middle of the screen, which the lyrics are in.
+        /// </summary>
+        private const float row_y = 176;
+
+        /// <summary>
+        /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's buttons.
+        /// It is there to be looked at only: the buttons come out by themselves.
         /// </summary>
         /// <param name="logo">The instance of the logo to be assigned. If null, we are suspending from the screen that uses this ButtonSystem.</param>
         public override void SetOsuLogo(OsuLogo? logo)
@@ -75,12 +80,12 @@ namespace typebeat.Game.Screens.Menu
             Logo?.ScaleTo(logo_scale * contentScale, 800, Easing.OutExpo);
         }
 
-        private readonly MainMenuHand hand;
+        private readonly MainMenuTileRow row;
         private readonly MenuLyrics lyrics;
 
-        private MainMenuCard playCard = null!;
-        private MainMenuCard backCard = null!;
-        private MainMenuCard soloCard = null!;
+        private MainMenuTile playTile = null!;
+        private MainMenuTile backTile = null!;
+        private MainMenuTile soloTile = null!;
 
         private Sample? sampleLogoSwoosh;
 
@@ -93,7 +98,11 @@ namespace typebeat.Game.Screens.Menu
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                 },
-                hand = new MainMenuHand(),
+                row = new MainMenuTileRow
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                },
             };
         }
 
@@ -103,30 +112,30 @@ namespace typebeat.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
         {
-            var topLevel = new List<MainMenuCard>
+            var topLevel = new List<MainMenuTile>
             {
-                new MainMenuCard(ButtonSystemStrings.Settings, string.Empty, OsuIcon.Settings, new Color4(85, 85, 85, 255), _ => OnSettings?.Invoke(), Key.O, Key.S),
-                (playCard = new MainMenuCard(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.Logo, new Color4(102, 68, 204, 255), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
+                new MainMenuTile(ButtonSystemStrings.Settings, string.Empty, OsuIcon.Settings, new Color4(85, 85, 85, 255), _ => OnSettings?.Invoke(), Key.O, Key.S),
+                (playTile = new MainMenuTile(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.Logo, new Color4(102, 68, 204, 255), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
             };
 
             // type!beat: Import snaps to the brand's deep lime (#8db12e: the accent itself is too
             // light behind white text); Exit was osu-pink #ee3399, now the website's coral --bad.
             if (OsuGame?.AllowEditing != false)
-                topLevel.Add(new MainMenuCard(ButtonSystemStrings.Import, @"button-default-select", OsuIcon.Beatmap, new Color4(141, 177, 46, 255), _ => OnImportLyrics?.Invoke(), Key.I));
+                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Import, @"button-default-select", OsuIcon.Beatmap, new Color4(141, 177, 46, 255), _ => OnImportLyrics?.Invoke(), Key.I));
 
-            topLevel.Add(new MainMenuCard(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(51, 153, 204, 255), _ => OnBrowse?.Invoke(), Key.B));
+            topLevel.Add(new MainMenuTile(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(51, 153, 204, 255), _ => OnBrowse?.Invoke(), Key.B));
 
             if (host.CanExit)
-                topLevel.Add(new MainMenuCard(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, new Color4(255, 106, 90, 255), e => OnExit?.Invoke(e), Key.Q));
+                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, new Color4(255, 106, 90, 255), e => OnExit?.Invoke(e), Key.Q));
 
-            hand.AddHand(ButtonSystemState.TopLevel, playCard, topLevel);
+            row.AddRow(ButtonSystemState.TopLevel, topLevel);
 
-            backCard = new MainMenuCard(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, new Color4(51, 58, 94, 255), _ => State = ButtonSystemState.TopLevel);
-            soloCard = new MainMenuCard(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, new Color4(102, 68, 204, 255), _ => OnSolo?.Invoke(), Key.P);
+            backTile = new MainMenuTile(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, new Color4(51, 58, 94, 255), _ => State = ButtonSystemState.TopLevel);
+            soloTile = new MainMenuTile(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, new Color4(102, 68, 204, 255), _ => OnSolo?.Invoke(), Key.P);
             // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
-            var multiCard = new MainMenuCard(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => OpenMultiplayer(), Key.M);
+            var multiTile = new MainMenuTile(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => OpenMultiplayer(), Key.M);
 
-            hand.AddHand(ButtonSystemState.Play, soloCard, new[] { backCard, soloCard, multiCard });
+            row.AddRow(ButtonSystemState.Play, new[] { backTile, soloTile, multiTile });
 
             sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
         }
@@ -158,11 +167,11 @@ namespace typebeat.Game.Screens.Menu
             switch (State)
             {
                 case ButtonSystemState.TopLevel:
-                    playCard.TriggerClick();
+                    playTile.TriggerClick();
                     break;
 
                 case ButtonSystemState.Play:
-                    soloCard.TriggerClick();
+                    soloTile.TriggerClick();
                     break;
             }
         }
@@ -173,14 +182,14 @@ namespace typebeat.Game.Screens.Menu
                 return false;
 
             StopSamplePlayback();
-            backCard.TriggerClick();
+            backTile.TriggerClick();
             return true;
         }
 
         public override void StopSamplePlayback()
         {
-            foreach (var card in hand)
-                card.StopSamplePlayback();
+            foreach (var tile in row)
+                tile.StopSamplePlayback();
 
             Logo?.StopSamplePlayback();
         }
@@ -189,7 +198,7 @@ namespace typebeat.Game.Screens.Menu
 
         protected override void UpdateState(ButtonSystemState lastState)
         {
-            hand.ShowHand(State);
+            row.ShowRow(State);
 
             switch (State)
             {
@@ -222,7 +231,8 @@ namespace typebeat.Game.Screens.Menu
             if (DrawHeight == lastHeight)
                 return;
 
-            hand.Scale = lyrics.Scale = new Vector2(contentScale);
+            row.Scale = lyrics.Scale = new Vector2(contentScale);
+            row.Y = row_y * contentScale;
 
             // The first time round, the logo is on its way already.
             if (lastHeight > 0 && State != ButtonSystemState.Exit && State != ButtonSystemState.EnteringMode)
