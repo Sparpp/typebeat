@@ -212,7 +212,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// immediate roll left it. Released this early the tail is a Miss, so the run breaks on the hold.
         /// </summary>
         [Test]
-        public void TheNextLinesLetterEndsTheHoldAndLandsOnTheNextLine()
+        public void TheNextLinesLetterAfterTheEarlyReleaseLandsOnTheNextLine()
         {
             var engine = liveEngine(pretender(), manualNewlines: false);
             var play = playUpToTheHeldO(engine, 186000);

@@ -34,10 +34,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     ///
     /// <para>The fix rides the per-cell STATE ALPHA lane, not the fill colour, so the error still
     /// wears <see cref="TypeBeatStyle.ErrorChar"/> and reads as an error, and the dimming composes
-    /// multiplicatively with the flashlight window instead of fighting it. The LADDER is the point,
-    /// and the last test below draws all of it on screen at once: a full-brightness Wrong LYRIC cell
-    /// (which still shows the character the line is made of), the gap typo below it, and a Missed
-    /// cell below that.</para>
+    /// multiplicatively with the flashlight window instead of fighting it. The LADDER is the point:
+    /// a full-brightness Wrong LYRIC cell (which still shows the character the line is made of), the
+    /// gap typo below it, and a Missed cell below that.</para>
     ///
     /// <para>Keys are fed straight to the engine at chosen times rather than through the input
     /// manager, exactly as <c>TestSceneTypeBeatSyncTint</c> does and for the same reason: the real
@@ -96,7 +95,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var ruleset = new TypeBeatRuleset();
 
                 // Vocals stretched over minutes, so cell targets land far apart and the line never
-                // runs out of time under its own clock: the one test that needs a seal asks for it.
+                // runs out of time under its own clock.
                 var line = new LyricLine
                 {
                     RawText = text,

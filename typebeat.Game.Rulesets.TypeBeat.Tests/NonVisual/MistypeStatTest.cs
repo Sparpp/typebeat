@@ -139,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Mistyped += () => mistypes++;
 
             engine.Update(3200);
-            Assert.That(engine.ProcessKey('a', 3200), Is.True); // delta +2200, past MehLate (2000)
+            Assert.That(engine.ProcessKey('a', 3200), Is.True); // delta +2200, past MehLate (600)
 
             Assert.Multiple(() =>
             {
@@ -175,6 +175,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 // typed-through wrong char); doing it here as well would double up on the second
                 // and destroy the ComboAtJudgement a rewind restores from.
                 Assert.That(scoreProcessor.Combo.Value, Is.EqualTo(37));
+                Assert.That(scoreProcessor.Accuracy.Value, Is.EqualTo(1));
+                Assert.That(scoreProcessor.TotalScore.Value, Is.Zero);
+                Assert.That(scoreProcessor.JudgedHits, Is.Zero);
 
                 // The wire key the server reads. Changing it silently would strand the stat.
                 Assert.That(TypeBeatScoreProcessor.MISTYPE_RESULT, Is.EqualTo(HitResult.ComboBreak));
@@ -182,10 +185,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TheMistypeResultIsInertForAccuracyCompletionAndCombo()
+        public void TheMistypeResultIsOutsideAccuracyAndCompletion()
         {
             // Everything the recompute (client AND server) keys off must ignore this result, or an
             // old score and a new one would stop meaning the same thing.
+            // (it is a combo breaker, so it must never be applied as a result)
             Assert.Multiple(() =>
             {
                 Assert.That(HitResult.ComboBreak.AffectsAccuracy(), Is.False);

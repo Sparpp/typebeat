@@ -15,7 +15,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// End-to-end headless Player smoke: the full type!beat gameplay pipeline (converter,
-    /// DrawableRuleset, never-failing health processor, engine ticking on the real gameplay
+    /// DrawableRuleset, health processor, engine ticking on the real gameplay
     /// clock) loads a typebeat beatmap, the engine runs the map to completion with no input,
     /// and every hit object (line + nested cells) resolves through the scoring bridge so the
     /// ScoreProcessor reaches its completed state (the results-screen precondition).
@@ -23,6 +23,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     public partial class TestSceneTypeBeatPlayer : PlayerTestScene
     {
         protected override Ruleset CreatePlayerRuleset() => new TypeBeatRuleset();
+
+        protected override bool AllowFail => true;
 
         private TypeBeatPlayfield playfield => (TypeBeatPlayfield)Player.DrawableRuleset.Playfield;
 

@@ -7,8 +7,8 @@ using typebeat.Game.Overlays.BeatmapSet;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
     /// <summary>
-    /// The text and graph data the set overlay's typing stats show, kept apart from the drawables so the rules
-    /// (unknown reads "-", whole-number WPM, one-decimal chars/word, a curve with nothing above 0 is no graph) are pinned.
+    /// The graph data the set overlay's typing stats show, kept apart from the drawables so the rule
+    /// (a curve with nothing above 0 is no graph) is pinned.
     /// </summary>
     [TestFixture]
     public class TypingStatsFormatTest
