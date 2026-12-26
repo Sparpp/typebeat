@@ -26,6 +26,9 @@ namespace typebeat.Game.Users
         [Description("Satellite Provider")]
         A2,
 
+        [Description("Ascension Island")]
+        AC,
+
         [Description("Andorra")]
         AD,
 
@@ -179,6 +182,12 @@ namespace typebeat.Game.Users
         [Description("Colombia")]
         CO,
 
+        [Description("Clipperton Island")]
+        CP,
+
+        [Description("Sark")]
+        CQ,
+
         [Description("Costa Rica")]
         CR,
 
@@ -203,6 +212,9 @@ namespace typebeat.Game.Users
         [Description("Germany")]
         DE,
 
+        [Description("Diego Garcia")]
+        DG,
+
         [Description("Djibouti")]
         DJ,
 
@@ -217,6 +229,9 @@ namespace typebeat.Game.Users
 
         [Description("Algeria")]
         DZ,
+
+        [Description("Ceuta and Melilla")]
+        EA,
 
         [Description("Ecuador")]
         EC,
@@ -337,6 +352,9 @@ namespace typebeat.Game.Users
 
         [Description("Hungary")]
         HU,
+
+        [Description("Canary Islands")]
+        IC,
 
         [Description("Indonesia")]
         ID,
@@ -680,6 +698,9 @@ namespace typebeat.Game.Users
         [Description("Eswatini")]
         SZ,
 
+        [Description("Tristan da Cunha")]
+        TA,
+
         [Description("Turks and Caicos Islands")]
         TC,
 
@@ -736,6 +757,9 @@ namespace typebeat.Game.Users
 
         [Description("United States Minor Outlying Islands")]
         UM,
+
+        [Description("United Nations")]
+        UN,
 
         [Description("United States")]
         US,
