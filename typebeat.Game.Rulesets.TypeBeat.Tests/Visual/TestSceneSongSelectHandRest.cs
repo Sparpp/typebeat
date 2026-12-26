@@ -116,7 +116,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 foreach (var item in carousel.GetCarouselItems()!.Where(i => i.Model is GroupDefinition && !i.IsExpanded).ToArray())
                     carousel.Activate(item);
             });
-            AddStep("select a song two before the last of the first", () => carousel.CurrentBeatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2 - 3])!.Beatmaps.First().Detach()));
+            // Song select starts on a random song. When that is this one, selecting the same difficulty again does nothing, and the hand stays on the sleeve opened last.
+            AddStep("select a song two before the last of the first", () => carousel.CurrentBeatmap = realm.Run(r => r.Find<BeatmapSetInfo>(ourSets[set_count / 2 - 3])!.Beatmaps.First(b => !b.Equals(carousel.CurrentBeatmap)).Detach()));
             AddStep("move the mouse over the hand", () => InputManager.MoveMouseTo(carousel.ToScreenSpace(new Vector2(carousel.DrawWidth / 2, carousel.DrawHeight - 60))));
             AddUntilStep("turn to the last song of the first", () =>
             {
@@ -137,6 +138,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("one notch back", () => InputManager.ScrollVerticalBy(1));
             AddUntilStep("the last song of the first is again", () => inTheMiddle(set_count / 2 - 1));
+
+            // Past the middle of the sleeve, where only where the hand rested says which way to go on.
+            AddStep("a little over a notch on", () => InputManager.ScrollVerticalBy(-1.2f));
+            AddUntilStep("past the sleeve again", () => inTheMiddle(set_count / 2));
 
             bool spreadIsInTheMiddle()
             {

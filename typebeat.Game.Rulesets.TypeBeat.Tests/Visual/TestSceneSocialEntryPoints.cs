@@ -20,6 +20,7 @@ using typebeat.Game.Overlays.BeatmapListing;
 using typebeat.Game.Overlays.Dashboard;
 using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Tests.Visual;
+using osuTK.Input;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -48,6 +49,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("press it again", () => Game.ChildrenOfType<ToolbarSocialButton>().Single().TriggerClick());
             AddUntilStep("dashboard hidden", () => dashboard.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("press F9", () => InputManager.Key(Key.F9));
+            AddUntilStep("dashboard shown by the hotkey", () => dashboard.State.Value, () => Is.EqualTo(Visibility.Visible));
 
             AddAssert("friend presence notices run", () => Game.ChildrenOfType<FriendPresenceNotifier>().Count(), () => Is.EqualTo(1));
         }

@@ -57,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 access.Write(realm =>
                 {
                     realm.Add(row(ruleset, 7, TypeBeatRulesetSetting.PaceBarReveal, mode.ToString()));
-                    realm.Add(row(ruleset, 7, TypeBeatRulesetSetting.BuildPaceBarWithApproach, "False"));
+                    realm.Add(row(ruleset, 7, TypeBeatRulesetSetting.BuildPaceBarWithApproach, mode == PaceBarRevealMode.Off ? "True" : "False"));
                 });
                 using var config = new TypeBeatRulesetConfigManager(settings, ruleset.RulesetInfo, 7);
                 Assert.That(config.Get<PaceBarRevealMode>(TypeBeatRulesetSetting.PaceBarReveal), Is.EqualTo(mode));
