@@ -31,6 +31,7 @@ using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Utils;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
@@ -512,6 +513,109 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        #region A held letter is exempt
+
+        /// <summary>
+        /// "hello" sung over [1000, 3000] with its FIRST 'l' (cell 2) held over [1800, 2400]. The other
+        /// 'l' (cell 3) wants the same key, which is what the held one has to be told apart from.
+        /// </summary>
+        private static LyricBeatmap heldHello() => map(line("hello", 1000, 6000, 3000, 1000, new TimedUnit
+        {
+            Text = "hello",
+            StartTime = 1000,
+            EndTime = 3000,
+            Objects = new WordObjects { Holds = new[] { new WordHold(2, 1800, 2400) } },
+        }));
+
+        [Test]
+        public void AMapWithHoldsCanBePlayedWithIt()
+        {
+            var beatmap = beatmapOf(heldHello());
+
+            Assert.IsNotNull(cells(active(heldHello()))[2].HoldStart, "the hold must be one a play honours");
+            Assert.IsTrue(new TypeBeatModDyslexia().IsAvailableFor(new TestWorkingBeatmap(beatmap)));
+        }
+
+        /// <summary>
+        /// Ahead of its turn the held letter is not on offer: its key goes to the other 'l', and with that
+        /// one typed too it is a wrong key on the caret's own cell, as it is without the mod.
+        /// </summary>
+        [Test]
+        public void AHeldLetterIsNotTakenAheadOfItsTurn()
+        {
+            var typing = active(heldHello());
+            var line = cells(typing);
+
+            typing.ProcessKey('l', 1010);
+
+            Assert.AreEqual(CellState.Untyped, line[2].State);
+            Assert.AreEqual(CellState.Correct, line[3].State);
+            Assert.IsNull(typing.ActiveHold);
+
+            typing.ProcessKey('l', 1020);
+
+            Assert.AreEqual(CellState.Untyped, line[2].State);
+            Assert.AreEqual(CellState.Wrong, line[0].State);
+            Assert.AreEqual(1, typing.Mistypes);
+            Assert.IsNull(typing.ActiveHold);
+        }
+
+        /// <summary>
+        /// In its turn it takes its own key before the other 'l' does, and is held to its end; the rest of
+        /// the word is typed around it in any order.
+        /// </summary>
+        [Test]
+        public void AHeldLetterIsPlayedInItsTurnWithTheRestInAnyOrderAroundIt()
+        {
+            var typing = active(heldHello());
+            var line = cells(typing);
+
+            var tails = new List<HoldTailJudgement>();
+            typing.HoldTailJudged += tails.Add;
+
+            foreach (var (c, time) in new[] { ('o', 1010.0), ('e', 1100.0), ('h', 1110.0) })
+                Assert.IsTrue(typing.ProcessKey(c, time));
+
+            Assert.AreEqual(2, typing.CaretIndex, "the held letter's turn");
+
+            typing.Update(1800);
+            typing.ProcessKey('l', 1800);
+
+            Assert.AreEqual(2, typing.ActiveHold?.CellIndex);
+            Assert.AreEqual(CellState.Untyped, line[3].State);
+
+            typing.Update(2400);
+            Assert.AreEqual(JudgementType.Great, tails.Single().Type);
+
+            typing.ProcessKey('l', 2410);
+
+            Assert.IsTrue(line.All(c => c.State == CellState.Correct));
+            Assert.AreEqual(0, typing.Mistypes);
+        }
+
+        /// <summary>A stored run re-derives through its release, and the hold is worth what it is in an ordinary play.</summary>
+        [Test]
+        public void AStoredRunWithAHoldReDerives()
+        {
+            var beatmap = beatmapOf(heldHello());
+            double[] targets = cells(active(heldHello())).Select(c => c.TargetTime).ToArray();
+
+            // The hold let go at 2390, inside its slack.
+            var ordered = run((targets[0], 'h'), (targets[1], 'e'), (1800, 'l'), (2390, TypeBeatReplayFrame.RELEASE), (2400, 'l'), (targets[4], 'o'));
+            var scrambled = run((targets[1], 'e'), (targets[1] + 10, 'h'), (1800, 'l'), (2390, TypeBeatReplayFrame.RELEASE), (2400, 'o'), (2410, 'l'));
+
+            var clean = score(beatmap, ordered);
+            var withMod = score(beatmap, scrambled, new TypeBeatModDyslexia());
+
+            Assert.AreEqual(0, count(clean, HitResult.Miss));
+            Assert.AreEqual(0, count(withMod, HitResult.Miss));
+            Assert.AreEqual(clean.MaxCombo, withMod.MaxCombo);
+            Assert.AreEqual(clean.Completion, withMod.Completion, 1e-12);
+            Assert.Less(score(beatmap, scrambled).MaxCombo, withMod.MaxCombo);
+        }
+
+        #endregion
+
         #region The caret, and everything that reads it
 
         /// <summary>
@@ -717,7 +821,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #region Re-deriving a stored run
 
-        private static TypeBeatBeatmap replayBeatmap()
+        private static TypeBeatBeatmap replayBeatmap() => beatmapOf(catDog());
+
+        private static TypeBeatBeatmap beatmapOf(LyricBeatmap lyrics)
         {
             var beatmap = new TypeBeatBeatmap();
 
@@ -725,7 +831,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 StartTime = 1000,
                 LineIndex = 0,
-                Line = catDog().Lines[0],
+                Line = lyrics.Lines[0],
                 Granularity = TimingGranularity.Line,
             });
 
