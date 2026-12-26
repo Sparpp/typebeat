@@ -58,10 +58,7 @@ namespace typebeat.Game.Rulesets.UI
                     {
                         Anchor = Anchor.Centre,
                         Origin = Anchor.Centre,
-                        RelativeSizeAxes = Axes.Both,
-                        // Flush with the hexagon behind it, as in ModIcon.
-                        Width = 131 / 135f,
-                        Height = 92 / 135f,
+                        Size = new Vector2(37, 26),
                         Icon = mod.Icon.Value
                     }
                     // Nothing but the acronym to tell the mod by.
