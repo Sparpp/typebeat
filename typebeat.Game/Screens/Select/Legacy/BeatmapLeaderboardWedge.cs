@@ -7,6 +7,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.PolygonExtensions;
@@ -105,8 +107,12 @@ namespace typebeat.Game.Screens.Select.Legacy
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
+        private Sample? appearSample;
+
+        private ScheduledDelegate? appearSampleDelegate;
+
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load(AudioManager audio, OsuColour colours)
         {
             RelativeSizeAxes = Axes.Both;
 
@@ -205,6 +211,8 @@ namespace typebeat.Game.Screens.Select.Legacy
                     loading = new LoadingLayer(),
                 }
             };
+
+            appearSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
         }
 
         protected override void LoadComplete()
@@ -385,6 +393,20 @@ namespace typebeat.Game.Screens.Select.Legacy
                 int delay = 200;
                 int i = 0;
 
+                // Once for the whole list, as its first row appears.
+                if (loadedScores.Any())
+                {
+                    appearSampleDelegate = Scheduler.AddDelayed(() =>
+                    {
+                        var chan = appearSample?.GetChannel();
+                        if (chan == null) return;
+
+                        // From the side the leaderboard is on.
+                        chan.Balance.Value = -OsuGameBase.SFX_STEREO_STRENGTH / 2;
+                        chan.Play();
+                    }, delay);
+                }
+
                 foreach (var d in loadedScores)
                 {
                     d.Y = (BeatmapLeaderboardScore.HEIGHT + SPACING_BETWEEN_SCORES) * i;
@@ -451,6 +473,8 @@ namespace typebeat.Game.Screens.Select.Legacy
             personalBestDisplay.MoveToX(-100, 300, Easing.OutQuint);
             personalBestDisplay.FadeOut(300, Easing.OutQuint);
             scoresScroll.TransformTo(nameof(scoresScroll.Padding), new MarginPadding(), 300, Easing.OutQuint);
+
+            appearSampleDelegate?.Cancel();
         }
 
         private void onLeaderboardScoreClicked(ScoreInfo score) => songSelect?.PresentScore(score);
