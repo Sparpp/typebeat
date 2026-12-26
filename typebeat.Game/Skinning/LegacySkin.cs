@@ -553,10 +553,6 @@ namespace typebeat.Game.Skinning
         {
             switch (componentName)
             {
-                case "Menu/fountain-star":
-                    componentName = "star2";
-                    break;
-
                 case @"Intro/Welcome/welcome_text":
                     componentName = @"welcome_text";
                     break;

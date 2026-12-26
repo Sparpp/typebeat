@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading.Tasks;
 using ManagedBass.Fx;
@@ -25,6 +26,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
@@ -54,7 +56,21 @@ namespace typebeat.Game.Screens.Play
 
         protected const double CONTENT_OUT_DURATION = 300;
 
-        protected virtual double PlayerPushDelay => 1800 + disclaimers.Count * 500;
+        /// <summary>
+        /// How long after entering before the player may be pushed. Not used under <see cref="InstantStart"/>.
+        /// </summary>
+        protected virtual double PlayerPushDelay => 1800 + (disclaimers?.Count ?? 0) * 500;
+
+        /// <summary>
+        /// Whether this loader goes straight into gameplay. It then builds none of the interstitial (no metadata,
+        /// settings panels or disclaimers), starts loading the player on entry and pushes it the moment it is loaded,
+        /// with no minimum delay and no hover or idle hold. The background is shown as gameplay will show it, and a
+        /// spinner and the back button appear only if a load runs long.
+        /// </summary>
+        protected virtual bool InstantStart => false;
+
+        // The back button would only flash during an instant start; it comes in with the slow-load spinner instead.
+        protected override bool InitialBackButtonVisibility => !InstantStart && base.InitialBackButtonVisibility;
 
         public override bool HideOverlaysOnEnter => hideOverlays;
 
@@ -73,16 +89,20 @@ namespace typebeat.Game.Screens.Play
         // We show the previous screen status
         protected override UserActivity? InitialActivity => null;
 
-        protected BeatmapMetadataDisplay MetadataInfo { get; private set; } = null!;
+        /// <summary>
+        /// The song details shown while loading. <see langword="null"/> under <see cref="InstantStart"/>.
+        /// </summary>
+        protected BeatmapMetadataDisplay? MetadataInfo { get; private set; }
 
         /// <summary>
         /// A fill flow containing the player settings groups, exposed for the ability to hide it from inheritors of the player loader.
+        /// <see langword="null"/> under <see cref="InstantStart"/>.
         /// </summary>
-        protected FillFlowContainer<PlayerSettingsGroup> PlayerSettings { get; private set; } = null!;
+        protected FillFlowContainer<PlayerSettingsGroup>? PlayerSettings { get; private set; }
 
-        protected VisualSettings VisualSettings { get; private set; } = null!;
+        protected VisualSettings? VisualSettings { get; private set; }
 
-        protected AudioSettings AudioSettings { get; private set; } = null!;
+        protected AudioSettings? AudioSettings { get; private set; }
 
         protected Task? LoadTask { get; private set; }
 
@@ -94,8 +114,15 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         protected bool WindowShouldBeActiveForGameplayStart { get; init; } = true;
 
-        private FillFlowContainer disclaimers = null!;
-        private GridContainer sideContent = null!;
+        private FillFlowContainer? disclaimers;
+        private GridContainer? sideContent;
+
+        /// <summary>
+        /// Shown under <see cref="InstantStart"/> when loading the player runs long, where the metadata display's own spinner would otherwise be.
+        /// </summary>
+        private LoadingSpinner? slowLoadSpinner;
+
+        private ScheduledDelegate? slowLoadIndicator;
 
         private Bindable<bool> showStoryboards = null!;
 
@@ -134,11 +161,15 @@ namespace typebeat.Game.Screens.Play
         }
 
         protected virtual bool ReadyForGameplay =>
-            (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value) &&
-            // not ready if the user is hovering one of the panes (logo is excluded), unless they are idle.
-            (IsHovered || osuLogo?.IsHovered == true || idleTracker.IsIdle.Value)
-            // not ready if the user is dragging a slider or otherwise.
-            && (inputManager.DraggedDrawable == null || inputManager.DraggedDrawable is OsuLogo)
+            (!WindowShouldBeActiveForGameplayStart || host.IsActive.Value)
+            // an instant start has no panes to hover or drag, so it waits on neither.
+            && (InstantStart ||
+                (
+                    // not ready if the user is hovering one of the panes (logo is excluded), unless they are idle.
+                    (IsHovered || osuLogo?.IsHovered == true || idleTracker.IsIdle.Value)
+                    // not ready if the user is dragging a slider or otherwise.
+                    && (inputManager.DraggedDrawable == null || inputManager.DraggedDrawable is OsuLogo)
+                ))
             // not ready if a focused overlay is visible, like settings.
             && inputManager.FocusedDrawable is not OsuFocusedOverlayContainer
             // or if a child of a focused overlay is focused, like settings' search textbox.
@@ -207,24 +238,31 @@ namespace typebeat.Game.Screens.Play
 
             const float padding = 25;
 
-            InternalChildren = new Drawable[]
+            content = new LogoTrackingContainer
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                RelativeSizeAxes = Axes.Both,
+            };
+
+            var children = new List<Drawable>
             {
                 new ScrollAdjustsVolume(),
-                (content = new LogoTrackingContainer
+                content,
+            };
+
+            if (InstantStart)
+                children.Add(slowLoadSpinner = new LoadingSpinner(true));
+            else
+            {
+                content.Add(MetadataInfo = new BeatmapMetadataDisplay(Beatmap.Value, Mods, content.LogoFacade)
                 {
+                    Alpha = 0,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    RelativeSizeAxes = Axes.Both,
-                }).WithChildren(new Drawable[]
-                {
-                    MetadataInfo = new BeatmapMetadataDisplay(Beatmap.Value, Mods, content.LogoFacade)
-                    {
-                        Alpha = 0,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                    },
-                }),
-                disclaimers = new FillFlowContainer
+                });
+
+                children.Add(disclaimers = new FillFlowContainer
                 {
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.TopLeft,
@@ -235,8 +273,9 @@ namespace typebeat.Game.Screens.Play
                     Direction = FillDirection.Vertical,
                     Padding = new MarginPadding(padding),
                     Spacing = new Vector2(20),
-                },
-                sideContent = new GridContainer
+                });
+
+                children.Add(sideContent = new GridContainer
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
@@ -302,10 +341,16 @@ namespace typebeat.Game.Screens.Play
                             }
                         }
                     }
-                },
-                idleTracker = new IdleTracker(1500),
-                sampleRestart = new SkinnableSound(new SampleInfo(@"Gameplay/restart", @"pause-retry-click"))
-            };
+                });
+            }
+
+            children.Add(idleTracker = new IdleTracker(1500));
+            children.Add(sampleRestart = new SkinnableSound(new SampleInfo(@"Gameplay/restart", @"pause-retry-click")));
+
+            InternalChildren = children;
+
+            if (disclaimers == null)
+                return;
 
             if (Beatmap.Value.Beatmap.EpilepsyWarning)
             {
@@ -371,20 +416,25 @@ namespace typebeat.Game.Screens.Play
 
             Beatmap.Value.Track.AddAdjustment(AdjustableProperty.Volume, volumeAdjustment);
 
-            // Start side content off-screen.
-            disclaimers.MoveToX(-disclaimers.DrawWidth);
-            sideContent.MoveToX(sideContent.DrawWidth);
+            if (InstantStart)
+                contentIn();
+            else
+            {
+                // Start side content off-screen.
+                disclaimers?.MoveToX(-disclaimers.DrawWidth);
+                sideContent?.MoveToX(sideContent.DrawWidth);
 
-            content.ScaleTo(0.7f);
+                content.ScaleTo(0.7f);
 
-            const double metadata_delay = 500;
+                const double metadata_delay = 500;
 
-            MetadataInfo.Delay(metadata_delay).FadeIn(500, Easing.OutQuint);
-            contentIn(metadata_delay + 250);
+                MetadataInfo?.Delay(metadata_delay).FadeIn(500, Easing.OutQuint);
+                contentIn(metadata_delay + 250);
+            }
 
-            // after an initial delay, start the debounced load check.
+            // after an initial delay (none for an instant start), start the debounced load check.
             // this will continue to execute even after resuming back on restart.
-            Scheduler.Add(new ScheduledDelegate(pushWhenLoaded, Clock.CurrentTime + PlayerPushDelay, 0));
+            Scheduler.Add(new ScheduledDelegate(pushWhenLoaded, Clock.CurrentTime + (InstantStart ? 0 : PlayerPushDelay), 0));
 
             showMuteWarningIfNeeded();
             showBatteryWarningIfNeeded();
@@ -455,6 +505,10 @@ namespace typebeat.Game.Screens.Play
 
             osuLogo = logo;
 
+            // An instant start shows no logo: the base call has already faded it out.
+            if (InstantStart)
+                return;
+
             const double duration = 300;
 
             if (!resuming) logo.MoveTo(new Vector2(0.5f), duration, Easing.OutQuint);
@@ -509,13 +563,15 @@ namespace typebeat.Game.Screens.Play
             if (!this.IsCurrentScreen())
                 return;
 
-            MetadataInfo.UserBlocked = !ReadyForGameplay && CurrentPlayer?.LoadState == LoadState.Ready;
+            if (MetadataInfo != null)
+                MetadataInfo.UserBlocked = !ReadyForGameplay && CurrentPlayer?.LoadState == LoadState.Ready;
 
             // We need to perform this check here rather than in OnHover as any number of children of VisualSettings
             // may also be handling the hover events.
-            if (inputManager.HoveredDrawables.Contains(VisualSettings) || QuickRestart)
+            if (InstantStart || QuickRestart || (VisualSettings != null && inputManager.HoveredDrawables.Contains(VisualSettings)))
             {
                 // Preview user-defined background dim and blur when hovered on the visual settings panel.
+                // An instant start shows them from entry, so the move into gameplay leaves the background as it is.
                 ApplyToBackground(b =>
                 {
                     b.IgnoreUserSettings.Value = false;
@@ -552,13 +608,18 @@ namespace typebeat.Game.Screens.Play
                 return;
 
             CurrentPlayer = createPlayer();
+            // Only a quick restart skips the intro: an instant start leaves a first play's intro to the player, exactly as the
+            // full interstitial did.
             CurrentPlayer.Configuration.AutomaticallySkipIntro |= QuickRestart;
             CurrentPlayer.RestartCount = restartCount++;
             CurrentPlayer.PrepareLoaderForRestart = prepareForRestart;
 
             LoadTask = LoadComponentAsync(CurrentPlayer, _ =>
             {
-                MetadataInfo.Loading = false;
+                if (MetadataInfo != null)
+                    MetadataInfo.Loading = false;
+
+                slowLoadSpinner?.Hide();
                 OnPlayerLoaded();
             });
         }
@@ -581,7 +642,8 @@ namespace typebeat.Game.Screens.Play
 
         private void contentIn(double delayBeforeSideDisplays = 0)
         {
-            MetadataInfo.Loading = true;
+            if (MetadataInfo != null)
+                MetadataInfo.Loading = true;
 
             if (QuickRestart)
             {
@@ -601,13 +663,28 @@ namespace typebeat.Game.Screens.Play
 
                 prepareNewPlayer();
 
-                content
-                    .Delay(quick_restart_initial_delay)
-                    .ScaleTo(1)
-                    .FadeInFromZero(500, Easing.OutQuint);
+                // An instant start never brings the metadata in, even when a quick restart loads slowly.
+                if (InstantStart)
+                    scheduleSlowLoadIndicator();
+                else
+                {
+                    content
+                        .Delay(quick_restart_initial_delay)
+                        .ScaleTo(1)
+                        .FadeInFromZero(500, Easing.OutQuint);
+                }
 
                 quickRestartBackButtonRestore?.Cancel();
                 quickRestartBackButtonRestore = Scheduler.AddDelayed(() => BackButtonVisibility.Value = true, quick_restart_initial_delay);
+            }
+            else if (InstantStart)
+            {
+                // Straight to loading the player, with nothing shown first and the background left in place.
+                prepareNewPlayer();
+                scheduleSlowLoadIndicator();
+
+                // Let the song select preview go at once, so the start is heard as well as seen.
+                this.TransformBindableTo(volumeAdjustment, 0, CONTENT_OUT_DURATION, Easing.OutCubic);
             }
             else
             {
@@ -621,22 +698,26 @@ namespace typebeat.Game.Screens.Play
 
                 using (BeginDelayedSequence(delayBeforeSideDisplays))
                 {
-                    sideContent.FadeInFromZero(500, Easing.Out)
-                               .MoveToX(0, 500, Easing.OutQuint);
+                    sideContent?.FadeInFromZero(500, Easing.Out)
+                                .MoveToX(0, 500, Easing.OutQuint);
 
-                    disclaimers.FadeInFromZero(500, Easing.Out)
-                               .MoveToX(0, 500, Easing.OutQuint);
+                    disclaimers?.FadeInFromZero(500, Easing.Out)
+                                .MoveToX(0, 500, Easing.OutQuint);
                 }
             }
 
-            AddRangeInternal(new[]
+            // The filters colour the preview under the interstitial; an instant start fades the preview out instead.
+            if (!InstantStart || QuickRestart)
             {
-                lowPassFilter = new AudioFilter(audioManager.TrackMixer),
-                highPassFilter = new AudioFilter(audioManager.TrackMixer, BQFType.HighPass),
-            });
+                AddRangeInternal(new[]
+                {
+                    lowPassFilter = new AudioFilter(audioManager.TrackMixer),
+                    highPassFilter = new AudioFilter(audioManager.TrackMixer, BQFType.HighPass),
+                });
 
-            lowPassFilter.CutoffTo(1000, 650, Easing.OutQuint);
-            highPassFilter.CutoffTo(300).Then().CutoffTo(0, 1250); // 1250 is to line up with the appearance of MetadataInfo (750 delay + 500 fade-in)
+                lowPassFilter.CutoffTo(1000, 650, Easing.OutQuint);
+                highPassFilter.CutoffTo(300).Then().CutoffTo(0, 1250); // 1250 is to line up with the appearance of MetadataInfo (750 delay + 500 fade-in)
+            }
 
             ApplyToBackground(b => b.FadeColour(Color4.White, 800, Easing.OutQuint));
         }
@@ -660,10 +741,12 @@ namespace typebeat.Game.Screens.Play
                        lowPassFilter = null;
                    });
 
-            disclaimers.FadeOut(CONTENT_OUT_DURATION, Easing.Out)
-                       .MoveToX(-disclaimers.DrawWidth, CONTENT_OUT_DURATION * 2, Easing.OutQuint);
-            sideContent.FadeOut(CONTENT_OUT_DURATION, Easing.OutQuint)
-                       .MoveToX(sideContent.DrawWidth, CONTENT_OUT_DURATION * 2, Easing.OutQuint);
+            disclaimers?.FadeOut(CONTENT_OUT_DURATION, Easing.Out)
+                        .MoveToX(-disclaimers.DrawWidth, CONTENT_OUT_DURATION * 2, Easing.OutQuint);
+            sideContent?.FadeOut(CONTENT_OUT_DURATION, Easing.OutQuint)
+                        .MoveToX(sideContent.DrawWidth, CONTENT_OUT_DURATION * 2, Easing.OutQuint);
+
+            slowLoadSpinner?.Hide();
 
             lowPassFilter?.CutoffTo(AudioFilter.MAX_LOWPASS_CUTOFF, CONTENT_OUT_DURATION);
             highPassFilter?.CutoffTo(0, CONTENT_OUT_DURATION);
@@ -731,7 +814,26 @@ namespace typebeat.Game.Screens.Play
                 },
                 // When a quick restart is activated, the metadata content will display some time later if it's taking too long.
                 // To avoid it appearing too briefly, if it begins to fade in let's induce a standard delay.
-                QuickRestart && content.Alpha == 0 ? 0 : 500);
+                // An instant start shows no metadata, so it never waits.
+                InstantStart || (QuickRestart && content.Alpha == 0) ? 0 : 500);
+        }
+
+        /// <summary>
+        /// Under <see cref="InstantStart"/>, brings in the spinner and the back button if the player has not been pushed shortly after loading began.
+        /// </summary>
+        private void scheduleSlowLoadIndicator()
+        {
+            slowLoadIndicator?.Cancel();
+            slowLoadIndicator = Scheduler.AddDelayed(() =>
+            {
+                if (!this.IsCurrentScreen() || playerConsumed)
+                    return;
+
+                BackButtonVisibility.Value = true;
+
+                if (CurrentPlayer?.LoadState < LoadState.Ready)
+                    slowLoadSpinner?.Show();
+            }, quick_restart_initial_delay);
         }
 
         private void cancelLoad()

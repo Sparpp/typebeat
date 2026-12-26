@@ -31,9 +31,14 @@ namespace typebeat.Game.Screens.Menu
         private const int index_change = 5;
 
         /// <summary>
-        /// The maximum length of each bar in the visualiser. Will be reduced when kiai is not activated.
+        /// The maximum length of each bar in the visualiser.
         /// </summary>
         private const float bar_length = 600;
+
+        /// <summary>
+        /// How much of <see cref="bar_length"/> a full-scale amplitude reaches.
+        /// </summary>
+        private const float amplitude_scale = 0.5f;
 
         /// <summary>
         /// The number of bars in one rotation of the visualiser.
@@ -106,11 +111,9 @@ namespace typebeat.Game.Screens.Menu
             foreach (var source in amplitudeSources)
                 addAmplitudesFromSource(source);
 
-            float kiaiMultiplier = beatSyncProvider.CheckIsKiaiTime() ? 1 : 0.5f;
-
             for (int i = 0; i < bars_per_visualiser; i++)
             {
-                float targetAmplitude = (temporalAmplitudes[(i + indexOffset) % bars_per_visualiser]) * kiaiMultiplier;
+                float targetAmplitude = temporalAmplitudes[(i + indexOffset) % bars_per_visualiser] * amplitude_scale;
 
                 if (targetAmplitude > frequencyAmplitudes[i])
                     frequencyAmplitudes[i] = targetAmplitude;

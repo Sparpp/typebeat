@@ -28,9 +28,8 @@ namespace typebeat.Game.Overlays.Settings.Sections
 
         public override Drawable CreateIcon() => new SpriteIcon
         {
-            // No OsuIcon reads as "experimental", so this reaches straight for FontAwesome the way
-            // AfToggleSection does. It must stay distinct from the other sections' icons, since the
-            // sidebar strip is icons only.
+            // No OsuIcon reads as "experimental", so this reaches straight for FontAwesome. It must
+            // stay distinct from the other sections' icons, since the sidebar strip is icons only.
             Icon = FontAwesome.Solid.Flask
         };
 

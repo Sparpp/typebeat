@@ -40,7 +40,7 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary.Parts
                 switch (Point)
                 {
                     case EffectControlPoint effect:
-                        return $"{StartTime.ToEditorFormattedString()} effect [{effect.ScrollSpeed:N2}x scroll{(effect.KiaiMode ? " kiai" : "")}]";
+                        return $"{StartTime.ToEditorFormattedString()} effect [{effect.ScrollSpeed:N2}x scroll]";
 
                     case TimingControlPoint:
                         return $"{StartTime.ToEditorFormattedString()} timing change";

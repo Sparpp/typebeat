@@ -227,8 +227,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.BackgroundFillColour, DEFAULT_BACKGROUND_FILL_COLOUR);
             SetDefault(OsuSetting.GameplayTextColour, DEFAULT_GAMEPLAY_TEXT_COLOUR);
 
-            SetDefault(OsuSetting.StarFountains, true);
-
             SetDefault(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always);
             SetDefault(OsuSetting.ShowHealthDisplayWhenCantFail, true);
             SetDefault(OsuSetting.ReplaySettingsOverlay, true);
@@ -520,7 +518,6 @@ namespace typebeat.Game.Configuration
         // stored "IntroSequence = ..." line in game.ini needs no migration (the ini loader skips a key it
         // cannot parse into this enum). Do not reuse the name.
         UIHoldActivationDelay,
-        StarFountains,
         GameplayDisableWinKey,
         EditorWaveformOpacity,
         DiscordRichPresence,

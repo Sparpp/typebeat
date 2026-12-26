@@ -1199,6 +1199,14 @@ namespace typebeat.Game
                 Margin = new MarginPadding(5),
             }, topMostOverlayContent.Add);
 
+            // Testing only, for the sound rework branch: always show which sound effect played last.
+            loadComponentSingleFile(new LastSoundPlayedDisplay
+            {
+                Anchor = Anchor.BottomLeft,
+                Origin = Anchor.BottomLeft,
+                Margin = new MarginPadding(5),
+            }, topMostOverlayContent.Add);
+
             if (!IsDeployedBuild)
                 loadComponentSingleFile(devBuildBanner = new DevBuildBanner(), ScreenContainer.Add);
 

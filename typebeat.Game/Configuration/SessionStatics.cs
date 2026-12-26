@@ -27,7 +27,6 @@ namespace typebeat.Game.Configuration
             SetDefault(Static.FeaturedArtistDisclaimerShownOnce, false);
             SetDefault(Static.LastHoverSoundPlaybackTime, (double?)null);
             SetDefault(Static.LastModSelectPanelSamplePlaybackTime, (double?)null);
-            SetDefault(Static.LastRankChangeSamplePlaybackTime, (double?)null);
             SetDefault(Static.TouchInputActive, RuntimeInfo.IsMobile);
             SetDefault<ScoreInfo?>(Static.LastLocalUserScore, null);
             SetDefault<ScoreInfo?>(Static.LastAppliedOffsetScore, null);
@@ -67,12 +66,6 @@ namespace typebeat.Game.Configuration
         /// Used to debounce <see cref="ModSelectPanel"/> on/off sounds game-wide to avoid volume saturation, especially in activating mod presets with many mods.
         /// </summary>
         LastModSelectPanelSamplePlaybackTime,
-
-        /// <summary>
-        /// The last playback time in milliseconds of a rank up/down sample (in <see cref="DefaultRankDisplay"/> and <see cref="LegacyRankDisplay"/>).
-        /// Used to debounce rank change sounds game-wide to avoid potential volume saturation from multiple simultaneous playback.
-        /// </summary>
-        LastRankChangeSamplePlaybackTime,
 
         /// <summary>
         /// Whether the last positional input received was a touch input.

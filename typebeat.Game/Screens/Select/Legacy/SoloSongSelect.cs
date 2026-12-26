@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -29,7 +28,7 @@ namespace typebeat.Game.Screens.Select.Legacy
     {
         protected override UserActivity InitialActivity => new UserActivity.ChoosingBeatmap();
 
-        private PlayerLoader? playerLoader;
+        private SoloPlayerLoader? playerLoader;
         private IReadOnlyList<Mod>? modsAtGameplayStart;
 
         [Resolved]
@@ -136,7 +135,7 @@ namespace typebeat.Game.Screens.Select.Legacy
 
             sampleConfirmSelection?.Play();
 
-            this.Push(playerLoader = new PlayerLoader(createPlayer));
+            this.Push(playerLoader = new SoloPlayerLoader(createPlayer));
 
             Player createPlayer()
             {
@@ -182,16 +181,6 @@ namespace typebeat.Game.Screens.Select.Legacy
 
             Mods.Value = modsAtGameplayStart;
             playerLoader = null;
-        }
-
-        private partial class PlayerLoader : Play.PlayerLoader
-        {
-            public override bool ShowFooter => !QuickRestart;
-
-            public PlayerLoader(Func<Player> createPlayer)
-                : base(createPlayer)
-            {
-            }
         }
     }
 }
