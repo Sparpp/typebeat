@@ -75,7 +75,7 @@ namespace typebeat.Game.Screens.Menu
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenDefault();
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         protected override bool PlayExitSound => false;
 
@@ -87,7 +87,6 @@ namespace typebeat.Game.Screens.Menu
         private bool exitConfirmedViaDialog;
         private bool exitConfirmedViaHoldOrClick;
 
-        private ParallaxContainer buttonsContainer;
         private SongTicker songTicker;
         private Container logoTarget;
         private MenuTipDisplay menuTipDisplay;
@@ -119,7 +118,7 @@ namespace typebeat.Game.Screens.Menu
             AddRangeInternal(new[]
             {
                 new ScrollAdjustsVolume(),
-                buttonsContainer = new ParallaxContainer
+                new ParallaxContainer
                 {
                     ParallaxAmount = 0.01f,
                     Children = new Drawable[]
@@ -165,17 +164,8 @@ namespace typebeat.Game.Screens.Menu
 
             Buttons.StateChanged += state =>
             {
-                switch (state)
-                {
-                    case ButtonSystemState.Initial:
-                    case ButtonSystemState.Exit:
-                        ApplyToBackground(b => b.FadeColour(Color4.White, 500, Easing.OutSine));
-                        break;
-
-                    default:
-                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.8f), 500, Easing.OutSine));
-                        break;
-                }
+                if (state == ButtonSystemState.TopLevel)
+                    showMobileDisclaimerIfNeeded();
             };
 
             Buttons.OnSettings = () => settings?.ToggleVisibility();
@@ -191,7 +181,16 @@ namespace typebeat.Game.Screens.Menu
             GetContainingInputManager();
         }
 
-        public void ReturnToOsuLogo() => Buttons.State = ButtonSystemState.Initial;
+        private bool returnedToOsuLogo;
+
+        /// <summary>
+        /// Puts the buttons and the toolbar away, until the player is back at the menu.
+        /// </summary>
+        public void ReturnToOsuLogo()
+        {
+            returnedToOsuLogo = true;
+            Buttons.State = ButtonSystemState.Initial;
+        }
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
@@ -233,37 +232,26 @@ namespace typebeat.Game.Screens.Menu
                 Buttons.State = ButtonSystemState.TopLevel;
 
                 this.FadeIn(FADE_IN_DURATION, Easing.OutQuint);
-                buttonsContainer.MoveTo(new Vector2(0, 0), FADE_IN_DURATION, Easing.OutQuint);
 
                 sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
             }
-            else
-            {
-                // copy out old action to avoid accidentally capturing logo.Action in closure, causing a self-reference loop.
-                var previousAction = logo.Action;
-
-                // we want to hook into logo.Action to display certain overlays, but also preserve the return value of the old action.
-                // therefore pass the old action to displayLogin, so that it can return that value.
-                // this ensures that the OsuLogo sample does not play when it is not desired.
-                logo.Action = () => onLogoClick(previousAction);
-            }
+            else if (!returnedToOsuLogo)
+                Buttons.State = ButtonSystemState.TopLevel;
         }
 
-        private bool onLogoClick(Func<bool> originalAction)
+        private void showMobileDisclaimerIfNeeded()
         {
-            if (showMobileDisclaimer.Value)
-            {
-                mobileDisclaimerSchedule?.Cancel();
-                mobileDisclaimerSchedule = Scheduler.AddDelayed(() =>
-                {
-                    dialogOverlay.Push(new MobileDisclaimerDialog(() =>
-                    {
-                        showMobileDisclaimer.Value = false;
-                    }));
-                }, 500);
-            }
+            if (!showMobileDisclaimer.Value)
+                return;
 
-            return originalAction.Invoke();
+            mobileDisclaimerSchedule?.Cancel();
+            mobileDisclaimerSchedule = Scheduler.AddDelayed(() =>
+            {
+                dialogOverlay.Push(new MobileDisclaimerDialog(() =>
+                {
+                    showMobileDisclaimer.Value = false;
+                }));
+            }, 500);
         }
 
         protected override void LogoSuspending(OsuLogo logo)
@@ -293,7 +281,6 @@ namespace typebeat.Game.Screens.Menu
             Buttons.State = ButtonSystemState.EnteringMode;
 
             this.FadeOut(FADE_OUT_DURATION, Easing.InSine);
-            buttonsContainer.MoveTo(new Vector2(-800, 0), FADE_OUT_DURATION, Easing.InSine);
 
             sideFlashes.FadeOut(64, Easing.OutQuint);
 
@@ -310,8 +297,6 @@ namespace typebeat.Game.Screens.Menu
             // Ensures any playing `ButtonSystem` samples are stopped when returning to MainMenu (as to not overlap with the 'back' sample)
             Buttons.StopSamplePlayback();
             reappearSampleSwoosh?.Play();
-
-            ApplyToBackground(b => (b as BackgroundScreenDefault)?.Next());
 
             musicController.EnsurePlayingSomething();
 

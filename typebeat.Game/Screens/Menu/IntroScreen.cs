@@ -79,10 +79,7 @@ namespace typebeat.Game.Screens.Menu
         [CanBeNull]
         private readonly Func<OsuScreen> createNextScreen;
 
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenDefault
-        {
-            Colour = Color4.Black
-        };
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         public override bool? AllowGlobalTrackControl => false;
 
@@ -324,8 +321,6 @@ namespace typebeat.Game.Screens.Menu
         {
             this.FadeIn(300);
 
-            ApplyToBackground(b => b.FadeColour(Color4.Black, 100));
-
             var track = musicController.CurrentTrack;
 
             // ensure the track doesn't change or loop as we are exiting.
@@ -341,21 +336,10 @@ namespace typebeat.Game.Screens.Menu
             base.OnResuming(e);
         }
 
-        private bool backgroundFaded;
-
-        protected void FadeInBackground(float duration = 0)
-        {
-            ApplyToBackground(b => b.FadeColour(Color4.White, duration));
-            backgroundFaded = true;
-        }
-
         public override void OnSuspending(ScreenTransitionEvent e)
         {
             base.OnSuspending(e);
             initialBeatmap = null;
-
-            if (!backgroundFaded)
-                FadeInBackground(200);
         }
 
         protected void StartTrack()

@@ -65,6 +65,11 @@ namespace typebeat.Game.Screens.Menu
         public Func<bool> Action;
 
         /// <summary>
+        /// Whether the logo responds to the cursor. Every screen starts out with it doing so.
+        /// </summary>
+        public bool Interactive { get; set; } = true;
+
+        /// <summary>
         /// The size of the logo Sprite with respect to the scale of its hover and bounce containers.
         /// </summary>
         /// <remarks>Does not account for the scale of this <see cref="OsuLogo"/></remarks>
@@ -344,7 +349,7 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
-        public override bool HandlePositionalInput => base.HandlePositionalInput && Alpha > 0.2f;
+        public override bool HandlePositionalInput => base.HandlePositionalInput && Interactive && Alpha > 0.2f;
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
