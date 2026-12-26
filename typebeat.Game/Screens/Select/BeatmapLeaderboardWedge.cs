@@ -205,7 +205,7 @@ namespace typebeat.Game.Screens.Select
                 }
             };
 
-            swishSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
+            swishSample = audio.Samples.Get(@"SongSelect/mod-column-pop-in");
         }
 
         protected override void LoadComplete()
