@@ -28,6 +28,7 @@ using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.History;
 using typebeat.Game.Screens.Edit.Review;
 using osuTK;
 
@@ -44,7 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// answered: <see cref="LyricReviewState.CanWithdraw"/>): the same again, with Save, Withdraw and Copy. Its place
     /// never changes, so only the kinds its place takes are offered and the whole set switch is not;</item>
     /// <item>the owner, while they may answer the review: its description, Fixed, Won't fix with a reason, and Reopen
-    /// once answered;</item>
+    /// once answered. On lines or a word also Put back, in a review of any version;</item>
     /// <item>anyone else, and the player's own flag once it can no longer be changed: the description and Copy.</item>
     /// </list>
     /// It holds a <see cref="ReviewFlagTarget"/>, never the mark it was opened from, and closes itself when its flag
@@ -120,6 +121,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public RoundedButton ReopenButton { get; private set; } = null!;
         public RoundedButton CopyButton { get; private set; } = null!;
         public RoundedButton PasteButton { get; private set; } = null!;
+        public RoundedButton PreviewButton { get; private set; } = null!;
 
         /// <summary>The button that picks <paramref name="kind"/> (new and unsent flags).</summary>
         public ChoiceButton KindButton(ReviewFlagKind kind) => kindButtons[kind];
@@ -129,6 +131,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         [Resolved]
         private EditorBeatmap editorBeatmap { get; set; } = null!;
+
+        [Resolved(canBeNull: true)]
+        private VersionPreviewPlayer? versionPreview { get; set; }
+
+        private VersionPreview? suggestion;
+        private int suggestionRevision = -1;
 
         /// <summary>The editor's clipboard, which copied flags share with the lyric editor's payloads.</summary>
         [Resolved(canBeNull: true)]
@@ -158,6 +166,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private OsuTextFlowContainer details = null!;
         private OsuTextFlowContainer outdated = null!;
         private OsuTextFlowContainer message = null!;
+        private Colour4 refusalColour;
 
         /// <summary>For a new or unsent flag: where it goes, as captured (its scope, anchor and snapshot).</summary>
         private APIMapReviewFlag? anchor;
@@ -209,12 +218,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 openedDraft = shown;
 
             IsEditor = anchor != null;
+            refusalColour = colours.RedLight;
 
             message = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 14))
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Colour = colours.RedLight,
                 Alpha = 0,
             };
 
@@ -962,11 +971,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     Colour = Colour4.White.Opacity(0.55f),
                 },
                 outdated,
+                PreviewButton = wideButton("Preview", preview),
                 WithdrawButton = wideButton("Withdraw", () => review.Session?.Withdraw(Target.Key)),
                 FixedButton = wideButton("Fixed", () => resolve(MapReviewWire.STATUS_FIXED, null)),
                 ReasonBox,
                 WontFixButton = wideButton("Won't fix", resolveWontFix),
                 ReopenButton = wideButton("Reopen", () => resolve(MapReviewWire.STATUS_OPEN, null)),
+                PutBackButton = wideButton("Put back", putBack),
                 CopyButton = wideButton("Copy", CopyFlag),
                 message,
             };
@@ -988,6 +999,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;
             CopyButton.Alpha = review.CanCopyFlag ? 1 : 0;
+            showPutBack(flag);
+        }
+
+        /// <summary>Offers a preview while the flag suggests something, worked out again when the flags or the map change.</summary>
+        private void refreshPreview()
+        {
+            review.Refresh();
+
+            if (review.Index.Revision == suggestionRevision)
+                return;
+
+            suggestionRevision = review.Index.Revision;
+            suggestion = review.Find(Target.Key) is APIMapReviewFlag flag && review.Index.TryGetAnchor(Target.Key, out var place)
+                ? ReviewSuggestion.PreviewOf(flag, place, editorBeatmap)
+                : null;
+            PreviewButton.Alpha = suggestion != null && versionPreview != null ? 1 : 0;
+        }
+
+        private void preview()
+        {
+            this.HidePopover();
+            versionPreview!.Show(suggestion!);
         }
 
         private void resolveWontFix()
@@ -1057,12 +1090,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             if (!IsEditor)
             {
-                bool idle = !session.IsBusy.Value;
+                // An answered flag may be hidden at once, which would end the loading for Put back.
+                bool idle = !session.IsBusy.Value && puttingBack == null;
 
+                PutBackButton.Enabled.Value = puttingBack == null && !rulesetAction.Armed.Value;
                 WithdrawButton.Enabled.Value = idle;
                 FixedButton.Enabled.Value = idle;
                 WontFixButton.Enabled.Value = idle;
                 ReopenButton.Enabled.Value = idle;
+
+                refreshPreview();
+                // It would stop the song under a tap timing pass.
+                PreviewButton.Enabled.Value = !rulesetAction.Armed.Value;
             }
             else if (EditsSentFlag)
             {
@@ -1128,11 +1167,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             // Also runs once before it first opens.
             if (wasOpen)
                 keepTyped();
+
+            cancelPutBack();
         }
 
         protected override void Dispose(bool isDisposing)
         {
             releaseTimestamp();
+            cancelPutBack();
             base.Dispose(isDisposing);
         }
 
@@ -1165,9 +1207,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             return true;
         }
 
-        private void showMessage(string text)
+        private void showMessage(string text, bool refused = true)
         {
             MessageText = text;
+            message.Colour = refused ? refusalColour : Colour4.White;
             message.Text = text;
             message.Alpha = 1;
         }
