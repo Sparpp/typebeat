@@ -19,8 +19,8 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them
-    /// and the bars of the visualiser lighting them up from behind. Shows nothing for a song without lyrics.
+    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
+    /// They cover the bars of the visualiser behind them, which is all there is for a song without lyrics.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -33,9 +33,9 @@ namespace typebeat.Game.Screens.Menu
         private const float untyped_brightness = 0.25f;
 
         /// <summary>
-        /// The height of what the visualiser lights up for the height of the font, which some letters reach out of.
+        /// How far the visualiser starts below the middle of a line, for the height of the line.
         /// </summary>
-        private const float light_height = 1.2f;
+        private const float visualiser_depth = 0.6f;
 
         private const float backing_font_size = 27;
 
@@ -88,7 +88,6 @@ namespace typebeat.Game.Screens.Menu
         private Container content = null!;
         private OsuSpriteText text = null!;
         private OsuSpriteText wholeText = null!;
-        private OsuSpriteText litText = null!;
         private LyricsVisualisation visualisation = null!;
         private Box caret = null!;
         private Container<OsuSpriteText> backing = null!;
@@ -102,51 +101,38 @@ namespace typebeat.Game.Screens.Menu
         {
             Size = new Vector2(WIDTH, font_size);
 
-            // Hidden apart from this, which has to keep updating to notice the next song.
-            InternalChild = content = new Container
+            InternalChildren = new Drawable[]
             {
-                RelativeSizeAxes = Axes.Both,
-                Alpha = 0,
-                Children = new Drawable[]
+                visualisation = new LyricsVisualisation { RelativeSizeAxes = Axes.Both },
+                content = new Container
                 {
-                    // Solid colours, as what is typed is drawn over the same characters untyped.
-                    wholeText = createText(untyped_brightness),
-                    text = createText(brightness),
-                    new BufferedContainer
+                    RelativeSizeAxes = Axes.Both,
+                    Alpha = 0,
+                    Children = new Drawable[]
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        Size = new Vector2(WIDTH, font_size * light_height),
-                        EffectBlending = BlendingParameters.Additive,
-                        Children = new Drawable[]
+                        // Solid colours, as they cover the visualiser, and what is typed covers the same characters untyped.
+                        wholeText = createText(untyped_brightness),
+                        text = createText(brightness),
+                        caret = new Box
                         {
-                            // Black adds nothing itself, but is what the bars show on. Its shadow would be lit too.
-                            litText = createText(0).With(t => t.Shadow = false),
-                            visualisation = new LyricsVisualisation
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                            },
-                        }
-                    },
-                    caret = new Box
-                    {
-                        Colour = OsuColour.Gray(brightness),
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.CentreLeft,
-                        Size = new Vector2(4, font_size),
-                    },
-                    backing = new Container<OsuSpriteText>
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = OsuColour.Gray(brightness),
-                    },
+                            Colour = OsuColour.Gray(brightness),
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(4, font_size),
+                        },
+                        backing = new Container<OsuSpriteText>
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = OsuColour.Gray(brightness),
+                        },
+                    }
                 }
             };
         }
 
         private static OsuSpriteText createText(float brightness) => new OsuSpriteText
         {
+            Shadow = false,
             Colour = OsuColour.Gray(brightness),
             Anchor = Anchor.Centre,
             Origin = Anchor.CentreLeft,
@@ -193,6 +179,7 @@ namespace typebeat.Game.Screens.Menu
                         Anchor = Anchor.Centre,
                         Origin = Anchor.BottomCentre,
                         Alpha = 0,
+                        Shadow = false,
                         Text = word.Text,
                         Font = OsuFont.GetFont(size: backing_font_size, weight: FontWeight.Bold),
                     });
@@ -206,15 +193,15 @@ namespace typebeat.Game.Screens.Menu
                 lastTyped = Time.Current;
 
                 text.Text = line?.Text[..count] ?? string.Empty;
-                wholeText.Text = litText.Text = line?.Text ?? string.Empty;
+                wholeText.Text = line?.Text ?? string.Empty;
             }
 
             // The whole line is in the middle from its first character on, so what is typed stays where it is as more comes.
             float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, wholeText.DrawWidth));
 
-            text.Scale = wholeText.Scale = litText.Scale = caret.Scale = new Vector2(scale);
-            text.X = wholeText.X = litText.X = -wholeText.DrawWidth * scale / 2;
-            visualisation.Size = new Vector2(WIDTH, font_size * light_height * scale);
+            text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
+            text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
+            visualisation.Y = (float)Interpolation.DampContinuously(visualisation.Y, font_size * (visualiser_depth * scale - 0.5f), 60, Time.Elapsed);
 
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;

@@ -171,10 +171,7 @@ namespace typebeat.Game.Screens.Menu
 
             protected Vector2 Size { get; private set; }
 
-            /// <summary>
-            /// What one bar adds, before the colour of the visualiser.
-            /// </summary>
-            protected virtual Color4 BarColour => Color4.White.Opacity(0.2f);
+            private static readonly Color4 transparent_white = Color4.White.Opacity(0.2f);
 
             private readonly float[] audioData = new float[256];
 
@@ -207,7 +204,7 @@ namespace typebeat.Game.Screens.Menu
                 Vector2 inflation = DrawInfo.MatrixInverse.ExtractScale().Xy;
 
                 ColourInfo colourInfo = DrawColourInfo.Colour;
-                colourInfo.ApplyChild(BarColour);
+                colourInfo.ApplyChild(transparent_white);
 
                 for (int j = 0; j < VISUALISER_ROUNDS; j++)
                 {
