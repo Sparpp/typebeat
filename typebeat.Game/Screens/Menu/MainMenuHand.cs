@@ -18,7 +18,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// The height of the hand above the bottom of the screen at its own scale, with the main card pointed at.
         /// </summary>
-        public const float HEIGHT = main_card_bottom + (MainMenuCard.HEIGHT + MainMenuCard.HOVER_LIFT) * main_card_scale;
+        public const float HEIGHT = main_card_bottom + (MainMenuCard.HEIGHT + MainMenuCard.HOVER_LIFT) * main_card_scale + turned_corner;
 
         /// <summary>
         /// How far the bottom of the main card is above the bottom of the screen.
@@ -26,6 +26,11 @@ namespace typebeat.Game.Screens.Menu
         private const float main_card_bottom = 22;
 
         private const float main_card_scale = 1.12f;
+
+        /// <summary>
+        /// How much higher the upper corner of the main card is when it is turned, one place away from the middle.
+        /// </summary>
+        private const float turned_corner = 11;
 
         /// <summary>
         /// How far the middle of a card in the middle of the hand is above the bottom of the screen, if it is not the main card.

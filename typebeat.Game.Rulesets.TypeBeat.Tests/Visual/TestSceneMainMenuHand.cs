@@ -119,6 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             foreach (var state in new[] { ButtonSystemState.TopLevel, ButtonSystemState.Play })
             {
                 AddStep($"deal for {state}", () => buttons.State = state);
+                AddUntilStep("logo in place", () => !logo.Transforms.Any(t => t.TargetMember is nameof(Position) or nameof(Scale)));
                 AddUntilStep("all dealt", () => inHand().Length > 0 && inHand().All(c => c.Position == c.HandPosition));
 
                 AddAssert("below the logo, lifted or not", () =>

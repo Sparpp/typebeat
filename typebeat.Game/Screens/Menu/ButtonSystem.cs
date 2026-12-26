@@ -39,16 +39,23 @@ namespace typebeat.Game.Screens.Menu
         public Action? OnSettings;
 
         /// <summary>
-        /// Half the size of the logo in the middle of the screen, with some space around it.
+        /// Where the middle of the logo is, as a share of the screen from its top left.
         /// </summary>
-        private const float logo_radius = 130;
+        private static readonly Vector2 logo_position = new Vector2(0.5f, 0.36f);
+
+        private const float logo_scale = 0.75f;
+
+        /// <summary>
+        /// Half the size of the logo, with some space around it.
+        /// </summary>
+        private const float logo_radius = 130 * logo_scale;
 
         private readonly IBindable<bool> isIdle = new BindableBool();
 
         private OsuLogo? logo;
 
         /// <summary>
-        /// Assign the <see cref="OsuLogo"/> which sits in the middle of the screen, above this ButtonSystem's hand of cards.
+        /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's hand of cards.
         /// It is there to be looked at only: the cards come out by themselves.
         /// </summary>
         /// <param name="logo">The instance of the logo to be assigned. If null, we are suspending from the screen that uses this ButtonSystem.</param>
@@ -65,13 +72,13 @@ namespace typebeat.Game.Screens.Menu
             if (state == ButtonSystemState.EnteringMode)
             {
                 // Coming back from another screen, which had the logo in a place of its own.
-                logo.Position = new Vector2(0.5f);
-                logo.ScaleTo(1, 200, Easing.OutQuint);
+                logo.Position = logo_position;
+                logo.ScaleTo(logo_scale, 200, Easing.OutQuint);
             }
             else
             {
-                logo.MoveTo(new Vector2(0.5f), 800, Easing.OutExpo);
-                logo.ScaleTo(1, 800, Easing.OutExpo);
+                logo.MoveTo(logo_position, 800, Easing.OutExpo);
+                logo.ScaleTo(logo_scale, 800, Easing.OutExpo);
             }
         }
 
@@ -339,7 +346,7 @@ namespace typebeat.Game.Screens.Menu
             base.Update();
 
             // Smaller where there is less room below the logo, as with a larger UI scale, to stay clear of it.
-            hand.Scale = new Vector2(Math.Clamp((DrawHeight / 2 - logo_radius) / MainMenuHand.HEIGHT, 0.1f, 1));
+            hand.Scale = new Vector2(Math.Clamp((DrawHeight * (1 - logo_position.Y) - logo_radius) / MainMenuHand.HEIGHT, 0.1f, 1));
         }
     }
 
