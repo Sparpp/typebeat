@@ -7,8 +7,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
-using osu.Framework.Audio;
-using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.PolygonExtensions;
@@ -18,7 +16,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Threading;
-using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -108,12 +105,8 @@ namespace typebeat.Game.Screens.Select.Legacy
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
-        private Sample? swishSample;
-
-        private readonly List<ScheduledDelegate> scoreSfxDelegates = new List<ScheduledDelegate>();
-
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, OsuColour colours)
+        private void load(OsuColour colours)
         {
             RelativeSizeAxes = Axes.Both;
 
@@ -212,8 +205,6 @@ namespace typebeat.Game.Screens.Select.Legacy
                     loading = new LoadingLayer(),
                 }
             };
-
-            swishSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
         }
 
         protected override void LoadComplete()
@@ -410,23 +401,6 @@ namespace typebeat.Game.Screens.Select.Legacy
                      .FadeIn(300, Easing.OutQuint)
                      .MoveToX(0f, 300, Easing.OutQuint);
 
-                    bool visible = d.ScreenSpaceDrawQuad.TopLeft.Y < d.Parent!.ChildMaskingBounds.BottomLeft.Y;
-
-                    if (visible)
-                    {
-                        var del = Scheduler.AddDelayed(() =>
-                        {
-                            var chan = swishSample?.GetChannel();
-                            if (chan == null) return;
-
-                            chan.Balance.Value = -OsuGameBase.SFX_STEREO_STRENGTH / 2;
-                            chan.Frequency.Value = 0.98f + RNG.NextDouble(0.04f);
-                            chan.Play();
-                        }, delay);
-
-                        scoreSfxDelegates.Add(del);
-                    }
-
                     delay += 30;
                     i++;
                 }
@@ -477,9 +451,6 @@ namespace typebeat.Game.Screens.Select.Legacy
             personalBestDisplay.MoveToX(-100, 300, Easing.OutQuint);
             personalBestDisplay.FadeOut(300, Easing.OutQuint);
             scoresScroll.TransformTo(nameof(scoresScroll.Padding), new MarginPadding(), 300, Easing.OutQuint);
-
-            scoreSfxDelegates.ForEach(d => d.Cancel());
-            scoreSfxDelegates.Clear();
         }
 
         private void onLeaderboardScoreClicked(ScoreInfo score) => songSelect?.PresentScore(score);
