@@ -115,11 +115,21 @@ namespace typebeat.Game.Screens.Select
                     Spacing = new Vector2(0f, 4f),
                     Children = new Drawable[]
                     {
-                        statusPill = new BeatmapSetOnlineStatusPill
+                        new FillFlowContainer
                         {
-                            ShowUnknownStatus = true,
-                            TextSize = OsuFont.Style.Caption1.Size,
-                            TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
+                            AutoSizeAxes = Axes.Both,
+                            Direction = FillDirection.Horizontal,
+                            Spacing = new Vector2(6f, 0f),
+                            Children = new Drawable[]
+                            {
+                                statusPill = new BeatmapSetOnlineStatusPill
+                                {
+                                    ShowUnknownStatus = true,
+                                    TextSize = OsuFont.Style.Caption1.Size,
+                                    TextPadding = new MarginPadding { Horizontal = 6, Vertical = 1 },
+                                },
+                                new PolyglotPill(),
+                            },
                         },
                         new Container
                         {

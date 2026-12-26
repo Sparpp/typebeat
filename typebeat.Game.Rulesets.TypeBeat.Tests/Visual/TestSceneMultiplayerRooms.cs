@@ -363,7 +363,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 before = rectOf(button<FooterButtonMods>()).Left;
                 button<FooterButtonMods>().TriggerClick();
             });
-            AddUntilStep("their button is at the edge", () => rectOf(button<FooterButtonMods>()).Left, () => Is.LessThan(0));
+            // The right one where the details cover the buttons, as they do at the largest scale.
+            AddUntilStep("their button is at an edge", () => rectOf(button<FooterButtonMods>()) is var mods && (mods.Left < 0 || mods.Right > ScreenFooter.Parent!.DrawWidth));
             AddStep("close them", () => button<FooterButtonMods>().TriggerClick());
             AddUntilStep("back where it was", () => rectOf(button<FooterButtonMods>()).Left, () => Is.EqualTo(before).Within(0.5f));
 
