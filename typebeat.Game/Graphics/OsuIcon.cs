@@ -33,6 +33,7 @@ namespace typebeat.Game.Graphics
         public static IconUsage Global => get(OsuIconMapping.Global);
         public static IconUsage Graphics => get(OsuIconMapping.Graphics);
         public static IconUsage Home => get(OsuIconMapping.Home);
+        public static IconUsage Import => get(OsuIconMapping.Import);
         public static IconUsage Input => get(OsuIconMapping.Input);
         public static IconUsage Maintenance => get(OsuIconMapping.Maintenance);
         public static IconUsage Music => get(OsuIconMapping.Music);
@@ -121,6 +122,9 @@ namespace typebeat.Game.Graphics
 
             [Description(@"home")]
             Home,
+
+            [Description(@"import")]
+            Import,
 
             [Description(@"input")]
             Input,
