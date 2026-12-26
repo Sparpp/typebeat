@@ -102,6 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly BindableFloat approachBarAlignment = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_ALIGNMENT_PERCENT);
         private readonly BindableBool textPopIn = new BindableBool(true);
         private readonly BindableBool animatedFreestyle = new BindableBool(true);
+        private readonly BindableBool scrollingLine = new BindableBool();
         private readonly BindableFloat textPopInAmount = new BindableFloat(TypeBeatRulesetConfigManager.DEFAULT_TEXT_POP_IN_AMOUNT);
 
         // The sync tint (TypeBeatRulesetSetting.ShowSyncMetric, off by default since backlog 251),
@@ -214,8 +215,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private bool awaitingDimApplied;
         private bool pendingSnap;
-        private bool playerCaretVisible;
-        private bool sungCaretVisible;
+
+        /// <summary>What each caret was last told; null after a rewind, whose next answer is shown at once.</summary>
+        private bool? playerCaretVisible = false;
+
+        private bool? sungCaretVisible = false;
 
         /// <summary>
         /// The user's SUNG playhead style, held here as well as on <see cref="sungCaret"/> because
@@ -288,7 +292,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 if (paceColourMode.Value == PaceColourMode.MapRelative)
                 {
-                    averageWpm ??= LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
+                    // Those readouts count the letters of the text. Under Polyglot and Shorthand the bands count other
+                    // cells than those, so the average has to count them too.
+                    averageWpm ??= engine.Polyglot || engine.Shorthand
+                        ? LyricPaceStatistics.AverageWpmOfCells(lines.Select(l => (l.Source, l.Cells.Count(c => c.IsCountable))))
+                        : LyricPaceStatistics.Compute(lines.Select(l => l.Source), engine.Literate).AverageWpm;
                     return UnderlinePace.BuildMapRelativeBands(lines, averageWpm.Value,
                         paceColourMaxChange.Value, engine.AuthoredSyllablesOnly, paceColourOpacityCurve.Value);
                 }
@@ -309,9 +317,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // loaded font can draw it, so a missing glyph never renders as a blank cell.
             if (engine.Polyglot)
             {
-                fontManager?.EnsureCoverage(lines.SelectMany(l => l.Cells.Select(c => c.Expected))
-                                                 .Concat(lines.SelectMany(l => l.Source.Units.SelectMany(u => PolyglotText.ToNfc(u.Original))))
-                                                 .Concat(lines.SelectMany(l => l.JapaneseInput?.Groups.SelectMany(g => g.Reading) ?? Enumerable.Empty<char>())));
+                fontManager?.EnsureCoverage(lines.SelectMany(PolyglotCharacters));
             }
 
             // BACKING VOCALS (backlog 445) are shown as the file wrote them, in whatever script that is, so
@@ -493,6 +499,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             bindToDisplays(TypeBeatRulesetSetting.ApproachBarAlignment, approachBarAlignment, (d, v) => d.SetApproachBarAlignment(v));
             bindToDisplays(TypeBeatRulesetSetting.TextPopIn, textPopIn, (d, v) => d.SetTextPopInEnabled(v));
             bindToDisplays(TypeBeatRulesetSetting.AnimatedFreestyle, animatedFreestyle, (d, v) => d.SetFreestyleAnimated(v));
+            bindToDisplays(TypeBeatRulesetSetting.ScrollingLine, scrollingLine, (d, v) =>
+            {
+                d.SetShrinkToFit(!v);
+                if (!v)
+                    d.X = 0;
+            });
+            // Once the rows have taken their new width, which their centring depends on.
+            scrollingLine.BindValueChanged(_ => ScheduleAfterChildren(() =>
+            {
+                pendingSnap = true;
+                // Far enough off that the playhead snaps too.
+                sungCaret.Y = -DrawHeight;
+            }));
             bindToDisplays(TypeBeatRulesetSetting.SyllableBrightness, syllableBrightness, (d, v) => d.SetSungBrightness(v));
 
             // The sync tint (backlog 251) is a DISPLAY setting on those same terms, and the terms
@@ -639,6 +658,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             mounted.Add(index);
             mountedVersion++;
             lineContainer.Add(display);
+
+            // A line scrolled back to can have holds that were judged before this row existed.
+            showJudgedHolds(index);
             return display;
         }
 
@@ -1000,6 +1022,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             d.ShowHoldResult(judgement.CellIndex, brokeCombo ? JudgementType.Miss : judgement.Type);
         }
 
+        /// <summary>
+        /// Puts line <paramref name="index"/>'s row, whose bars are all unjudged, at what the engine has judged on it so
+        /// far, with no animation.
+        /// </summary>
+        private void showJudgedHolds(int index)
+        {
+            bool any = false;
+
+            foreach (var tick in engine.HoldTickJudgements)
+            {
+                if (tick.LineIndex != index)
+                    continue;
+
+                onHoldTickJudged(tick);
+                any = true;
+            }
+
+            foreach (var tail in engine.HoldTailJudgements)
+            {
+                if (tail.LineIndex != index)
+                    continue;
+
+                onHoldTailJudged(tail);
+                any = true;
+            }
+
+            if (any)
+                displays[index]!.FinishHoldTransforms();
+        }
+
+        /// <summary>Every character <paramref name="line"/> can show under Polyglot, an escaped mark as the mark itself.</summary>
+        internal static IEnumerable<char> PolyglotCharacters(TypingLine line)
+            => line.Cells.Select(c => c.Expected)
+                   .Concat(line.Source.Units.SelectMany(u => Typeability.ToPlain(PolyglotText.ToNfc(u.Original))))
+                   .Concat(line.JapaneseInput?.Groups.SelectMany(g => g.Reading) ?? Enumerable.Empty<char>());
+
         /// <summary>The held share of a hold's span at <paramref name="time"/> (the bar clamps it).</summary>
         private static float holdFillAt(double time, double start, double end) => (float)((time - start) / Math.Max(1, end - start));
 
@@ -1013,9 +1071,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// The engine was re-derived to an earlier time (a backwards seek during replay or autoplay
         /// playback, see <see cref="TypingEngine.Rebuild"/>). None of the keystrokes it walked back
         /// over were announced, so every incremental thing this stage tracks is stale: which line it
-        /// laid out, and every cell it has rendered.
+        /// laid out, every cell it has rendered, and whatever was still moving for a key the seek took back.
         ///
-        /// <para>Invalidating <see cref="laidOutFocus"/> is the whole of the repair. It forces
+        /// <para>Invalidating <see cref="laidOutFocus"/> repairs the layout and the cells. It forces
         /// <see cref="Update"/>'s own safety net to relayout on the very next frame whichever line
         /// the rebuilt engine is now on, and both relayout paths end in
         /// <see cref="refreshVisible"/>, which re-reads every cell of the visible stack straight off
@@ -1029,9 +1087,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             pendingSnap = true;
             holdsBrokenByTick.Clear();
 
-            // A rebuild announces no hold tails, so every bar goes back to empty.
+            wrongKeyLayer.Clear();
+
+            // The seek can cut a caret's fade short, and leaves it part way with nothing to finish it.
+            playerCaretVisible = null;
+            sungCaretVisible = null;
+
+            // Nothing is fed to the row before the song's first line, so a row the seek left keeps its fill unless it goes here.
+            setSungSweep(-1, 0);
+
+            // A rebuild announces no hold judgements, so every bar goes back to empty and then to what was rebuilt.
             foreach (int index in mounted)
+            {
+                displays[index]!.ResetJudgementFeedback();
                 displays[index]!.ResetHoldBars();
+                showJudgedHolds(index);
+            }
         }
 
         protected override void Update()
@@ -1095,14 +1166,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Vector2 caretLocal = engine.ActiveHold is { } ridden && ridden.LineIndex == active && caretIndex > ridden.CellIndex
                     ? d.HoldRidePoint(ridden.CellIndex, holdFillAt(Time.Current, ridden.StartTime, ridden.EndTime))
                     : d.PositionOfCell(caretIndex);
+
+                float slid = 0;
+
+                if (scrollingLine.Value)
+                {
+                    float target = centredX(d, caretLocal);
+                    float x = pendingSnap ? target : playerCaret.Damp(d.X, target);
+                    slid = x - d.X;
+                    d.X = x;
+                    // The caret is still, so only this tells it to stay solid while the line moves.
+                    if (Math.Abs(target - x) > 0.75f)
+                        playerCaret.NotifyTyped();
+                    centreRowsFrom(active + 1);
+                }
+
                 Vector2 playerPoint = d.ToSpaceOfOtherDrawable(caretLocal, this);
+                // The line does the moving, so the caret holds the centre while the line catches up with it.
+                if (scrollingLine.Value)
+                    playerPoint.X = DrawWidth / 2;
                 playerCaret.Height = d.LineHeight;
                 playerCaret.SetCellWidth(d.CellWidthAt(caretIndex));
 
                 if (pendingSnap)
                 {
                     playerCaret.SnapTo(playerPoint);
-                    pendingSnap = false;
+                    // A row that has not loaded has not been measured, so its first position is not final.
+                    pendingSnap = scrollingLine.Value && !d.IsLoaded;
                 }
                 else
                 {
@@ -1142,6 +1232,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // which SHAPE is selected, so switching to a cell style always has a live
                     // measurement to build on.
                     sungCaret.SetCellWidth(sd.CellWidthAtFraction(sung));
+                    // Carried along with a sliding line, so its own smoothing only covers the song's movement.
+                    if (sungLine == active)
+                        sungCaret.X += slid;
                     sungCaret.MoveToTarget(sungPoint);
                 }
 
@@ -1177,6 +1270,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     relayoutUpcoming(upcoming);
                     laidOutFocus = encoded;
                 }
+
+                if (scrollingLine.Value)
+                    centreRowsFrom(upcoming);
 
                 // The sung caret is hidden in a line gap, but a neighbouring syllable can
                 // still be inside its early or late Great window.
@@ -1459,7 +1555,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // the last character rather than off the caret, which is somewhere mid-line by
                 // definition while the player is dragging.
                 Vector2 end = d.ToSpaceOfOtherDrawable(d.PositionOfCell(d.Line.Cells.Count), this);
-                var barPos = new Vector2(end.X, end.Y + d.LineHeight + CUE_BAR_OFFSET * sizeRatio);
+                // A scrolling line can end off the screen; the warning must not.
+                float right = Math.Min(end.X, DrawWidth * (1 + LyricLineDisplay.MAX_WIDTH_FRACTION) / 2);
+                var barPos = new Vector2(right, end.Y + d.LineHeight + CUE_BAR_OFFSET * sizeRatio);
                 double opensAt = pushWarningOpensAt(active, cutoff);
                 double closesAt = opensAt + approach_lead_ms;
 
@@ -1613,6 +1711,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             laidOutFocus = active;
             refreshVisible(active);
+        }
+
+        /// <summary>The X that puts the display-local <paramref name="point"/> of a row at the stage's centre.</summary>
+        private static float centredX(LyricLineDisplay d, Vector2 point) => d.DrawWidth / 2 - point.X;
+
+        /// <summary>Scrolling line: rows still to come wait with their first typed character at the centre, where the caret will be.</summary>
+        private void centreRowsFrom(int first)
+        {
+            foreach (int k in mounted)
+            {
+                if (k >= first)
+                    displays[k]!.X = centredX(displays[k]!, displays[k]!.PositionOfCell(firstTypeableIndex(engine.Lines[k])));
+            }
         }
 
         private void relayoutUpcoming(int upcoming)
@@ -1827,17 +1938,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void setCaretsVisible(bool showPlayer, bool showSung)
         {
-            if (showPlayer != playerCaretVisible)
-            {
-                playerCaretVisible = showPlayer;
-                playerCaret.FadeTo(showPlayer ? 1f : 0f, 120, Easing.OutQuint);
-            }
+            showCaret(playerCaret, showPlayer, ref playerCaretVisible);
+            showCaret(sungCaret, showSung, ref sungCaretVisible);
+        }
 
-            if (showSung != sungCaretVisible)
+        private static void showCaret(Caret caret, bool show, ref bool? shown)
+        {
+            if (show == shown)
+                return;
+
+            if (shown == null)
             {
-                sungCaretVisible = showSung;
-                sungCaret.FadeTo(showSung ? 1f : 0f, 120, Easing.OutQuint);
+                caret.ClearTransforms(false, nameof(Alpha));
+                caret.Alpha = show ? 1f : 0f;
             }
+            else
+                caret.FadeTo(show ? 1f : 0f, 120, Easing.OutQuint);
+
+            shown = show;
         }
 
         private static void fade(LyricLineDisplay d, float alpha, double dur)

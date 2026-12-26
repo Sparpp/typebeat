@@ -44,7 +44,26 @@ namespace typebeat.Game.Screens.Play
 
         private bool isAutoplayPlayback => GameplayState.Mods.OfType<ModAutoplay>().Any();
 
-        private double? lastFrameTime;
+        /// <summary>
+        /// The replay as it is played, with frame times on the song's clock. A ruleset may store them on another clock and
+        /// convert them when the replay is attached, so the stored frames (<see cref="Player.Score"/>) say nothing about it.
+        /// Read when needed: the converted frames can still be arriving.
+        /// </summary>
+        private Replay playedReplay => DrawableRuleset?.ReplayScore?.Replay ?? Score.Replay;
+
+        /// <summary>Whether playback has reached the last frame of the whole replay.</summary>
+        private bool framesHaveRunOut => playedReplay.HasReceivedAllFrames && GameplayClockContainer.CurrentTime >= playedReplay.Frames.LastOrDefault()?.Time;
+
+        /// <summary>Whether the play being watched is known to have failed.</summary>
+        private bool playFailed;
+
+        /// <summary>When the replay first met a fail that <see cref="CheckModsAllowFailure"/> held back, null while it has met none.</summary>
+        private double? heldBackFailTime;
+
+        /// <summary>The time of the key the paused replay was last stepped to, null once it has moved in any other way.</summary>
+        private double? steppedTo;
+
+        private int remainingStepCorrections;
 
         private double userPlaybackRateBeforeFastForward;
 
@@ -64,10 +83,35 @@ namespace typebeat.Game.Screens.Play
             // stable replays, as well as lazer replays recorded prior to https://github.com/ppy/osu/pull/28058,
             // do not even *contain* the user's rank.
             // not to mention possible gameplay mechanics changes that could make a replay fail sooner than it really should.
-            if (GameplayClockContainer.CurrentTime >= lastFrameTime)
+            if (framesHaveRunOut)
                 return base.CheckModsAllowFailure();
 
+            if (playFailed)
+                heldBackFailTime ??= DrawableRuleset.FrameStableClock.CurrentTime;
+
             return false;
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            holdSteppedKey();
+
+            // A play failed by a key press still holds that key's release, and whatever was typed while it was failing. Nothing
+            // asks about the fail again after those, so it is brought up once they have run out.
+            if (heldBackFailTime == null)
+                return;
+
+            double time = DrawableRuleset.FrameStableClock.CurrentTime;
+
+            if (time < heldBackFailTime)
+                heldBackFailTime = null;
+            else if (framesHaveRunOut && time >= playedReplay.Frames.LastOrDefault()?.Time)
+            {
+                heldBackFailTime = null;
+                HealthProcessor.TriggerFailure();
+            }
         }
 
         /// <summary>
@@ -107,12 +151,15 @@ namespace typebeat.Game.Screens.Play
             AddInternal(leaderboardProvider);
 
             GameplayClockContainer.Add(ReplayOverlay = new ReplayOverlay());
+            GameplayClockContainer.OnSeek += () => steppedTo = null;
 
             playbackSettings = new PlaybackSettings
             {
                 Depth = float.MaxValue,
-                Expanded = { BindTarget = config.GetBindable<bool>(OsuSetting.ReplayPlaybackControlsExpanded) }
             };
+
+            // Not through a copy of the setting: nothing would hold on to it, and the group would lose its link to the setting.
+            config.BindWith(OsuSetting.ReplayPlaybackControlsExpanded, playbackSettings.Expanded);
 
             if (GameplayClockContainer is MasterGameplayClockContainer master)
                 playbackSettings.UserPlaybackRate.BindTo(master.UserPlaybackRate);
@@ -132,7 +179,8 @@ namespace typebeat.Game.Screens.Play
 
             ReplayOverlay.SetMessage(new ScrollingMessage(message)
             {
-                Y = 96,
+                // Between the button of the replay settings at the right and the leaderboard at the left, over neither.
+                Y = 99,
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
             });
@@ -160,7 +208,7 @@ namespace typebeat.Game.Screens.Play
         protected override void PrepareReplay()
         {
             DrawableRuleset?.SetReplayScore(Score);
-            lastFrameTime = Score.Replay.Frames.LastOrDefault()?.Time;
+            playFailed = !Score.ScoreInfo.Passed || Score.ScoreInfo.Rank == ScoreRank.F;
         }
 
         protected override Score CreateScore(IBeatmap beatmap) => createScore(beatmap, Mods.Value);
@@ -220,15 +268,48 @@ namespace typebeat.Game.Screens.Play
         {
             GameplayClockContainer.Stop();
 
-            var frames = GameplayState.Score.Replay.Frames;
+            var frames = playedReplay.Frames.Where(f => f.IsStep).ToArray();
 
-            if (frames.Count == 0)
+            if (frames.Length == 0)
                 return;
 
-            GameplayClockContainer.Seek(direction < 0
-                ? (frames.LastOrDefault(f => f.Time < GameplayClockContainer.CurrentTime) ?? frames.First()).Time
-                : (frames.FirstOrDefault(f => f.Time > GameplayClockContainer.CurrentTime) ?? frames.Last()).Time
+            double current = steppedTo ?? GameplayClockContainer.CurrentTime;
+
+            remainingStepCorrections = 10;
+            seekToKey(direction < 0
+                ? (frames.LastOrDefault(f => f.Time < current) ?? frames.First()).Time
+                : (frames.FirstOrDefault(f => f.Time > current) ?? frames.Last()).Time
             );
+        }
+
+        private void seekToKey(double time)
+        {
+            GameplayClockContainer.Seek(time);
+            steppedTo = time;
+        }
+
+        /// <summary>
+        /// The audio offset grows and shrinks with the speed of the song, and a Conductor replay takes on the speed it has at a key only
+        /// once it is there. That moves the paused clock off the key again by some milliseconds, often to before it.
+        /// </summary>
+        private void holdSteppedKey()
+        {
+            if (steppedTo is not double key)
+                return;
+
+            if (!GameplayClockContainer.IsPaused.Value)
+            {
+                steppedTo = null;
+                return;
+            }
+
+            double past = GameplayClockContainer.CurrentTime - key;
+
+            if (past is >= 0 and < 1 || remainingStepCorrections == 0)
+                return;
+
+            remainingStepCorrections--;
+            seekToKey(key);
         }
 
         public void SeekInDirection(float amount)

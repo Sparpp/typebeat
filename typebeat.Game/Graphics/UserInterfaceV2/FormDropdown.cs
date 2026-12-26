@@ -99,6 +99,12 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         /// </summary>
         protected virtual LocalisableString? HeaderLabelOverride => null;
 
+        /// <summary>
+        /// Whether the header keeps the line of the selected item's text while there is no text to show. Without that line
+        /// (the default) the search box of the open menu has no room under the caption.
+        /// </summary>
+        protected virtual bool KeepsEmptyHeaderLine => false;
+
         /// <summary>Re-reads <see cref="HeaderLabelOverride"/> into the header after it changed.</summary>
         protected void RefreshHeaderLabel() => header.RefreshLabel();
 
@@ -161,8 +167,14 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
             public void RefreshLabel()
             {
-                if (label.IsNotNull())
-                    label.Text = Dropdown.HeaderLabelOverride ?? labelText;
+                if (label.IsNull())
+                    return;
+
+                label.Text = Dropdown.HeaderLabelOverride ?? labelText;
+
+                // Text with nothing in it (or only spaces) has no height of its own.
+                if (Dropdown.KeepsEmptyHeaderLine)
+                    label.Margin = new MarginPadding { Bottom = LocalisableString.IsNullOrEmpty(label.Text) ? label.Font.Size : 0 };
             }
 
             protected new FormDropdownSearchBar SearchBar { get; set; } = null!;

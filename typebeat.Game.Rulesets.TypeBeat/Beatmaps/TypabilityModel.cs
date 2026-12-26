@@ -111,6 +111,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
+        /// Scores a continuous spaceless keystroke stream (such as Japanese Polyglot romaji, where
+        /// words are joined without spacebars): physical keystroke, bigram, trigram, and same-hand-run
+        /// features are measured on the actual typed <paramref name="continuousText"/> (capturing real
+        /// cross-word transitions and the lack of thumb spacebar resets), while blending the
+        /// word-segmented prediction (82%) with the full continuous prediction (18%) so the lack of
+        /// spacebar resets registers smoothly without triggering the English long-word jargon cliff.
+        /// </summary>
+        internal static bool TryScoreContinuous(string continuousText, string wordSegmentedText, out Reading reading)
+        {
+            reading = default;
+
+            if (string.IsNullOrWhiteSpace(continuousText))
+                return false;
+
+            string contClean = standardiseSymbols(continuousText);
+            Span<double> features = stackalloc double[39]; // 38 features + is_tgg = 0
+
+            if (!extractFeatures(contClean, data.Value.Bigrams, features, out double coverage))
+                return false;
+
+            double zCont = data.Value.PredictZ(features);
+
+            if (!double.IsFinite(zCont))
+                return false;
+
+            double z = zCont;
+
+            if (!string.IsNullOrWhiteSpace(wordSegmentedText) && !string.Equals(continuousText, wordSegmentedText, StringComparison.Ordinal))
+            {
+                Span<double> wordFeatures = stackalloc double[39];
+
+                if (extractFeatures(standardiseSymbols(wordSegmentedText), data.Value.Bigrams, wordFeatures, out _))
+                {
+                    features[0] = wordFeatures[0];
+                    features[1] = wordFeatures[1];
+                    features[2] = wordFeatures[2];
+
+                    double zBio = data.Value.PredictZ(features);
+
+                    if (double.IsFinite(zBio))
+                        z = 0.82 * zBio + 0.18 * zCont;
+                }
+            }
+
+            reading = new Reading(z, Math.Clamp(coverage, 0, 1));
+            return true;
+        }
+
+        /// <summary>
         /// Folds common typographic variants (curly quotes, en/em dashes, non-breaking spaces,
         /// ellipsis) onto ASCII forms so authored lines score consistently on QWERTY.
         /// </summary>

@@ -25,6 +25,9 @@ namespace typebeat.Game.Online.API.Requests
 
         public uint BeatmapSetID { get; }
 
+        /// <inheritdoc cref="PutBeatmapSetRequest.BaseVersionNo"/>
+        public int BaseVersionNo { get; init; }
+
         public Dictionary<string, byte[]> FilesChanged { get; } = new Dictionary<string, byte[]>();
 
         public HashSet<string> FilesDeleted { get; } = new HashSet<string>();
@@ -38,6 +41,7 @@ namespace typebeat.Game.Online.API.Requests
         {
             var request = base.CreateWebRequest();
             request.Method = HttpMethod.Patch;
+            request.AddHeader(PutBeatmapSetRequest.BASE_VERSION_HEADER, $@"{BaseVersionNo}");
 
             foreach ((string filename, byte[] content) in FilesChanged)
                 request.AddFile(@"filesChanged", content, filename);

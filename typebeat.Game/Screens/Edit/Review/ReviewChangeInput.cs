@@ -42,9 +42,10 @@ namespace typebeat.Game.Screens.Edit.Review
             if (a.TargetMs is double targetA ? b.TargetMs is not double targetB || Math.Abs(targetA - targetB) > same_time_ms : b.TargetMs != null)
                 return false;
 
+            // Flags sent before words were quoted in what is written for them say the same as those written now.
             return a.TargetCount == b.TargetCount
                    && string.Equals(a.TargetSplit, b.TargetSplit, StringComparison.Ordinal)
-                   && string.Equals(a.Text, b.Text, StringComparison.Ordinal);
+                   && string.Equals(a.Text?.Replace("\"", string.Empty), b.Text?.Replace("\"", string.Empty), StringComparison.Ordinal);
         }
     }
 }

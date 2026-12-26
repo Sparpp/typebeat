@@ -10,9 +10,11 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Extensions;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens.ImportLyrics;
 
@@ -24,9 +26,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     public static class OszPackager
     {
-        /// <summary>Creator tag stamped into generated maps' [Metadata].</summary>
-        public const string CREATOR = "typebeat-lyriclab";
-
         /// <summary>
         /// Zips a self-contained .osz: generated .osu (with computed preview/lead-in), the original
         /// audio, and provenance (timing.json + lyrics.txt). Overwrites <paramref name="oszPath"/>.
@@ -46,12 +45,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// and the <c>Languages:</c> line the whole list, written only when it names more than one, so a
         /// one-language list packages byte for byte as <paramref name="language"/> alone did. The optional progress callback receives the
         /// import summary line (the words that could not be romanised), which also comes back as
-        /// <see cref="LyricImportResult.Notice"/>.
+        /// <see cref="LyricImportResult.Notice"/>. <paramref name="creator"/> is the [Metadata] creator,
+        /// null for <see cref="LyricImportExtensions.PLACEHOLDER_CREATOR"/>.
         /// </remarks>
         public static LyricImportResult PackageOsz(string oszPath, string artist, string title, string audioSourcePath, string timingJson, string lyricsContent,
                                                    string? videoSourcePath = null, string? language = null, Action<string>? progress = null,
-                                                   string? vocalsStemSourcePath = null, IReadOnlyList<BeatmapLanguage>? languages = null)
+                                                   string? vocalsStemSourcePath = null, IReadOnlyList<BeatmapLanguage>? languages = null, string? creator = null)
         {
+            creator ??= LyricImportExtensions.PLACEHOLDER_CREATOR;
+
             try
             {
                 if (LyricImportExtensions.IsVideo(audioSourcePath))
@@ -80,7 +82,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     languageList = declared.ToCanonicalList();
                 }
 
-                string audioFilename = Path.GetFileName(audioSourcePath);
+                // Linux and macOS take a colon in a name ("NieR: Automata"), and the site then refuses the upload.
+                // The spaces around a value are dropped when the map is read, so a name that starts with one would not be found.
+                string audioFilename = Path.GetFileName(audioSourcePath).GetValidFilename().Trim();
 
                 // Deliberately the UNSTRIPPED document: preview point and lead-in are read off the
                 // aligner's own line times, so they are the same numbers this map has always got.
@@ -93,16 +97,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 // The import boundary (backlog 255, backlog 445): backing vocals leave the TYPED lyric
                 // HERE and become the lines' backing vocals, because the decode reads a bracket as a literal mark.
                 // The provenance timing.json written below keeps the aligner's text untouched.
-                string osuText = LyricOsuFormat.GenerateOsu(artist, title, audioFilename, CREATOR, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
+                string osuText = LyricOsuFormat.GenerateOsu(RomanisedName(artist, offeredLanguage), RomanisedName(title, offeredLanguage), audioFilename, creator, TimingJsonPostProcess.ExtractBackingVocalLines(timingJson),
                     previewTime, audioLeadIn, videoFilename: videoFilename, language: string.IsNullOrEmpty(offeredLanguage) ? null : offeredLanguage,
-                    languages: languageList);
+                    languages: languageList, titleUnicode: title, artistUnicode: artist);
 
                 if (File.Exists(oszPath))
                     File.Delete(oszPath);
 
                 using (var archive = ZipFile.Open(oszPath, ZipArchiveMode.Create))
                 {
-                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({CREATOR}) [typebeat]{typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY_WRITTEN}";
+                    string osuName = $"{LyricMapImporter.SanitizeFolderName(artist)} - {LyricMapImporter.SanitizeFolderName(title)} ({LyricMapImporter.SanitizeFolderName(creator)}) [typebeat]{typebeat.Game.IO.TypeBeatFileExtensions.DIFFICULTY_WRITTEN}";
 
                     var osuEntry = archive.CreateEntry(osuName);
                     using (var writer = new StreamWriter(osuEntry.Open()))
@@ -144,6 +148,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return LyricImportResult.Fail($"packaging the map failed: {e.Message}");
             }
         }
+
+        /// <summary>ASCII marks the romaniser drops, because no lyric is typed with them. A name keeps them ("Artist &amp; Artist").</summary>
+        private static readonly Regex marks_lyrics_drop = new Regex(@"(\s*[#&+=@\\`{}|]\s*)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// An artist or a title for the romanised field. Kana, Hangul and Cyrillic are spelled out as they are in lyrics. A name with
+        /// letters of any other script in it, kanji and hanja among them, has no one spelling and stays as it is.
+        /// <paramref name="language"/> is the song's, which tells apart how a Cyrillic letter is read where the name itself does not.
+        /// </summary>
+        internal static string RomanisedName(string name, string? language)
+        {
+            string romanised = MetadataUtils.Romanise(name);
+
+            if (MetadataUtils.IsRomanised(romanised) || Romaniser.HasNonLatin(string.Concat(name.Where(c => !isSpelledOut(c)))))
+                return romanised;
+
+            string? nameLanguage = LyricOriginals.DetectLanguage(new[] { name });
+
+            if (nameLanguage == "russian")
+                nameLanguage = language;
+
+            // The capture keeps the marks, at every odd place.
+            romanised = string.Concat(marks_lyrics_drop.Split(name.Replace("\u2026", "..."))
+                                                       .Select((part, i) => i % 2 == 1 ? part : Romaniser.Romanise(part, nameLanguage).Text)).Trim();
+
+            return romanised.Length > 0 && MetadataUtils.IsRomanised(romanised) ? romanised : name;
+        }
+
+        /// <summary>Kana, Hangul and Cyrillic.</summary>
+        private static bool isSpelledOut(char c)
+            => c is (>= '\u3041' and <= '\u30FF') or (>= '\u31F0' and <= '\u31FF') or (>= '\uFF66' and <= '\uFF9F')
+                or (>= '\uAC00' and <= '\uD7A3') or (>= '\u1100' and <= '\u11FF') or (>= '\u3131' and <= '\u318E')
+                or (>= '\u0400' and <= '\u052F');
 
         /// <summary>
         /// Re-encodes the aligner's 16 kHz mono vocals stem wav to Ogg Vorbis (backlog 392), beside

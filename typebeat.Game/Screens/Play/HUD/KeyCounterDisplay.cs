@@ -27,6 +27,9 @@ namespace typebeat.Game.Screens.Play.HUD
         /// </remarks>
         public Bindable<bool> AlwaysVisible { get; } = new Bindable<bool>(true);
 
+        /// <summary>Not offered: type!beat counts no keys, so it stays empty.</summary>
+        public bool IsOfferedInEditor => false;
+
         protected abstract FillFlowContainer<KeyCounter> KeyFlow { get; }
 
         private readonly IBindableList<InputTrigger> triggers = new BindableList<InputTrigger>();

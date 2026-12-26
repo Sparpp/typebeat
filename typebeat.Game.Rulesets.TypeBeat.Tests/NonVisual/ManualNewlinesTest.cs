@@ -112,6 +112,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// The step back works from a line whose first character Shorthand completes for the player (a mark Literate keeps),
+        /// where the caret stands at 1 before anything is typed. The erase-word key stays a no-op there, as on any line's head.
+        /// </summary>
+        [TestCase("cause")]
+        [TestCase("'cause")]
+        public void BackspaceStepsBackUpFromALineThatOpensWithAMark(string second)
+        {
+            var map = new LyricBeatmap
+            {
+                Metadata = threeLines().Metadata,
+                Lines = new[]
+                {
+                    line("ab", 1000, l0_seals, 2000, unit("ab", 1000, 2000)),
+                    line(second, l0_seals, 12000, 9000, unit(second, 8000, 9000)),
+                },
+                Granularity = TimingGranularity.Line,
+            };
+
+            var engine = new TypingEngine(map, literate: true, shorthand: true)
+            {
+                ManualNewlines = true,
+                FletcherEnabled = true,
+                FlexibleLineSnap = true,
+                BoundedRush = true,
+            };
+
+            int head = second.IndexOf('c');
+
+            engine.Update(1000);
+            Assert.IsTrue(engine.ProcessKey('a', 1000));
+            Assert.IsTrue(engine.ProcessEnter(1600));
+            Assert.AreEqual(1, engine.ActiveLineIndex);
+            Assert.AreEqual(head, engine.CaretIndex);
+
+            int eraseWordTo = engine.WordBackspaceTarget;
+
+            Assert.IsTrue(engine.ProcessBackspace(), "the caret goes back up");
+            Assert.AreEqual(0, engine.ActiveLineIndex);
+            Assert.AreEqual(head, eraseWordTo);
+        }
+
+        /// <summary>
         /// The same three lines' worth of setup with a WORD GAP in the first one: "ab cd" [1000, 4000]
         /// (a = 1000, b = 1500, ' ' = 2000, c = 2000, d = 2500) and one line after it to be handed on
         /// to. Only the space-skip fixture needs a gap, so it lives here rather than in the map above.

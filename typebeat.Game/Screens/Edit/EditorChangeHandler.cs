@@ -23,6 +23,9 @@ namespace typebeat.Game.Screens.Edit
 
         private int currentState = -1;
 
+        private byte[]? hashedState;
+        private string currentStateHash = string.Empty;
+
         /// <summary>
         /// A SHA-2 hash representing the current visible editor state.
         /// </summary>
@@ -32,8 +35,16 @@ namespace typebeat.Game.Screens.Edit
             {
                 ensureStateSaved();
 
-                using (var stream = new MemoryStream(savedStates[currentState]))
-                    return stream.ComputeSHA2Hash();
+                // Read every frame, while a saved state never changes. The index alone does not tell, as old states are dropped from the start.
+                if (hashedState != savedStates[currentState])
+                {
+                    hashedState = savedStates[currentState];
+
+                    using (var stream = new MemoryStream(hashedState))
+                        currentStateHash = stream.ComputeSHA2Hash();
+                }
+
+                return currentStateHash;
             }
         }
 

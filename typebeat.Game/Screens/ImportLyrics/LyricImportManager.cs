@@ -76,6 +76,11 @@ namespace typebeat.Game.Screens.ImportLyrics
                 pending.Clear();
                 pushScheduled = false;
                 screen.Push(new ImportLyricsScreen(toOpen));
+            }, null, () =>
+            {
+                // The user stayed where they were. The next drop starts over, without this one's files.
+                pending.Clear();
+                pushScheduled = false;
             });
         }
 

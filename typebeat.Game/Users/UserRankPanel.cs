@@ -36,6 +36,7 @@ namespace typebeat.Game.Users
         private GlobalRankDisplay globalRankDisplay = null!;
         private ProfileValueDisplay performanceDisplay = null!;
         private LoadingLayer loadingLayer = null!;
+        private CoverBackground banner = null!;
 
         public UserRankPanel(APIUser user)
             : base(user)
@@ -83,11 +84,16 @@ namespace typebeat.Game.Users
             // maybe move to `UserStatistics` in api, so `UserStatisticsWatcher` can update the value
             globalRankDisplay.UserStatistics.Value = statistics;
 
+            banner.Model = statisticsProvider?.CoverUrl is string url ? new Banner(url) : User;
+
             // A dash only while the statistics themselves are missing (not fetched yet, or the fetch failed). Once they arrive,
             // pp is always a number: the server sends 0 for a player who has never earned any, because a weighted sum over no
             // plays IS zero, and printing a dash there would claim the value is unknown.
             performanceDisplay.Content.Text = statistics?.PP?.ToLocalisableString("#,##0") ?? (LocalisableString)"-";
         }
+
+        /// <summary>A record, so that the same banner is not loaded again with every update.</summary>
+        private record Banner(string? CoverUrl) : IHasCover;
 
         protected override Drawable CreateLayout()
         {
@@ -108,7 +114,7 @@ namespace typebeat.Game.Users
                         Masking = true,
                         Children = new Drawable[]
                         {
-                            new CoverBackground
+                            banner = new CoverBackground
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Anchor = Anchor.Centre,

@@ -52,6 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (state.ActiveLine.Value == hitObject)
                 state.SetBackingSelection(landed, landed[0]);
+            else
+                state.SelectLineAtBackingWord(hitObject, landed[0]);
         }
 
         /// <summary>Puts the backing words at <paramref name="backingIndices"/> of <paramref name="hitObject"/>'s line on its main track and selects the words they became, or refuses.</summary>
@@ -65,6 +67,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (state.ActiveLine.Value == hitObject)
                 state.SetUnitSelection(landed, landed[0]);
+            else
+                state.SelectLineAtWord(hitObject, landed[0]);
         }
     }
 }

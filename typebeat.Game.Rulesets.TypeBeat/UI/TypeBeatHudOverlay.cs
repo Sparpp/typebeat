@@ -3,13 +3,16 @@
 
 using System.Collections.Generic;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Input;
+using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Screens.Play;
 using typebeat.Game.Skinning;
 using osuTK;
 
@@ -24,10 +27,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     {
         public const string INELIGIBLE_TEXT = PerformancePointsDisplay.INELIGIBLE_TEXT;
 
+        [Resolved(canBeNull: true)]
+        private DrawableRuleset? drawableRuleset { get; set; }
+
+        private readonly Bindable<bool> interfaceShown = new Bindable<bool>(true);
+
         public TypeBeatHudOverlay(RulesetInfo? ruleset = null)
             : base(new GlobalSkinnableContainerLookup(GlobalSkinnableContainers.TypeBeatCounters, ruleset), createDefaultComponents)
         {
             RelativeSizeAxes = Axes.Both;
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            if (drawableRuleset != null)
+                interfaceShown.BindTo(drawableRuleset.InterfaceShown);
+
+            interfaceShown.BindValueChanged(shown => this.FadeTo(shown.NewValue ? 1 : 0, HUDOverlay.FADE_DURATION, HUDOverlay.FADE_EASING), true);
+            FinishTransforms();
         }
 
         /// <summary>

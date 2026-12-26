@@ -35,11 +35,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(clock.AudioAdjustments.AggregateTempo.Value, Is.EqualTo(0.75), "reset retains the owned playback adjustment");
         }
 
-        [TestCase(0.25, 1, 4)]
-        [TestCase(1, 1, 13)]
-        [TestCase(0.5, 0.75, 5)]
-        [TestCase(1, 1.5, 19)]
-        public void EditorWpmUsesThePlaybackTempoAndRetainsOrdinaryRateMods(double editorRate, double modRate, int pressesInTheWindow)
+        [TestCase(0.25, 1)]
+        [TestCase(1, 1)]
+        [TestCase(0.5, 0.75)]
+        [TestCase(1, 1.5)]
+        public void EditorWpmUsesThePlaybackTempoAndRetainsOrdinaryRateMods(double editorRate, double modRate)
         {
             using var clock = new GameplayClockContainer(new StopwatchClock(), applyOffsets: false, requireDecoupling: false);
             var editorAdjustment = new BindableDouble(editorRate);
@@ -52,9 +52,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(clock.GetTrueGameplayRate(), Is.EqualTo(modRate).Within(1e-6));
             var playback = new EditorTestPlayback(editorRate);
 
-            // The presses of the last five REAL seconds, so the count is the rate: 400 beatmap ms apart is
-            // 1600 real ms at 0.25x and 267 at 1.5x. Applying the editor tempo twice would count fewer.
-            Assert.That(rollingWpmAt(playback.GetRateForStatistics(clock)), Is.EqualTo(pressesInTheWindow * 2.4).Within(1e-8));
+            // Twenty presses 400 beatmap ms apart is 30 WPM at 1x, scaling linearly with the combined
+            // rate (400 / rate real ms per character). Applying the editor tempo twice would scale twice.
+            Assert.That(rollingWpmAt(playback.GetRateForStatistics(clock)), Is.EqualTo(30.0 * editorRate * modRate).Within(1e-8));
         }
 
         [TestCase(0.25, 1)]
@@ -121,6 +121,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             };
             Assert.That(PerformancePointsDisplay.DifficultyFor(map, null, requireRankedMap: false, playbackRate: 0.06), Is.Null);
             Assert.That(PerformancePointsDisplay.StarRatingFor(map, null, requireRankedMap: false), Is.Not.Null);
+        }
+
+        [Test]
+        public void HalfTimeBeyondTheRatingDurationLimitDoesNotCrashTheCounter()
+        {
+            const double end = 1500 * 1000; // 25 minutes, and over 33 with the mod.
+            var line = new LyricLine
+            {
+                RawText = "hello", StartTime = 0, EndTime = end, SingEndTime = end,
+                Units = new[] { new TimedUnit { Text = "hello", StartTime = 0, EndTime = end } },
+            };
+            var map = new TypeBeatBeatmap
+            {
+                HitObjects = new List<TypeBeatHitObject> { new TypeBeatHitObject { Line = line } },
+            };
+            Assert.That(PerformancePointsDisplay.DifficultyFor(map, null, requireRankedMap: false), Is.Not.Null);
+            Assert.That(PerformancePointsDisplay.DifficultyFor(map, new Mod[] { new TypeBeatModHalfTime() }, requireRankedMap: false), Is.Null);
         }
 
         /// <summary>The HUD's WPM after twenty presses 400 beatmap ms apart, played at <paramref name="rate"/>.</summary>

@@ -36,6 +36,9 @@ namespace typebeat.Game.Online.API.Requests
 
         public string SessionId { get; }
 
+        /// <inheritdoc cref="PutBeatmapSetRequest.BaseVersionNo"/>
+        public int BaseVersionNo { get; init; }
+
         public CompleteUploadSessionRequest(string sessionId)
         {
             ArgumentException.ThrowIfNullOrEmpty(sessionId);
@@ -49,6 +52,7 @@ namespace typebeat.Game.Online.API.Requests
 
             req.Method = HttpMethod.Post;
             req.Timeout = 600_000;
+            req.AddHeader(PutBeatmapSetRequest.BASE_VERSION_HEADER, $@"{BaseVersionNo}");
             // one fresh connection per session request: field logs caught the completing POST being
             // sent down a pooled connection the chunks had already pushed over the per-connection
             // ceiling; see UploadSessionChunkRequest (backlog 201).

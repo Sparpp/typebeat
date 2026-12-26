@@ -5,15 +5,21 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Objects.Drawables;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
+using typebeat.Game.Rulesets.UI;
+using typebeat.Game.Screens.Play.HUD;
+using typebeat.Game.Screens.Play.HUD.HitErrorMeters;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -107,6 +113,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("it scored an Ok", () => charDrawable(2).Result.Type == HitResult.Ok);
             AddAssert("its offset is exactly the engine's delta", () => charDrawable(2).Result.TimeOffset == engine.Lines[0].Cells[2].JudgedDelta);
             AddAssert("which is 250", () => charDrawable(2).Result.TimeOffset == 250);
+        }
+
+        /// <summary>
+        /// A typo left standing gets its result when the line ends and counts as a miss, so no timing readout shows it as a
+        /// key pressed that late. What the score stores of it stays.
+        /// </summary>
+        [Test]
+        public void TestATypoLeftStandingIsNotATimedHit()
+        {
+            BarHitErrorMeter meter = null!;
+            LegacyBarHitErrorMeter legacyMeter = null!;
+            ArgonUnstableRateCounter counter = null!;
+            var processor = new TypeBeatScoreProcessor(new TypeBeatRuleset());
+
+            void judge(int cell, HitResult type, double offset)
+            {
+                var character = charDrawable(cell).HitObject;
+                processor.ApplyResult(new JudgementResult(character, character.Judgement) { Type = type, JudgedTimeOffset = offset, RawTime = 0, GameplayRate = 1 });
+            }
+
+            AddStep("add the readouts", () =>
+            {
+                processor.ApplyBeatmap(drawableRuleset.Beatmap);
+
+                Add(new DependencyProvidingContainer
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    CachedDependencies = new (Type, object)[]
+                    {
+                        (typeof(ScoreProcessor), processor),
+                        (typeof(DrawableRuleset), drawableRuleset),
+                    },
+                    Children = new Drawable[]
+                    {
+                        meter = new BarHitErrorMeter { Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft },
+                        legacyMeter = new LegacyBarHitErrorMeter { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight },
+                        counter = new ArgonUnstableRateCounter { Anchor = Anchor.Centre, Origin = Anchor.Centre },
+                    },
+                });
+            });
+
+            AddStep("two letters on time", () =>
+            {
+                judge(0, HitResult.Great, 0);
+                judge(1, HitResult.Great, 0);
+            });
+            AddUntilStep("both are drawn", () => meter.ChildrenOfType<BarHitErrorMeter.JudgementLine>().Count(l => l.IsPresent) == 2);
+
+            AddStep("a typo is left standing", () => judge(2, TypeBeatResultMapping.UNFIXED_TYPO, 600));
+            AddWaitStep("let the readouts follow", 3);
+
+            AddAssert("it is not drawn", () => meter.ChildrenOfType<BarHitErrorMeter.JudgementLine>().Count(l => l.IsPresent) == 2);
+            AddAssert("nor on the other meter", () => legacyMeter.ChildrenOfType<LegacyBarHitErrorMeter.JudgementLine>().Count(l => l.IsPresent) == 2);
+            AddAssert("the unstable rate stays 0", () => counter.Current.Value == 0);
+            AddAssert("so does the average", () => processor.HitEvents.CalculateAverageHitError() == 0);
+            AddAssert("the graph has two hits", () => processor.HitEvents.Count(HitEventExtensions.AffectsUnstableRate) == 2);
+            AddAssert("the score still stores it", () => processor.Statistics[TypeBeatResultMapping.UNFIXED_TYPO] == 1);
         }
 
         [Test]

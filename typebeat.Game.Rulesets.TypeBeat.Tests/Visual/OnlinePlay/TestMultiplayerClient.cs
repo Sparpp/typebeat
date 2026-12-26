@@ -270,6 +270,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                     Password = password ?? string.Empty,
                     QueueMode = ServerAPIRoom.QueueMode,
                     AutoStartDuration = ServerAPIRoom.AutoStartDuration,
+                    AutoSkip = ServerAPIRoom.AutoSkip,
                     MaxParticipants = ServerAPIRoom.MaxParticipants,
                 },
                 Playlist = ServerAPIRoom.Playlist.Select(item => new MultiplayerPlaylistItem(item)).ToList(),

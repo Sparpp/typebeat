@@ -39,8 +39,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary>Default timing slack (ms) absorbed by judgement windows before charging syncopation.</summary>
         public const double DefaultSlackMs = 35.0;
 
-        /// <summary>Hold releases within this window (ms) before the next onset merge into a single handoff event.</summary>
-        public const double HoldHandoffMergeMs = 65.0;
+        /// <summary>
+        /// A hold released this close (ms) before the next onset is one handoff motion, and one released
+        /// <see cref="HoldSeparateMs"/> or more before it is an event of its own. In between it is partly both.
+        /// </summary>
+        public const double HoldHandoffMs = 45.0;
+
+        /// <summary>The gap (ms) from which a hold release is fully separate from the next onset.</summary>
+        public const double HoldSeparateMs = 95.0;
+
+        /// <summary>
+        /// How many merge limits, evenly spaced in log time between the two gaps above, the scan is averaged
+        /// over. One fixed limit made the rating jump when a release crossed it by a millisecond, so speeding a
+        /// hold map up could lower its rating by 17%.
+        /// </summary>
+        private const int hold_merge_steps = 16;
 
         /// <summary>Extra slack multiplier on plain (non-hold) freestyle pairs, matching <c>SyncWindows.FREESTYLE_WINDOW_SCALE = 2</c>.</summary>
         public const double PlainFreestyleSlackMultiplier = 2.2;
@@ -65,8 +78,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// Scans a unified event stream and returns per-interval rhythm loads plus their total.
-        /// Events need not arrive sorted; near-simultaneous events (&lt; 5 ms) and tight hold-to-press
-        /// handoffs (&lt;= <see cref="HoldHandoffMergeMs"/>) are coalesced before measuring IOIs.
+        /// Events need not arrive sorted; near-simultaneous events (&lt; 5 ms) are coalesced before measuring
+        /// IOIs, and tight hold-to-press handoffs merge gradually (see <see cref="HoldHandoffMs"/>).
         /// </summary>
         public static double ScanEvents(
             IReadOnlyList<EventPoint> rawEvents,
@@ -84,6 +97,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var sorted = new List<EventPoint>(rawEvents);
             sorted.Sort((a, b) => a.TimeMs.CompareTo(b.TimeMs));
 
+            // The merge limit only matters where a hold is released.
+            if (!sorted.Exists(e => e.IsHoldRelease))
+                return scanMerged(sorted, HoldHandoffMs, breakMs, slackMs, armSlackMultiplier, holdSwitchWeight, 1, into);
+
+            double total = 0;
+
+            for (int step = 0; step < hold_merge_steps; step++)
+            {
+                double limit = HoldHandoffMs * Math.Pow(HoldSeparateMs / HoldHandoffMs, (step + 0.5) / hold_merge_steps);
+                total += scanMerged(sorted, limit, breakMs, slackMs, armSlackMultiplier, holdSwitchWeight, 1.0 / hold_merge_steps, into);
+            }
+
+            return total;
+        }
+
+        /// <summary>One scan with hold releases merged up to <paramref name="mergeMs"/> before the next onset. Appends its loads, scaled by <paramref name="share"/>.</summary>
+        private static double scanMerged(
+            List<EventPoint> sorted,
+            double mergeMs,
+            double breakMs,
+            double slackMs,
+            double armSlackMultiplier,
+            double holdSwitchWeight,
+            double share,
+            List<IntervalLoad> into)
+        {
             // Coalesce near-simultaneous events (< 5 ms) and merge hold releases that hand off
             // directly into the next press so a tight handoff is scored as a hold transition
             // rather than a phantom micro-IOI spike.
@@ -102,7 +141,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                         SpanChars = Math.Max(prev.SpanChars, e.SpanChars),
                     };
                 }
-                else if (ev.Count > 0 && ev[^1].IsHoldRelease && !e.IsHoldRelease && (e.TimeMs - ev[^1].TimeMs) <= HoldHandoffMergeMs)
+                else if (ev.Count > 0 && ev[^1].IsHoldRelease && !e.IsHoldRelease && (e.TimeMs - ev[^1].TimeMs) <= mergeMs)
                 {
                     EventPoint prev = ev[^1];
                     ev[^1] = e with
@@ -174,8 +213,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                 if (rScore > 0)
                 {
-                    into.Add(new IntervalLoad(ev[i - 1].TimeMs, ev[i].TimeMs, rScore));
-                    total += rScore;
+                    into.Add(new IntervalLoad(ev[i - 1].TimeMs, ev[i].TimeMs, rScore * share));
+                    total += rScore * share;
                 }
             }
 

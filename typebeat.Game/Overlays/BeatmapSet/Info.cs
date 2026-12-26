@@ -127,10 +127,8 @@ namespace typebeat.Game.Overlays.BeatmapSet
         /// The set's song languages as lazer's language metadata, one entry per language (backlog 472: a set may
         /// declare several). The server sends them as <c>song_languages</c> (with the single <c>song_language</c> from
         /// an older server as the fallback, see <see cref="APIBeatmapSet.SongLanguageList"/>), canonical names rather
-        /// than osu's <c>{id, name}</c> object. A name that is one of <see cref="SearchLanguage"/>'s members keeps its
-        /// id, so it links to the listing's language filter; a type!beat language osu's list lacks (Dutch, say) gets
-        /// no id and shows as plain text under its own name instead of reading as Unspecified. A set with none shows
-        /// Unspecified, as it always did.
+        /// than osu's <c>{id, name}</c> object. Each gets the id of its namesake in <see cref="SearchLanguage"/>, so it
+        /// links to the listing's language filter. A set with none shows Unspecified, as it always did.
         /// </summary>
         private static BeatmapSetOnlineLanguage[] songLanguages(APIBeatmapSet? set)
         {

@@ -256,7 +256,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void PerfectSpellingsAndDirectKanaKeepTheSamePpComboBonus()
+        public void PerfectSpellingsAndDirectKanaKeepTheSamePp()
         {
             double expected = PerformancePoints.Compute(7, 4, 4, 0, 1, 4, Array.Empty<Mod>(), comboNotes: 4);
             foreach (int inputs in new[] { 1, 4, 6 })

@@ -264,7 +264,11 @@ namespace typebeat.Game.Online.API
                 // hard bail if we can't get a valid access token.
                 if (authentication.RequestAccessToken() == null)
                 {
-                    Logout();
+                    if (authentication.HasRefreshToken)
+                        handleRefreshFailure();
+                    else if (state.Value != APIState.Offline) // else signed out meanwhile, and a new sign-in may be waiting already.
+                        Logout();
+
                     continue;
                 }
 
@@ -403,6 +407,16 @@ namespace typebeat.Game.Online.API
 
             if (!authentication.HasValidAccessToken)
             {
+                if (authentication.HasRefreshToken)
+                {
+                    handleRefreshFailure();
+                    return;
+                }
+
+                // signed out while the new token was asked for.
+                if (!HasLogin && state.Value == APIState.Offline)
+                    return;
+
                 state.Value = APIState.Connecting;
                 LastLoginError = null;
 
@@ -412,6 +426,11 @@ namespace typebeat.Game.Online.API
                 }
                 catch (WebRequestFlushedException)
                 {
+                    return;
+                }
+                catch (Exception) when (authentication.LoginUnanswered && moveToOtherHost())
+                {
+                    // Still connecting, so the next attempt sends the same sign-in to the other host.
                     return;
                 }
                 catch (Exception e)
@@ -519,6 +538,20 @@ namespace typebeat.Game.Online.API
                 Thread.Sleep(500);
         }
 
+        /// <summary>
+        /// The access token has run out and a new one could not be had, while the sign-in itself is still good:
+        /// keep it, and try again as after any other request that could not reach the server.
+        /// </summary>
+        private void handleRefreshFailure()
+        {
+            log.Add(@"Could not get a new access token, keeping the login");
+
+            if (authentication.RefreshUnanswered)
+                handleFailure();
+
+            state.Value = APIState.Failing;
+        }
+
         public void Perform(APIRequest request)
         {
             try
@@ -598,6 +631,12 @@ namespace typebeat.Game.Online.API
             try
             {
                 req.Perform();
+            }
+            // Only when there was no connection at all is it sure that the account was not created.
+            catch (HttpRequestException e) when (e.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError or HttpRequestError.SecureConnectionError
+                                                 && moveToOtherHost())
+            {
+                return CreateAccount(email, username, password);
             }
             catch (Exception e)
             {
@@ -742,7 +781,8 @@ namespace typebeat.Game.Online.API
         {
             // Everything that reaches here is transport-class by construction, and this is the only
             // place that is true of: `handleRequest` routes `HttpRequestException` and
-            // `SocketException` straight in, and `handleWebException` only lands here for an idle
+            // `SocketException` straight in, `handleRefreshFailure` lands here for a token request that
+            // got no answer, and `handleWebException` only for an idle
             // timeout (a request that neither answered nor was refused). A server verdict does not
             // pass through: the framework raises a non-success status as a `WebException` whose
             // `Status` is `UnknownError`, which maps to `NotAcceptable` above and stops there, and a
@@ -757,23 +797,12 @@ namespace typebeat.Game.Online.API
             // the current root for every connection attempt, see `GetHubConnector`; a hub that is not
             // connected is told to try again now, see `HubClientConnector.ApiRootMoved`).
             //
-            // This runs on the API thread, which is the only writer. Other threads read `APIUrl` (the
+            // This runs on the API thread, which is the only writer (but for creating an account, which
+            // nobody does while signed in). Other threads read `APIUrl` (the
             // `PerformAsync` path does), and a reference assignment is atomic, so the worst a racing
             // reader sees is the previous root, which is exactly what it would have seen a moment
             // earlier anyway.
-            if (hostSelector.NotifyTransportFailure())
-            {
-                Endpoints.APIUrl = hostSelector.CurrentApiRoot;
-                log.Add($@"API host failover: requests now target {Endpoints.APIUrl} for the rest of this session", LogLevel.Important);
-
-                HubClientConnector[] hubs;
-
-                lock (hubConnectors)
-                    hubs = hubConnectors.ToArray();
-
-                foreach (var hub in hubs)
-                    hub.ApiRootMoved();
-            }
+            moveToOtherHost();
 
             failureCount++;
             log.Add($@"API failure count is now {failureCount}");
@@ -783,6 +812,29 @@ namespace typebeat.Game.Online.API
                 state.Value = APIState.Failing;
                 flushQueue();
             }
+        }
+
+        /// <summary>
+        /// Publishes the other host after a request that got no answer, if there is one and the session is not on it already.
+        /// </summary>
+        /// <returns>Whether the session moved.</returns>
+        private bool moveToOtherHost()
+        {
+            if (!hostSelector.NotifyTransportFailure())
+                return false;
+
+            Endpoints.APIUrl = hostSelector.CurrentApiRoot;
+            log.Add($@"API host failover: requests now target {Endpoints.APIUrl} for the rest of this session", LogLevel.Important);
+
+            HubClientConnector[] hubs;
+
+            lock (hubConnectors)
+                hubs = hubConnectors.ToArray();
+
+            foreach (var hub in hubs)
+                hub.ApiRootMoved();
+
+            return true;
         }
 
         public bool IsLoggedIn => State.Value > APIState.Offline;

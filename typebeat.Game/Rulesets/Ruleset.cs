@@ -399,6 +399,13 @@ namespace typebeat.Game.Rulesets
         public virtual string? GetSubmissionRefusal(IBeatmap beatmap) => null;
 
         /// <summary>
+        /// The words of <paramref name="beatmap"/>, one lyric line per '\n': as they are typed, and as the song writes
+        /// them in its own script (line for line with the typed words, or empty when no line has any). Submission sends
+        /// them for the server to recognise the song by.
+        /// </summary>
+        public virtual (string Typed, string Original) GetLyrics(IBeatmap beatmap) => (string.Empty, string.Empty);
+
+        /// <summary>
         /// The drain length of <paramref name="beatmap"/> in milliseconds: the time that is actually
         /// gameplay, which song select and the IPC data source show beside the map length. Defaults
         /// to <see cref="BeatmapExtensions.CalculateDrainLength"/> (the playable length minus break
@@ -591,6 +598,13 @@ namespace typebeat.Game.Rulesets
         /// <param name="result">The result as the score stores it.</param>
         /// <returns>The result its count is displayed under.</returns>
         public virtual HitResult GetDisplayResultFor(HitResult result) => result;
+
+        /// <summary>
+        /// The largest combo the map of a score allows with its mods, for display.
+        /// </summary>
+        /// <param name="score">The score.</param>
+        /// <param name="attributes">The difficulty of the score's map with its mods, or null when it is not known.</param>
+        public virtual int GetMaximumAchievableCombo(ScoreInfo score, DifficultyAttributes? attributes) => score.GetMaximumAchievableCombo();
 
         /// <summary>
         /// The grade shown for a stored score. Rulesets may derive it using their current grade rules.

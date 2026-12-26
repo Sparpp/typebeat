@@ -32,12 +32,18 @@ namespace typebeat.Game.Overlays.Toolbar
 
         public Action OnHome;
 
+        private Container leftButtons;
         private Container rightButtons;
 
         /// <summary>
         /// How much of the bar its buttons at the right take up.
         /// </summary>
         public float RightButtonsWidth => rightButtons.DrawWidth;
+
+        /// <summary>
+        /// How far the buttons at the left end reach in.
+        /// </summary>
+        public float LeftButtonsWidth => leftButtons.DrawWidth;
 
         private const double transition_time = 500;
 
@@ -83,7 +89,7 @@ namespace typebeat.Game.Overlays.Toolbar
                     {
                         new Drawable[]
                         {
-                            new Container
+                            leftButtons = new Container
                             {
                                 Name = "Left buttons",
                                 RelativeSizeAxes = Axes.Y,

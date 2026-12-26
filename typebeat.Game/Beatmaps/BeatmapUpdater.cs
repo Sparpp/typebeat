@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -42,18 +43,38 @@ namespace typebeat.Game.Beatmaps
                 updateScheduler);
         }
 
-        public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst)
+        public void Process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope = MetadataLookupScope.LocalCacheFirst) => process(beatmapSet, lookupScope, null);
+
+        public void LookUpAhead(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope)
         {
+            if (lookupScope != MetadataLookupScope.None)
+                metadataLookup.LookUpAhead(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+        }
+
+        public void ProcessDifficulties(BeatmapSetInfo beatmapSet, IReadOnlySet<Guid> difficulties) => process(beatmapSet, MetadataLookupScope.None, difficulties);
+
+        private void process(BeatmapSetInfo beatmapSet, MetadataLookupScope lookupScope, IReadOnlySet<Guid>? difficulties)
+        {
+            // Outside of the write (unless the caller is in one already): every other write waits for that one, and this waits for the server.
+            var onlineMetadata = lookupScope == MetadataLookupScope.None ? null : metadataLookup.LookUp(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+
             beatmapSet.Realm!.Write(_ =>
             {
+                // Deleted while the server was asked.
+                if (!beatmapSet.IsValid)
+                    return;
+
                 // Before we use below, we want to invalidate.
                 workingBeatmapCache.Invalidate(beatmapSet);
 
-                if (lookupScope != MetadataLookupScope.None)
-                    metadataLookup.Update(beatmapSet, lookupScope == MetadataLookupScope.OnlineFirst);
+                if (onlineMetadata != null)
+                    metadataLookup.Apply(beatmapSet, onlineMetadata);
 
                 foreach (BeatmapInfo beatmap in beatmapSet.Beatmaps)
                 {
+                    if (difficulties?.Contains(beatmap.ID) == false)
+                        continue;
+
                     var working = workingBeatmapCache.GetWorkingBeatmap(beatmap);
 
                     difficultyCache.Invalidate(beatmap, working.BeatmapInfo);
@@ -61,7 +82,18 @@ namespace typebeat.Game.Beatmaps
                     var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
                     var calculator = ruleset.CreateDifficultyCalculator(working);
 
-                    beatmap.StarRating = calculator.Calculate().StarRating;
+                    try
+                    {
+                        beatmap.StarRating = calculator.Calculate().StarRating;
+                    }
+                    catch (InvalidOperationException e)
+                    {
+                        // Not a reason to refuse a save or an import: a map with over 30 minutes of lyrics has no rating but
+                        // can be played.
+                        beatmap.StarRating = -1;
+                        Logger.Log($"Failed to calculate the star rating of {beatmap}: {e.Message}");
+                    }
+
                     beatmap.UpdateStatisticsFromBeatmap(working.Beatmap);
 
                     // Typing pace and intro beatdrop, stored for song select (see StoredBeatmapFacts).

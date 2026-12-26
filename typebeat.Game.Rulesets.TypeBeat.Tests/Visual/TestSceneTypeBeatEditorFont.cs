@@ -1,8 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
+using osu.Framework.IO.Stores;
 using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Graphics;
@@ -101,6 +104,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 lyricFontConfig().SetValue(TypeBeatRulesetSetting.UseTypingFontInEditor, true);
                 lyricFontConfig().SetValue(TypeBeatRulesetSetting.LyricFont, TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT);
             });
+        }
+
+        [Resolved]
+        private FontStore fonts { get; set; } = null!;
+
+        /// <summary>The text after a freestyle letter stays still while the letter changes, in a font whose letters differ in width too.</summary>
+        [Test]
+        public void TestFreestyleLettersDoNotMoveTheTextInAProportionalFont()
+        {
+            var shown = new HashSet<string>();
+            var widths = new List<float>();
+            double time = 0;
+
+            FreestyleTextFlow header() => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<FreestyleTextFlow>().First();
+            OsuSpriteText word() => Editor.ChildrenOfType<LyricTimeline>().Single().ChildrenOfType<OsuSpriteText>().First(s => s.IsPresent && s.Text.ToString().EndsWith("more", System.StringComparison.Ordinal));
+
+            AddUntilStep("compose screen shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("a line with freestyle letters in the typing font", () =>
+            {
+                lyricFontConfig().SetValue(TypeBeatRulesetSetting.UseTypingFontInEditor, true);
+                lyricFontConfig().SetValue(TypeBeatRulesetSetting.LyricFont, LyricFontManager.OPEN_DYSLEXIC);
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, firstLine(), "&&more");
+                state().SelectedLine.Value = firstLine();
+                EditorClock.Stop();
+            });
+            AddUntilStep("both labels use it", () => header().Text.EndsWith("&&more", System.StringComparison.Ordinal) && header().FontFamily == LyricFontManager.OPEN_DYSLEXIC
+                                                    && word().Font.Family == LyricFontManager.OPEN_DYSLEXIC);
+
+            AddRepeatStep("go through the letters", () => EditorClock.Seek(time += 65), 20);
+            AddStep("watch both labels", () => header().OnUpdate += _ =>
+            {
+                shown.Add(word().Text.ToString());
+                widths.Add(header().DrawWidth);
+            });
+            AddUntilStep("twenty more letters shown", () =>
+            {
+                EditorClock.Seek(time = time > 2800 ? 0 : time + 65);
+                return shown.Count >= 20;
+            });
+
+            // Two letters, each within the pool's own tolerance.
+            AddAssert("the line's text never moved", () => widths.Max() - widths.Min(), () => Is.LessThan(2f));
+            AddAssert("nor the word's", () =>
+            {
+                string name = word().Font.FontName;
+                float[] advances = shown.SelectMany(w => w.Take(2)).Distinct().Select(c => fonts.Get(name, c)!.XAdvance * 16).ToArray();
+                return advances.Max() - advances.Min();
+            }, () => Is.LessThan(1f));
+
+            AddStep("restore the default font", () => lyricFontConfig().SetValue(TypeBeatRulesetSetting.LyricFont, TypeBeatRulesetConfigManager.LYRIC_FONT_DEFAULT));
         }
 
         private TypeBeatRulesetConfigManager lyricFontConfig()

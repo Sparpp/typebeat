@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
@@ -23,6 +24,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -50,10 +52,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     ///
     /// <para>
     /// Copy puts the flag's kind, severity and detail on the editor's clipboard (<see cref="ReviewFlagClipboard"/>), as
-    /// the editor's copy key does while the popover is open (never for the map's owner, who reviews nothing to paste it into,
+    /// the editor's copy key does while the popover is open (never for those who work on the map, who review nothing to paste it into,
     /// see <see cref="LyricReviewState.CanCopyFlag"/>); the editor's paste key pastes it into a new flag as Paste
     /// does (<see cref="PasteFlag"/>). A focused text box keeps both keys for its text. Enter in the detail box saves as Save
     /// (or Add) does.
+    /// </para>
+    ///
+    /// <para>
+    /// What was typed for a new flag is kept when the popover closes without adding it, for when the same spot is flagged
+    /// again (<see cref="LyricReviewState.KeepTyped"/>). Cancel gives it up.
     /// </para>
     /// </summary>
     public partial class ReviewFlagPopover : OsuPopover, IKeyBindingHandler<PlatformAction>
@@ -139,10 +146,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private readonly Func<double, bool> timestampTarget;
         private readonly Dictionary<ReviewDetailInput, string> detailTexts = new Dictionary<ReviewDetailInput, string>();
 
+        /// <summary>The <see cref="detailTexts"/> a new flag on this spot starts with, before anything is typed.</summary>
+        private Dictionary<ReviewDetailInput, string> startingTexts = new Dictionary<ReviewDetailInput, string>();
+
+        /// <summary>Whether what was typed is done with: the flag was added, or given up with Cancel.</summary>
+        private bool typedIsSettled;
+
         public ChoiceButton MustFixButton { get; private set; } = null!;
         public ChoiceButton SuggestionButton { get; private set; } = null!;
         private OsuTextFlowContainer description = null!;
         private OsuTextFlowContainer details = null!;
+        private OsuTextFlowContainer outdated = null!;
         private OsuTextFlowContainer message = null!;
 
         /// <summary>For a new or unsent flag: where it goes, as captured (its scope, anchor and snapshot).</summary>
@@ -157,6 +171,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>The unsent flag this popover was opened on, as it was then; null for any other.</summary>
         private APIMapReviewFlag? openedDraft;
+
+        /// <summary>
+        /// What the session was doing when a change to the player's sent flag last failed to save, or null. For as long as it
+        /// does that, the popover stays open with what was typed, even once the flag can't be changed any more.
+        /// </summary>
+        private ReviewSessionMode? saveFailedWhile;
+
+        /// <summary>Whether the player's sent flag this popover edits can't be changed any more.</summary>
+        private bool sentFlagSettled;
 
         private static readonly ReviewFlagKind[] kinds =
         {
@@ -176,7 +199,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var shown = Target.IsNew ? null : review.Find(Target.Key);
 
             anchor = Target.Anchor;
-            EditsSentFlag = shown != null && !shown.IsDraft && review.CanWithdraw(shown);
+            // a collaborator can only withdraw what they flagged before the map was theirs too.
+            EditsSentFlag = shown != null && !shown.IsDraft && review.CanWithdraw(shown) && review.Session?.IsCollaborator != true;
 
             if (shown?.IsDraft == true || EditsSentFlag)
                 anchor = anchorOf(shown!);
@@ -192,6 +216,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 AutoSizeAxes = Axes.Y,
                 Colour = colours.RedLight,
                 Alpha = 0,
+            };
+
+            outdated = new OsuTextFlowContainer(s => s.Font = OsuFont.GetFont(size: 12))
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Colour = colours.Yellow,
+                Text = EditorReviewStrings.FlagOutdated,
+                Alpha = shown?.Outdated == true ? 1 : 0,
             };
 
             Child = new FillFlowContainer
@@ -247,8 +280,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 Kind.Value = ReviewFlags.KindOf(draft);
                 Severity.Value = ReviewFlags.SeverityOf(draft) == ReviewFlagSeverity.Suggestion ? ReviewFlagSeverity.Suggestion : ReviewFlagSeverity.MustFix;
-                // A time kept on a boundary came from where it was dragged to, so a split there can still say it.
-                hasDraggedTime = ReviewFlags.PartOf(draft) == ReviewFlagPart.Boundary && draft.TargetMs != null;
+                // A time kept on a boundary came from where it was dragged to, so a split there can still say it. So did the
+                // box a subdivision flag's comment was typed in, whether or not the comment has a time in it.
+                hasDraggedTime = ReviewFlags.PartOf(draft) == ReviewFlagPart.Boundary
+                                 && (draft.TargetMs != null || (Kind.Value == ReviewFlagKind.Subdivisions && draft.Text != null));
 
                 if (draft.TargetMs is double time)
                     detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(time);
@@ -258,7 +293,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     detailTexts[ReviewDetailInput.Split] = count.ToString(CultureInfo.InvariantCulture);
 
                 if (draft.TargetSplit != null)
-                    detailTexts[ReviewDetailInput.Split] = draft.TargetSplit;
+                    detailTexts[ReviewDetailInput.Split] = LyricEscapes.Escape(draft.TargetSplit);
 
                 if (draft.Text != null)
                 {
@@ -276,6 +311,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 if (Target.DraggedTime is double dragged)
                     detailTexts[ReviewDetailInput.Time] = ReviewFlagText.FormatTime(dragged);
+
+                if (Target.Note != null)
+                    detailTexts[ReviewFlagDetail.InputFor(Target.SuggestedKind, scope, ReviewFlags.PartOf(place), hasDraggedTime)] = Target.Note;
             }
 
             WholeSet.Value = scope == ReviewFlagScope.Set;
@@ -288,8 +326,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             if (scope == ReviewFlagScope.Word)
             {
-                currentSplitText = currentSplit(place, draft?.Key ?? 0);
+                currentSplitText = LyricEscapes.Escape(currentSplit(place, draft?.Key ?? 0));
                 detailTexts.TryAdd(ReviewDetailInput.Split, currentSplitText);
+            }
+
+            if (draft == null)
+            {
+                startingTexts = new Dictionary<ReviewDetailInput, string>(detailTexts);
+                fillInTyped(place);
             }
 
             var kindFlow = new FillFlowContainer
@@ -321,6 +365,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     AutoSizeAxes = Axes.Y,
                     Text = draft != null ? "Flag on " + ReviewFlagText.Place(draft) : "Flag " + ReviewFlagText.Place(place),
                 },
+                outdated,
                 kindFlow,
                 new FillFlowContainer
                 {
@@ -402,7 +447,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 return new Drawable[]
                 {
                     CommitButton = actionButton("Add", commitEdit),
-                    CancelButton = actionButton("Cancel", this.HidePopover),
+                    CancelButton = actionButton("Cancel", cancelEdit),
                     PasteButton,
                 };
             }
@@ -411,7 +456,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 CommitButton = actionButton("Save", commitEdit),
                 EditsSentFlag
-                    ? WithdrawButton = actionButton("Withdraw", () => review.Session?.Withdraw(Target.Key))
+                    ? WithdrawButton = actionButton("Withdraw", withdrawEdited)
                     : RemoveButton = actionButton("Remove", removeDraft),
                 CopyButton = actionButton("Copy", CopyFlag),
             };
@@ -476,12 +521,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                         break;
 
                     case ReviewDetailInput.Split:
-                        // A number is how many pieces; anything else is how it should split. The box starts out holding
-                        // the word's split as it is, which says nothing about how it should be.
+                        // The box starts out holding the word's split as it is, which says nothing about how it should be,
+                        // even where the word is a number. Any other number is how many pieces; anything else is how it
+                        // should split.
+                        if (typed == currentSplitText)
+                            break;
+
                         if (int.TryParse(typed, NumberStyles.None, CultureInfo.InvariantCulture, out int count))
                             flag.TargetCount = count;
-                        else if (typed != currentSplitText)
-                            flag.TargetSplit = typed;
+                        else
+                            flag.TargetSplit = LyricEscapes.Parse(typed);
                         break;
 
                     case ReviewDetailInput.Text:
@@ -557,8 +606,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 // Nothing changed is nothing to send.
                 if (review.Find(Target.Key) is APIMapReviewFlag sent && saysTheSame(sent, flag))
                     this.HidePopover();
-                else if (session.EditSent(Target.Key, flag))
-                    this.HidePopover();
+                else
+                    session.EditSent(Target.Key, flag, saved => editFinished(flag, saved));
 
                 return;
             }
@@ -580,7 +629,69 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             else
                 session.UpdateDraft(Target.Key, flag);
 
+            typedIsSettled = true;
             this.HidePopover();
+        }
+
+        private void cancelEdit()
+        {
+            typedIsSettled = true;
+            this.HidePopover();
+        }
+
+        /// <summary>Fills in what was typed for a flag on this spot before, when its popover was closed without adding it.</summary>
+        private void fillInTyped(APIMapReviewFlag place)
+        {
+            if (review.TypedFor(place) is not LyricReviewState.TypedFlag typed)
+                return;
+
+            bool draggedAgain = Target.DraggedTime != null;
+
+            foreach (var (input, text) in typed.Texts)
+            {
+                // The edge was dragged anew, which says the time better than one typed before that.
+                if (!draggedAgain || input != ReviewDetailInput.Time || !ReviewFlagText.TryParseTime(text, out _))
+                    detailTexts[input] = text;
+            }
+
+            if (!draggedAgain || (typed.Kind != ReviewFlagKind.Early && typed.Kind != ReviewFlagKind.Late))
+                Kind.Value = typed.Kind;
+
+            Severity.Value = typed.Severity;
+            WholeSet.Value = typed.WholeSet;
+            hasDraggedTime |= typed.Dragged;
+        }
+
+        private void keepTyped()
+        {
+            if (!Target.IsNew)
+                return;
+
+            if (DetailInput != ReviewDetailInput.None)
+                detailTexts[DetailInput] = DetailBox.Text;
+
+            var typed = detailTexts.Where(t => !string.IsNullOrWhiteSpace(t.Value) && t.Value != startingTexts.GetValueOrDefault(t.Key)).ToDictionary(t => t.Key, t => t.Value);
+
+            review.KeepTyped(anchor!, typedIsSettled || typed.Count == 0 ? null : new LyricReviewState.TypedFlag(Kind.Value, Severity.Value, WholeSet.Value, hasDraggedTime, typed));
+        }
+
+        private void withdrawEdited()
+        {
+            // What was typed is given up with the flag: nothing keeps the popover open once that is gone.
+            saveFailedWhile = null;
+            review.Session?.Withdraw(Target.Key);
+        }
+
+        /// <summary>
+        /// The answer to a change of the player's sent flag: the popover closes once it is saved, unless more was entered
+        /// meanwhile, and otherwise keeps what was entered, to save again or copy.
+        /// </summary>
+        private void editFinished(APIMapReviewFlag change, bool saved)
+        {
+            saveFailedWhile = saved ? null : review.Session?.Mode.Value;
+
+            if (saved && BuildFlag(out _) is APIMapReviewFlag now && saysTheSame(now, change))
+                close();
         }
 
         /// <summary>
@@ -690,7 +801,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 case ReviewDetailInput.Split:
                     if (copied.TargetSplit != null)
-                        return place.WordText != null && ReviewFlagDetail.IsSplitOf(copied.TargetSplit, place.WordText) ? copied.TargetSplit : null;
+                        return place.WordText != null && ReviewFlagDetail.IsSplitOf(copied.TargetSplit, place.WordText) ? LyricEscapes.Escape(copied.TargetSplit) : null;
 
                     return copied.TargetCount?.ToString(CultureInfo.InvariantCulture);
 
@@ -850,6 +961,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     AutoSizeAxes = Axes.Y,
                     Colour = Colour4.White.Opacity(0.55f),
                 },
+                outdated,
                 WithdrawButton = wideButton("Withdraw", () => review.Session?.Withdraw(Target.Key)),
                 FixedButton = wideButton("Fixed", () => resolve(MapReviewWire.STATUS_FIXED, null)),
                 ReasonBox,
@@ -871,6 +983,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             description.Text = ReviewFlagText.Describe(flag);
             details.Text = ReviewFlagText.Details(flag);
+            outdated.Alpha = flag.Outdated ? 1 : 0;
             WithdrawButton.Alpha = own ? 1 : 0;
             FixedButton.Alpha = ReasonBox.Alpha = WontFixButton.Alpha = answering && !resolved ? 1 : 0;
             ReopenButton.Alpha = answering && resolved ? 1 : 0;
@@ -919,7 +1032,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 seenRevision = session.Revision;
 
-                if (review.Find(Target.Key) is not APIMapReviewFlag flag)
+                var flag = review.Find(Target.Key);
+
+                // Answered, gone, or no longer of the current version: it can't be changed any more.
+                sentFlagSettled = EditsSentFlag && (flag == null || !review.CanWithdraw(flag));
+
+                if (sentFlagSettled ? saveFailedWhile != session.Mode.Value : flag == null)
                 {
                     close();
                     return;
@@ -933,15 +1051,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return;
                 }
 
-                // Answered, or no longer of the current version: it can't be changed any more.
-                if (EditsSentFlag && !review.CanWithdraw(flag))
-                {
-                    close();
-                    return;
-                }
-
                 if (!IsEditor)
-                    refreshViewer(flag);
+                    refreshViewer(flag!);
             }
 
             if (!IsEditor)
@@ -955,7 +1066,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             }
             else if (EditsSentFlag)
             {
-                bool idle = !session.IsBusy.Value;
+                bool idle = !session.IsBusy.Value && !sentFlagSettled;
 
                 CommitButton.Enabled.Value = idle;
                 WithdrawButton.Enabled.Value = idle;
@@ -998,9 +1109,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 this.HidePopover();
         }
 
+        private bool wasOpen;
+
         protected override void PopIn()
         {
             base.PopIn();
+            wasOpen = true;
 
             if (IsEditor && review.Session is EditorReviewSession session)
                 session.TimestampTarget = timestampTarget;
@@ -1010,6 +1124,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         {
             base.PopOut();
             releaseTimestamp();
+
+            // Also runs once before it first opens.
+            if (wasOpen)
+                keepTyped();
         }
 
         protected override void Dispose(bool isDisposing)

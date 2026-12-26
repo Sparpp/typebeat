@@ -33,7 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // A quantize cannot erase a word or move it across unselected neighbours.
                 if (end - start < MIN_WORD_SPAN_MS || start < 0 || end > unitCeiling(beatmap, hitObject, units.Length - 1))
                     continue;
-                var quantized = quantizeSubdivisions(unit, retime(unit, start, end, TimingSource.Explicit), snap);
+                var quantized = quantizeSubdivisions(unit, HoldPlacement.KeepHolds(unit, retime(unit, start, end, TimingSource.Explicit)), snap);
                 if (start == unit.StartTime && end == unit.EndTime && quantized.SyllableBoundaries.SequenceEqual(unit.SyllableBoundaries))
                     continue;
                 units[i] = quantized;
@@ -139,15 +139,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (unit.Objects.IsEmpty)
                 return quantized;
 
-            quantized = quantized.WithObjects(unit.Objects with { Holds = HoldPlacement.Resized(unit, quantized) });
+            quantized = HoldPlacement.KeepHolds(unit, quantized.WithObjects(unit.Objects with { Holds = HoldPlacement.Resized(unit, quantized) }));
             return HeldWord.UsableHolds(quantized).Count >= HeldWord.UsableHolds(retimed).Count ? quantized : retimed;
 
             bool crossesRest(double from, double to) => retimed.Pauses.Any(p => from <= p.StartTime ? to > p.StartTime : to < p.EndTime);
         }
 
         /// <summary>
-        /// Quantizes EVERY word of each of <paramref name="lines"/> through <see cref="QuantizeWords"/>, as one undo
-        /// step. A line that operation refuses is left as it was. Returns whether any line changed.
+        /// Quantizes EVERY word of each of <paramref name="lines"/> through <see cref="QuantizeWords"/>, and every backing
+        /// word through <see cref="QuantizeBackingVocals"/>, as one undo step. A line whose words the first refuses keeps
+        /// those as they were. Returns whether any line changed.
         /// </summary>
         public static bool QuantizeLines(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, Func<double, double> snap)
         {
@@ -156,7 +157,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             beatmap.BeginChange();
 
             foreach (var line in lines)
+            {
                 changed |= QuantizeWords(beatmap, line, Enumerable.Range(0, line.Line.Units.Count), snap);
+
+                var backing = line.Line.BackingVocals;
+                QuantizeBackingVocals(beatmap, line, Enumerable.Range(0, backing.Count).ToArray(), snap);
+                changed |= !backing.SequenceEqual(line.Line.BackingVocals);
+            }
 
             beatmap.EndChange();
             return changed;

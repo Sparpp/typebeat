@@ -118,6 +118,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
+        /// Drops a multi-line selection because the mapper picked a line or a word somewhere other than the line list:
+        /// Copy and Delete take the selected lines ahead of a word, so they would act on those instead. With no
+        /// multi-selection nothing changes, the anchor included.
+        /// </summary>
+        public void DropSection()
+        {
+            if (MultiSelectedLines.Count > 0)
+                ClearMultiLineSelection();
+        }
+
+        /// <summary>
+        /// Playback moved on to <paramref name="line"/>: a single line marked with Ctrl+click is dropped, as a plainly selected
+        /// one is. Two or more are a section, which stays.
+        /// </summary>
+        public void DropSingleMark(TypeBeatHitObject line)
+        {
+            if (MultiSelectedLines.Count == 1 && !MultiSelectedLines.Contains(line))
+                MultiSelectedLines.Clear();
+        }
+
+        /// <summary>
         /// The lines a SECTION-level operation should act on, in typing order: the multi-selection
         /// when there is one, else the single primary selection, else empty (the caller decides
         /// what "nothing selected" means for it).
@@ -135,27 +156,74 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Re-points the multi-selection and the range anchor at live hit objects after an
-        /// undo/redo (which replaces every instance): stale entries are matched by
-        /// <see cref="TypeBeatHitObject.LineIndex"/>, vanished lines are dropped.
+        /// undo/redo (which replaces every instance): stale entries are found again by
+        /// <see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/>, vanished lines are dropped.
         /// </summary>
         public void RebindMultiSelection(IReadOnlyList<TypeBeatHitObject> ordered, Func<TypeBeatHitObject, bool> stillAlive)
         {
             if (rangeAnchor != null && !stillAlive(rangeAnchor))
-                rangeAnchor = ordered.FirstOrDefault(o => o.LineIndex == rangeAnchor.LineIndex);
+                rangeAnchor = Rebound(ordered, rangeAnchor);
 
-            if (MultiSelectedLines.Count == 0 || MultiSelectedLines.All(stillAlive))
-                return;
+            if (MultiSelectedLines.Count > 0 && !MultiSelectedLines.All(stillAlive))
+            {
+                var rebound = MultiSelectedLines
+                              .Select(o => stillAlive(o) ? o : Rebound(ordered, o))
+                              .Where(o => o != null)
+                              .Select(o => o!)
+                              .ToList();
 
-            var rebound = MultiSelectedLines
-                          .Select(o => stillAlive(o) ? o : ordered.FirstOrDefault(n => n.LineIndex == o.LineIndex))
-                          .Where(o => o != null)
-                          .Select(o => o!)
-                          .ToList();
+                MultiSelectedLines.Clear();
 
-            MultiSelectedLines.Clear();
+                foreach (var o in rebound)
+                    MultiSelectedLines.Add(o);
+            }
 
-            foreach (var o in rebound)
-                MultiSelectedLines.Add(o);
+            boundLineCount = ordered.Count;
+        }
+
+        /// <summary>How many lines the map had when the selection was last bound to it.</summary>
+        private int boundLineCount;
+
+        /// <summary>
+        /// The live line that stands where <paramref name="stale"/> stood before an undo or redo: the one
+        /// that starts when it did with the same text, or with the text a split or a merge left it. A line
+        /// the step moved or reworded is found by its index, but only while the number of lines is the same:
+        /// a line added or removed above it hands its index to another one. Null when it is gone.
+        /// </summary>
+        public TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale) => Rebound(ordered, stale, boundLineCount);
+
+        /// <summary><see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/> for a line bound to the map when it had <paramref name="lineCount"/> lines.</summary>
+        public static TypeBeatHitObject? Rebound(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale, int lineCount)
+        {
+            var line = stale.Line;
+
+            return ordered.FirstOrDefault(o => Math.Abs(o.Line.StartTime - line.StartTime) < 1
+                                               && (o.Line.RawText.StartsWith(line.RawText, StringComparison.Ordinal) || line.RawText.StartsWith(o.Line.RawText, StringComparison.Ordinal)))
+                   ?? (ordered.Count == lineCount ? ordered.FirstOrDefault(o => o.LineIndex == stale.LineIndex) : null);
+        }
+
+        /// <summary>
+        /// The live line that holds the words of a line which is gone (<see cref="Rebound(IReadOnlyList{TypeBeatHitObject}, TypeBeatHitObject)"/>
+        /// found none) at its end, at their times, and where they begin in it: the undo of a split joins the second half to
+        /// the first again. Null when the words are gone too.
+        /// </summary>
+        public static (TypeBeatHitObject Line, int FirstWord)? HolderOfWords(IReadOnlyList<TypeBeatHitObject> ordered, TypeBeatHitObject stale)
+        {
+            var words = stale.Line.Units;
+
+            if (words.Count == 0)
+                return null;
+
+            foreach (var o in ordered)
+            {
+                int first = o.Line.Units.Count - words.Count;
+
+                if (first > 0 && Math.Abs(o.Line.Units[first].StartTime - words[0].StartTime) < 1
+                              && o.Line.RawText.EndsWith(" " + stale.Line.RawText, StringComparison.Ordinal))
+                    return (o, first);
+            }
+
+            return null;
         }
 
         private static int indexOf(IReadOnlyList<TypeBeatHitObject> list, TypeBeatHitObject item)
@@ -302,6 +370,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public void SelectLineAtWord(TypeBeatHitObject line, int index)
         {
             pendingUnit = (line, index);
+            pendingBacking = null;
+            SelectMainTrack();
             SelectedLine.Value = line;
         }
 
@@ -319,7 +389,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 SelectUnit(index);
 
             pendingUnit = null;
+            stampedToEnd = null;
         }
+
+        /// <summary>
+        /// The counterpart of <see cref="ResetUnitSelectionFor"/> for the same line after an undo or redo, where
+        /// <paramref name="replacement"/> stands in for the active line's old instance: the selected words stay selected,
+        /// save those the line no longer has.
+        /// </summary>
+        public void KeepUnitSelectionFor(TypeBeatHitObject replacement)
+        {
+            pendingUnit = null;
+            pendingBacking = null;
+
+            dropPastEnd(SelectedUnitIndices, SelectedUnitIndex, TypeBeatEditorOperations.WordCount(replacement.Line));
+            dropPastEnd(SelectedBackingIndices, SelectedBackingIndex, replacement.Line.BackingVocals.Count);
+
+            if (stampedToEnd is (_, LyricTrack track, double time))
+                stampedToEnd = (replacement, track, time);
+        }
+
+        private static void dropPastEnd(HashSet<int> selected, BindableInt primary, int count)
+        {
+            selected.RemoveWhere(i => i >= count);
+
+            if (primary.Value >= count)
+                primary.Value = selected.Count > 0 ? selected.Max() : -1;
+        }
+
+        /// <summary>
+        /// The line and track whose last word tap-to-time (the T key) stamped last, and when: nothing is selected after it,
+        /// as before a line's first word. Forgotten when the active line changes.
+        /// </summary>
+        private (TypeBeatHitObject line, LyricTrack track, double time)? stampedToEnd;
+
+        /// <summary>Notes that tap-to-time stamped the last word of <paramref name="line"/>'s selected track at <paramref name="time"/>.</summary>
+        public void NoteStampedToEnd(TypeBeatHitObject line, double time) => stampedToEnd = (line, SelectedTrack.Value, time);
+
+        /// <summary>
+        /// Whether a tap at <paramref name="time"/> with no word selected comes after the last word of a line just timed to
+        /// its end: one press too many, or one for the next line before that line starts. Starting over at the first word
+        /// would move it behind the others. Going back in the song first does start over.
+        /// </summary>
+        public bool IsStampedToEnd(TypeBeatHitObject line, double time)
+            => stampedToEnd is (TypeBeatHitObject stamped, LyricTrack track, double end) && stamped == line && track == SelectedTrack.Value && time >= end;
 
         /// <summary>
         /// Raised when an editor action is REFUSED (backlog 343: a word paste with nowhere to land),
@@ -337,7 +450,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         public void BeginInteraction() => interactionLocks++;
 
-        public void EndInteraction() => interactionLocks = System.Math.Max(0, interactionLocks - 1);
+        public void EndInteraction()
+        {
+            interactionLocks = System.Math.Max(0, interactionLocks - 1);
+
+            if (interactionLocks == 0)
+                InteractionEnded?.Invoke();
+        }
+
+        /// <summary>Raised when the last live drag is over and its change closed.</summary>
+        public event Action? InteractionEnded;
 
         /// <summary>When set, playback auto-pauses at this time (A/B line replay).</summary>
         public double? ReplayStopTime;
@@ -365,6 +487,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// ghost markers. Nothing in it has been committed to the beatmap.
         /// </summary>
         public TapTimingSession? TapSession;
+
+        /// <summary>
+        /// Refuses an edit made beside a running tap pass (<see cref="Refuse"/>), and returns whether one runs. Its Finish
+        /// writes the lines as they were when it started, so the edit would be lost with it.
+        /// </summary>
+        public bool RefuseDuringTapPass()
+        {
+            if (TapSession == null)
+                return false;
+
+            Refuse();
+            return true;
+        }
 
         /// <summary>The time of a tap whose key is held past the hold threshold, drawn as a growing ghost bar.</summary>
         public double? TapHoldStart;

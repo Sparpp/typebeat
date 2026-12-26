@@ -77,12 +77,18 @@ namespace typebeat.Game.Online.API.Requests
             ExplicitContent = explicitContent;
         }
 
+        /// <summary>
+        /// The text searched for. A language beyond osu!'s has no number for the server's language parameter and goes in here, as
+        /// the listing's <c>language:</c> search. First, so that nothing in the player's own text can swallow it.
+        /// </summary>
+        public string QueryText => Language > SearchLanguage.Other ? $"language:{Language.ToString().ToLowerInvariant()} {query}".TrimEnd() : query;
+
         protected override WebRequest CreateWebRequest()
         {
             var req = base.CreateWebRequest();
 
-            if (query != null)
-                req.AddParameter("q", query);
+            if (QueryText != null)
+                req.AddParameter("q", QueryText);
 
             if (General != null && General.Any())
                 req.AddParameter("c", string.Join('.', General.Select(e => e.ToString().ToSnakeCase())));
@@ -95,7 +101,7 @@ namespace typebeat.Game.Online.API.Requests
             if (Genre != SearchGenre.Any)
                 req.AddParameter("g", ((int)Genre).ToString());
 
-            if (Language != SearchLanguage.Any)
+            if (Language != SearchLanguage.Any && Language <= SearchLanguage.Other)
                 req.AddParameter("l", ((int)Language).ToString());
 
             req.AddParameter("sort", $"{SortCriteria.ToString().ToLowerInvariant()}_{directionString}");

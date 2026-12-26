@@ -43,6 +43,8 @@ namespace typebeat.Game.Database
                 // update score to latest multipliers too, if possible.
                 if (score.TotalScoreWithoutMods > 0)
                     UpdateToLatestScoreMultipliers(score, beatmap.BeatmapInfo.Difficulty);
+
+                UpdateToAccuracyWeighting(score, beatmap.BeatmapInfo.Difficulty);
             }
 
             score.TotalScoreVersion = LegacyScoreEncoder.LATEST_VERSION;
@@ -488,6 +490,56 @@ namespace typebeat.Game.Database
             var scoreMultiplierCalculator = ruleset.CreateScoreMultiplierCalculator(new ScoreMultiplierContext(beatmapDifficultyWithoutMods));
             double scoreMultiplier = scoreMultiplierCalculator.CalculateFor(scoreInfo.Mods);
             scoreInfo.TotalScore = (long)Math.Round(scoreInfo.TotalScoreWithoutMods * scoreMultiplier);
+        }
+
+        /// <summary>
+        /// The first <see cref="ScoreInfo.TotalScoreVersion"/> that only clients on the 300000/700000 weighting have written.
+        /// A score below it is either on the old one or was set in the two weeks between the two
+        /// (see <see cref="PredatesAccuracyWeighting"/>).
+        /// </summary>
+        public const int ACCURACY_WEIGHTING_VERSION = 30000019;
+
+        /// <summary>The first release that totalled a play on the 300000/700000 weighting.</summary>
+        private static readonly Version accuracy_weighting_release = new Version(2026, 1005);
+
+        private static readonly DateTimeOffset accuracy_weighting_date = new DateTimeOffset(2026, 10, 5, 0, 0, 0, TimeSpan.Zero);
+
+        /// <summary>
+        /// Whether the client that set <paramref name="score"/> totalled it on the old 500000/500000 weighting. Read from
+        /// the client's version, as a player may have gone on with an old client, and from the date where a build names none.
+        /// </summary>
+        public static bool PredatesAccuracyWeighting(ScoreInfo score)
+            => Version.TryParse(score.ClientVersion.Split('-').First(), out var release)
+                ? release < accuracy_weighting_release
+                : score.Date < accuracy_weighting_date;
+
+        /// <summary>
+        /// Moves the total of a score from before the 300000/700000 weighting onto it, and onto today's mod multipliers with
+        /// it (Half Time paid more until 2026-07-27). The website converted its stored scores the same way.
+        /// </summary>
+        /// <remarks>
+        /// The old total was <c>500000 * accuracy * combo progress + 500000 * accuracy^5 * accuracy progress</c>. The second
+        /// term follows from the stored accuracy and statistics, so the first is what is left of the total, and no replay is
+        /// needed: <c>0.6 * old total + 0.8 * second term</c>. The numbers are the ones of that change, not today's constants.
+        /// </remarks>
+        public static void UpdateToAccuracyWeighting(ScoreInfo score, IBeatmapDifficultyInfo beatmapDifficultyWithoutMods)
+        {
+            if (score.TotalScoreVersion >= ACCURACY_WEIGHTING_VERSION || !PredatesAccuracyWeighting(score))
+                return;
+
+            if (score.TotalScoreWithoutMods == 0 && score.TotalScore > 0)
+                throw new InvalidOperationException($"Cannot convert the total score as {nameof(score.TotalScoreWithoutMods)} is missing.");
+
+            int judged = score.Statistics.Where(kvp => kvp.Key.AffectsAccuracy()).Sum(kvp => kvp.Value);
+            int maximum = score.MaximumStatistics.Where(kvp => kvp.Key.AffectsAccuracy()).Sum(kvp => kvp.Value);
+            double accuracyProgress = maximum > 0 ? Math.Clamp((double)judged / maximum, 0, 1) : 1;
+
+            double oldAccuracyTerm = 500000 * Math.Pow(score.Accuracy, 5) * accuracyProgress;
+
+            score.TotalScoreWithoutMods = (long)Math.Round(0.6 * score.TotalScoreWithoutMods + 0.8 * oldAccuracyTerm);
+
+            var multipliers = score.Ruleset.CreateInstance().CreateScoreMultiplierCalculator(new ScoreMultiplierContext(beatmapDifficultyWithoutMods));
+            score.TotalScore = (long)Math.Round(score.TotalScoreWithoutMods * multipliers.CalculateFor(score.Mods));
         }
 
         /// <summary>

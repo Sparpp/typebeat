@@ -192,19 +192,19 @@ namespace typebeat.Game.Overlays.Mods
                         aboveColumnsContent = new Container
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding { Horizontal = 100, Bottom = 15f },
+                            Padding = new MarginPadding { Horizontal = above_columns_padding, Bottom = 15f },
                             Children = new Drawable[]
                             {
                                 SearchTextBox = new ShearedSearchTextBox
                                 {
                                     HoldFocus = false,
-                                    Width = 300,
+                                    Width = search_width,
                                 },
                                 customisationPanel = new ModCustomisationPanel
                                 {
                                     Anchor = Anchor.TopRight,
                                     Origin = Anchor.TopRight,
-                                    Width = 400,
+                                    Width = customisation_width,
                                     State = { Value = Visibility.Visible },
                                 }
                             }
@@ -302,12 +302,23 @@ namespace typebeat.Game.Overlays.Mods
         private static readonly LocalisableString input_search_placeholder = typebeat.Game.Resources.Localisation.Web.CommonStrings.InputSearch;
         private static readonly LocalisableString tab_to_search_placeholder = ModSelectOverlayStrings.TabToSearch;
 
+        private const float above_columns_padding = 100;
+        private const float above_columns_spacing = 10;
+        private const float search_width = 300;
+        private const float customisation_width = 400;
+
         protected override void Update()
         {
             base.Update();
 
             SearchTextBox.PlaceholderText = SearchTextBox.HasFocus ? input_search_placeholder : tab_to_search_placeholder;
-            aboveColumnsContent.Padding = aboveColumnsContent.Padding with { Bottom = DisplayedFooterContent?.DisplaysStackedVertically == true ? 75f : 15f };
+
+            // Both move out to the sides where they have no room next to each other, as on a phone held upright, and then the search gets narrower.
+            float roomAtTheSides = aboveColumnsContent.DrawWidth - search_width - above_columns_spacing - customisation_width;
+            float sidePadding = Math.Clamp(roomAtTheSides / 2, 20, above_columns_padding);
+
+            SearchTextBox.Width = Math.Clamp(search_width + roomAtTheSides - sidePadding * 2, 100, search_width);
+            aboveColumnsContent.Padding = new MarginPadding { Horizontal = sidePadding, Bottom = DisplayedFooterContent?.DisplaysStackedVertically == true ? 75f : 15f };
         }
 
         /// <summary>
@@ -390,6 +401,9 @@ namespace typebeat.Game.Overlays.Mods
         /// </summary>
         private void updateAvailability()
         {
+            // Some mods read the map to tell, which waits for it to load. Song select changes maps with this hidden.
+            if (State.Value == Visibility.Hidden)
+                return;
             foreach (var modState in AllAvailableMods)
                 modState.AvailableForBeatmap.Value = modState.Mod.IsAvailableFor(Beatmap.Value);
         }
@@ -504,6 +518,8 @@ namespace typebeat.Game.Overlays.Mods
             const double fade_in_duration = 400;
 
             base.PopIn();
+
+            updateAvailability();
 
             aboveColumnsContent
                 .FadeIn(fade_in_duration, Easing.OutQuint)
@@ -646,7 +662,9 @@ namespace typebeat.Game.Overlays.Mods
 
                     if (matchingMod is not null)
                     {
-                        matchingMod.Active.Value = !matchingMod.Active.Value;
+                        // As with a click on its panel, a mod the beatmap cannot carry is not selected.
+                        if (matchingMod.Active.Value || matchingMod.AvailableForBeatmap.Value)
+                            matchingMod.Active.Value = !matchingMod.Active.Value;
                         SearchTextBox.SelectAll();
                     }
 

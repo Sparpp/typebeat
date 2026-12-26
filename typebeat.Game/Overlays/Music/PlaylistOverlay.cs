@@ -96,11 +96,12 @@ namespace typebeat.Game.Overlays.Music
                 return;
             }
 
-            foreach (int i in changes.InsertedIndices)
-                beatmapSets.Insert(i, sender[i].ToLive(realm));
-
+            // The indices of what is gone are those of the list as it was, the others those of the list as it is now.
             foreach (int i in changes.DeletedIndices.OrderDescending())
                 beatmapSets.RemoveAt(i);
+
+            foreach (int i in changes.InsertedIndices)
+                beatmapSets.Insert(i, sender[i].ToLive(realm));
         }
 
         protected override void PopIn()

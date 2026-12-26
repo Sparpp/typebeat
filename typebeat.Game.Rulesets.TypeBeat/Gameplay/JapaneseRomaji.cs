@@ -324,7 +324,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // A map's surrounding punctuation is typed separately under Literate. It must not
             // invalidate an otherwise explicit kanji reading (e.g. jigokugoku!). Keep the IME's
             // nasal apostrophe and the long-vowel hyphen as part of the reading.
-            text = text.ToLowerInvariant().Trim(Typeability.PUNCTUATION.Where(c => c is not '\'' and not '-').ToArray());
+            text = text.ToLowerInvariant().Trim(Typeability.PUNCTUATION.Where(c => c is not '\'' and not '-').Concat(Typeability.ESCAPABLE.Select(Typeability.ToStandIn)).ToArray());
             var kana = new StringBuilder();
             for (int at = 0; at < text.Length;)
             {

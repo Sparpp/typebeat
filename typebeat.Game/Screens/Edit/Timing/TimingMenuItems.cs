@@ -8,6 +8,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Input.Bindings;
 
 namespace typebeat.Game.Screens.Edit.Timing
 {
@@ -85,7 +86,7 @@ namespace typebeat.Game.Screens.Edit.Timing
                 BpmOffset = new OsuMenuItem(BPM_OFFSET, MenuItemType.Standard, openTimingScreen),
                 subdivision,
                 new ToggleMenuItem(OVERLAY_GRID) { State = { BindTarget = settings.ShowGrid } },
-                new ToggleMenuItem(SNAP_TO_GRID) { State = { BindTarget = settings.SnapToGrid } },
+                new ToggleMenuItem(SNAP_TO_GRID) { State = { BindTarget = settings.SnapToGrid }, Hotkey = new Hotkey(GlobalAction.EditorToggleSnapToGrid) },
                 new ToggleMenuItem(SNAP_TO_CARET) { State = { BindTarget = settings.SnapToCaret } },
                 new ToggleMenuItem(METRONOME) { State = { BindTarget = settings.Metronome } },
             };

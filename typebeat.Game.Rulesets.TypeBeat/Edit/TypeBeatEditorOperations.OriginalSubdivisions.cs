@@ -46,7 +46,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             beatmap.EndChange();
         }
 
-        /// <summary>The original caption with markers mapped from the linked words, retaining its whitespace.</summary>
+        /// <summary>The original caption with markers mapped from the linked words, retaining its whitespace. An escaped mark shows as its escape.</summary>
         public static string? OriginalPipeDisplayText(LyricLine line, string? language = null)
         {
             string? caption = OriginalCaption(line);
@@ -60,7 +60,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 string text = slot.Original ?? slot.Text;
                 int start = caption.IndexOf(text, cursor, StringComparison.Ordinal);
                 if (start < 0 || caption[cursor..start].Any(c => !char.IsWhiteSpace(c)))
-                    return caption;
+                    return LyricEscapes.Escape(caption);
                 if (slot.UnitIndex is int index && slot.Original != null)
                 {
                     var projected = OriginalLyricSubdivisions.Project(line.Units[index], language);
@@ -71,7 +71,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var result = new StringBuilder(caption);
             foreach (int position in insertions.Distinct().OrderByDescending(c => c))
                 result.Insert(position, Typeability.SPLIT_MARKER);
-            return result.ToString();
+            return LyricEscapes.Escape(result.ToString());
         }
 
         private static TimedUnit applyOriginalPipes(TimedUnit unit, string original, IReadOnlyList<int> pipes, string? language)
@@ -79,10 +79,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var visible = unit.Original == null ? Array.Empty<int>()
                 : Gameplay.PausedWord.Cuts(OriginalLyricSubdivisions.Project(unit, language), unit.StartTime, unit.EndTime,
                     Typeability.IsPolyglotTypeCell).ToArray();
+            var links = unit.OriginalSplits;
             unit = LrcParser.WithOriginal(unit, original);
-            // Editing the spelling, or attaching originals, must preserve romaji-only cuts.
+            // Editing the spelling, or attaching originals, must preserve romaji-only cuts, and the links set by hand of cuts that stay where they are.
             if (pipes.SequenceEqual(visible))
-                return unit;
+                return links.Count == 0 ? unit : OriginalLyricSubdivisions.WithExplicit(unit, links);
             var requested = pipes.Select(p => OriginalLyricSubdivisions.TextCut(unit, p, language)).ToArray();
             // A mapper may explicitly link custom spellings which the reading cannot align.
             // Existing inferred/explicit links retain their identity when the source marker moves.
@@ -90,7 +91,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return applyManualOriginalPipes(unit, pipes, language);
             var mapped = requested.Where(p => p.HasValue).Select(p => p!.Value).Distinct().OrderBy(p => p).ToArray();
             var shared = OriginalLyricSubdivisions.AlignAutomaticCuts(unit, language);
-            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _)[0];
+            var changed = applyPipes(new[] { shared }, new[] { unit.Text }, new[] { (IReadOnlyList<int>)mapped }, out _, wholeWordCuts: true)[0];
             var splits = Gameplay.SyllableSegments.SplitsFor(unit);
             var hidden = splits.Select((cut, i) => (Cut: cut, Time: unit.SyllableBoundaries[i]))
                                .Where(c => !OriginalLyricSubdivisions.SourceCut(unit, c.Cut, language).HasValue).ToArray();
@@ -122,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Objects = unit.Objects,
             };
             var allCuts = combined.Select(c => c.Cut).Concat(pauses.Select(p => p.SplitChar)).Distinct().OrderBy(c => c).ToArray();
-            return withChangedPipeCount(anchors, allCuts) ?? unit;
+            return withChangedPipeCount(anchors, allCuts, wholeWordCuts: true) ?? unit;
         }
 
         private static TimedUnit applyManualOriginalPipes(TimedUnit unit, IReadOnlyList<int> pipes, string? language)
@@ -159,10 +160,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 if (c == Typeability.SPLIT_MARKER)
                     cuts.Add(result.Length);
-                else
+                else if (c != ' ' || (result.Length > 0 && result[^1] != ' ')) // a space on each side of a marker is one space without it
                     result.Append(c);
             }
-            return (result.ToString(), cuts);
+            string stripped = result.ToString().TrimEnd(' ');
+            return (stripped, cuts.Select(c => Math.Min(c, stripped.Length)).ToArray());
         }
 
         private static bool sameOriginalWord(TimedUnit left, TimedUnit right)

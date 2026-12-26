@@ -651,6 +651,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// Two lines of an imported LRC file can share a stamp, and then the first has no room. A paste onto it must close its change:
+        /// left open, nothing is an undo step any more and the editor sees no unsaved changes.
+        /// </summary>
+        [Test]
+        public void APasteOntoALineWithoutRoomStaysInItsWindow([Values(0, 20)] double room, [Values] bool wholeLine)
+        {
+            var beatmap = new Beatmap();
+            beatmap.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
+            beatmap.Metadata.AudioFile = "audio.mp3";
+            addLine(beatmap, 0, "twin", 1000, 1000 + room, 1000 + room, (1000, 1000 + room));
+            addLine(beatmap, 1, "alpha beta", 1000 + room, 3000, 2800, (1000 + room, 1800), (1900, 2800));
+            addLine(beatmap, 2, "gamma delta", 3000, 6000, 5500, (3000, 4200), (4300, 5500));
+
+            var editorBeatmap = new EditorBeatmap(beatmap);
+            var changeHandler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
+            var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 2) });
+
+            paste(line(editorBeatmap, 0));
+
+            var pasted = line(editorBeatmap, 0).Line;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(changeHandler.TransactionActive, Is.False);
+                Assert.That((pasted.StartTime, pasted.EndTime), Is.EqualTo((1000d, 1000 + room)));
+                Assert.That(pasted.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }), Is.Ordered);
+                Assert.That(pasted.Units.SelectMany(u => new[] { u.StartTime, u.EndTime }), Is.All.InRange(1000, 1000 + room));
+            });
+
+            string before = changeHandler.CurrentStateHash;
+            paste(line(editorBeatmap, 1));
+            Assert.That(changeHandler.CurrentStateHash, Is.Not.EqualTo(before), "an edit after it is noticed");
+            changeHandler.RestoreState(-1);
+            Assert.That(changeHandler.CurrentStateHash, Is.EqualTo(before), "and can be undone");
+
+            void paste(TypeBeatHitObject target)
+            {
+                if (wholeLine)
+                    TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { target }, payload);
+                else
+                    TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { target }, payload);
+            }
+        }
+
         // ---- backlog 339: the line paste carries the words ----
 
         /// <summary>The fixture's words and spans of one line, for whole-line comparisons.</summary>
@@ -888,6 +933,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>
+        /// A line whose words all wait for their romanisation has neither words nor timing to put down: its target stays
+        /// as it is, and the lines copied with it are put down with their words.
+        /// </summary>
+        [Test]
+        public void ACopiedLineWithoutWordsLeavesItsTargetAsItIs()
+        {
+            var editorBeatmap = createBeatmap();
+            var before = shape(line(editorBeatmap, 1).Line);
+
+            var wordless = new TypeBeatHitObject
+            {
+                StartTime = 9000,
+                Granularity = TimingGranularity.Word,
+                Line = new LyricLine
+                {
+                    RawText = string.Empty,
+                    StartTime = 9000,
+                    EndTime = 10000,
+                    SingEndTime = 9500,
+                    Units = Array.Empty<TimedUnit>(),
+                    Original = "君",
+                    UnromanisedWords = new[] { new UnromanisedWord(0, "君", 9000, 9500) },
+                },
+            };
+
+            var section = LyricTimingClipboard.TryParse(LyricTimingClipboard.Serialize(TypeBeatEditorOperations.CopyLineTimings(new[] { wordless, line(editorBeatmap, 0) }))).lines!;
+            Assert.That(section.CarriesText, Is.True);
+            Assert.That(section.PlainText(), Is.EqualTo("alpha beta"));
+
+            TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { line(editorBeatmap, 1), line(editorBeatmap, 2) }, section);
+            Assert.That(shape(line(editorBeatmap, 1).Line), Is.EqualTo(before));
+            Assert.That(line(editorBeatmap, 1).Line.SingEndTime, Is.EqualTo(5500));
+            Assert.That(line(editorBeatmap, 2).Line.RawText, Is.EqualTo("alpha beta"));
+
+            var alone = TypeBeatEditorOperations.CopyLineTimings(new[] { wordless });
+            Assert.That(alone.CarriesText, Is.False);
+
+            TypeBeatEditorOperations.PasteLine(editorBeatmap, new[] { line(editorBeatmap, 1) }, alone);
+            TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 1) }, alone);
+            Assert.That(shape(line(editorBeatmap, 1).Line), Is.EqualTo(before));
+            Assert.That(line(editorBeatmap, 1).Line.SingEndTime, Is.EqualTo(5500));
+        }
+
         [Test]
         public void TheTimingPasteIgnoresTheTextANewPayloadCarries()
         {
@@ -906,6 +995,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(target.Units.Select(u => u.Text), Is.EqualTo(new[] { "gamma", "delta" }));
                 Assert.That((target.Units[0].StartTime, target.Units[0].EndTime), Is.EqualTo((3000d, 4000d)));
             });
+        }
+
+        [Test]
+        public void TheTimingPasteLetsTheLastLineGrow()
+        {
+            foreach (double? song in new double?[] { null, 8200 })
+            {
+                var editorBeatmap = createBeatmap();
+                TypeBeatEditorOperations.SetTrackLengthSource(editorBeatmap, () => song);
+                TypeBeatEditorOperations.SetLineText(editorBeatmap, line(editorBeatmap, 2), "omega sigma");
+
+                // (0, 1200) and (1300, 2500) from a line that starts at 6000 and ended at 8000.
+                var payload = TypeBeatEditorOperations.CopyLineTimings(new[] { line(editorBeatmap, 1) });
+                TypeBeatEditorOperations.PasteLineTimings(editorBeatmap, new[] { line(editorBeatmap, 2) }, payload);
+
+                var target = line(editorBeatmap, 2).Line;
+                double lastEnd = song ?? 8500;
+
+                Assert.Multiple(() =>
+                {
+                    Assert.That(target.RawText, Is.EqualTo("omega sigma"));
+                    Assert.That(target.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (6000d, 7200d), (7300d, lastEnd) }), "up to the song's end");
+                    Assert.That(target.SingEndTime, Is.EqualTo(lastEnd));
+                    Assert.That(target.EndTime, Is.InRange(lastEnd, song ?? lastEnd + TypeBeatEditorOperations.LAST_LINE_TAIL_MS));
+                });
+            }
         }
 
         [Test]

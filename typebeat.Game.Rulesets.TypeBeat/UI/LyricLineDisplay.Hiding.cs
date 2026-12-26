@@ -133,6 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 applyCellAlpha(i, animate: true);
 
             applySyllableMarkers(animate: true);
+            spaceErrorDotsDirty = true;
         }
 
         private void applyCellAlpha(int i, bool animate)

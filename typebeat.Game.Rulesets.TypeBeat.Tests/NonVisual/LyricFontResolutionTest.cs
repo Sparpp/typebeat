@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Rendering.Dummy;
 using osu.Framework.IO.Stores;
 using SixLabors.Fonts;
 using typebeat.Game.Graphics.Fonts;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -171,6 +172,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(cache.ResolveForEditor(config, manager), Is.Null, "an unavailable typing font falls back to the built-in editor font");
         }
 
+        // ---- the fallback faces (originals in a script the game's own fonts lack) ----
+
+        [Test]
+        public void ACharacterDrawnBeforeItsFallbackFontWasFoundIsDrawnAfterwards()
+        {
+            const char letter = '\u10D0'; // Georgian
+
+            using var fonts = new FontStore(new DummyRenderer(), null, 100);
+            var text = new SurrogatePlaceholderGlyphStore(fonts);
+
+            // A title in song select, for one, which the font store remembers as a character nothing can draw.
+            Assert.That(text.Get(string.Empty, letter), Is.Null);
+
+            if (new LyricFontManager(fonts, null).EnsureCoverage(new[] { letter }).Count > 0)
+                Assert.Ignore("no installed font has the letter.");
+
+            Assert.That(text.Get(string.Empty, letter)?.Character, Is.EqualTo(letter));
+        }
+
         // ---- the register-from-stream path (the bundled file) ----
 
         [Test]
@@ -236,6 +256,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // the same outline in an em of 16 units instead of 1000
             BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(tableOffset(font, "head"u8) + 18), 16);
             Assert.That(widthOfA(font), Is.EqualTo(1));
+        }
+
+        /// <summary>One map bundles the regular file of a family, another its bold or a newer one. Each is drawn with its own.</summary>
+        [Test]
+        public void TwoFilesOfOneFamilyAreKeptApart()
+        {
+            var fonts = new FontStore(new DummyRenderer(), null, 100);
+            var manager = new LyricFontManager(fonts, null);
+
+            byte[] first = File.ReadAllBytes(fixture("lookup-of-itself.ttf"));
+            byte[] second = [.. first];
+
+            // the same outlines at half the size
+            BinaryPrimitives.WriteUInt16BigEndian(second.AsSpan(tableOffset(second, "head"u8) + 18), 2000);
+
+            Assert.That(manager.EnsureRegisteredFromStream("MapFont-first", () => new MemoryStream(first)), Is.True);
+            Assert.That(manager.EnsureRegisteredFromStream("MapFont-second", () => new MemoryStream(second)), Is.True);
+            Assert.That(fonts.Get("MapFont-second", 'a')!.XAdvance, Is.EqualTo(fonts.Get("MapFont-first", 'a')!.XAdvance / 2).Within(0.1));
         }
 
         /// <summary>The library makes room for as many groups of characters as a font says it has: one of 776 bytes could say 12 GB.</summary>

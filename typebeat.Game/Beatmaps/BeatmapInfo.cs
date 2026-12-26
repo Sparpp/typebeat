@@ -133,7 +133,7 @@ namespace typebeat.Game.Beatmaps
         public string OnlineMD5Hash { get; set; } = string.Empty;
 
         /// <summary>
-        /// The last time of a local modification (via the editor).
+        /// The last time of a local modification (via the editor). Cleared once the online version is this one.
         /// </summary>
         public DateTimeOffset? LastLocalUpdate { get; set; }
 
@@ -161,7 +161,14 @@ namespace typebeat.Game.Beatmaps
         public void ResetOnlineInfo(bool resetOnlineId = true)
         {
             if (resetOnlineId)
+            {
+                // see BeatmapSetInfo.OnlineVersionNo. One that was never online costs nothing.
+                if (OnlineID > 0 && BeatmapSet != null)
+                    BeatmapSet.OnlineVersionNo = null;
+
                 OnlineID = -1;
+            }
+
             LastOnlineUpdate = null;
             OnlineMD5Hash = string.Empty;
             if (Status != BeatmapOnlineStatus.LocallyModified)

@@ -100,7 +100,7 @@ namespace typebeat.Game.Screens.Select
         }
 
         private static string? getBackgroundFileHash(WorkingBeatmap? working)
-            => working?.BeatmapSetInfo.GetFile(working.Metadata.BackgroundFile)?.File.Hash;
+            => working?.BeatmapSetInfo.GetFile(working.BackgroundFile)?.File.Hash;
 
         public PanelSetBackground()
         {

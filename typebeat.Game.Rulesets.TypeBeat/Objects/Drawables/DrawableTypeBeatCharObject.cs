@@ -36,8 +36,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
         /// syllable is judged against the syllable's whole sung span), so the hit error meter drew a
         /// Great far out in the Ok band and the results screen's timing graph did the same. A seal
         /// result has no keypress behind it and passes none.</para>
+        ///
+        /// <para><paramref name="measuresOffset"/> is <see cref="Gameplay.CharJudgement.MeasuresOffset"/>.</para>
         /// </summary>
-        public void ApplyEngineResult(HitResult result, double? judgedDelta = null, IReadOnlyList<HitResult>? inputs = null)
+        public void ApplyEngineResult(HitResult result, double? judgedDelta = null, IReadOnlyList<HitResult>? inputs = null, bool measuresOffset = false)
         {
             if (Judged)
                 return;
@@ -46,8 +48,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
             {
                 r.Type = s.result;
                 r.JudgedTimeOffset = s.judgedDelta;
+                r.MeasuresOffset = s.measuresOffset;
                 ((TypeBeatJapaneseJudgementResult)r).InputResults = s.inputs;
-            }, (result, judgedDelta, inputs));
+            }, (result, judgedDelta, inputs, measuresOffset));
         }
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)

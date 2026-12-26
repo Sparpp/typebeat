@@ -188,8 +188,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             bool snapped = false;
 
             // A hold still down on the finished line keeps the caret on it (see CaretWaitsOnHold):
-            // the snap resumes once the hold is let go or completes.
+            // the snap resumes once the hold is let go or completes. A line the player went back up
+            // into keeps it as well (see CaretStaysOnFinishedLine).
             while (IsLineComplete
+                   && !CaretStaysOnFinishedLine
                    && !holdOpenOn(activeLineIndex)
                    && activeLineIndex + 1 < lines.Count
                    && time >= entryOpensAt(activeLineIndex + 1))
@@ -383,7 +385,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         private bool rollForwardManually(double time)
         {
-            if (!ManualNewlines || !FletcherEnabled || isFinished || activeLineIndex == -1)
+            if (!PlayerClosesTheLine || !FletcherEnabled || isFinished || activeLineIndex == -1)
                 return false;
 
             if (caretIndex < lines[activeLineIndex].Cells.Count)

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -9,6 +10,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
@@ -16,8 +18,10 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Localisation.SkinComponents;
+using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
@@ -28,7 +32,7 @@ namespace typebeat.Game.Skinning.Components
     [UsedImplicitly]
     public partial class BeatmapAttributeText : FontAdjustableSkinComponent
     {
-        [SettingSource(typeof(BeatmapAttributeTextStrings), nameof(BeatmapAttributeTextStrings.Attribute))]
+        [SettingSource(typeof(BeatmapAttributeTextStrings), nameof(BeatmapAttributeTextStrings.Attribute), SettingControlType = typeof(AttributeDropdown))]
         public Bindable<BeatmapAttribute> Attribute { get; } = new Bindable<BeatmapAttribute>(BeatmapAttribute.StarRating);
 
         [SettingSource(typeof(BeatmapAttributeTextStrings), nameof(BeatmapAttributeTextStrings.Template), nameof(BeatmapAttributeTextStrings.TemplateDescription))]
@@ -240,6 +244,27 @@ namespace typebeat.Game.Skinning.Components
         protected override void SetFont(FontUsage font) => text.Font = font.With(size: 40);
 
         protected override void SetTextColour(Colour4 textColour) => text.Colour = textColour;
+
+        /// <summary>
+        /// Leaves out the difficulty settings type!beat has no use for. A saved layout which shows one keeps it.
+        /// </summary>
+        public partial class AttributeDropdown : SettingsDropdown<BeatmapAttribute>
+        {
+            public AttributeDropdown()
+            {
+                Items = Enum.GetValues<BeatmapAttribute>()
+                            .Except([BeatmapAttribute.CircleSize, BeatmapAttribute.HPDrain, BeatmapAttribute.Accuracy, BeatmapAttribute.ApproachRate])
+                            .ToArray();
+            }
+
+            protected override OsuDropdown<BeatmapAttribute> CreateDropdown() => new AttributeDropdownControl();
+
+            private partial class AttributeDropdownControl : DropdownControl
+            {
+                // Low enough for the scrolling sidebar it is in, as for the other settings of a component.
+                protected override DropdownMenu CreateMenu() => base.CreateMenu().With(m => m.MaxHeight = 100);
+            }
+        }
 
         protected override void Dispose(bool isDisposing)
         {

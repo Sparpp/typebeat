@@ -137,7 +137,6 @@ namespace typebeat.Game.Skinning
                                 var score = container.OfType<DefaultScoreCounter>().FirstOrDefault();
                                 var accuracy = container.OfType<DefaultAccuracyCounter>().FirstOrDefault();
                                 var combo = container.OfType<DefaultComboCounter>().FirstOrDefault();
-                                var ppCounter = container.OfType<PerformancePointsCounter>().FirstOrDefault();
                                 var songProgress = container.OfType<DefaultSongProgress>().FirstOrDefault();
                                 var keyCounter = container.OfType<DefaultKeyCounterDisplay>().FirstOrDefault();
 
@@ -147,13 +146,6 @@ namespace typebeat.Game.Skinning
                                     score.Origin = Anchor.TopCentre;
 
                                     score.Position = new Vector2(0, score_vertical_offset);
-
-                                    if (ppCounter != null)
-                                    {
-                                        ppCounter.Y = score.Position.Y + ppCounter.ScreenSpaceDeltaToParentSpace(score.ScreenSpaceDrawQuad.Size).Y - 4;
-                                        ppCounter.Origin = Anchor.TopCentre;
-                                        ppCounter.Anchor = Anchor.TopCentre;
-                                    }
 
                                     if (accuracy != null)
                                     {
@@ -188,8 +180,8 @@ namespace typebeat.Game.Skinning
                                     new DefaultHealthDisplay(),
                                     new DefaultSongProgress(),
                                     new DefaultKeyCounterDisplay(),
-                                    // type!beat: hit-error meters intentionally omitted from the default HUD.
-                                    new TrianglesPerformancePointsCounter(),
+                                    // type!beat: hit-error meters intentionally omitted from the default HUD, and the pp counter with
+                                    // them, as the ruleset shows pp above the lyrics.
                                 }
                             };
 

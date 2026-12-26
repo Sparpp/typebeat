@@ -61,6 +61,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(hit.Line.Units[0].OriginalSplits, Is.EqualTo(saved.Units[0].OriginalSplits));
         }
 
+        /// <summary>今日 is read as one, so only the mapper's own marker says where it is divided.</summary>
+        [TestCase("今|日", "今|日、")]
+        [TestCase("今|日", "「今|日」")]
+        public void CorrectingAnOriginalKeepsTheDivisionPlacedByHand(string marked, string corrected)
+        {
+            var (map, hit) = create("kyou", marked.Replace("|", ""), new[] { 3 }, new[] { 700d });
+            TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, marked);
+            Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo(marked));
+            var times = hit.Line.Units[0].SyllableBoundaries;
+
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, corrected), Is.True);
+            Assert.That(hit.Line.Units[0].Original, Is.EqualTo(corrected.Replace("|", "")));
+            Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo(corrected));
+            Assert.That(hit.Line.Units[0].SyllableBoundaries, Is.EqualTo(times));
+        }
+
         [Test]
         public void RomajiCutsRemainAndOnlyAlignedCutsAppearInTheOriginal()
         {
@@ -156,6 +172,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.SetLineOriginal(map, hit, "あい|う");
             Assert.That(hit.Line.Units[0].Pauses.Single(), Is.EqualTo(new WordPause(600, 900, 2)));
             Assert.That(TypeBeatEditorOperations.PipeDisplayText(hit.Line, "japanese"), Is.EqualTo("ai|u"));
+        }
+
+        [TestCase("wasurenai", "忘れない", new[] { 200d }, 6, "忘|れない", new[] { 200d }, TestName = "PausedOriginalsKeepTheTimeOfADividerBeforeTheRest")]
+        [TestCase("wasurenai", "忘れない", new[] { 200d, 1700d }, 2, "忘|れない", new[] { 200d }, TestName = "PausedOriginalsKeepTheDividerOnItsSideOfTheRest")]
+        [TestCase("yorokobi", "喜び", new[] { 200d }, 5, "喜|び", new[] { 200d, 1700d }, TestName = "PausedOriginalsKeepTheTimeOfADividerTheyDoNotShow")]
+        public void PausedOriginalsKeepTheTimeOfTheirDividers(string text, string original, double[] boundaries, int rest, string typed, double[] expected)
+        {
+            var (map, hit) = create(text, original);
+            hit.Line = new LyricLine
+            {
+                RawText = text, Original = original, StartTime = 0, EndTime = 3000, SingEndTime = 2000,
+                Units = new[] { new TimedUnit
+                {
+                    Text = text, Original = original, StartTime = 0, EndTime = 2000, SyllableBoundaries = boundaries,
+                    Pauses = new[] { new WordPause(600, 1400, rest) }, Source = TimingSource.Explicit,
+                } },
+            };
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(map, hit, 0, typed), Is.True);
+            Assert.That(hit.Line.Units[0].SyllableBoundaries, Is.EqualTo(expected));
+            Assert.That(hit.Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(600, 1400, rest) }));
         }
 
         [Test]
@@ -520,6 +556,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             TypeBeatEditorOperations.RemoveSyllableBoundary(map, hit, 0, 0);
             Assert.That(hit.Line.Units[0].OriginalSplits, Is.Empty);
             Assert.That(TypeBeatEditorOperations.OriginalPipeDisplayText(hit.Line, "japanese"), Is.EqualTo("オープン"));
+        }
+
+        [Test]
+        public void TheOriginalViewsBoxHasNoHoldMarksToStoreInTheCaption()
+        {
+            var (map, hit) = create("love", null);
+            Assert.That(TypeBeatEditorOperations.AddHold(map, hit, 0, 1, 0), Is.Not.Null);
+            Assert.That(TypeBeatEditorOperations.LineBoxText(map, hit.Line, original: false), Is.EqualTo("lo=ve"), "the premise");
+
+            string box = TypeBeatEditorOperations.LineBoxText(map, hit.Line, original: true);
+            Assert.That(box, Is.EqualTo("love"));
+
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(map, hit, box, original: true), Is.False, "left as it was, it changes nothing");
+            Assert.That(TypeBeatEditorOperations.SetLineBoxText(map, hit, box + "s", original: true), Is.True);
+            Assert.That(hit.Line.Original, Is.EqualTo("loves"));
         }
 
         private static (EditorBeatmap Map, TypeBeatHitObject Hit) create(string text, string? original, int[]? splits = null, double[]? boundaries = null)

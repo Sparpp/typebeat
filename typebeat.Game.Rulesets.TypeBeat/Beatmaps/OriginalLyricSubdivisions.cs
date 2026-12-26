@@ -12,7 +12,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <summary>Projects one set of timed cuts between linked romanized and original-script words.</summary>
     internal static class OriginalLyricSubdivisions
     {
-        internal static int? SourceCut(TimedUnit unit, int cut, string? language, bool legacy = false)
+        internal static int? SourceCut(TimedUnit unit, int cut, string? language, bool legacy = false, bool legacySyllables = false)
         {
             if (unit.Original == null)
                 return null;
@@ -25,7 +25,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     break;
                 }
             }
-            mapped ??= OriginalLyricAlignment.SourceCut(unit.Original, unit.Text, cut, language, legacy);
+            mapped ??= OriginalLyricAlignment.SourceCut(unit.Original, unit.Text, cut, language, legacy, legacySyllables);
             if (mapped is int candidate)
             {
                 foreach (var link in unit.OriginalSplits)
@@ -91,14 +91,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>Filter a copy for original-script display, Polyglot or automatically generated import cuts.</summary>
-        internal static TimedUnit AlignAutomaticCuts(TimedUnit unit, string? language, bool legacy = false)
+        internal static TimedUnit AlignAutomaticCuts(TimedUnit unit, string? language, bool legacy = false, bool legacySyllables = false)
         {
             if (string.IsNullOrEmpty(unit.Original) || unit.SyllableBoundaries.Count == 0 && unit.Pauses.Count == 0)
                 return unit;
             var cuts = SyllableSegments.SplitsFor(unit);
             var kept = cuts.Select((cut, i) => (Cut: cut, Index: i))
-                           .Where(c => c.Index < unit.SyllableBoundaries.Count && SourceCut(unit, c.Cut, language, legacy).HasValue).ToArray();
-            var pauses = unit.Pauses.Where(p => SourceCut(unit, p.SplitChar, language, legacy).HasValue).ToArray();
+                           .Where(c => c.Index < unit.SyllableBoundaries.Count && SourceCut(unit, c.Cut, language, legacy, legacySyllables).HasValue).ToArray();
+            var pauses = unit.Pauses.Where(p => SourceCut(unit, p.SplitChar, language, legacy, legacySyllables).HasValue).ToArray();
             if (kept.Length == unit.SyllableBoundaries.Count && pauses.Length == unit.Pauses.Count)
                 return unit;
             return copy(unit, unit.Text, kept.Select(c => unit.SyllableBoundaries[c.Index]).ToArray(), kept.Select(c => c.Cut).ToArray(), pauses);

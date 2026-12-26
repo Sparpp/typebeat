@@ -50,10 +50,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 return true;
             }
 
-            // Three characters at -3 and five at +1 give a character-weighted mean of -0.5.
+            // Three characters and the line break after them at -3, and five at +1, give a mean of -7/9.
             var rating = LyricDifficulty.RateChunked(new[] { line("bad", 0), line("words", 5000) }, 1, false, Scores, ChunkedEndurance.Active);
-            Assert.That(rating.TypabilityMeanZ, Is.EqualTo(-0.5).Within(1e-12));
-            Assert.That(rating.Report.WholeMapTypabilityMultiplier, Is.EqualTo(1.005).Within(1e-12));
+            Assert.That(rating.TypabilityMeanZ, Is.EqualTo(-7 / 9.0).Within(1e-12));
+            Assert.That(rating.Report.WholeMapTypabilityMultiplier, Is.EqualTo(1 + 0.01 * 7 / 9).Within(1e-12));
         }
 
         [Test]

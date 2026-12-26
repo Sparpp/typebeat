@@ -12,6 +12,9 @@ namespace typebeat.Game.Database
 {
     public partial class UserLookupCache : OnlineLookupCache<int, APIUser, LookupUsersRequest>
     {
+        // a failed request answers null too, for every user it asked for.
+        protected override bool CacheNullValues => false;
+
         /// <summary>
         /// Perform an API lookup on the specified user, populating a <see cref="APIUser"/> model.
         /// </summary>

@@ -145,10 +145,13 @@ namespace typebeat.Game.IO
         {
             bool cleanupSucceeded = base.Migrate(newStorage);
 
+            // Again, now that there is room for it: people move the data because the old disk is full.
             ChangeDataPath(newStorage.GetFullPath("."));
 
             return cleanupSucceeded;
         }
+
+        protected override void OnCopied(Storage newStorage) => ChangeDataPath(newStorage.GetFullPath("."));
     }
 
     public enum OsuStorageError

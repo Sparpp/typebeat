@@ -380,6 +380,9 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// </summary>
         public Action<Exception>? OnFailed { get; init; }
 
+        /// <inheritdoc cref="PutBeatmapSetRequest.BaseVersionNo"/>
+        public int BaseVersionNo { get; init; }
+
         /// <summary>
         /// The highest number of chunks the server has confirmed it holds, over the life of this flow.
         /// </summary>
@@ -389,12 +392,6 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// time to decide between resuming and falling back, so it must not include anything merely sent.
         /// </remarks>
         public int HeldChunks { get; private set; }
-
-        /// <summary>
-        /// Whether the server holds any of this payload. A flow that failed with this false never got a
-        /// byte in, which is what an old server without the session routes looks like.
-        /// </summary>
-        public bool HadProgress => HeldChunks > 0;
 
         /// <summary>
         /// How many chunks the payload was sliced into, or 0 before the session is open.
@@ -789,7 +786,7 @@ namespace typebeat.Game.Screens.Edit.Submission
 
             log($"Completing upload session {sessionId} (attempt {completeAttempts}/{UploadRetryPolicy.MAX_ATTEMPTS})");
 
-            var request = new CompleteUploadSessionRequest(sessionId);
+            var request = new CompleteUploadSessionRequest(sessionId) { BaseVersionNo = BaseVersionNo };
             activeRequest = request;
 
             request.Success += () =>

@@ -64,6 +64,16 @@ namespace typebeat.Game.Online
             FAILOVER.Matching | FailureClass.Stalled);
 
         /// <summary>
+        /// Whether a finished play, or the request for its token, is sent again a little later: an edge answered for a server that
+        /// did not, or nothing answered. Whatever the server itself said is final.
+        /// </summary>
+        public static readonly FailurePredicate RESEND = new FailurePredicate(
+            FailureClass.Cancelled | FailureClass.ApiVerdict | FailureClass.ApiGateway | FailureClass.AnyWeb
+            | FailureClass.SendFailed | FailureClass.StreamFailed | FailureClass.Socket | FailureClass.QueueFlushed | FailureClass.Stalled,
+            FailureClass.ApiGateway | FailureClass.WebGateway | FailureClass.WebOther
+            | FailureClass.SendFailed | FailureClass.StreamFailed | FailureClass.Socket | FailureClass.QueueFlushed | FailureClass.Stalled);
+
+        /// <summary>
         /// The class of the first link of <paramref name="exception"/>'s chain that falls in <paramref name="decisive"/>,
         /// or <see cref="FailureClass.None"/> when no link does.
         /// </summary>
@@ -114,7 +124,8 @@ namespace typebeat.Game.Online
                     return IsGatewayStatus(api.StatusCode.Value) ? FailureClass.ApiGateway : FailureClass.ApiVerdict;
 
                 case WebException web:
-                    return isGatewayWebException(web) ? FailureClass.WebGateway : FailureClass.WebOther;
+                    return webStatus(web) is not HttpStatusCode status ? FailureClass.WebOther
+                        : IsGatewayStatus(status) ? FailureClass.WebGateway : FailureClass.WebVerdict;
 
                 case HttpRequestException:
                     return FailureClass.SendFailed;
@@ -141,19 +152,22 @@ namespace typebeat.Game.Online
         /// None of them is a verdict on the request: the origin never answered.
         /// </summary>
         public static bool IsGatewayStatus(HttpStatusCode statusCode)
-            => statusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+            => statusCode is HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout
+               // Cloudflare's own ones.
+               || (int)statusCode is >= 520 and <= 530;
 
-        private static bool isGatewayWebException(WebException exception)
+        /// <summary>The status <paramref name="exception"/> was raised for, or null when no answer came.</summary>
+        private static HttpStatusCode? webStatus(WebException exception)
         {
             // checked first for the shapes that do carry a response, even though the framework's own
             // status failure does not.
             if ((exception.Response as HttpWebResponse)?.StatusCode is HttpStatusCode fromResponse)
-                return IsGatewayStatus(fromResponse);
+                return fromResponse;
 
             // otherwise the message is the status enum's name, or its number if some other caller built it.
             // That couples this decision to the framework's message text: the exception carries no typed
             // status, and the tests build the same shape by hand, so a change there would go unnoticed.
-            return Enum.TryParse(exception.Message, out HttpStatusCode fromMessage) && IsGatewayStatus(fromMessage);
+            return Enum.TryParse(exception.Message, out HttpStatusCode fromMessage) ? fromMessage : null;
         }
     }
 }

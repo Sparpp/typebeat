@@ -12,9 +12,11 @@ using osu.Framework.Extensions;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Extensions;
+using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -61,6 +63,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private bool imported;
         private int copyReads;
         private int fileReads;
+        private bool holdCopy;
+        private volatile Action? heldCopy;
         private int setsBefore;
 
         protected override bool IsolateSavingFromDatabase => false;
@@ -84,6 +88,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 imported = false;
                 copyReads = 0;
                 fileReads = 0;
+                holdCopy = false;
+                heldCopy = null;
             });
 
             base.SetUpSteps();
@@ -166,6 +172,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestAReviewAskedForOnTheCopyTakesTheOwnEditorToItsFlag()
+        {
+            const double flagged = 200;
+
+            AddStep("another review was answered", () =>
+            {
+                var flag = ReviewTestSetup.CreateFlag(9001, beatmapId: NORMAL_ID, status: MapReviewWire.STATUS_FIXED);
+                flag.AnchorMs = flagged;
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(501, ReviewTestSetup.OTHER_REVIEWER_ID, flag));
+            });
+
+            saveAnEditAndLeaveAnother();
+            AddStep("start a review", () => ReviewSession.StartReview());
+            AddUntilStep("the editor is on the review copy", () => Editor.ReadyForUse && ReviewSession.OnReviewCopy);
+
+            AddAssert("its notification is clicked", () => Editor.ShowReview((int)SET_ID, 501, withAnswered: true));
+            AddUntilStep("back on the own copy", () => Editor.ReadyForUse && Editor.IsCurrentScreen() && !ReviewSession.OnReviewCopy && ReviewSession.Mode.Value == ReviewSessionMode.Viewing);
+            AddAssert("its flag is on show", () => ReviewSession.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9001 }));
+            AddUntilStep("the editor is at it", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(flagged).Within(1));
+            AddAssert("with the unsaved change back", () => line().Line.RawText == @"hello there" && Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestAReviewAskedForOpensTheDifficultyItsFlagIsOn()
+        {
+            const double flagged = 200;
+
+            AddStep("another review flagged Hard", () =>
+            {
+                var flag = ReviewTestSetup.CreateFlag(9001, beatmapId: HARD_ID);
+                flag.AnchorMs = flagged;
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(501, ReviewTestSetup.OTHER_REVIEWER_ID, flag));
+            });
+            AddAssert("on Normal, in Setup", () =>
+            {
+                Editor.Mode.Value = EditorScreenMode.SongSetup;
+                return EditorBeatmap.BeatmapInfo.OnlineID == NORMAL_ID;
+            });
+
+            AddAssert("its notification is clicked", () => Editor.ShowReview((int)SET_ID, 501));
+            AddUntilStep("the editor is on Hard", () => Editor.ReadyForUse && Editor.IsCurrentScreen() && EditorBeatmap.BeatmapInfo.OnlineID == HARD_ID);
+            AddAssert("its flag is on show", () => ReviewSession.VisibleFlags.Select(f => f.Id), () => Is.EqualTo(new long[] { 9001 }));
+            AddUntilStep("the editor is at it", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(flagged).Within(1));
+            AddAssert("on Compose", () => Editor.Mode.Value, () => Is.EqualTo(EditorScreenMode.Compose));
+        }
+
+        [Test]
         public void TestLeavingFromTheCopyAndComingBack()
         {
             Guid ownNormal = Guid.Empty;
@@ -231,6 +284,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo once", () => Editor.Undo());
             AddAssert("back to the map as saved", () => (EditorBeatmap.Metadata.Tags, line().Line.RawText, Editor.HasUnsavedChanges),
                 () => Is.EqualTo((string.Empty, @"hello world", false)));
+        }
+
+        [Test]
+        public void TestTextBeingTypedWhenTheCopyArrivesComesBack()
+        {
+            Guid ownNormal = Guid.Empty;
+
+            AddStep("retime a word and save", () =>
+            {
+                TypeBeatEditorOperations.StampUnitStart(EditorBeatmap, line(), 0, 150);
+                Assert.That(Editor.Save(), Is.True);
+                ownNormal = own(NORMAL_ID).ID;
+            });
+            AddUntilStep("the line is listed", () => Editor.ChildrenOfType<LineListPanel.LineRow>().Count() == 1);
+
+            // The copy is fetched while the reviewer goes on typing.
+            AddStep("start a review", () =>
+            {
+                holdCopy = true;
+                ReviewSession.StartReview();
+            });
+            AddUntilStep("the copy is asked for", () => heldCopy != null);
+            AddStep("click the line's box", () =>
+            {
+                InputManager.MoveMouseTo(lineBox());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddStep("type into it", () => lineBox().Text = @"hello there");
+            AddAssert("not in the map yet", () => lineBox().HasFocus && line().Line.RawText == @"hello world" && !Editor.HasUnsavedChanges);
+            AddStep("the copy arrives", () => heldCopy!());
+            AddUntilStep("the editor is on the review copy", () => Editor.ReadyForUse && ReviewSession.OnReviewCopy);
+
+            AddStep("stop reviewing", () => ReviewSession.StopPlacing());
+            AddUntilStep("back on the own difficulty", () => Editor.ReadyForUse && Editor.IsCurrentScreen() && EditorBeatmap.BeatmapInfo.ID == ownNormal);
+            AddAssert("with what was typed, unsaved", () => (line().Line.RawText, Editor.HasUnsavedChanges), () => Is.EqualTo((@"hello there", true)));
         }
 
         [Test]
@@ -328,6 +416,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private TypeBeatHitObject line() => EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Single();
 
+        private OsuTextBox lineBox() => Editor.ChildrenOfType<LineListPanel.LineRow>().Single().TextBox;
+
         private EditorPlayer? editorPlayer() => Stack.ChildrenOfType<EditorPlayer>().SingleOrDefault();
 
         /// <summary>
@@ -417,13 +507,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                     var files = Media().Concat(new[] { (NORMAL_FILE, Bytes(normal)), (HARD_FILE, Bytes(hard)) }).ToList();
 
-                    copyRequest.TriggerSuccess(new APIMapReviewCopy
+                    void answer() => copyRequest.TriggerSuccess(new APIMapReviewCopy
                     {
                         VersionNo = 2,
                         Files = files.Select(f => new APIMapReviewCopyFile { Filename = f.Item1, Sha256 = SHA256(f.Item2), Size = f.Item2.Length }).ToList(),
                         Charts = files.Where(f => f.Item1.EndsWith(@".osu", StringComparison.Ordinal))
                                       .Select(f => new APIMapReviewCopyChart { Sha256 = SHA256(f.Item2), Content = f.Item2 }).ToList(),
                     });
+
+                    if (holdCopy)
+                        heldCopy = answer;
+                    else
+                        answer();
+
                     return true;
 
                 case DownloadMapReviewFileRequest fileRequest:

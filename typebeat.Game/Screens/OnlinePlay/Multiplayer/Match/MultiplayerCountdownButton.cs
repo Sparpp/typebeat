@@ -6,6 +6,7 @@ using System.Linq;
 using Humanizer;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
@@ -73,7 +74,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Match
         protected override void Dispose(bool isDisposing)
         {
             base.Dispose(isDisposing);
-            multiplayerClient.RoomUpdated -= onRoomUpdated;
+
+            if (multiplayerClient.IsNotNull())
+                multiplayerClient.RoomUpdated -= onRoomUpdated;
         }
 
         private void onRoomUpdated() => Scheduler.AddOnce(() =>

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using typebeat.Game.Graphics.Fonts;
 using System.Threading.Tasks;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Text;
@@ -46,7 +47,13 @@ namespace typebeat.Game.Graphics.Sprites
             if (char.IsLowSurrogate(character))
                 return store.Get(fontName, ' ') is ITexturedCharacterGlyph space ? new ZeroWidthGlyph(space, character) : null;
 
-            return store.Get(fontName, character);
+            var glyph = store.Get(fontName, character);
+
+            // Text asks without a font's name last, before it draws the fallback: a face found for the character by now has it.
+            if (glyph == null && string.IsNullOrEmpty(fontName) && LyricFontManager.COVERAGE_FONTS.TryGetValue(character, out string? face))
+                return store.Get(face, character);
+
+            return glyph;
         }
 
         public Task<ITexturedCharacterGlyph?> GetAsync(string fontName, char character) =>

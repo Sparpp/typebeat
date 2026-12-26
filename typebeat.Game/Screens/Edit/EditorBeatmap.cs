@@ -268,7 +268,7 @@ namespace typebeat.Game.Screens.Edit
 
         /// <summary>
         /// Whether what is done to the whole map in one go is written down in <see cref="ReviewEdits"/>: on for a copy of someone
-        /// else's uploaded map, the only kind whose changes become a review.
+        /// else's uploaded map, the only kind whose changes become a review, unless the difficulty is the player's after all.
         /// </summary>
         public bool KeepsReviewEdits { get; set; }
 

@@ -174,7 +174,6 @@ namespace typebeat.Game.Skinning
                                 var wedgePieces = container.OfType<ArgonWedgePiece>().ToArray();
                                 var score = container.OfType<ArgonScoreCounter>().FirstOrDefault();
                                 var accuracy = container.OfType<ArgonAccuracyCounter>().FirstOrDefault();
-                                var performancePoints = container.OfType<ArgonPerformancePointsCounter>().FirstOrDefault();
                                 var songProgress = container.OfType<ArgonSongProgress>().FirstOrDefault();
                                 var keyCounter = container.OfType<ArgonKeyCounterDisplay>().FirstOrDefault();
 
@@ -213,13 +212,6 @@ namespace typebeat.Game.Skinning
                                         accuracy.Position = new Vector2(-20, 20);
                                         accuracy.Anchor = Anchor.TopRight;
                                         accuracy.Origin = Anchor.TopRight;
-                                    }
-
-                                    if (performancePoints != null && accuracy != null)
-                                    {
-                                        performancePoints.Position = new Vector2(accuracy.X, accuracy.Y + accuracy.DrawHeight + 10);
-                                        performancePoints.Anchor = Anchor.TopRight;
-                                        performancePoints.Origin = Anchor.TopRight;
                                     }
 
                                     if (songProgress != null)
@@ -266,11 +258,8 @@ namespace typebeat.Game.Skinning
                                         CornerRadius = { Value = 0.5f }
                                     },
                                     new ArgonAccuracyCounter(),
-                                    new ArgonPerformancePointsCounter
-                                    {
-                                        Scale = new Vector2(0.8f),
-                                    },
-                                    // type!beat: hit-error meters intentionally omitted from the default HUD.
+                                    // type!beat: hit-error meters intentionally omitted from the default HUD, and the pp counter with
+                                    // them, as the ruleset shows pp above the lyrics.
                                     new ArgonSongProgress(),
                                     new ArgonKeyCounterDisplay(),
                                 }

@@ -194,27 +194,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             visual.Alpha = 1f;
         }
 
-        protected override void Update()
+        /// <summary>One frame of this caret's smoothing from <paramref name="current"/> towards <paramref name="target"/>.</summary>
+        public float Damp(float current, float target)
         {
-            base.Update();
-
             double elapsed = Time.Elapsed;
             float halfTime = SmoothingHalfTime.Value;
 
             // A skin-editor preview or replay can seek the gameplay clock backwards. Damping
             // with a negative elapsed time extrapolates away from the target; a large seek can
             // overflow the float position. A seek is a jump, so use the target directly.
-            if (snapNextFrame || !double.IsFinite(elapsed) || elapsed < 0 || !float.IsFinite(halfTime) || halfTime <= 0)
-            {
-                Position = target;
-                snapNextFrame = false;
-            }
-            else
-            {
-                float x = (float)Interpolation.DampContinuously(Position.X, target.X, halfTime, elapsed);
-                float y = (float)Interpolation.DampContinuously(Position.Y, target.Y, halfTime, elapsed);
-                Position = new Vector2(x, y);
-            }
+            if (!double.IsFinite(elapsed) || elapsed < 0 || !float.IsFinite(halfTime) || halfTime <= 0)
+                return target;
+
+            return (float)Interpolation.DampContinuously(current, target, halfTime, elapsed);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            Position = snapNextFrame ? target : new Vector2(Damp(Position.X, target.X), Damp(Position.Y, target.Y));
+            snapNextFrame = false;
 
             bool moving = (Position - target).Length > 0.75f;
 

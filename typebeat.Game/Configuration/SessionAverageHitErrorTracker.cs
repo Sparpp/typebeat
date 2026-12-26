@@ -5,7 +5,6 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
-using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 
@@ -37,13 +36,15 @@ namespace typebeat.Game.Configuration
             if (newScore == null)
                 return;
 
-            if (newScore.Mods.Any(m => !m.UserPlayable || m is IHasNoTimedInputs))
+            if (!newScore.HasPlayerTimedInputs())
                 return;
 
-            if (newScore.HitEvents.Count < 50)
+            var measuring = newScore.HitEvents.Where(e => e.MeasuresOffset).ToList();
+
+            if (measuring.Count < 50)
                 return;
 
-            if (newScore.HitEvents.CalculateMedianHitError() is not double medianError)
+            if (measuring.CalculateMedianHitError() is not double medianError)
                 return;
 
             // keep a sane maximum number of entries.

@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osuTK;
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
@@ -88,6 +89,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("pick teal in the picker", () => picker()!.Current.Value = teal);
             AddAssert("map carries the picked colour", () => EditorBeatmap.FreestyleColour.Value == teal);
             AddAssert("hex field follows", () => hexIs("#12abef"));
+        }
+
+        /// <summary>A drag in the picker is one step for undo, not one for every move of the mouse.</summary>
+        [Test]
+        public void TestADragInThePickerIsOneUndoStep()
+        {
+            HSVColourPicker.SaturationValueSelector square() => picker()!.ChildrenOfType<HSVColourPicker.SaturationValueSelector>().Single();
+
+            showSetup();
+            commitHex("#12abef");
+
+            AddStep("open the picker", () => row().ShowPicker());
+            AddUntilStep("the 2D picker is up", () => picker()?.IsLoaded == true && square().DrawWidth > 0);
+
+            AddStep("press in its square", () =>
+            {
+                InputManager.MoveMouseTo(square());
+                InputManager.PressButton(MouseButton.Left);
+            });
+
+            for (int i = 1; i <= 4; i++)
+            {
+                int step = i;
+                AddStep("drag on", () => InputManager.MoveMouseTo(square(), new Vector2(step * 6)));
+            }
+
+            AddAssert("the row follows", () => row().Current.Value != teal);
+            AddAssert("the map waits", () => EditorBeatmap.FreestyleColour.Value == teal);
+
+            AddStep("let go", () => InputManager.ReleaseButton(MouseButton.Left));
+            AddUntilStep("the map has the colour", () => EditorBeatmap.FreestyleColour.Value is Colour4 colour && colour != teal && hexIs(colour.ToHex()));
+
+            AddStep("undo", () => Editor.Undo());
+            AddAssert("the colour from before the drag", () => EditorBeatmap.FreestyleColour.Value == teal);
         }
 
         [Test]

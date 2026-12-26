@@ -137,6 +137,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        /// <summary>A finished play is sent again when no server answered, and never after one did.</summary>
+        [Test]
+        public void OnlyAnUnansweredPlayIsSentAgain()
+        {
+            Assert.Multiple(() =>
+            {
+                foreach (var unanswered in new Exception[]
+                         {
+                             new WebException("BadGateway"), new WebException("521"), new APIException("shutting down", null, HttpStatusCode.ServiceUnavailable),
+                             new WebException("Request timed out after 30 seconds idle", WebExceptionStatus.Timeout), new HttpRequestException("aborted"),
+                             new SocketException((int)SocketError.ConnectionReset), new IOException("The response ended prematurely."),
+                             new APIAccess.WebRequestFlushedException(APIState.Failing), new RequestStalledException("timed out"),
+                         })
+                    Assert.That(FailureClassifier.RESEND.Matches(unanswered), Is.True, unanswered.ToString());
+
+                foreach (var final in new Exception[]
+                         {
+                             new WebException("NotFound"), new WebException("InternalServerError"), new APIException("invalid token", null, HttpStatusCode.UnprocessableEntity),
+                             new OperationCanceledException(), new FormatException(),
+                         })
+                    Assert.That(FailureClassifier.RESEND.Matches(final), Is.False, final.ToString());
+            });
+        }
+
         /// <summary>
         /// Every class the classifier can produce is reached by some row of the table, so a class added without a row
         /// (and so without its answer pinned for every decision) fails here.

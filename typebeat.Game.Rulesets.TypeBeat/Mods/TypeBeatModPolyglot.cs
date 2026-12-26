@@ -157,11 +157,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public static bool LegacyJapaneseAlignmentFor(Replay replay)
             => !replay.Frames.OfType<TypeBeatReplayFrame>().Any(f => f.Character == TypeBeatReplayFrame.JAPANESE_ALIGNMENT);
 
+        /// <summary>
+        /// Older recordings cut a Japanese word's reading inside a syllable (see
+        /// <see cref="Gameplay.JapaneseCharacterReadings.Split"/>), which sets the characters each key is judged
+        /// on and their minimum inputs, so it is read before the beatmap is built like the eras above.
+        /// </summary>
+        public bool LegacyJapaneseSyllables { get; set; }
+
+        public static bool LegacyJapaneseSyllablesFor(Replay replay)
+            => !replay.Frames.OfType<TypeBeatReplayFrame>().Any(f => f.JapaneseWholeSyllables);
+
         public void ApplyToStoredReplay(Replay replay)
         {
             LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
             LegacyJapaneseReadings = LegacyJapaneseReadingsFor(replay);
             LegacyJapaneseAlignment = LegacyJapaneseAlignmentFor(replay);
+            LegacyJapaneseSyllables = LegacyJapaneseSyllablesFor(replay);
         }
 
         /// <summary>
@@ -189,6 +200,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 line.LegacyJapaneseSpaces = LegacyJapaneseSpaces;
                 line.LegacyJapaneseReadings = LegacyJapaneseReadings;
                 line.LegacyJapaneseAlignment = LegacyJapaneseAlignment;
+                line.LegacyJapaneseSyllables = LegacyJapaneseSyllables;
             }
         }
     }

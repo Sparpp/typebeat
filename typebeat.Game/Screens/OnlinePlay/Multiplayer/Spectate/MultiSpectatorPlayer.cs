@@ -49,7 +49,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         /// <param name="sessionFrames">The watched session's frame log, played from its first frame as in solo spectating (see <see cref="SpectatorPlayer"/>).</param>
         /// <param name="spectatorPlayerClock">The clock controlling the gameplay running state.</param>
         public MultiSpectatorPlayer(Score score, IReadOnlyList<LegacyReplayFrame> sessionFrames, SpectatorPlayerClock spectatorPlayerClock)
-            : base(score, sessionFrames, new PlayerConfiguration { AllowUserInteraction = false })
+            : base(score, sessionFrames, new PlayerConfiguration { AllowUserInteraction = false, AllowSkipping = false })
         {
             this.spectatorPlayerClock = spectatorPlayerClock;
 

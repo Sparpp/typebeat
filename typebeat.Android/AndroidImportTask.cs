@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using Android.Content;
 using Android.Net;
 using Android.Provider;
+using osu.Framework.Logging;
 using typebeat.Game.Database;
+using Exception = System.Exception;
 
 namespace typebeat.Android
 {
@@ -25,7 +27,15 @@ namespace typebeat.Android
 
         public override void DeleteFile()
         {
-            contentResolver.Delete(uri, null, null);
+            try
+            {
+                contentResolver.Delete(uri, null, null);
+            }
+            catch (Exception e)
+            {
+                // The browser's downloads and the files app let another app read a file, not delete it.
+                Logger.Log($@"The original file of an import could not be deleted: {e.Message}");
+            }
         }
 
         public static async Task<AndroidImportTask?> Create(ContentResolver contentResolver, Uri uri)

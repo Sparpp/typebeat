@@ -17,12 +17,19 @@ namespace typebeat.Game.Screens.Select
     /// </summary>
     public static class FilterQueryParser
     {
+        // A value may stand after a space ("artist: ado"), as the website reads it too, unless the text after the space is a filter itself.
         private static readonly Regex query_syntax_regex = new Regex(
-            @"\b(?<key>\w+)(?<op>(!?(:|=)|(>|<)(:|=)?))(?<value>("".*?""[!]?)|(\S*))",
+            @"\b(?<key>\w+)(?<op>(!?(:|=)|(>|<)(:|=)?))(\s+(?=\S)(?!\w+(!?[:=]|[<>])))?(?<value>("".*?""[!]?)|(\S*))",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
         /// <summary>A comparison written after the colon: <c>star:&gt;4</c>.</summary>
         private static readonly Regex value_comparison_regex = new Regex(@"^([<>]=?|=)", RegexOptions.Compiled);
+
+        /// <summary>
+        /// The search that finds a map by <paramref name="text"/>, its title or artist. Square brackets in the search box name a difficulty,
+        /// so a text with one ("Song [TV Size]") is written as the filter <paramref name="key"/>, whose value is taken as it stands.
+        /// </summary>
+        internal static string SearchFor(string key, string text) => text.Contains('[') && !text.Contains('"') ? $@"{key}=""{text}""" : text;
 
         internal static void ApplyQueries(FilterCriteria criteria, string query)
         {
@@ -161,7 +168,7 @@ namespace typebeat.Game.Screens.Select
                     return TryUpdateCriteriaRange(ref criteria.BeatDivisor, op, value, tryParseInt);
 
                 case "status":
-                    return TryUpdateCriteriaSet(ref criteria.OnlineStatus, op, value);
+                    return TryUpdateCriteriaSet(ref criteria.OnlineStatus, op, statusAsStored(value));
 
                 case "creator":
                 case "author":
@@ -217,6 +224,13 @@ namespace typebeat.Game.Screens.Select
             return true;
         }
 
+        /// <summary>
+        /// <paramref name="value"/> with "respected", or the start of it, as the name <see cref="BeatmapOnlineStatus"/> has for it:
+        /// the loved status is shown as "Respected" (<see cref="Localisation.RespectedStrings"/>). "r" alone stays the start of "ranked".
+        /// </summary>
+        private static string statusAsStored(string value) => string.Join(',', value.Split(',').Select(name =>
+            name.Trim() is { Length: > 1 } start && "respected".StartsWith(start, StringComparison.OrdinalIgnoreCase) ? nameof(BeatmapOnlineStatus.Loved) : name));
+
         private static BeatmapLanguage languageFromSearchTerm(string term)
         {
             term = term.Trim();
@@ -261,6 +275,11 @@ namespace typebeat.Game.Screens.Select
             ["la"] = BeatmapLanguage.Latin, ["lat"] = BeatmapLanguage.Latin, ["latina"] = BeatmapLanguage.Latin,
             ["ar"] = BeatmapLanguage.Arabic, ["ara"] = BeatmapLanguage.Arabic, ["arabi"] = BeatmapLanguage.Arabic,
             ["عربي"] = BeatmapLanguage.Arabic, ["العربية"] = BeatmapLanguage.Arabic,
+            ["af"] = BeatmapLanguage.Afrikaans, ["bar"] = BeatmapLanguage.Bavarian, ["da"] = BeatmapLanguage.Danish, ["nl"] = BeatmapLanguage.Dutch,
+            ["nds"] = BeatmapLanguage.LowGerman, ["no"] = BeatmapLanguage.Norwegian, ["gsw"] = BeatmapLanguage.SwissGerman, ["be"] = BeatmapLanguage.Belarusian,
+            ["bg"] = BeatmapLanguage.Bulgarian, ["hr"] = BeatmapLanguage.Croatian, ["cs"] = BeatmapLanguage.Czech, ["sr"] = BeatmapLanguage.Serbian,
+            ["sk"] = BeatmapLanguage.Slovak, ["uk"] = BeatmapLanguage.Ukrainian, ["fi"] = BeatmapLanguage.Finnish, ["hu"] = BeatmapLanguage.Hungarian,
+            ["ca"] = BeatmapLanguage.Catalan, ["nap"] = BeatmapLanguage.Neapolitan, ["pt"] = BeatmapLanguage.Portuguese, ["ro"] = BeatmapLanguage.Romanian,
             ["taigi"] = BeatmapLanguage.Taiwanese, ["hokkien"] = BeatmapLanguage.Taiwanese, ["minnan"] = BeatmapLanguage.Taiwanese,
             ["nan"] = BeatmapLanguage.Taiwanese, ["台語"] = BeatmapLanguage.Taiwanese, ["臺語"] = BeatmapLanguage.Taiwanese,
             ["台语"] = BeatmapLanguage.Taiwanese,

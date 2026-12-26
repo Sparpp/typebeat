@@ -34,6 +34,11 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
 
         protected readonly SoloScoreInfo Score;
 
+        private ScoreBeatmapMetadataContainer metadata = null!;
+        private TruncatingSpriteText difficultyName = null!;
+        private DrawableDate date = null!;
+        private Drawable rightContent = null!;
+
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
@@ -87,7 +92,7 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
                                         Spacing = new Vector2(0, 2),
                                         Children = new Drawable[]
                                         {
-                                            new ScoreBeatmapMetadataContainer(Score.Beatmap.AsNonNull()),
+                                            metadata = new ScoreBeatmapMetadataContainer(Score.Beatmap.AsNonNull()),
                                             new FillFlowContainer
                                             {
                                                 AutoSizeAxes = Axes.Both,
@@ -95,13 +100,13 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
                                                 Spacing = new Vector2(15, 0),
                                                 Children = new Drawable[]
                                                 {
-                                                    new OsuSpriteText
+                                                    difficultyName = new TruncatingSpriteText
                                                     {
                                                         Text = $"{Score.Beatmap.AsNonNull().DifficultyName}",
                                                         Font = OsuFont.GetFont(size: 12, weight: FontWeight.Regular),
                                                         Colour = colours.Yellow
                                                     },
-                                                    new DrawableDate(Score.EndedAt, 12)
+                                                    date = new DrawableDate(Score.EndedAt, 12)
                                                     {
                                                         Colour = colourProvider.Foreground1
                                                     }
@@ -111,7 +116,7 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
                                     }
                                 }
                             },
-                            new FillFlowContainer
+                            rightContent = new FillFlowContainer
                             {
                                 Anchor = Anchor.CentreRight,
                                 Origin = Anchor.CentreRight,
@@ -195,6 +200,17 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
                     }
                 }
             });
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Up to the mods, or what is there without any.
+            float room = ToLocalSpace(rightContent.ScreenSpaceDrawQuad.TopLeft).X - ToLocalSpace(metadata.ScreenSpaceDrawQuad.TopLeft).X - 10;
+
+            metadata.MaxWidth = room;
+            difficultyName.MaxWidth = Math.Max(0, room - 15 - date.DrawWidth);
         }
 
         protected virtual Drawable CreateRightContent() => CreateDrawableAccuracy();
@@ -291,11 +307,11 @@ namespace typebeat.Game.Overlays.Profile.Sections.Ranks
             {
             }
 
-            protected override Drawable[] CreateText(IBeatmapInfo beatmapInfo)
+            protected override SpriteText[] CreateText(IBeatmapInfo beatmapInfo)
             {
                 var metadata = beatmapInfo.Metadata;
 
-                return new Drawable[]
+                return new SpriteText[]
                 {
                     new OsuSpriteText
                     {

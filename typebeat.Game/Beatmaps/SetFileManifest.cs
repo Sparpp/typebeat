@@ -3,8 +3,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using osu.Framework.Extensions;
 using typebeat.Game.Database;
+using typebeat.Game.Utils;
 
 namespace typebeat.Game.Beatmaps
 {
@@ -106,6 +110,24 @@ namespace typebeat.Game.Beatmaps
 
         /// <summary>The canonical spelling of <paramref name="manifest"/>: kinds trimmed, lowercased, deduplicated and sorted.</summary>
         public static string Normalise(string manifest) => format(kindsIn(manifest));
+
+        /// <summary>
+        /// Tells whether two copies of a set hold the same files, whatever their names. Videos are left out, since a set can be
+        /// downloaded without them. The server builds the same digest (<c>files_digest</c>); WireCompat holds the two against each other.
+        /// </summary>
+        public static string DigestOf(IEnumerable<(string Filename, string Sha256)> files)
+        {
+            var hashes = files.Where(f => !IsVideo(f.Filename))
+                              .Select(f => f.Sha256.ToLowerInvariant())
+                              .Distinct(StringComparer.Ordinal)
+                              .OrderBy(h => h, StringComparer.Ordinal);
+
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(string.Join('\n', hashes)));
+            return stream.ComputeSHA2Hash();
+        }
+
+        /// <summary>Whether <see cref="DigestOf"/> leaves this file out.</summary>
+        public static bool IsVideo(string filename) => SupportedExtensions.VIDEO_EXTENSIONS.Contains(Path.GetExtension(filename), StringComparer.OrdinalIgnoreCase);
 
         private static bool isKnown(string kind) => kinds.Any(k => k.Kind == kind);
 

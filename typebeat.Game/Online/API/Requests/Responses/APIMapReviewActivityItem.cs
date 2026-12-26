@@ -8,7 +8,8 @@ namespace typebeat.Game.Online.API.Requests.Responses
 {
     /// <summary>
     /// One review's activity: on one of the player's own sets, a review started or flags added to an earlier one; or, on
-    /// a review the player wrote, the set owner's answers to its flags.
+    /// a review the player wrote, the set owner's answers to its flags. Or no review at all: somebody else's upload of a
+    /// map the player owns or collaborates on, or an invite to a difficulty.
     /// </summary>
     public class APIMapReviewActivityItem
     {
@@ -29,8 +30,20 @@ namespace typebeat.Game.Online.API.Requests.Responses
         public const string KIND_ANSWERS = @"answers";
 
         /// <summary>
-        /// <see cref="KIND_REVIEW"/>, <see cref="KIND_FLAGS"/> or <see cref="KIND_ANSWERS"/>. Any other value is read as a
-        /// review.
+        /// Somebody else uploaded a new version of a map the player owns or collaborates on. Sent only to a request that
+        /// asks for them (<see cref="GetMapReviewActivityRequest.Uploads"/>).
+        /// </summary>
+        public const string KIND_UPLOAD = @"upload";
+
+        /// <summary>
+        /// The owner of a map invited the player to a difficulty of it. Sent only to a request that asks for them
+        /// (<see cref="GetMapReviewActivityRequest.Invites"/>).
+        /// </summary>
+        public const string KIND_INVITE = @"invite";
+
+        /// <summary>
+        /// <see cref="KIND_REVIEW"/>, <see cref="KIND_FLAGS"/>, <see cref="KIND_ANSWERS"/>, <see cref="KIND_UPLOAD"/> or
+        /// <see cref="KIND_INVITE"/>. Any other value is read as a review.
         /// </summary>
         [JsonProperty("kind")]
         public string Kind { get; set; } = string.Empty;
@@ -60,13 +73,13 @@ namespace typebeat.Game.Online.API.Requests.Responses
         public int Flags { get; set; }
 
         /// <summary>
-        /// Answers only: the set's owner, who gave them.
+        /// Answers and invites only: the set's owner, who gave them.
         /// </summary>
         [JsonProperty("owner_id")]
         public long OwnerId { get; set; }
 
         /// <summary>
-        /// Answers only.
+        /// Answers and invites only.
         /// </summary>
         [JsonProperty("owner_username")]
         public string OwnerUsername { get; set; } = string.Empty;
@@ -90,7 +103,31 @@ namespace typebeat.Game.Online.API.Requests.Responses
         public int Reopened { get; set; }
 
         /// <summary>
-        /// When its latest flags were placed, or its latest answer given.
+        /// Uploads only.
+        /// </summary>
+        [JsonProperty("uploader_id")]
+        public long UploaderId { get; set; }
+
+        /// <summary>
+        /// Uploads only.
+        /// </summary>
+        [JsonProperty("uploader_username")]
+        public string UploaderUsername { get; set; } = string.Empty;
+
+        /// <summary>
+        /// Invites only.
+        /// </summary>
+        [JsonProperty("beatmap_id")]
+        public long BeatmapId { get; set; }
+
+        /// <summary>
+        /// Invites only: the name of the difficulty.
+        /// </summary>
+        [JsonProperty("difficulty")]
+        public string Difficulty { get; set; } = string.Empty;
+
+        /// <summary>
+        /// When its latest flags were placed, its latest answer given, its latest version uploaded, or the invite sent.
         /// </summary>
         [JsonProperty("at")]
         public DateTimeOffset At { get; set; }
@@ -100,5 +137,11 @@ namespace typebeat.Game.Online.API.Requests.Responses
 
         [JsonIgnore]
         public bool IsAnswers => Kind == KIND_ANSWERS;
+
+        [JsonIgnore]
+        public bool IsUpload => Kind == KIND_UPLOAD;
+
+        [JsonIgnore]
+        public bool IsInvite => Kind == KIND_INVITE;
     }
 }

@@ -47,7 +47,7 @@ namespace typebeat.Game.Screens.Footer
         public const float SPACING = 7;
 
         private readonly Container buttons;
-        private readonly FillFlowContainer<ScreenFooterButton> visibleFlow;
+        private readonly ButtonFlow visibleFlow;
         private readonly Container<ScreenFooterButton> hiddenContainer;
         private readonly NearArea nearArea;
 
@@ -80,7 +80,7 @@ namespace typebeat.Game.Screens.Footer
                     Y = ScreenFooterButton.HEIGHT - low_height,
                     Children = new Drawable[]
                     {
-                        visibleFlow = new FillFlowContainer<ScreenFooterButton>
+                        visibleFlow = new ButtonFlow
                         {
                             Name = "Visible footer buttons",
                             Anchor = Anchor.BottomLeft,
@@ -110,6 +110,19 @@ namespace typebeat.Game.Screens.Footer
         public IReadOnlyList<ScreenFooterButton> VisibleButtons => visibleFlow.Children;
 
         /// <summary>
+        /// The length of two columns of buttons with <paramref name="rows"/> in the longer one.
+        /// </summary>
+        public static float LengthOfTwoColumns(int rows) => rows * (ScreenFooterButton.BUTTON_WIDTH_IN_TWO_COLUMNS + SPACING) - SPACING;
+
+        /// <summary>
+        /// Whether the buttons stand in two columns (see <see cref="ScreenFooterButton.Column"/>).
+        /// </summary>
+        public bool TwoColumns => allButtons.Any(b => b.Column != null);
+
+        // Without the ones of the screen before, on their way out.
+        private IEnumerable<ScreenFooterButton> allButtons => visibleFlow.Concat(hiddenContainer.Where(b => b.LifetimeEnd == double.MaxValue));
+
+        /// <summary>
         /// Whether the buttons are out whatever the mouse does.
         /// </summary>
         public bool StayOut { private get; set; }
@@ -127,7 +140,9 @@ namespace typebeat.Game.Screens.Footer
         /// <summary>
         /// The length of the column with all of its buttons, the ones an open overlay hides too.
         /// </summary>
-        public float FullLength => (visibleFlow.Count + hiddenContainer.Count(b => b.LifetimeEnd == double.MaxValue)) * (ScreenFooterButton.BUTTON_WIDTH + SPACING) - SPACING;
+        public float FullLength => TwoColumns
+            ? LengthOfTwoColumns(Math.Max(allButtons.Count(b => b.Column == 0), allButtons.Count(b => b.Column == 1)))
+            : allButtons.Count() * (ScreenFooterButton.BUTTON_WIDTH + SPACING) - SPACING;
 
         public void AddButton(ScreenFooterButton button) => visibleFlow.Add(button);
 
@@ -172,6 +187,29 @@ namespace typebeat.Game.Screens.Footer
                 button.ShownDepth = shown;
             foreach (var button in hiddenContainer)
                 button.ShownDepth = shown;
+        }
+
+        /// <summary>
+        /// A row, or the two that make <see cref="TwoColumns"/>. With nothing left at the edge of the screen, as while the overlay of a
+        /// button in the other column is open, that column takes its place, which the overlays leave free.
+        /// </summary>
+        private partial class ButtonFlow : FillFlowContainer<ScreenFooterButton>
+        {
+            protected override IEnumerable<Vector2> ComputeLayoutPositions()
+            {
+                if (Children.All(b => b.Column == null))
+                    return base.ComputeLayoutPositions();
+
+                int atTheEdge = Children.Min(b => b.Column ?? 0);
+
+                return FlowingChildren.OfType<ScreenFooterButton>().Select(button =>
+                {
+                    int row = FlowingChildren.OfType<ScreenFooterButton>().TakeWhile(b => b != button).Count(b => b.Column == button.Column);
+
+                    // Up, which the turn makes to the right.
+                    return new Vector2(row * (button.Width + SPACING), -((button.Column ?? 0) - atTheEdge) * (ScreenFooterButton.HEIGHT + SPACING));
+                }).ToArray();
+            }
         }
 
         /// <summary>

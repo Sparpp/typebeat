@@ -123,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
                 return;
 
             charDrawable.ApplyEngineResult(result, judgement.Delta,
-                judgement.Inputs?.Select(i => TypeBeatResultMapping.CellResult(i.Type, TypoRule.Deferred) ?? HitResult.Miss).ToArray());
+                judgement.Inputs?.Select(i => TypeBeatResultMapping.CellResult(i.Type, TypoRule.Deferred) ?? HitResult.Miss).ToArray(), judgement.MeasuresOffset);
         }
 
         public void ApplyHoldTailJudgement(HoldTailJudgement judgement)

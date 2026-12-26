@@ -160,6 +160,12 @@ namespace typebeat.Game.Online.API.Requests.Responses
         public DateTimeOffset CreatedAt { get; set; }
 
         /// <summary>
+        /// Whether the difficulty was changed since, by somebody it was given to: their upload leaves the flag open.
+        /// </summary>
+        [JsonProperty("outdated")]
+        public bool Outdated { get; set; }
+
+        /// <summary>
         /// Drafts and submissions only: the md5 of the difficulty the flag was placed on.
         /// </summary>
         [JsonProperty("beatmap_md5")]

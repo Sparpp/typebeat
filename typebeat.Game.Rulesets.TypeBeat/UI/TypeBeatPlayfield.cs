@@ -18,11 +18,13 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Input;
 using typebeat.Game.Rulesets.Objects.Drawables;
+using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -69,6 +71,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         // over the (then fully-black) beatmap image/video.
         private readonly Bindable<double> backgroundDim = new Bindable<double>();
 
+        // The "beatmap storyboard/video" setting, live: the checkbox on the loading screen and in a replay writes it
+        // after this playfield has loaded, and the player's own video follows it.
+        private readonly Bindable<bool> showStoryboard = new Bindable<bool>(true);
+
+        // Null when the map has nothing of its own to show behind the stage and the panel never moves.
+        private Box? dimCover;
+
+        // Whether the map's own background is shown whatever the storyboard setting says.
+        private bool hasBackgroundImage;
+
+        /// <summary>How much of the solid background covers the map's own (test support).</summary>
+        internal float SolidBackgroundAlpha => dimCover?.Alpha ?? 1;
+
+        private float solidBackgroundTarget => backgroundDim.Value >= 1 || !(hasBackgroundImage || showStoryboard.Value) ? 1 : 0;
+
         // The player's chosen colour for that flat backdrop (Settings > Gameplay > Background), bound
         // live so changing it mid-play repaints without re-entering gameplay.
         private readonly Bindable<string> backgroundFillColour = new Bindable<string>(OsuConfigManager.DEFAULT_BACKGROUND_FILL_COLOUR);
@@ -81,6 +98,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         internal LyricStage Stage => stage;
 
         private TypeBeatKeyHandler keyHandler = null!;
+
+        /// <inheritdoc cref="DrawableRuleset.TypesNewlyPressedKey"/>
+        internal bool TypesNewlyPressedKey(InputState state) => keyHandler.TypesLetterOnLayout(state);
 
         /// <summary>
         /// Test seam: stops (or restarts) the key handler's real-time clock for the text pairing's
@@ -190,9 +210,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved]
         private DrawableTypeBeatRuleset? drawableRuleset { get; set; }
 
+        /// <summary>What a watched replay's combo, score and health were at each tick, for a seek back.</summary>
+        private readonly ReplayAccountHistory replayAccount;
+
         public TypeBeatPlayfield(TypingEngine engine)
         {
             Engine = engine;
+            replayAccount = new ReplayAccountHistory(() => scoreProcessor as TypeBeatScoreProcessor, () => healthProcessor as TypeBeatHealthProcessor);
         }
 
         [BackgroundDependencyLoader(true)]
@@ -231,9 +255,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // show: reveal the image/video behind a readability scrim, else keep the flat panel.
             // The video half of that question is asked of the FILE, not of the [Events] line: see
             // StageBackdrop.HasRenderableContent. Load time only, no per-frame cost.
-            bool showStoryboard = osuConfig?.Get<bool>(OsuSetting.ShowStoryboard) ?? true;
-            bool hasBackdrop = StageBackdrop.HasBackdrop(
-                beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, showStoryboard);
+            osuConfig?.BindWith(OsuSetting.ShowStoryboard, showStoryboard);
+            hasBackgroundImage = StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, false);
 
             Drawable backdrop;
 
@@ -243,14 +266,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             osuConfig?.BindWith(OsuSetting.BackgroundFillColour, backgroundFillColour);
             backgroundFillColour.BindValueChanged(e => flatPanel.Colour = OsuConfigManager.ParseBackgroundFillColour(e.NewValue), true);
 
-            if (hasBackdrop)
+            if (StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, true))
             {
                 // Reveal the image/video behind a readability scrim, but keep an opaque flat panel
                 // ready on top: at 100% background dim the video/image is fully black, so fade the
                 // classic monkeytype backdrop back in. Bound live to DimLevel so the settings slider
-                // toggles it without re-entering gameplay.
-                var dimCover = flatPanel;
-                dimCover.Alpha = 0f;
+                // toggles it without re-entering gameplay. It also covers a map whose only backdrop is
+                // a video the player has turned off.
+                dimCover = flatPanel;
 
                 backdrop = new Container
                 {
@@ -259,7 +282,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 };
 
                 osuConfig?.BindWith(OsuSetting.DimLevel, backgroundDim);
-                backgroundDim.BindValueChanged(e => dimCover.FadeTo(e.NewValue >= 1 ? 1f : 0f, 150, Easing.OutQuint), true);
+                dimCover.Alpha = solidBackgroundTarget;
+                backgroundDim.BindValueChanged(_ => dimCover.FadeTo(solidBackgroundTarget, 150, Easing.OutQuint));
+
+                // At once, not faded: a fade would wait for the clock of a replay that is paused.
+                showStoryboard.BindValueChanged(_ =>
+                {
+                    dimCover.ClearTransforms();
+                    dimCover.Alpha = solidBackgroundTarget;
+                });
             }
             else
             {
@@ -283,7 +314,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // Ticks the engine FIRST in this subtree so the stage and HUD read
                 // fresh engine state for the same lyric-clock frame. Doubles as the
                 // replay feeder when a replay score is attached.
-                new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime),
+                new EngineTicker(Engine, drawableRuleset, () => keyHandler.HeldPressTime, replayAccount),
                 stage,
             };
 
@@ -587,23 +618,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// framework rewind, restore its tier and input grades from the rebuilt engine so seeking
         /// between the first award and its improvement shows the earlier grade again.</para>
         ///
-        /// <para>KNOWN RESIDUE: the hand-mirrored combo BREAKS are not undone, so
-        /// <see cref="ScoreProcessor.Combo"/> can read low between the seek target and the first
-        /// break after it, at which point the next hand-mirrored break (an absolute write of 0, or
-        /// since backlog 259 a seal's write of the run it left standing) puts
-        /// it back on the engine's value. It is not overwritten from the engine here on purpose: the
-        /// two counters are kept equal by mirroring every move, never by one dictating to the other,
-        /// and a watched replay's HUD combo is the only thing this reaches. Nothing here can mutate
-        /// or re-submit the stored score being watched.</para>
-        ///
-        /// <para>THE SAME RESIDUE APPLIES TO THE TYPO HP DRAIN (backlog 166) AND TO THE ABANDONED
-        /// CELLS' (backlog 167), for the same reason: neither rides on a result (see
-        /// <see cref="TypeBeatHealthFeed.OnCharJudged"/> and <see cref="TypeBeatHealthFeed.OnWordAbandoned"/>), so the framework's revert
-        /// cannot give them back, and a seek backwards past a stretch containing typos or skips
-        /// leaves the bar reading one drain low per cell in it until they are re-typed on the way
-        /// forward.
-        /// Health is not re-derived here because, unlike the mistype count, the engine does not hold
-        /// an authoritative total to copy: HP is the health processor's own running account.</para>
+        /// <para>COMBO, THE SCORE PORTIONS AND HEALTH are put back whole from
+        /// <see cref="ReplayAccountHistory"/>, which noted them after every tick. A revert cannot bring them
+        /// back, because the hand-mirrored combo breaks and restores and the HP drains for typos and abandoned
+        /// cells ride on no result, and the engine holds no total to copy them from. Last, since the improved
+        /// awards above move the portions too. Only the watched copy of the score is reached: nothing here can
+        /// mutate or re-submit the stored score being watched.</para>
         ///
         /// <para>The health processor's HP-neutral hold marks are dropped for the same reason.</para>
         /// </summary>
@@ -611,6 +631,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             (scoreProcessor as TypeBeatScoreProcessor)?.ResyncAfterRewind(Engine.Mistypes, Engine);
             (healthProcessor as TypeBeatHealthProcessor)?.ClearNeutralLedgersAfterRewind();
+            replayAccount.Restore();
         }
 
         protected override void Dispose(bool isDisposing)
@@ -679,11 +700,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private bool[]? liveExtendedEras;
 
+            /// <summary>The third word's eras, on <see cref="liveExtendedEras"/>' terms.</summary>
+            private bool[]? liveThirdEras;
+
             /// <summary>
             /// The feed's position in <see cref="activeReplay"/>, and the backwards seek it may be
             /// part-way through (see <see cref="ReplayFeedCursor"/>).
             /// </summary>
-            private readonly ReplayFeedCursor feed = new ReplayFeedCursor();
+            private readonly ReplayFeedCursor feed;
+
+            private readonly ReplayAccountHistory replayAccount;
 
             // Cached by Player (via GameplayClockContainer / FrameStabilityContainer); absent in bare
             // drawable-ruleset test scenes, where there is no rate mod to report anyway.
@@ -703,8 +729,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private readonly Func<double?> heldPressTime;
 
-            public EngineTicker(TypingEngine engine, DrawableTypeBeatRuleset? drawableRuleset, Func<double?> heldPressTime)
+            public EngineTicker(TypingEngine engine, DrawableTypeBeatRuleset? drawableRuleset, Func<double?> heldPressTime, ReplayAccountHistory replayAccount)
             {
+                this.replayAccount = replayAccount;
+                feed = new ReplayFeedCursor(replayAccount.RewindTo);
                 this.engine = engine;
                 this.drawableRuleset = drawableRuleset;
                 this.heldPressTime = heldPressTime;
@@ -729,11 +757,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                             feed.Settle(engine, activeReplay.Frames);
 
                         liveExtendedEras ??= ReplayEraBits.Capture(engine, EraWord.ConfigExtended);
+                        liveThirdEras ??= ReplayEraBits.Capture(engine, EraWord.ConfigThird);
                         activeReplay = replay;
                         feed.Restart();
+                        replayAccount.Begin(Math.Min(Time.Current, frames.Count > 0 ? frames[0].Time : Time.Current) - 1);
 
-                        // The live factory built this engine with the second-word eras on. A replay
-                        // with no extended header (or none at all) predates them, so clear them before
+                        // The live factory built this engine with the later words' eras on. A replay
+                        // without their headers (or with none at all) predates them, so clear them before
                         // priming; the headers below set them again for a replay that carries them.
                         ReplayEngineFeed.ClearExtendedEras(engine);
 
@@ -755,7 +785,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                                 // ...and the SECOND header (backlog 347), which the recorder writes
                                 // straight after it: the CONFIG frame has just cleared its flags.
                                 if (i + 1 < frames.Count && frames[i + 1] is TypeBeatReplayFrame { IsConfigExtended: true } extended)
+                                {
                                     ReplayEngineFeed.Apply(engine, extended, clockRate);
+                                    primeThirdHeader(frames, i + 2, clockRate);
+                                }
 
                                 break;
                             }
@@ -767,6 +800,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                             if (frames[i] is TypeBeatReplayFrame { IsConfigExtended: true } lone)
                             {
                                 ReplayEngineFeed.Apply(engine, lone, clockRate);
+                                primeThirdHeader(frames, i + 1, clockRate);
                                 break;
                             }
                         }
@@ -793,12 +827,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     // owed lands first, the live eras return, and the next attach starts from a
                     // clean feed.
                     feed.Settle(engine, activeReplay.Frames);
+                    replayAccount.Clear();
                     activeReplay = null;
 
                     if (liveExtendedEras is { } live)
                         ReplayEraBits.Restore(engine, EraWord.ConfigExtended, live);
 
+                    if (liveThirdEras is { } liveThird)
+                        ReplayEraBits.Restore(engine, EraWord.ConfigThird, liveThird);
+
                     liveExtendedEras = null;
+                    liveThirdEras = null;
                 }
 
                 // THE PLAY DECLARES WHERE IT BEGAN (see TypingEngine.SetPlayStart): a play can start
@@ -836,6 +875,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     tickTime = held;
 
                 engine.Update(tickTime, clockRate);
+
+                if (replay != null)
+                    replayAccount.Note(tickTime);
+            }
+
+            /// <summary>Primes the THIRD header, which follows the extended one directly, if <paramref name="frames"/> has it at <paramref name="index"/>.</summary>
+            private void primeThirdHeader(IReadOnlyList<ReplayFrame> frames, int index, double clockRate)
+            {
+                if (index < frames.Count && frames[index] is TypeBeatReplayFrame { IsConfigThird: true } third)
+                    ReplayEngineFeed.Apply(engine, third, clockRate);
             }
         }
     }

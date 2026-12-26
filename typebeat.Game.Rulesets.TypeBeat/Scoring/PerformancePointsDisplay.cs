@@ -56,10 +56,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                     Mods.TypeBeatModPolyglot.LanguageFor(playableBeatmap)), rate * playbackRate, PerformancePoints.IsLiterate(mods), LyricDifficulty.Live, PerformancePoints.JudgementArmFor(mods),
                     t => playableBeatmap.ControlPointInfo.TimingPointAt(t).BeatLength);
             }
-            catch (InvalidOperationException) when (playbackRate != 1)
+            catch (InvalidOperationException)
             {
-                // Very slow editor tempos can stretch ordinary maps past the model's 30-minute
-                // limit. Keep Test Play usable and show a dash instead of failing the HUD's load.
+                // Half Time and very slow editor tempos can stretch a map past the model's 30-minute
+                // limit. Keep it playable and show a dash instead of failing the HUD's load.
                 return null;
             }
         }

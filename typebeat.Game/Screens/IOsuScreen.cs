@@ -65,9 +65,9 @@ namespace typebeat.Game.Screens
         /// Tablet devices are unaffected by this property.
         /// </summary>
         /// <remarks>
-        /// By default, all screens in the game display in landscape orientation on phones.
-        /// Setting this to <c>true</c> will display this screen in portrait orientation instead,
-        /// and switch back to landscape when transitioning back to a regular non-portrait screen.
+        /// By default, screens on phones follow the way the phone is held, upright or sideways.
+        /// Setting this to <c>true</c> forces this screen into portrait orientation instead,
+        /// and returns to the default when transitioning back to a regular non-portrait screen.
         /// </remarks>
         bool RequiresPortraitOrientation { get; }
 

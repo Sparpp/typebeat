@@ -222,6 +222,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestASearchTakesHiddenSongsOutOfAClosedSleeve()
+        {
+            GroupDefinition[] groups = null!;
+
+            startWithFirstGroupOpen(g => groups = g);
+            AddUntilStep("both songs of the third group show in its opening", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Cherry", "tabs Coconut" }));
+
+            AddStep("search the first away", () => songSelect.ChildrenOfType<FilterControl>().Single().Search("title!=cherry"));
+            AddUntilStep("it is not in the list", () => setsInGroup(groups[2]).Count(), () => Is.EqualTo(1));
+            AddUntilStep("nor in the opening", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Coconut" }));
+
+            AddStep("clear the search", () => songSelect.ChildrenOfType<FilterControl>().Single().Search(string.Empty));
+            AddUntilStep("both are back", () => titlesIn(groups[2]), () => Is.EqualTo(new[] { "tabs Cherry", "tabs Coconut" }));
+
+            IEnumerable<string> titlesIn(GroupDefinition group) => sleeveOf(group).PeekingSets.Select(s => s.Metadata.Title);
+        }
+
+        [Test]
+        public void TestADateRankedMovesASongToItsGroup()
+        {
+            AddStep("group by date ranked", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.DateRanked));
+            AddUntilStep("every song is in one group", () => groups(), () => Is.EqualTo(1));
+
+            setDate("one gets a date", new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero));
+            AddUntilStep("it has a group of its own", () => groups(), () => Is.EqualTo(2));
+            setDate("the date is taken back", null);
+            AddUntilStep("one group again", () => groups(), () => Is.EqualTo(1));
+
+            int groups() => carousel.GetCarouselItems()?.Count(i => i.Model is GroupDefinition) ?? 0;
+
+            void setDate(string description, DateTimeOffset? date) => AddStep(description, () => realm.Write(r => r.All<BeatmapSetInfo>().First(s => !s.DeletePending && !s.Protected).DateRanked = date));
+        }
+
+        [Test]
         public void TestOpenedAgainWhileClosing()
         {
             GroupDefinition[] groups = null!;

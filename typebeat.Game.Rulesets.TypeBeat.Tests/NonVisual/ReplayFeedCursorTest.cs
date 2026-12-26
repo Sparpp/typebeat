@@ -87,16 +87,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var config = TypeBeatReplayFrame.CreateConfigFrame(0, allowWrongInput: true, spaceSkipsWord: true);
             var extended = TypeBeatReplayFrame.CreateExtendedConfigFrame(0);
+            var third = TypeBeatReplayFrame.CreateThirdConfigFrame(0);
 
             foreach (var bit in ReplayEraBits.ALL.Where(b => b.IsEngineFlag))
-                bit.Set(bit.Word == EraWord.Config ? config : extended, set(bit));
+                bit.Set(bit.Word == EraWord.Config ? config : bit.Word == EraWord.ConfigExtended ? extended : third, set(bit));
 
             // The two watcher-side settings ride on the CONFIG frame as well; keep the run's input model
             // fixed so every case types the same keystrokes into the same cells.
             config.AllowWrongInput = true;
             config.SpaceSkipsWord = true;
 
-            return new List<ReplayFrame> { config, extended };
+            return new List<ReplayFrame> { config, extended, third };
         }
 
         /// <summary>
@@ -234,7 +235,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             ReplayEngineFeed.ClearExtendedEras(engine);
 
-            foreach (var frame in frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfig || f.IsConfigExtended))
+            foreach (var frame in frames.OfType<TypeBeatReplayFrame>().Where(f => f.IsConfig || f.IsConfigExtended || f.IsConfigThird))
                 ReplayEngineFeed.Apply(engine, frame);
         }
 
@@ -377,6 +378,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             int consumed = ReplayEngineFeed.RebuildTo(fresh, frames, 6000);
 
             Assert.That(cursor.Advance(engine, frames, 6000, 1), Is.True, "the engine is current on the backwards tick itself");
+            Assert.That(snapshot(engine), Is.EqualTo(snapshot(fresh)));
+            Assert.That(cursor.NextFrameIndex, Is.EqualTo(consumed));
+        }
+
+        /// <summary>
+        /// A feed that rebuilds to an earlier time than the walk's end (the last tick whose results are still
+        /// there) announces every keystroke between the two, and stands on the same state as a rebuild to the end.
+        /// </summary>
+        [Test]
+        public void ARebuildShortOfTheTargetAnnouncesTheRest()
+        {
+            var map = beatmap();
+            var frames = run(map, headers(_ => true)).Frames;
+
+            var engine = new TypingEngine(map);
+            prime(engine, frames);
+            var cursor = new ReplayFeedCursor(time => time - 900);
+
+            for (double t = 0; t <= mapEnd; t += frame_ms)
+                tick(cursor, engine, frames, t, true);
+
+            var fresh = new TypingEngine(map);
+            prime(fresh, frames);
+            int consumed = ReplayEngineFeed.RebuildTo(fresh, frames, 5900);
+
+            int announced = 0;
+            engine.CharJudged += _ => announced++;
+            Assert.That(cursor.Advance(engine, frames, 5900, 1), Is.True);
+
+            // Line 1 is being typed at the time.
+            Assert.That(announced, Is.GreaterThan(0));
             Assert.That(snapshot(engine), Is.EqualTo(snapshot(fresh)));
             Assert.That(cursor.NextFrameIndex, Is.EqualTo(consumed));
         }

@@ -19,29 +19,35 @@ using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
+using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Multiplayer.MatchTypes.TeamVersus;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays.Chat;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens.OnlinePlay;
+using typebeat.Game.Screens.OnlinePlay.Components;
 using typebeat.Game.Screens.OnlinePlay.Match;
 using typebeat.Game.Screens.OnlinePlay.Match.Components;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match;
+using typebeat.Game.Screens.OnlinePlay.Multiplayer.Match.Playlist;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Participants;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.HUD;
+using typebeat.Game.Screens.Select;
 using osuTK.Input;
 using MatchType = typebeat.Game.Online.Rooms.MatchType;
 
@@ -105,6 +111,71 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("other player finishes", () => client.ChangeUserState(other_user_id, MultiplayerUserState.FinishedPlay));
 
             AddUntilStep("the team results are shown", () => components.CurrentScreen is MultiplayerTeamResultsScreen { IsLoaded: true });
+        }
+
+        /// <summary>
+        /// A player who quits and changes team for the next round takes nothing with them: what they scored stays with the team
+        /// they were on when the match began.
+        /// </summary>
+        [Test]
+        public void TestATeamChangeDuringTheMatchMovesNoScore()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("Team change room", type: MatchType.TeamVersus));
+            addReadyPlayer(other_user_id, team: 1);
+            addReadyPlayer(third_user_id, team: 1);
+
+            pressReadyButton();
+            pressReadyButton();
+            AddUntilStep("local user loaded", () => client.LocalUser?.State == MultiplayerUserState.Loaded);
+            AddStep("the others load and start playing", () =>
+            {
+                foreach (int id in new[] { other_user_id, third_user_id })
+                {
+                    components.SpectatorClient.SendStartPlay(id, importedBeatmap.OnlineID);
+                    client.ChangeUserState(id, MultiplayerUserState.Loaded);
+                }
+            });
+            AddUntilStep("in gameplay", () => components.CurrentScreen is MultiplayerPlayer && leaderboard()?.Scores.Count == 3);
+
+            AddStep("the others score", () =>
+            {
+                components.SpectatorClient.SendFramesFromUser(other_user_id, 10);
+                components.SpectatorClient.SendFramesFromUser(third_user_id, 10);
+            });
+            AddUntilStep("both scored", () => leaderboard()!.Scores.Count(s => s.TotalScore.Value > 0) == 2);
+
+            AddStep("one quits and changes team", () =>
+            {
+                client.ChangeUserState(third_user_id, MultiplayerUserState.Idle);
+                client.SendUserMatchRequest(third_user_id, new ChangeTeamRequest { TeamID = 0 }).WaitSafely();
+            });
+
+            long before = 0;
+            AddStep("the other player scores on", () =>
+            {
+                before = leaderboard()!.TeamScores[1].Value;
+                components.SpectatorClient.SendFramesFromUser(other_user_id, 10);
+            });
+            AddUntilStep("which counts for their team", () => leaderboard()!.TeamScores[1].Value > before);
+            AddAssert("the other team, without a point of its own, has none", () => leaderboard()!.TeamScores[0].Value, () => Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// With everybody on one team there is nothing to compare, so the play shows no team scores (nor do the results and the
+        /// spectator screen).
+        /// </summary>
+        [Test]
+        public void TestEverybodyOnOneTeamShowsNoTeamScores()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("One team room", type: MatchType.TeamVersus));
+            addReadyPlayer(other_user_id, team: 0);
+            startTheMatchWithTheOtherPlayer();
+
+            AddUntilStep("leaderboard tracks both players", () => leaderboard()?.Scores.Count == 2);
+            AddAssert("one team is in the match", () => leaderboard()!.TeamScores.Count == 1);
+            AddAssert("no team scores shown", () => ((Drawable)components.CurrentScreen).ChildrenOfType<GameplayMatchScoreDisplay>().Single().Alpha == 0);
         }
 
         [Test]
@@ -210,6 +281,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             MultiplayerMatchFreestyleSelect? styleSelect = null;
             AddUntilStep("style select current", () => (styleSelect = this.ChildrenOfType<MultiplayerMatchFreestyleSelect>().FirstOrDefault()) != null
                                                        && styleSelect.IsCurrentScreen() && !styleSelect.IsFiltering);
+            // The screen selects the item's own difficulty a moment after its list is there, which would replace one picked before that.
+            double lastBusy = 0;
+            AddStep("expect its first selection", () => lastBusy = Time.Current);
+            AddUntilStep("its first selection is over", () =>
+            {
+                if (styleSelect!.IsFiltering)
+                    lastBusy = Time.Current;
+
+                return Time.Current - lastBusy > SongSelect.SELECTION_DEBOUNCE * 2;
+            });
+
             AddStep("pick the other difficulty", () => styleSelect!.Beatmap.Value = beatmaps.GetWorkingBeatmap(difficulties[1]));
             AddUntilStep("difficulty selected", () => styleSelect!.Beatmap.Value.BeatmapInfo.OnlineID == difficulties[1].OnlineID);
             confirmSongSelectWithEnter();
@@ -219,6 +301,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the server has the player's style", () => client.LocalUser?.BeatmapId == difficulties[1].OnlineID);
             AddAssert("the item still names the host's difficulty", () => client.ServerRoom?.Playlist.Single().BeatmapID == difficulties[0].OnlineID);
             AddUntilStep("the player's game is on their difficulty", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().Beatmap.Value.BeatmapInfo.OnlineID == difficulties[1].OnlineID);
+        }
+
+        /// <summary>
+        /// On a phone, or with a large interface, the room's sections are taller than what is left of the screen for them.
+        /// </summary>
+        [Test]
+        public void TestTheOwnDifficultyCanBeReachedOnAShortScreen()
+        {
+            AddStep("interface scaled up", () => config.SetValue(OsuSetting.UIScale, 1.6f));
+            createRoom(() =>
+            {
+                var room = createRoomModel("Short freestyle room");
+                room.Playlist[0].Freestyle = true;
+                return room;
+            });
+            AddUntilStep("the player may pick a style", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().UserStyleEditingEnabled);
+
+            AddUntilStep("the queue has room for an item", () => this.ChildrenOfType<MultiplayerQueueList>().Single().DrawHeight, () => Is.GreaterThanOrEqualTo(DrawableRoomPlaylistItem.HEIGHT));
+            AddStep("turn the wheel over the column", () =>
+            {
+                InputManager.MoveMouseTo(this.ChildrenOfType<MultiplayerMatchSubScreen.AddItemButton>().Single());
+                InputManager.ScrollVerticalBy(-20);
+            });
+            // The list of participants reaches down to where the room ends.
+            AddUntilStep("the player's own difficulty is in view", () => ownDifficulty().ScreenSpaceDrawQuad.BottomLeft.Y,
+                () => Is.LessThan(this.ChildrenOfType<ParticipantsList>().Single().ScreenSpaceDrawQuad.BottomLeft.Y + 1));
+            AddStep("press its edit button", () =>
+            {
+                InputManager.MoveMouseTo(ownDifficulty().ChildrenOfType<DrawableRoomPlaylistItem.PlaylistEditButton>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("the style select opens", () => this.ChildrenOfType<MultiplayerMatchFreestyleSelect>().Any());
+
+            DrawableRoomPlaylistItem ownDifficulty() => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().ChildrenOfType<DrawableRoomPlaylistItem>()
+                                                            .Single(i => i.FindClosestParent<MultiplayerPlaylist>() == null);
         }
 
         [Test]
@@ -399,6 +516,173 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A room whose map could not be looked up is not stuck without it: the lookup is repeated until it is answered.
+        /// </summary>
+        [Test]
+        public void TestAFailedMapLookupIsRepeated()
+        {
+            bool answering = false;
+            int failed = 0;
+
+            AddStep("map lookups fail", () =>
+            {
+                var answer = ((DummyAPIAccess)API).HandleRequest!;
+
+                ((DummyAPIAccess)API).HandleRequest = request =>
+                {
+                    if (answering || request is not GetBeatmapsRequest)
+                        return answer(request);
+
+                    failed++;
+                    return false;
+                };
+            });
+
+            createRoomWithoutMap(() => createRoomModel("Lookup room"));
+            AddUntilStep("the map was looked up", () => failed > 0);
+            AddWaitStep("give the room time to react", 10);
+            AddAssert("the map is not available", () => client.LocalUser?.BeatmapAvailability.State, () => Is.Not.EqualTo(Online.DownloadState.LocallyAvailable));
+
+            AddStep("lookups are answered again", () => answering = true);
+            AddUntilStep("the map becomes available", () => client.LocalUser?.BeatmapAvailability.State == Online.DownloadState.LocallyAvailable);
+            AddUntilStep("the player can be ready", () => readyButton.Enabled.Value);
+        }
+
+        /// <summary>
+        /// A few failed requests leave the player in the room, whose own connection still stands. Losing that connection too
+        /// takes them out of multiplayer.
+        /// </summary>
+        [Test]
+        public void TestFailingRequestsLeaveThePlayerInTheRoom()
+        {
+            createRoom(() => createRoomModel("Failing room"));
+
+            AddStep("requests fail", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true && client.ClientRoom != null);
+
+            AddStep("leave", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().Single().Exit());
+            AddUntilStep("which has to be confirmed", () => DialogOverlay.CurrentDialog is ConfirmExitMultiplayerMatchDialog);
+            AddStep("stay", () => DialogOverlay.CurrentDialog!.PerformAction<PopupDialogCancelButton>());
+
+            AddStep("requests get through", () => ((DummyAPIAccess)API).SetState(APIState.Online));
+            AddStep("requests fail again", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still in the room", () => client.ClientRoom != null);
+
+            AddStep("the room's connection drops", () => client.Disconnect());
+            AddUntilStep("out of multiplayer", () => components.CurrentScreen == null);
+        }
+
+        /// <summary>
+        /// The same during a match, where the room is still there once the player is back from it.
+        /// </summary>
+        [Test]
+        public void TestFailingRequestsDuringTheMatchLeaveThePlayerInTheRoom()
+        {
+            AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+            createRoom(() => createRoomModel("Failing match room"));
+            addReadyPlayer(other_user_id);
+            startTheMatchWithTheOtherPlayer();
+
+            AddStep("requests fail", () => ((DummyAPIAccess)API).SetState(APIState.Failing));
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("still playing", () => components.CurrentScreen is MultiplayerPlayer && client.LocalUser?.State == MultiplayerUserState.Playing);
+
+            AddStep("requests get through", () => ((DummyAPIAccess)API).SetState(APIState.Online));
+            AddStep("quit the play", () => components.CurrentScreen.Exit());
+            AddUntilStep("out of the play", () => components.CurrentScreen is not MultiplayerPlayer);
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("back in the room", () => this.ChildrenOfType<MultiplayerMatchSubScreen>().SingleOrDefault()?.IsCurrentScreen() == true && client.ClientRoom != null);
+        }
+
+        /// <summary>
+        /// A player kicked during a match is taken out of it to the lounge, wherever in the match they are: still loading, waiting
+        /// for the others to load, playing, or waiting for the others to finish.
+        /// </summary>
+        [TestCase("loading")]
+        [TestCase("waiting for the others to load")]
+        [TestCase("playing")]
+        [TestCase("waiting for the results")]
+        public void TestAKickedPlayerIsTakenOutOfTheMatch(string during)
+        {
+            if (during != "waiting for the results")
+                AddStep("import a long map", () => importedBeatmap = importMap(Interlocked.Increment(ref nextOnlineId), long_timing_json));
+
+            createRoom(() => createRoomModel("Kick room"));
+            addReadyPlayer(other_user_id);
+
+            switch (during)
+            {
+                case "loading":
+                    pressReadyButton();
+                    pressReadyButton();
+                    AddUntilStep("player loader up", () => components.CurrentScreen is MultiplayerPlayerLoader);
+                    break;
+
+                case "waiting for the others to load":
+                    pressReadyButton();
+                    pressReadyButton();
+                    AddUntilStep("waiting in the player", () => components.CurrentScreen is MultiplayerPlayer && client.LocalUser?.State == MultiplayerUserState.ReadyForGameplay);
+                    break;
+
+                case "playing":
+                    startTheMatchWithTheOtherPlayer();
+                    break;
+
+                case "waiting for the results":
+                    startTheMatchWithTheOtherPlayer();
+                    AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
+                    break;
+            }
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("out of the match", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer);
+            AddUntilStep("in the lounge", () => this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+            AddAssert("and in no room", () => client.ClientRoom == null);
+        }
+
+        [Test]
+        public void TestAKickedSpectatorIsTakenOutOfTheMatch()
+        {
+            createRoom(() => createRoomModel("Kicked spectator room"));
+            addReadyPlayer(other_user_id);
+
+            ClickButtonWhenEnabled<MultiplayerSpectateButton>();
+            AddUntilStep("local user is spectating", () => client.LocalUser?.State == MultiplayerUserState.Spectating);
+            AddStep("the match starts", () => client.StartMatch().WaitSafely());
+            AddUntilStep("the spectator watches the match", () => components.CurrentScreen is MultiSpectatorScreen { IsLoaded: true });
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("in the lounge", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer
+                                                && this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+        }
+
+        /// <summary>
+        /// A kick after the round leaves the results up, and leaving them leads to the lounge.
+        /// </summary>
+        [Test]
+        public void TestAKickOnTheResultsScreenLeavesTheResultsUp()
+        {
+            createRoom(() => createRoomModel("Kicked after room"));
+            addReadyPlayer(other_user_id);
+            startTheMatchWithTheOtherPlayer();
+
+            AddUntilStep("local play finished", () => client.LocalUser?.State == MultiplayerUserState.FinishedPlay);
+            AddStep("other player finishes", () => client.ChangeUserState(other_user_id, MultiplayerUserState.FinishedPlay));
+            AddUntilStep("results shown", () => components.CurrentScreen is MultiplayerResultsScreen { IsLoaded: true });
+
+            AddStep("the host kicks the local user", () => client.KickUser(API.LocalUser.Value.OnlineID).WaitSafely());
+            AddUntilStep("the local user is in no room", () => client.ClientRoom == null);
+            AddWaitStep("give the screens time to react", 10);
+            AddAssert("the results stay up", () => components.CurrentScreen is MultiplayerResultsScreen);
+
+            AddStep("leave results", () => components.CurrentScreen.Exit());
+            AddUntilStep("in the lounge", () => components.CurrentScreen is Screens.OnlinePlay.Multiplayer.Multiplayer
+                                                && this.ChildrenOfType<MultiplayerLoungeSubScreen>().Single().IsCurrentScreen());
+        }
+
+        /// <summary>
         /// The local user and the other player (already ready) start the match; the local play loads and the other player loads
         /// and starts playing, so gameplay begins for both.
         /// </summary>
@@ -416,6 +700,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("in multiplayer gameplay", () => components.CurrentScreen is MultiplayerPlayer
                                                           && client.LocalUser?.State is MultiplayerUserState.Playing or MultiplayerUserState.FinishedPlay);
         }
+
+        private void addReadyPlayer(int userId, int? team = null) => AddStep($"player {userId} joins ready", () =>
+        {
+            client.AddUser(new APIUser { Id = userId, Username = $"Player {userId}" });
+            if (team != null)
+                client.SendUserMatchRequest(userId, new ChangeTeamRequest { TeamID = team.Value }).WaitSafely();
+            client.ChangeUserBeatmapAvailability(userId, BeatmapAvailability.LocallyAvailable());
+            client.ChangeUserState(userId, MultiplayerUserState.Ready);
+        });
 
         private void pressCountdownButton()
         {

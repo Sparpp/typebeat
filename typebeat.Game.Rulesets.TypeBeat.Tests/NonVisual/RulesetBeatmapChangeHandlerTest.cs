@@ -124,6 +124,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(editorBeatmap.ReviewEdits, Is.EqualTo(noted));
         }
 
+        [Test]
+        public void ABookmarkIsUndoneAndRedone()
+        {
+            var editorBeatmap = loadSaved();
+            var changeHandler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
+
+            editorBeatmap.SaveState();
+            editorBeatmap.Bookmarks.Add(1500);
+            editorBeatmap.Bookmarks.Add(2500);
+
+            changeHandler.RestoreState(-1);
+            Assert.That(editorBeatmap.Bookmarks, Is.EqualTo(new[] { 1500 }));
+
+            changeHandler.RestoreState(-1);
+            Assert.That(editorBeatmap.Bookmarks, Is.Empty);
+
+            changeHandler.RestoreState(1);
+            changeHandler.RestoreState(1);
+            Assert.That(editorBeatmap.Bookmarks, Is.EqualTo(new[] { 1500, 2500 }));
+        }
+
+        [Test]
+        public void TheChartOfAnotherVersionLeavesTheBookmarks()
+        {
+            string version = encode(loadSaved());
+
+            var editorBeatmap = loadSaved();
+            editorBeatmap.Bookmarks.Add(1500);
+
+            Assert.That(RulesetBeatmapChangeHandler.HasChart(new TypeBeatRuleset(), editorBeatmap, bytes(version)), Is.True, "a bookmark is no change of the chart");
+
+            RulesetBeatmapChangeHandler.ApplyState(editorBeatmap, bytes(version), chartOnly: true);
+            Assert.That(editorBeatmap.Bookmarks, Is.EqualTo(new[] { 1500 }));
+        }
+
         /// <summary>
         /// The test map as an editor opens it from its saved file.
         /// </summary>

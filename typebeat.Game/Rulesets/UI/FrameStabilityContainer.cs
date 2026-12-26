@@ -152,6 +152,13 @@ namespace typebeat.Game.Rulesets.UI
                 // frame interval in the current direction.
                 applyFrameStability(ref proposedTime);
 
+            // A play which is being typed never goes back, as what has been judged in it cannot be typed again. Lowering the
+            // audio offset during a pause moves the song's clock back: gameplay then waits until the song has caught up.
+            bool waitingForSong = parentGameplayClock != null && !hasReplayAttached && proposedTime < manualClock.CurrentTime;
+
+            if (waitingForSong)
+                proposedTime = manualClock.CurrentTime;
+
             if (hasReplayAttached)
             {
                 bool valid = updateReplay(ref proposedTime);
@@ -189,7 +196,7 @@ namespace typebeat.Game.Rulesets.UI
             if (state == PlaybackState.Valid && proposedTime != manualClock.CurrentTime)
                 direction = proposedTime >= manualClock.CurrentTime ? 1 : -1;
 
-            double timeBehind = Math.Abs(proposedTime - referenceClock.CurrentTime);
+            double timeBehind = waitingForSong ? 0 : Math.Abs(proposedTime - referenceClock.CurrentTime);
 
             isCatchingUp.Value = timeBehind > 200;
             waitingOnFrames.Value = hasReplayAttached && state == PlaybackState.NotValid;

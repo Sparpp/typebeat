@@ -47,6 +47,7 @@ namespace typebeat.Game.Screens.OnlinePlay
         private readonly Bindable<BeatmapAvailability> availability = new Bindable<BeatmapAvailability>(BeatmapAvailability.NotDownloaded());
 
         private ScheduledDelegate? progressUpdate;
+        private ScheduledDelegate? lookupRetry;
         private BeatmapDownloadTracker? downloadTracker;
         private IDisposable? realmSubscription;
 
@@ -72,18 +73,33 @@ namespace typebeat.Game.Screens.OnlinePlay
 
                 cancelTracking();
 
-                beatmapLookupCache.GetBeatmapAsync(item.NewValue.Beatmap.OnlineID).ContinueWith(task => Schedule(() =>
-                {
-                    var beatmap = task.GetResultSafely();
-
-                    if (beatmap != null && PlaylistItem.Value?.Beatmap.OnlineID == beatmap.OnlineID)
-                        startTracking(beatmap);
-                }), TaskContinuationOptions.OnlyOnRanToCompletion);
+                lookUpBeatmap(item.NewValue, 3000);
             }, true);
+        }
+
+        /// <summary>
+        /// Looks up the beatmap of <paramref name="item"/> and tracks it. A failed lookup is repeated for as long as the item
+        /// stays, as nothing else would ask again: without the lookup the item can be neither downloaded nor played.
+        /// </summary>
+        private void lookUpBeatmap(PlaylistItem item, double retryDelay)
+        {
+            beatmapLookupCache.GetBeatmapAsync(item.Beatmap.OnlineID).ContinueWith(task => Schedule(() =>
+            {
+                if (!ReferenceEquals(PlaylistItem.Value, item))
+                    return;
+
+                var beatmap = task.GetResultSafely();
+
+                if (beatmap != null)
+                    startTracking(beatmap);
+                else
+                    lookupRetry = Scheduler.AddDelayed(() => lookUpBeatmap(item, Math.Min(retryDelay * 2, 60000)), retryDelay);
+            }), TaskContinuationOptions.OnlyOnRanToCompletion);
         }
 
         private void cancelTracking()
         {
+            lookupRetry?.Cancel();
             downloadTracker?.RemoveAndDisposeImmediately();
             realmSubscription?.Dispose();
         }

@@ -8,6 +8,7 @@ using osuTK;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Users.Drawables;
 using typebeat.Game.Graphics.Containers;
+using System;
 using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.LocalisationExtensions;
@@ -36,6 +37,9 @@ namespace typebeat.Game.Overlays.Comments
 
         public readonly Comment Comment;
         public readonly IReadOnlyList<CommentableMeta> Meta;
+
+        /// <summary>Called once the comment has been deleted here.</summary>
+        public Action? Deleted;
 
         private LinkFlowContainer actionsContainer = null!;
         private LoadingSpinner actionsLoading = null!;
@@ -187,6 +191,8 @@ namespace typebeat.Game.Overlays.Comments
             {
                 actionsLoading.Hide();
                 Hide();
+                Expire();
+                Deleted?.Invoke();
             });
             request.Failure += e => Schedule(() =>
             {

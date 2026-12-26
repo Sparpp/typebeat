@@ -38,6 +38,13 @@ namespace typebeat.Game.Overlays
         private readonly Box background;
         private readonly Container content;
 
+        private const float width = 0.85f;
+
+        /// <summary>
+        /// On a narrower screen the pages need all the width there is. A phone held upright is laid out 640 wide.
+        /// </summary>
+        private const float narrow_screen = 700;
+
         protected FullscreenOverlay(OverlayColourScheme colourScheme)
         {
             RecreateHeader();
@@ -46,7 +53,7 @@ namespace typebeat.Game.Overlays
 
             RelativeSizeAxes = Axes.Both;
             RelativePositionAxes = Axes.Both;
-            Width = 0.85f;
+            Width = width;
             Anchor = Anchor.TopCentre;
             Origin = Anchor.TopCentre;
 
@@ -71,6 +78,15 @@ namespace typebeat.Game.Overlays
                     RelativeSizeAxes = Axes.Both
                 }
             });
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // A phone held upright has no room to spare at the sides.
+            if (Parent != null)
+                Width = Parent.ChildSize.X < narrow_screen ? 1 : width;
         }
 
         [BackgroundDependencyLoader]

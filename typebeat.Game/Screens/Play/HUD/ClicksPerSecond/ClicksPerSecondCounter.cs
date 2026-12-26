@@ -23,6 +23,9 @@ namespace typebeat.Game.Screens.Play.HUD.ClicksPerSecond
 
         public bool UsesFixedAnchor { get; set; }
 
+        /// <summary>Not offered: typed letters are no clicks, so it stays at 0.</summary>
+        public bool IsOfferedInEditor => false;
+
         public ClicksPerSecondCounter()
         {
             Current.Value = 0;

@@ -213,6 +213,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and leaves the speed alone", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0));
         }
 
+        /// <summary>The framework gives a dragged slider the keys, and one under the pointer takes Left and Right as well.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestArrowKeysSeekAfterTheSpeedWasSet(bool byDragging)
+        {
+            double tempo = 0;
+
+            AddUntilStep("playback section present", () => playback().IsLoaded);
+            AddStep("seek to 2 s", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(2000);
+            });
+            AddUntilStep("seeked", () => EditorClock.CurrentTime == 2000);
+            AddStep("point at the slider", () => InputManager.MoveMouseTo(slider().DragNub));
+
+            if (byDragging)
+            {
+                AddStep("press", () => InputManager.PressButton(MouseButton.Left));
+                AddStep("drag it to a slower speed", () => InputManager.MoveMouseTo(slider().ScreenSpaceDrawQuad.TopLeft + new Vector2(20, slider().ScreenSpaceDrawQuad.Height / 2)));
+                AddStep("release", () => InputManager.ReleaseButton(MouseButton.Left));
+                AddAssert("slower", () => playback().Tempo.Value < 0.9);
+                AddStep("point elsewhere", () => InputManager.MoveMouseTo(Editor.ScreenSpaceDrawQuad.Centre));
+            }
+
+            AddStep("press Left", () =>
+            {
+                tempo = playback().Tempo.Value;
+                InputManager.Key(Key.Left);
+            });
+            AddUntilStep("the song went back", () => EditorClock.CurrentTime < 2000);
+            AddAssert("at the same speed", () => playback().Tempo.Value == tempo);
+        }
+
         private PlaybackControl playback() => Editor.ChildrenOfType<PlaybackControl>().Single();
 
         private PlaybackControl.SpeedSlider slider() => playback().Slider;

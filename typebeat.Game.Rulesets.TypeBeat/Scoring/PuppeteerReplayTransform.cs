@@ -199,6 +199,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             /// replay input handler replaces it with a sorted copy when it is created.</summary>
             public Replay Replay { get; }
 
+            /// <summary>The tape the frames were derived on, as far as they are.</summary>
+            public RecordedTape Tape { get; } = new RecordedTape();
+
             private readonly Replay source;
             private readonly Derivation derivation;
             private int taken;
@@ -210,7 +213,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
                 this.source = source;
                 Replay = new Replay { HasReceivedAllFrames = false };
-                derivation = new Derivation(playable, mods ?? Array.Empty<Mod>(), f => Replay.Frames.Add(f));
+                derivation = new Derivation(playable, mods ?? Array.Empty<Mod>(), f => Replay.Frames.Add(f), recorded: Tape);
 
                 Pump();
             }
@@ -231,6 +234,73 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         }
 
         /// <summary>
+        /// Where the tape of a derivation stood at every moment of the run, for whoever plays the run back
+        /// (<see cref="WatchedTape"/>). It only ever moves forwards, so a position names a moment as well.
+        /// </summary>
+        public sealed class RecordedTape
+        {
+            /// <summary>One position is kept for this many ticks, and those between lie on the line from one to the next: 2 MB for an hour.</summary>
+            private const int ticks_per_sample = 16;
+
+            private readonly List<double> samples = new List<double>();
+            private int ticks;
+
+            /// <summary>The tape after the last tick derived.</summary>
+            public PuppeteerState End { get; private set; }
+
+            /// <summary>How much wall time the tape covers, from the anchor on.</summary>
+            public double LengthMs => ticks * PuppeteerClock.TICK_MS;
+
+            internal void Start(PuppeteerState state)
+            {
+                samples.Add(state.PositionMs);
+                End = state;
+            }
+
+            internal void Tick(PuppeteerState state)
+            {
+                if (++ticks % ticks_per_sample == 0)
+                    samples.Add(state.PositionMs);
+
+                End = state;
+            }
+
+            /// <summary>The tape <paramref name="wallMs"/> into the run. Ahead of the run the song plays at its own speed.</summary>
+            public PuppeteerState At(double wallMs)
+            {
+                if (wallMs >= LengthMs)
+                    return End;
+
+                if (wallMs < 0)
+                    return PuppeteerState.AnchoredAt(samples[0] + wallMs);
+
+                int sample = (int)(wallMs / ticks_per_sample);
+                double velocity = velocityAfter(sample);
+
+                return PuppeteerState.AnchoredAt(samples[sample] + velocity * (wallMs - sample * ticks_per_sample)) with { Velocity = velocity };
+            }
+
+            /// <summary>The moment the tape stood at <paramref name="positionMs"/>, or its end when it never came that far.</summary>
+            public double WallAt(double positionMs)
+            {
+                if (ticks == 0 || positionMs >= End.PositionMs)
+                    return LengthMs;
+
+                if (positionMs <= samples[0])
+                    return positionMs - samples[0];
+
+                int found = samples.BinarySearch(positionMs);
+                int sample = found >= 0 ? found : ~found - 1;
+
+                return sample * ticks_per_sample + (positionMs - samples[sample]) / velocityAfter(sample);
+            }
+
+            private double velocityAfter(int sample) => sample + 1 < samples.Count
+                ? (samples[sample + 1] - samples[sample]) / ticks_per_sample
+                : (End.PositionMs - samples[sample]) / (ticks - sample * ticks_per_sample);
+        }
+
+        /// <summary>
         /// The co-simulation as a state machine that can stop at the end of the frames it has and
         /// carry on when more are added. Every derivation, whole or live, is one of these, so the two
         /// cannot differ.
@@ -243,6 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             private readonly List<TypeBeatReplayFrame> frames = new List<TypeBeatReplayFrame>();
 
             private readonly int maxWallTicks;
+            private readonly RecordedTape? recorded;
 
             private PuppeteerState tape;
             private double wall;
@@ -254,10 +325,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             /// <summary>Whether every frame it was given is emitted (or none can be, with no CONFIG frame).</summary>
             public bool CaughtUp => next < 0 || next == frames.Count;
 
-            public Derivation(IBeatmap playable, IReadOnlyList<Mod> mods, Action<TypeBeatReplayFrame> sink, int maxWallTicks = MAX_WALL_TICKS)
+            public Derivation(IBeatmap playable, IReadOnlyList<Mod> mods, Action<TypeBeatReplayFrame> sink, int maxWallTicks = MAX_WALL_TICKS, RecordedTape? recorded = null)
             {
                 this.sink = sink;
                 this.maxWallTicks = maxWallTicks;
+                this.recorded = recorded;
 
                 var lineObjects = playable.HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ToList();
 
@@ -296,6 +368,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                     // A recorder's anchor is a track time. One that is not a number would make every derived time one.
                     double anchor = double.IsFinite(config.AnchorMs) ? config.AnchorMs : 0;
                     tape = PuppeteerState.AnchoredAt(anchor);
+                    recorded?.Start(tape);
 
                     int configIndex = frames.IndexOf(config);
 
@@ -326,6 +399,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 {
                     engine.Update(tape.PositionMs);
                     tape = PuppeteerClock.Step(tape, TypeBeatModPuppeteer.ArmFor(engine, tape.PositionMs), tuning);
+
+                    recorded?.Tick(tape);
 
                     wall += PuppeteerClock.TICK_MS;
                     ticks++;
@@ -367,10 +442,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             }
         }
 
-        /// <summary>The stored frame at a new time, every era field of both words and a key frame's key number carried across.</summary>
+        /// <summary>The stored frame at a new time, every era field, header value and key number carried across.</summary>
         internal static TypeBeatReplayFrame Clone(TypeBeatReplayFrame source, double time)
         {
-            var frame = new TypeBeatReplayFrame(time, source.Character) { KeyNumber = source.KeyNumber };
+            var frame = new TypeBeatReplayFrame(time, source.Character) { KeyNumber = source.KeyNumber, JapaneseAlignmentEra = source.JapaneseAlignmentEra };
             ReplayEraBits.Copy(source, frame);
             return frame;
         }

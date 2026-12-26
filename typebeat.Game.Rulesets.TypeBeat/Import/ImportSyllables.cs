@@ -94,7 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         public static TimedUnit Apply(TimedUnit unit, string? language = null)
         {
             if (unit.SyllableBoundaries.Count > 0 || unit.Pauses.Count > 0)
-                return unit;
+                return JapaneseImport.WithOriginalCuts(unit);
 
             var subdivision = NaturalSubdivision(unit.Text, unit.StartTime, unit.EndTime);
 
@@ -116,7 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 Pauses = unit.Pauses,
                 Original = unit.Original,
             };
-            return OriginalLyricSubdivisions.AlignAutomaticCuts(generated, language ?? LyricOriginals.DetectLanguage(new[] { unit.Original }));
+            return OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(generated), language ?? LyricOriginals.DetectLanguage(new[] { unit.Original }));
         }
 
         /// <summary>
@@ -228,15 +228,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         string? original = word["original"] is JsonValue originalValue && originalValue.TryGetValue(out string? value) ? value : lineOriginals[wordIndex];
                         if (!string.IsNullOrWhiteSpace(original))
                         {
-                            var aligned = OriginalLyricSubdivisions.AlignAutomaticCuts(new TimedUnit
+                            var aligned = OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(new TimedUnit
                             {
                                 Text = token, Original = original, StartTime = start, EndTime = end,
                                 SyllableBoundaries = boundaries, SyllableSplits = splits,
-                            }, language ?? LyricOriginals.DetectLanguage(new[] { original }));
+                            }), language ?? LyricOriginals.DetectLanguage(new[] { original }));
                             boundaries = aligned.SyllableBoundaries.ToArray();
                             splits = aligned.SyllableSplits.ToArray();
                             if (boundaries.Length == 0)
                                 continue;
+
+                            if (aligned.OriginalSplits.Count > 0)
+                                word["original_splits"] = SynthesizedTimingJson.OriginalSplits(aligned.OriginalSplits);
                         }
 
                         var segmentTexts = SyllableSegments.SegmentTexts(token, splits);

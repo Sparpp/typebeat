@@ -16,49 +16,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// website's <c>docs/pp.md</c>; every constant below is pinned there and must not drift.
     ///
     /// <code>
-    /// pp = 11.75 · SR_eff^2.20
-    ///      · max(0, 1 − (miss/difficult)^1.2)^15.5           cleanliness, over DIFFICULT characters
-    ///      · accuracyShare(acc) · knee(acc)                  timing quality, DEPARTURE 5
-    ///      · modMult
-    ///      · (1 + comboBonus)                              combo bonus, a FRACTION of the price
-    ///      · shortMapMultiplier(playedDurationSeconds)      0.40 to 1 below one minute
+    /// pp = 12.15 * SR_eff^2.20
+    ///      * missMultiplier(misses, difficult)             misses, length-neutral (1.0 at 0 misses)
+    ///      * (1 + 0.05 * maxCombo/comboNotes)              up to 5% for the share of the map held in one combo
+    ///      * accuracyShare(acc) * knee(acc)                timing quality, DEPARTURE 5
+    ///      * modMult
+    ///      * shortMapMultiplier(playedDurationSeconds)     0.40 to 1 below one minute
     ///
+    /// missMultiplier     = (8 / (misses + 8))^0.15 * (1 - misses/difficult)^4.0
     /// accuracyShare(acc) = expCurve((acc − acc_floor) / (1 − acc_floor))
     /// expCurve(t)        = (e^(k·t) − 1) / (e^k − 1), or t itself when k is 0
-    ///
-    /// comboBonus = min(6, cells/200 · 0.6) / 100 · maxCombo/cells · (1.5 on a spotless full combo)
     /// </code>
     ///
     /// <para>VERSION 22 IS A FORK OF THE PRICING SHAPE, tuned in the PP Sandbox
     /// (<c>tools/pp-sandbox/</c>), whose module is the same arithmetic with every constant lifted
-    /// into a dial. Four departures from v21, each marked where it acts:</para>
+    /// into a dial. The departures from v21 still in force, each marked where it acts:</para>
     ///
     /// <list type="number">
     /// <item><description>THE TYPO TERM IS GONE. A wrong keypress the player recovered from costs
-    /// nothing: the price is the rating, cleanliness, timing, mods and the combo bonus alone. The
+    /// nothing: the price is the rating, misses, combo, timing and mods alone. The
     /// typo COUNT is still derived by <see cref="CountNotes"/> for the surfaces that display it,
     /// but nothing here reads it.</description></item>
-    /// <item><description>THE MISS PENALTY IS JUDGED AGAINST THE MAP'S DIFFICULT CHARACTERS, NOT ITS
-    /// CELL COUNT. <paramref name="difficultCharacters"/> is
+    /// <item><description>MISSES ARE JUDGED AGAINST THE MAP'S HARD PARTS (v29).
+    /// <paramref name="difficultCharacters"/> is
     /// <see cref="LyricDifficulty.ModelResult.DifficultCharacters"/> at the played rate on the played
-    /// stream, which on the shipped axis (<see cref="LyricDifficulty.Live"/>) is the chunked axis's
-    /// LengthCharacters: every chunk's weighted characters, counted in full where the chunk's strain
-    /// is at or above the map's own score and with falling credit below it. Dropping a cell therefore
-    /// costs more on a map whose difficulty is concentrated in a few passages, and the count is a
-    /// property of the map rather than of the play.</description></item>
-    /// <item><description>THE LOSS CURVE IS CALIBRATED IN FRACTIONS. The power sits on the missed
-    /// FRACTION of those difficult characters, so the same miss RATE costs the same share of the
-    /// core price on every map. <c>miss_exponent</c> is 15.5 with a <c>count_power</c> of 1.2:
-    /// missing 5% of the difficult characters keeps 65% of the core, missing 10% keeps 36%. The
-    /// base reaches zero only when every difficult character was missed, and the clamp turns anything
-    /// past that into a well-defined zero. A map with no difficult characters cannot absorb a miss at
-    /// all: any dropped cell zeroes the term rather than producing 0/0.</description></item>
-    /// <item><description>THE COMBO BONUS MULTIPLIES THE PRICE INSTEAD OF ADDING TO IT, at a ceiling
-    /// that scales with the map: +0.6% at 200 cells on a straight line through the origin, 6% from 2000
-    /// cells up, times the share of the map the longest run held, and times a 1.5 kicker on a
-    /// spotless full combo (so a 2000-cell map pays just under +6% for 1999/2000 and +9% for
-    /// 2000/2000). Because it is a percentage rather than an amount, a price zeroed by misses stays
-    /// zero.</description></item>
+    /// stream: every character weighted by how hard its section is for the map, so an easy opening
+    /// buys almost no extra room for misses. It is a property of the map, not of the play.</description></item>
+    /// <item><description>THE MISS MULTIPLIER IS LENGTH-NEUTRAL AT ZERO MISSES (v29).
+    /// <see cref="miss_forgiveness"/> keeps the first few misses from costing too much while returning
+    /// exactly 1.0 at zero misses on every map (length stays in the star rating alone). The second
+    /// factor falls steeply once a large share of the difficult characters was missed, pricing
+    /// high-miss passes down.</description></item>
+    /// <item><description>THE COMBO BONUS IS SMALL AND DOES NOT READ LENGTH (v29). It pays
+    /// <see cref="combo_bonus"/> times the share of the map held in the longest combo, whatever the map's
+    /// length, avoiding double-counting map length.</description></item>
     /// </list>
     ///
     /// <para>
@@ -83,78 +74,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// </para>
     ///
     /// <para>
-    /// MISSES and TYPOS are priced by SEPARATE terms (backlog 89), and neither appears in the
-    /// other's. CLEANLINESS is dropped cells alone, over the plain note count, at the steeper
-    /// exponent 10. The TYPO term (wrong keypresses,
-    /// <see cref="TypeBeatScoreProcessor.MISTYPE_RESULT"/>, i.e. the <c>combo_break</c> statistics
-    /// key) is its own factor at 4. Between backlog 72 and 89 the two rode inside one fraction,
-    /// which quietly made each penalty depend on the other: a typo pulled the miss ratio towards
-    /// its own value, so a player with a heavy typo count was charged LESS per dropped cell than
-    /// a clean one. Split, a play's misses cost the same whatever its keypresses did, and vice
-    /// versa.
-    /// </para>
-    ///
-    /// <para>
-    /// A typo is still the cheaper of the two failures (4 against 10): a stumble you recover from
-    /// is not the same thing as never typing the cell at all. Backlog 95 raised both exponents
-    /// (8.5 to 10, 3.5 to 6); the typo one has moved twice since, to 8 in v8 and back to 4 in v9.
-    /// </para>
-    ///
-    /// <para>
-    /// BOTH PENALTIES RAISE THE RAW COUNT TO A POWER, NOT THE RATIO (backlog 97), and that power is
-    /// <see cref="count_power"/>, a tunable rather than part of the shape (backlog 101). Cleanliness
-    /// is <c>max(0, 1 − miss^1.6/notes)</c> and the typo term
-    /// <c>max(0, 1 − typos^1.6/(notes + typos))</c>. Backlog 96 squared the RATIO, which runs
-    /// the opposite way (a value already in [0, 1] gets SMALLER when squared, so <c>1 − r²</c> is
-    /// LARGER than <c>1 − r</c>) and was a misreading of the intent; backlog 97 corrected it at a
-    /// power of 2, which was far too extreme, and 101 settled the power at 1.2. v8 then retuned it
-    /// to the 1.6 in force.
-    /// </para>
-    ///
-    /// <para>
-    /// THE <c>Math.Max</c> CLAMP IS LOAD-BEARING, NOT DEFENSIVE. A powered COUNT over an unpowered
-    /// denominator is not bounded by [0, 1] at all: the base crosses zero at
-    /// <c>miss = notes^(1/1.6)</c> (49 misses on a 500-note map) and runs NEGATIVE past it, and a
-    /// fractional exponent on a negative base is not merely wrong but non-real. Misses really can
-    /// equal <c>notes</c> and typos have no bound whatever, so this is the ordinary case and not a
-    /// hostile-input guard. Clamped, the term is a well-defined 0 beyond that point: a CLIFF, chosen
-    /// knowingly. WHERE it falls is exactly what <see cref="count_power"/> sets, which is why backlog
-    /// 101 pulled that lever rather than the exponents; see the backlog-101 amendment in
-    /// <c>docs/pp.md</c>, which states the figures.
-    /// </para>
-    ///
-    /// <para>
-    /// BOTH NUMERATORS GO THROUGH <c>Math.Pow</c>, WHICH CONVERTS TO DOUBLE FIRST (never
-    /// <c>x * x</c> in <c>int</c>). Typos are unbounded, so an <c>int</c> square overflows
-    /// catastrophically (at <c>int.MaxValue</c> the true square is about 4.6e18), and a tamper-shaped
-    /// note count could do the same to the misses. In double, <c>Math.Pow(int.MaxValue, 1.6)</c> is
-    /// about 8.5e14 and the ratio about 4.0e5, so the base clamps to a well-defined zero rather than
-    /// wrapping to a NaN or, worse, a bonus. THE COUNTS ARE CLAMPED NON-NEGATIVE BEFORE THEY REACH
-    /// THE POWER, and that ordering is load-bearing now the power is FRACTIONAL:
-    /// <c>Math.Pow(-1, 1.6)</c> is NaN, not merely a wrong sign. <c>Math.Pow(0, 1.6)</c> is exactly
-    /// 0, so both bases are still exactly 1.0 at a count of zero and a spotless play is priced
-    /// bit-identically across any retune of the power.
-    /// </para>
-    ///
-    /// <para>
-    /// Why the typo term keeps typos on BOTH sides of its fraction while the miss term does
-    /// not: misses are bounded by <c>notes</c> (a play cannot drop more cells than the map has), but
-    /// keypresses are UNBOUNDED, so a plain <c>typos^1.6/notes</c> would grow without limit and
-    /// make the clamp the only thing standing between a masher and a non-real result at any count at
-    /// all. Keeping the count in the denominator too moves the zero out to the positive root of
-    /// <c>m^1.6 − m − notes = 0</c> (about 51.71, i.e. 52 typos, on a 500-note map) and keeps the
-    /// sum itself in <c>double</c>, since <c>notes + typos</c> as <c>int</c> overflows as readily
-    /// as the power does. Do not "simplify" that denominator away.
-    /// </para>
-    ///
-    /// <para>
     /// Typos deliberately do NOT enter <c>notes</c>, which stays the map's CELL count
     /// (<c>great + ok + meh + good + miss</c>, one entry per cell, where <c>good</c> is an
-    /// uncorrected typo and, since backlog 213, one of the cells the miss term prices). Letting
-    /// keypresses inflate it would hand a masher a smaller COMBO
-    /// denominator and a bigger Flashlight bonus, paying for the mashing twice over. At zero typos
-    /// the typo term is exactly 1.0, so such a play is priced by
-    /// <c>max(0, 1 − miss^1.6/notes)^10</c> alone.
+    /// uncorrected typo and, since backlog 213, one of the cells the miss multiplier prices). Letting
+    /// keypresses inflate it would hand a masher a bigger Flashlight bonus.
     /// </para>
     ///
     /// <para>
@@ -165,18 +88,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
     /// of its own: length counts only through the characters it adds to the envelope's difficulty
     /// sum, so pp still sees a long map, but only a few percent through SR_eff rather than up to
     /// 70. That is the intended reordering: length stops buying pp it no longer earns.
-    /// <c>notes</c> itself stays, and is still load-bearing for both penalty
-    /// terms, the combo ratio and <see cref="FlashlightMultiplier"/>.
-    /// </para>
-    ///
-    /// <para>
-    /// COMBO IS A PERCENTAGE BONUS ON THE PRICE (v22), the <c>(1 + comboBonus)</c> factor above (see
-    /// <see cref="combo_bonus_at_200_cells"/>). Every generation from v1 to v20 multiplied the whole
-    /// play by a combo term, so a broken run scaled the core pp DOWN; from v12 that term was a
-    /// log-bent ratio raised to 2.50. v21 (backlog 270) made it an amount ADDED to the finished
-    /// product, <c>maxcombo/notes · max(0, combo_bonus_slope · (SR_eff − combo_bonus_zero))</c>, and
-    /// v22 replaced that. <see cref="combo_bonus_slope"/> and <see cref="combo_bonus_zero"/> are
-    /// retained but unused by the shipped formula.
+    /// <c>notes</c> itself stays, and is still load-bearing for the miss clamp and
+    /// <see cref="FlashlightMultiplier"/>.
     /// </para>
     ///
     /// <para>
@@ -445,28 +358,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// characters (25% total notes + 75% unique characters from 8-char shingles) with a 1.015
         /// Flashlight floor (1.030 Recite floor), trims combo bonus ceiling (6% cap / 0.6% per 200
         /// cells) to stop double-counting map length, tightens miss_exponent (15.5) and acc_steepness
-        /// (2.10), adjusts sr_exponent to 2.20 (scale 11.75), restores Hard Rock parity (1.08), and
-        /// reprices all stored rows against the reworked SR.
+        /// (2.10), adjusts sr_exponent to 2.20 (scale 11.75), and reprices all stored rows against
+        /// the reworked SR.
         /// </summary>
-        public const int VERSION = 28;
+        /// <summary>
+        /// v29 pairs with difficulty v21. Misses use a length-neutral forgiveness and difficult-character
+        /// guard curve (1.0 at 0 misses on every map), replacing the v28 miss_exponent (15.5) and
+        /// count_power (1.2) curve. The combo bonus becomes 5% times the share of the map held in one
+        /// combo, independent of length. Hard Rock moves from a flat 1.08x multiplier into the star
+        /// rating in proportion to added timing windows. scale is re-anchored 11.75 to 12.15, keeping
+        /// the top-100 mean pp within 0.5% of v28. Every stored row is repriced.
+        /// </summary>
+        public const int VERSION = 29;
 
-        // ---- formula constants (v28 calibrated dials) ----
+        // ---- formula constants (v29 calibrated dials) ----
 
-        private const double scale = 11.75;             // C: global scale, re-anchored for sr_exponent = 2.20
+        private const double scale = 12.15;             // C: global scale, re-anchored for length-neutral v29 miss curve and 5% combo bonus
         private const double sr_exponent = 2.20;
 
-        /// <summary>
-        /// Miss cleanliness exponent (15.5 in v28): stops 6-15 miss passes from out-pricing clean FCs.
-        /// </summary>
-        private const double miss_exponent = 15.5;
+        /// <summary>Smoothing offset on raw miss count so the step from 0 to 1 miss stays gentle.</summary>
+        private const double miss_forgiveness = 8;
+
+        /// <summary>Gentle power on the raw-miss forgiveness ratio (1.0 at 0 misses on every map).</summary>
+        private const double miss_power = 0.15;
+
+        /// <summary>Power on the share of difficult characters that was not missed.</summary>
+        private const double miss_guard = 4.0;
 
         /// <summary>
-        /// The power the MISSED FRACTION carries. 1 is linear in the fraction, which is what makes the
-        /// calibrated half-point a miss RATE; higher gives a grace region at low miss rates and a
-        /// steeper fall near 100%. The base reaches zero only when every difficult character was
-        /// missed, whatever this is set to.
+        /// What a full combo adds to the price, as a fraction of it. A shorter combo earns the same share of this as
+        /// it covers of the map, so breaking it anywhere costs at most 5% and the length of the map does not matter.
         /// </summary>
-        private const double count_power = 1.2;
+        private const double combo_bonus = 0.05;
 
         // DEPARTURE 5 (v23). The accuracy SHAPE, replacing the shipped acc^accuracy_exponent.
         // Accuracy is rescaled onto [acc_floor, 1] and run through a normalised exponential,
@@ -534,7 +457,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// RETAINED, UNUSED BY THE SHIPPED FORMULA. The v21 combo bonus (backlog 270) was
         /// <c>maxcombo/notes · max(0, combo_bonus_slope · (SR_eff − combo_bonus_zero))</c>, a
         /// number of pp ADDED to the finished product: 25 pp for a full combo at 3 stars, 50 at 5
-        /// and 75 at 7. v22 replaced it with the percentage bonus below, and nothing in this file
+        /// and 75 at 7. v22 replaced it with a percentage bonus (now <see cref="combo_bonus"/>), and nothing in this file
         /// reads this constant or <see cref="combo_bonus_zero"/> any more.
         ///
         /// <para>Both stay declared because <c>docs/pp.md</c> pins every constant here and
@@ -550,33 +473,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <see cref="combo_bonus_slope"/>.
         /// </summary>
         private const double combo_bonus_zero = 1.0;
-
-        // ---- v22 combo bonus, which REPLACED the two constants above ----
-        //
-        // They are kept (and referenced by nothing) because they are the record of what v21 priced:
-        // the fork's bonus is a PERCENTAGE of the price rather than a number of pp added beside it,
-        // and its ceiling grows with the map instead of being a flat pp amount a short map and a long
-        // one collect alike.
-
-        /// <summary>
-        /// The percentage a FULL COMBO is worth on a 200-cell map. The ceiling is a straight line
-        /// through the origin, so this one number also sets the slope: 0.6% here is 1.2% at 400 cells, 3%
-        /// at 1000 and 6% at 2000, where <see cref="combo_bonus_cap"/> takes over. 0 removes the
-        /// bonus exactly.
-        /// </summary>
-        private const double combo_bonus_at_200_cells = 0.6;
-
-        /// <summary>
-        /// The most the combo bonus can ever be worth, as a percentage of the price, on any map.
-        /// </summary>
-        private const double combo_bonus_cap = 6.0;
-
-        /// <summary>
-        /// What a SPOTLESS full combo (every cell typed, none dropped) multiplies its own ceiling by:
-        /// a 2000-cell map pays +9% for 2000/2000 and just under +6% for 1999/2000. 1 removes the
-        /// kicker and leaves the line unbroken.
-        /// </summary>
-        private const double combo_bonus_perfect = 1.5;
 
         /// <summary>
         /// The pivot of <see cref="FlashlightMultiplier"/>'s log bonus: 100 notes is where it is
@@ -648,9 +544,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// left after that. Separate from the mod's 1.10x SCORE multiplier, exactly as Easy's flat
         /// term is separate from its 0.5x.
         /// </summary>
-        // Empirical same-map parity (v28): Hard Rock's point-target rule costs ~7% accuracy beyond
-        // what the rhythm arm prices in SR, so 1.08 restores HR to parity with NM plays.
-        private const double hard_rock_multiplier = 1.08;
+        // Hard Rock is priced purely through its judgement-arm star rating (SR_HR), proportional
+        // to the share of timing windows HR adds beyond nomod, so the flat PP multiplier stays 1.0.
+        private const double hard_rock_multiplier = 1.0;
 
         private const double fletcher_multiplier = 0.90;
         private const double no_fail_multiplier = 0.90;
@@ -681,19 +577,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <c>["perfect", "great", "ok", "meh", "good", "miss"]</c> statistics keys.
         /// <see cref="HitResult.IgnoreHit"/> is deliberately absent: the line containers are
         /// ignore_hit judgements and counting them would inflate <c>notes</c> and dilute every
-        /// factor it appears in (cleanliness, typos, combo, Flashlight).
+        /// factor that reads it (the clamp on misses, and Flashlight and Recite).
         ///
         /// <para><see cref="HitResult.Perfect"/> is kept AFTER backlog 147 took the fourth quality
         /// tier back out, and it is not dead weight: the four-tier judgement shipped, so rows
         /// submitted in that window carry a <c>perfect</c> key, and dropping it here would read
-        /// those rows as maps with almost no notes, hardening both penalty terms and inflating the
-        /// combo ratio.
+        /// those rows as maps with almost no notes.
         /// No client can produce one any more, so for every play made under the current rules the
         /// entry contributes exactly nothing.</para>
         ///
         /// <para><see cref="UNFIXED_TYPO_RESULT"/> IS a note, and that is the pp half of backlog 124
         /// and 126. It is one cell of the map, so leaving it out would shorten the map pp thinks the
-        /// player played, hardening both penalty terms and inflating the combo ratio. Backlog 213
+        /// player played. Backlog 213
         /// does NOT change that: the key stays on this list, and what changed is only which of the
         /// two penalty terms it feeds. Through v17 it was deliberately not a
         /// <see cref="MISS_RESULT"/>, on the reading that a cell finished wrongly is not a cell
@@ -752,7 +647,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             /// the played stream: what the miss penalty is judged against (see the class docs). It is
             /// a property of the MAP rather than of the play, so a caller that cannot see the map's
             /// lyric lines (a stored score with no local beatmap) leaves it at 0, which prices any
-            /// miss as a zeroed cleanliness term rather than silently falling back to cells.
+            /// miss at zero rather than silently falling back to cells.
             /// </summary>
             public double DifficultCharacters { get; init; }
 
@@ -813,8 +708,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // The clamp is load-bearing rather than defensive: the two counts arrive off the wire
             // independently, so good can exceed combo_break on a row stored before the mistype stat
             // existed at all (no combo_break key, backlog 72) and on any tamper-shaped dictionary. A
-            // negative typo count would raise Math.Pow(typos, count_power) to a NaN under the
-            // fractional power, or price the play ABOVE a clean one.
+            // negative typo count would be shown to the player.
             return new NoteCounts(notes, misses, Math.Max(0, typos - unfixedTypos));
         }
 
@@ -959,9 +853,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// </summary>
         /// <summary>
         /// THE DIFFICULT CHARACTERS of the map those lines describe, at the played rate and on the
-        /// played stream: on the shipped axis, the chunked axis's LengthCharacters, which is what the
-        /// miss penalty is judged against. 0 for a rate the formula cannot price, which prices any miss on such a play as a
-        /// zeroed cleanliness term rather than falling back to the map's cell count.
+        /// played stream (<see cref="LyricDifficulty.ModelResult.DifficultCharacters"/>), which is what misses are
+        /// judged against. 0 for a rate the formula cannot price, which prices any miss on such a play at zero rather
+        /// than falling back to the map's cell count.
         /// </summary>
         public static double DifficultCharactersFor(IEnumerable<LyricLine> lines, IReadOnlyList<Mod>? mods, string? language = null, Func<double, double>? beatLengthAt = null)
             => PolyglotRatingSupport.Supports(lines, mods, language) && PerformancePointsDisplay.RateFor(mods) is double rate
@@ -1197,14 +1091,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         }
 
         /// <summary>
+        /// What a play's misses leave of the price: a length-neutral curve equal to 1.0 at 0 misses on
+        /// every map, combining gentle early-miss forgiveness with a steep guard on the missed share of
+        /// difficult characters. A map with no difficult characters cannot absorb a miss at all, so any
+        /// miss there prices to nothing.
+        /// </summary>
+        public static double MissMultiplier(double difficultCharacters, int misses)
+        {
+            misses = Math.Max(0, misses);
+            double difficult = double.IsFinite(difficultCharacters) ? Math.Max(0, difficultCharacters) : 0;
+            double kept = misses == 0 ? 1 : difficult > 0 ? Math.Max(0, 1 - misses / difficult) : 0;
+
+            return Math.Pow(miss_forgiveness / (misses + miss_forgiveness), miss_power) * Math.Pow(kept, miss_guard);
+        }
+
+        /// <summary>
         /// pp for one play. <paramref name="starRating"/> is the play's EFFECTIVE rating
         /// (<see cref="StarsFor"/>), <paramref name="accuracy"/> the standardised hit accuracy and
         /// <paramref name="maxCombo"/> the highest combo reached.
         ///
         /// <para>Inputs are clamped rather than trusted: misses into <c>[0, notes]</c>, combo into
-        /// the minimum-input combo count (normally the note count), typos to non-negative
-        /// (they have no upper bound: a player can press as many wrong keys as they like) and
-        /// accuracy into <c>[0, 1]</c>. The result is guaranteed finite and non-negative.</para>
+        /// the minimum-input combo count (normally the note count) and accuracy into <c>[0, 1]</c>. The typo count is not read. The result is guaranteed finite and non-negative.</para>
         ///
         /// <para>Difficulty is rated at the played rate. The separate short-map factor uses
         /// <paramref name="playedDurationSeconds"/>, already divided by that rate. An unknown
@@ -1228,26 +1135,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 return 0;
 
             misses = Math.Clamp(misses, 0, notes);
-            int comboMaximum = Math.Max(1, comboNotes ?? notes);
-            maxCombo = Math.Clamp(maxCombo, 0, comboMaximum);
             difficultCharacters = double.IsFinite(difficultCharacters) ? Math.Max(0, difficultCharacters) : 0;
             accuracy = double.IsFinite(accuracy) ? Math.Clamp(accuracy, 0, 1) : 0;
 
             double difficulty = Math.Pow(starRating, sr_exponent);
 
-            // CLEANLINESS, over the map's DIFFICULT CHARACTERS rather than its cells, with the
-            // power on the missed FRACTION. Two special cases are load-bearing rather than
-            // defensive: a spotless play must be exactly 1.0 on every map, and a map whose difficulty
-            // sits entirely below its own peak has NO difficult characters to spend, so any dropped
-            // cell zeroes the term instead of producing 0/0. The clamp is load-bearing too: misses
-            // are cells and a map has fewer difficult characters than cells, so the fraction can
-            // exceed 1 and the base would run negative, where a fractional power is non-real rather
-            // than merely wrong.
-            double difficultShare = difficultCharacters > 0 ? misses / difficultCharacters : 0;
-            double missBase = misses == 0 ? 1
-                : difficultCharacters > 0 ? Math.Max(0, 1 - Math.Pow(difficultShare, count_power))
-                : 0;
-            double cleanliness = Math.Pow(missBase, miss_exponent);
+            double missMultiplier = MissMultiplier(difficultCharacters, misses);
 
             // THERE IS NO TYPO TERM: a wrong keypress the player recovered from costs nothing. The
             // count is still derived by CountNotes for the surfaces that display it, and the
@@ -1265,24 +1158,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // it is exactly 1 and the curve is the whole of the accuracy shape.
             double timing = AccuracyShare(accuracy) * AccuracyKnee(accuracy);
 
-            // THE COMBO BONUS MULTIPLIES THE PRICE, at a ceiling this map's LENGTH earns it: a
-            // straight line through the origin worth combo_bonus_at_200_cells percent at 200 cells,
-            // capped, times the share of the map the longest run held, times the kicker when nothing
-            // was dropped at all. Because it is a percentage of the product rather than a number of
-            // pp beside it, a price zeroed by misses stays zero, and the mod multiplier scales the
-            // bonus along with everything else it multiplies.
-            double comboCeiling = Math.Min(combo_bonus_cap, comboMaximum / 200.0 * combo_bonus_at_200_cells) / 100.0;
-            double comboRatio = (double)maxCombo / comboMaximum;
-            bool comboPerfect = misses == 0 && maxCombo >= comboMaximum;
-            double comboBonus = comboCeiling * comboRatio * (comboPerfect ? combo_bonus_perfect : 1);
+            // The combo counts as a share of the most the play could hold: the note count, unless a Japanese
+            // Polyglot play passes its minimum-input full combo.
+            int comboMaximum = Math.Max(1, comboNotes ?? notes);
+            double comboMultiplier = 1 + combo_bonus * Math.Clamp(maxCombo, 0, comboMaximum) / comboMaximum;
 
-            // THE BONUS IS INSIDE THE PRODUCT, deliberately, because it is a percentage OF the
-            // price and not a number of pp beside it: a mod stack scales it along with the core,
-            // and a core zeroed by misses cannot keep a consolation bonus. That is the opposite of
-            // v21's placement, which is what the version bump records.
             int memoryNotes = EffectiveMemoryNotes(notes, uniqueMemorizableCharacters);
-            double core = scale * difficulty * cleanliness * timing * ModMultiplier(mods, memoryNotes);
-            double pp = core * (1 + comboBonus) * ShortMapMultiplier(playedDurationSeconds);
+            double pp = scale * difficulty * missMultiplier * comboMultiplier * timing * ModMultiplier(mods, memoryNotes) * ShortMapMultiplier(playedDurationSeconds);
 
             return double.IsFinite(pp) && pp > 0 ? pp : 0;
         }

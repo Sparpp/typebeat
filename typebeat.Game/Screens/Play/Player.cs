@@ -373,6 +373,7 @@ namespace typebeat.Game.Screens.Play
                 GameplayClockContainer.Add(retryOverlay = new HotkeyRetryOverlay
                 {
                     Depth = float.MinValue,
+                    TypesInPlay = state => DrawableRuleset.TypesNewlyPressedKey(state),
                     Action = () =>
                     {
                         if (!this.IsCurrentScreen()) return;
@@ -1049,15 +1050,7 @@ namespace typebeat.Game.Screens.Play
 
             return prepareScoreForDisplayTask = Task.Run(async () =>
             {
-                try
-                {
-                    await PrepareScoreForResultsAsync(scoreCopy).ConfigureAwait(false);
-                }
-                catch (Exception ex)
-                {
-                    Logger.Error(ex, @"Score preparation failed!");
-                }
-
+                // The import comes first: the preparation may wait a long time for a server, and a game closed meanwhile must not lose the play.
                 try
                 {
                     await ImportScore(scoreCopy).ConfigureAwait(false);
@@ -1065,6 +1058,15 @@ namespace typebeat.Game.Screens.Play
                 catch (Exception ex)
                 {
                     Logger.Error(ex, @"Score import failed!");
+                }
+
+                try
+                {
+                    await PrepareScoreForResultsAsync(scoreCopy).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex, @"Score preparation failed!");
                 }
 
                 return scoreCopy.ScoreInfo;
@@ -1386,18 +1388,8 @@ namespace typebeat.Game.Screens.Play
 
             ByteArrayArchiveReader replayReader = null;
 
-            if (score.ScoreInfo.Ruleset.IsLegacyRuleset())
-            {
-                using (var stream = new MemoryStream())
-                {
-                    new LegacyScoreEncoder(score, GameplayState.Beatmap).Encode(stream);
-
-                    byte[] replayData = stream.ToArray();
-
-                    replayReader = new ByteArrayArchiveReader(replayData, $"replay{typebeat.Game.Scoring.ScoreInfoExtensions.REPLAY_FILE_EXTENSION}");
-                    OnReplayEncoded(score, replayData);
-                }
-            }
+            if (EncodeReplay(score) is byte[] replayData)
+                replayReader = new ByteArrayArchiveReader(replayData, $"replay{typebeat.Game.Scoring.ScoreInfoExtensions.REPLAY_FILE_EXTENSION}");
 
             // the import process will re-attach managed beatmap/rulesets to this score. we don't want this for now, so create a temporary copy to import.
             var importableScore = score.ScoreInfo.DeepClone();
@@ -1417,23 +1409,24 @@ namespace typebeat.Game.Screens.Play
         }
 
         /// <summary>
-        /// Invoked with the encoded legacy replay (.osr) payload of a freshly played score, immediately
-        /// before that payload is imported into the local score store.
+        /// Encodes the replay (.osr) of a freshly played score, its online id included.
         /// </summary>
-        /// <remarks>
-        /// This is the one place the bytes exist in memory, so anything that needs them (currently the
-        /// online replay upload in <see cref="SubmittingPlayer"/>) hooks here rather than re-encoding.
-        /// It runs on the import task, off the update thread, and is never reached during replay
-        /// playback because <see cref="ImportScore"/> bails early there.
-        /// </remarks>
-        /// <param name="score">The score the payload belongs to. Its online id is already populated if submission succeeded.</param>
-        /// <param name="replayData">The encoded .osr payload.</param>
-        protected virtual void OnReplayEncoded(Score score, byte[] replayData)
+        /// <returns>The payload, or null when a replay is being watched or the ruleset has no such format.</returns>
+        [CanBeNull]
+        protected byte[] EncodeReplay(Score score)
         {
+            if (DrawableRuleset.ReplayScore != null || !score.ScoreInfo.Ruleset.IsLegacyRuleset())
+                return null;
+
+            using (var stream = new MemoryStream())
+            {
+                new LegacyScoreEncoder(score, GameplayState.Beatmap).Encode(stream);
+                return stream.ToArray();
+            }
         }
 
         /// <summary>
-        /// Prepare the <see cref="Scoring.Score"/> for display at results.
+        /// Prepare the <see cref="Scoring.Score"/> for display at results. Runs after <see cref="ImportScore"/>.
         /// </summary>
         /// <param name="score">The <see cref="Scoring.Score"/> to prepare.</param>
         /// <returns>A task that prepares the provided score. On completion, the score is assumed to be ready for display.</returns>

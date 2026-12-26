@@ -3,6 +3,7 @@
 
 #nullable enable
 
+using System.Collections.Concurrent;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -51,10 +52,6 @@ namespace typebeat.Game.Graphics.Fonts
 
         // family name -> whether it is registered and usable. Absent = not yet attempted.
         private readonly Dictionary<string, bool> registered = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-
-        // Families added from arbitrary streams (a beatmap set's bundled font file) live here so the
-        // parsed data outlives the registration call; SixLabors ties a FontFamily to its collection.
-        private readonly FontCollection streamCollection = new FontCollection();
 
         private readonly FontCollection openDyslexicCollection = new FontCollection();
         private FontFamily? openDyslexicFamily;
@@ -184,8 +181,10 @@ namespace typebeat.Game.Graphics.Fonts
                         {
                             byte[] font = stream.ReadAllBytesToArray();
 
+                            // A collection of its own, which the family keeps alive: in a shared one, a second file of
+                            // the same family (another map's bold or newer copy) would be drawn with the first file.
                             if (MapFontSafety.MakeSafe(font))
-                                family = streamCollection.Add(new MemoryStream(font), CultureInfo.InvariantCulture);
+                                family = new FontCollection().Add(new MemoryStream(font), CultureInfo.InvariantCulture);
                         }
                     }
 
@@ -227,6 +226,13 @@ namespace typebeat.Game.Graphics.Fonts
             "Helvetica Neue", "Hiragino Sans", "Apple SD Gothic Neo", "PingFang SC", "Noto Sans", "Noto Sans CJK JP", "DejaVu Sans", "Arial",
         };
 
+        /// <summary>
+        /// The registered fallback face that draws a character. The font store keeps the answer it once gave, so a character
+        /// it was asked for before the face was there is only found under the name of the face
+        /// (see <see cref="Sprites.SurrogatePlaceholderGlyphStore"/>).
+        /// </summary>
+        internal static readonly ConcurrentDictionary<char, string> COVERAGE_FONTS = new ConcurrentDictionary<char, string>();
+
         private readonly Dictionary<string, RuntimeFontGlyphStore> coverageProbes = new Dictionary<string, RuntimeFontGlyphStore>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
@@ -254,6 +260,8 @@ namespace typebeat.Game.Graphics.Fonts
 
                     if (family == null || !registerCoverage(family))
                         missing.Add(c);
+                    else
+                        COVERAGE_FONTS[c] = COVERAGE_FALLBACK_PREFIX + family;
                 }
             }
 

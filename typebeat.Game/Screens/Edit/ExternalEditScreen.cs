@@ -209,13 +209,16 @@ namespace typebeat.Game.Screens.Edit
             showSpinner(EditorStrings.ExternalEditCleaningUp);
 
             Live<BeatmapSetInfo>? beatmap = null;
+            int? versionNo = null;
+            int[] onlineIds = [];
 
             try
             {
                 // From the database: the editor's copy can be older than the mark.
                 Guid setId = editor.Beatmap.Value.BeatmapSetInfo.ID;
-                var (keepsOnlineIds, onlineSetId, before) = beatmapManager.QueryBeatmapSet(s => s.ID == setId)!
-                                                                          .PerformRead(s => (s.KeepsOnlineIds, s.OnlineID, s.Beatmaps.Select(b => (b.OnlineID, b.Path)).ToArray()));
+                (bool keepsOnlineIds, int onlineSetId, versionNo, var before) = beatmapManager.QueryBeatmapSet(s => s.ID == setId)!
+                                                                                              .PerformRead(s => (s.KeepsOnlineIds, s.OnlineID, s.OnlineVersionNo, s.Beatmaps.Select(b => (b.OnlineID, b.Path)).ToArray()));
+                onlineIds = before.Select(b => b.OnlineID).Where(id => id > 0).Distinct().ToArray();
 
                 beatmap = await EditOperation!.Finish().ConfigureAwait(true);
 
@@ -229,6 +232,9 @@ namespace typebeat.Game.Screens.Edit
                 // the import is done, so only the IDs are missing.
                 if (beatmap != null)
                     notifications?.Post(new SimpleErrorNotification { Text = VersionHistoryStrings.ExternalEditLostOnlineIds });
+
+                // with the number of the latest version, getting that would not bring them back.
+                versionNo = null;
             }
 
             if (beatmap == null)
@@ -253,6 +259,10 @@ namespace typebeat.Game.Screens.Edit
                 // coerce such models to `LocallyModified` state instead to unify behaviour with normal editing flow.
                 beatmap.PerformWrite(s =>
                 {
+                    // edited or not, it came from the version the copy was made from. The lookup finds a newer one only in its very files.
+                    if (versionNo > (s.OnlineVersionNo ?? 0))
+                        s.RecordOnlineVersionNo(versionNo, onlineIds);
+
                     if (s.Status == BeatmapOnlineStatus.None)
                         s.Status = BeatmapOnlineStatus.LocallyModified;
                     foreach (var difficulty in s.Beatmaps.Where(b => b.Status == BeatmapOnlineStatus.None))

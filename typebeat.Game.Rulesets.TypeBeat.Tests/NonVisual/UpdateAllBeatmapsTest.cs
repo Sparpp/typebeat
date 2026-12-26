@@ -36,6 +36,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(locallyModified, Is.EqualTo(1), "a locally edited set is counted, not updated");
         }
 
+        /// <summary>
+        /// Moving the beatdrop keeps the map's rank, so the set's status does not say it was edited. It is still an edit, however
+        /// much later the other version was uploaded.
+        /// </summary>
+        [Test]
+        public void TestAnEditThatKeptTheRankIsLeftAlone()
+        {
+            var edited = set(1, outdatedDifficulty: true, s =>
+            {
+                s.Status = BeatmapOnlineStatus.Ranked;
+                s.Beatmaps.Single().LastLocalUpdate = DateTimeOffset.UtcNow.AddDays(-1);
+            });
+
+            var (toUpdate, locallyModified) = BeatmapSettings.FindUpdatable(new[] { edited });
+
+            Assert.That(toUpdate, Is.Empty);
+            Assert.That(locallyModified, Is.EqualTo(1));
+        }
+
         [Test]
         public void TestNothingToDoWhenEverythingIsCurrent()
         {

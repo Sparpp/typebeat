@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
@@ -45,7 +46,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// </summary>
     public partial class KeyboardHitsounds : CompositeDrawable
     {
-        /// <summary>The shortest gap between two starts of the same sample.</summary>
+        /// <summary>
+        /// The shortest gap between two starts of the same sample, in real time: a song that Conductor has slowed down
+        /// takes much longer for the same distance.
+        /// </summary>
         public const double REPEAT_GAP_MS = 25;
 
         private const string top_row = "qwertyuiop";
@@ -56,6 +60,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private readonly Bindable<KeyboardHitsoundMode> mode = new Bindable<KeyboardHitsoundMode>();
         private readonly Dictionary<string, DrawableSample?> samples = new Dictionary<string, DrawableSample?>();
         private readonly Dictionary<string, double> lastStarted = new Dictionary<string, double>();
+        private readonly Stopwatch realTime = Stopwatch.StartNew();
 
         /// <summary>The sample last started (test support).</summary>
         internal string? LastPlayed { get; private set; }
@@ -151,9 +156,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (samplePlaybackDisabler?.SamplePlaybackDisabled.Value == true)
                 return;
 
-            double now = Time.Current;
+            double now = realTime.Elapsed.TotalMilliseconds;
 
-            if (lastStarted.TryGetValue(name, out double last) && Math.Abs(now - last) < REPEAT_GAP_MS)
+            if (lastStarted.TryGetValue(name, out double last) && now - last < REPEAT_GAP_MS)
                 return;
 
             lastStarted[name] = now;

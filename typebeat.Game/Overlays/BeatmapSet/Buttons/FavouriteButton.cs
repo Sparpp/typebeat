@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
+using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -25,6 +26,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
         public readonly Bindable<APIBeatmapSet> BeatmapSet = new Bindable<APIBeatmapSet>();
 
         private readonly BindableBool favourited = new BindableBool();
+        private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
 
         private PostBeatmapFavouriteRequest request;
         private LoadingLayer loading;
@@ -68,13 +70,15 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
 
                 request?.Cancel();
 
-                request = new PostBeatmapFavouriteRequest(BeatmapSet.Value.OnlineID, favourited.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite);
+                int setId = BeatmapSet.Value.OnlineID;
+                var action = favourited.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite;
+
+                request = new PostBeatmapFavouriteRequest(setId, action);
 
                 request.Success += () =>
                 {
-                    favourited.Toggle();
                     loading.Hide();
-                    api.LocalUserState.UpdateFavouriteBeatmapSets();
+                    api.LocalUserState.SetFavourite(setId, action == BeatmapFavouriteAction.Favourite);
                 };
 
                 request.Failure += e =>
@@ -96,12 +100,17 @@ namespace typebeat.Game.Overlays.BeatmapSet.Buttons
             localUser.BindTo(api.LocalUser);
             localUser.BindValueChanged(_ => updateEnabled());
 
+            favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+            favouriteChanges.BindCollectionChanged((_, _) => updateFavourited());
+
             // must be run after setting the Action to ensure correct enabled state (setting an Action forces a button to be enabled).
-            BeatmapSet.BindValueChanged(setInfo =>
+            BeatmapSet.BindValueChanged(_ =>
             {
                 updateEnabled();
-                favourited.Value = setInfo.NewValue?.HasFavourited ?? false;
+                updateFavourited();
             }, true);
+
+            void updateFavourited() => favourited.Value = BeatmapSet.Value is APIBeatmapSet set && BeatmapSetFavouriteState.Of(set, api.LocalUserState).Favourited;
         }
 
         private void updateEnabled() => Enabled.Value = !(localUser.Value is GuestUser) && BeatmapSet.Value?.OnlineID > 0;

@@ -128,6 +128,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                          nameof(TypingEngine.RushCapExempt), nameof(TypingEngine.MashingEnabled), nameof(TypingEngine.AnyOrderWithinWord),
                          nameof(TypingEngine.FlexibleCaretFromMod), nameof(TypingEngine.FletcherEnabled), nameof(TypingEngine.FlexibleLineSnap),
                          nameof(TypingEngine.AllowWrongInput), nameof(TypingEngine.SyllableTiming), nameof(TypingEngine.UnhalvedHardRockWindows),
+                         nameof(TypingEngine.TimingForgiven),
                      })
             {
                 Assert.That(names, Does.Contain(name));
@@ -308,7 +309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// The live engine exactly as gameplay builds it (the drawable ruleset over the beatmap and
         /// mods, then handed the mods the framework's <c>applyRulesetMods</c> would hand it), and the
-        /// engine a rescore of that play builds: the scorer's factory, fed the two header frames the
+        /// engine a rescore of that play builds: the scorer's factory, fed the header frames the
         /// live recorder would have written for it.
         /// </summary>
         private static (TypingEngine Live, TypingEngine Rescored) build(Mod[] mods)
@@ -323,10 +324,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var live = drawable.Engine;
 
             var rescored = TypeBeatReplayScorer.CreateEngine(map, lineObjects(map), mods, RateWindowRule.ScaledByRate);
-            var (config, extended) = TypeBeatReplayRecorder.HeaderFramesFor(live, 0, wallClockFrames: false);
+            var (config, extended, third) = TypeBeatReplayRecorder.HeaderFramesFor(live, 0, wallClockFrames: false);
 
             ReplayEngineFeed.Apply(rescored, config);
             ReplayEngineFeed.Apply(rescored, extended);
+            ReplayEngineFeed.Apply(rescored, third);
 
             return (live, rescored);
         }

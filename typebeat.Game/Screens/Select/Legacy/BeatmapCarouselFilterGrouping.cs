@@ -15,6 +15,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Select.Filter;
 using typebeat.Game.Utils;
 
@@ -430,8 +431,8 @@ namespace typebeat.Game.Screens.Select.Legacy
 
         /// <summary>
         /// One group per <see cref="BeatmapLanguage"/>, titled as the editor's song setup and the set overlay title it,
-        /// in the enum's declaration order (which is the editor dropdown's order: the named languages, then
-        /// Instrumental and Other). A difficulty whose mapper never chose a language (every file written before the
+        /// in the editor dropdown's order (<see cref="BeatmapLanguageExtensions.DisplayOrder"/>: the common languages, the
+        /// others by name, then Instrumental and Other). A difficulty whose mapper never chose a language (every file written before the
         /// key existed, and any local map not yet set up for submission) goes last under its own heading rather than
         /// being mistaken for a language.
         /// </summary>
@@ -449,12 +450,7 @@ namespace typebeat.Game.Screens.Select.Legacy
         }
 
         internal static IEnumerable<GroupDefinition> DefineGroupByLanguage(BeatmapLanguage language)
-        {
-            if (language == BeatmapLanguage.Unspecified)
-                return new GroupDefinition(int.MaxValue, BeatmapCarouselFilterGroupingStrings.NoLanguageSet).Yield();
-
-            return new GroupDefinition((int)language, language.GetLocalisableDescription()).Yield();
-        }
+            => Select.BeatmapCarouselFilterGrouping.DefineGroupByLanguage(language);
 
         private IEnumerable<GroupDefinition> defineGroupByStars(double stars)
         {
@@ -553,6 +549,10 @@ namespace typebeat.Game.Screens.Select.Legacy
             var author = beatmap.BeatmapSet!.Metadata.Author;
 
             if (author.OnlineID == localUserId || (author.OnlineID <= 1 && author.Username == localUserUsername))
+                return new GroupDefinition(0, BeatmapCarouselFilterGroupingStrings.MyMaps).Yield();
+
+            // Imported while nobody was signed in, and not uploaded since: its author is filled in by the submission.
+            if (author.Username == LyricImportExtensions.PLACEHOLDER_CREATOR && beatmap.BeatmapSet.OnlineID <= 0)
                 return new GroupDefinition(0, BeatmapCarouselFilterGroupingStrings.MyMaps).Yield();
 
             // discard beatmaps not owned by the user.

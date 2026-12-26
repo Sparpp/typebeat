@@ -14,6 +14,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Extensions;
@@ -21,6 +22,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.API;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Utils;
@@ -158,6 +160,11 @@ namespace typebeat.Game.Overlays.BeatmapSet
         [Resolved]
         private IBindable<RulesetInfo> ruleset { get; set; } = null!;
 
+        [Resolved]
+        private IAPIProvider api { get; set; } = null!;
+
+        private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
+
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
@@ -170,6 +177,9 @@ namespace typebeat.Game.Overlays.BeatmapSet
             base.LoadComplete();
 
             ruleset.ValueChanged += _ => updateDisplay();
+
+            favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+            favouriteChanges.BindCollectionChanged((_, _) => updateFavourites(), true);
 
             // done here so everything can bind in intialization and get the first trigger
             Beatmap.TriggerChange();
@@ -210,10 +220,24 @@ namespace typebeat.Game.Overlays.BeatmapSet
             Beatmap.Value ??= Difficulties.FirstOrDefault()?.Beatmap;
 
             plays.Value = BeatmapSet?.PlayCount ?? 0;
-            favourites.Value = BeatmapSet?.FavouriteCount ?? 0;
-            favourites.TooltipText = BeatmapSet?.FavouriteCount > 0 ? BeatmapsetsStrings.ShowStatsFavourites : BeatmapsetsStrings.ShowStatsNoFavourites;
+            updateFavourites();
 
             updateDifficultyButtons();
+        }
+
+        private void updateFavourites()
+        {
+            // Set before this is loaded for the first time.
+            if (BeatmapSet == null || LoadState < LoadState.Ready)
+            {
+                favourites.Value = BeatmapSet?.FavouriteCount ?? 0;
+                favourites.TooltipText = BeatmapsetsStrings.ShowStatsNoFavourites;
+                return;
+            }
+
+            int count = BeatmapSetFavouriteState.Of(BeatmapSet, api.LocalUserState).FavouriteCount;
+            favourites.Value = count;
+            favourites.TooltipText = count > 0 ? BeatmapsetsStrings.ShowStatsFavourites : BeatmapsetsStrings.ShowStatsNoFavourites;
         }
 
         /// <summary>

@@ -647,6 +647,94 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// over [1000, 2000], and a second word far enough right that the first can be moved by 400 ms
         /// without touching it.
         /// </summary>
+        #region Subdivisions beside a rest
+
+        /// <summary>"remember" over [1000, 2000], subdivided at 1100 with no split of its own and resting over [1200, 1800] before "ber": shown as "re|mem|ber".</summary>
+        private static EditorBeatmap restedRemember(params TimedUnit[] after)
+        {
+            var remember = new TimedUnit
+            {
+                Text = "remember", StartTime = 1000, EndTime = 2000, Source = TimingSource.Explicit,
+                SyllableBoundaries = new[] { 1100d }, Pauses = new[] { new WordPause(1200, 1800, 5) },
+            };
+
+            return build(TimingGranularity.Syllable, string.Join(' ', after.Select(u => u.Text).Prepend("remember")), after.Prepend(remember).ToArray());
+        }
+
+        [Test]
+        public void APausedWordSplitsWhereItsDividerIsShown()
+        {
+            var beatmap = restedRemember();
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Is.EqualTo("re|mem|ber"), "the premise");
+
+            Assert.That(TypeBeatEditorOperations.SplitWord(beatmap, lineAt(beatmap, 0), 0, 0), Is.True);
+
+            var line = lineAt(beatmap, 0).Line;
+            Assert.That(line.RawText, Is.EqualTo("re member"));
+            Assert.That(line.Units[1].Pauses, Is.EqualTo(new[] { new WordPause(1200, 1800, 3) }));
+        }
+
+        [Test]
+        public void MergingAPausedWordKeepsItsDividersWhereTheyAreShown()
+        {
+            var beatmap = restedRemember(new TimedUnit { Text = "me", StartTime = 2100, EndTime = 2500, Source = TimingSource.Explicit });
+
+            Assert.That(TypeBeatEditorOperations.MergeWords(beatmap, lineAt(beatmap, 0), 0), Is.True);
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Does.StartWith("re|mem|ber"));
+        }
+
+        [Test]
+        public void ACutTypedIntoAPausedWordLeavesItsDividersTime()
+        {
+            var beatmap = restedRemember();
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, lineAt(beatmap, 0), "re|m|em|ber"), Is.True);
+            Assert.That(lineAt(beatmap, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1100d, 1150d }));
+        }
+
+        [TestCase(1200)]
+        [TestCase(1300)]
+        public void ARestInsertedAtADividersLetterReplacesTheDivider(double playhead)
+        {
+            var beatmap = createSubdividedMap("remember", 1000, 2000, 1300, 2, null);
+
+            Assert.That(TypeBeatEditorOperations.InsertWordPause(beatmap, lineAt(beatmap, 0), 0, playhead)?.SplitChar, Is.EqualTo(2));
+
+            var line = lineAt(beatmap, 0).Line;
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(line), Is.EqualTo("re|member"));
+            Assert.That(line.Units[0].SyllableBoundaries, Is.Empty);
+            Assert.That(TypingLine.CellTargetsFor(line.Units[0], 8), Is.Ordered.Ascending.And.Unique);
+        }
+
+        [Test]
+        public void ARestsEdgeStopsShortOfADivider()
+        {
+            // "banana" resting over [1300, 1400] after "ba", divided again at 1600 after "bana".
+            var end = createSubdividedMap("banana", 1000, 2000, 1600, 4, new WordPause(1300, 1400, 2));
+            TypeBeatEditorOperations.SetWordPauseEnd(end, lineAt(end, 0), 0, 0, 1750);
+            Assert.That(lineAt(end, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1300, 1580, 2) }));
+
+            // And the other way: divided at 1300 after "ba", resting over [1600, 1700] after "bana".
+            var start = createSubdividedMap("banana", 1000, 2000, 1300, 2, new WordPause(1600, 1700, 4));
+            TypeBeatEditorOperations.SetWordPauseStart(start, lineAt(start, 0), 0, 0, 1150);
+            Assert.That(lineAt(start, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1320, 1700, 4) }));
+        }
+
+        [Test]
+        public void ASubdivisionSweptOverAnotherRestsShortOfIt()
+        {
+            var forward = createSubdividedMap("banana", 1000, 2000, 1300, 2, null, 1600, 4);
+            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(forward, lineAt(forward, 0), 0, 0, 1300, 1750), Is.True);
+            Assert.That(lineAt(forward, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1300, 1580, 2) }));
+            Assert.That(lineAt(forward, 0).Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1600d }));
+
+            var back = createSubdividedMap("banana", 1000, 2000, 1300, 2, null, 1600, 4);
+            Assert.That(TypeBeatEditorOperations.ExtendSubdivisionIntoPause(back, lineAt(back, 0), 0, 1, 1600, 1150), Is.True);
+            Assert.That(lineAt(back, 0).Line.Units[0].Pauses, Is.EqualTo(new[] { new WordPause(1320, 1600, 4) }));
+        }
+
+        #endregion
+
         private static EditorBeatmap createBeatmap() => createMap(("please", 1000, 2000), ("go", 2600, 3000));
 
         private static EditorBeatmap createMap(params (string Text, double Start, double End)[] words)

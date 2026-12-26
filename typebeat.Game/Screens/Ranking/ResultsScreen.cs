@@ -63,6 +63,8 @@ namespace typebeat.Game.Screens.Ranking
         protected StatisticsPanel StatisticsPanel { get; private set; } = null!;
 
         private Drawable bottomPanel = null!;
+        private FillFlowContainer buttons = null!;
+        private readonly List<Drawable> wideButtons = new List<Drawable>();
         private Container<ScorePanel> detachedPanelContainer = null!;
 
         private Task lastFetchTask = Task.CompletedTask;
@@ -98,7 +100,6 @@ namespace typebeat.Game.Screens.Ranking
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
         {
-            FillFlowContainer buttons;
 
             popInSample = audio.Samples.Get(@"UI/overlay-pop-in");
 
@@ -193,10 +194,9 @@ namespace typebeat.Game.Screens.Ranking
 
             if (AllowWatchingReplay)
             {
-                buttons.Add(new ReplayDownloadButton(SelectedScore.Value)
+                addWideButton(new ReplayDownloadButton(SelectedScore.Value)
                 {
                     Score = { BindTarget = SelectedScore },
-                    Width = 300
                 });
 
                 // for simplicity, only allow this when coming from a replay player where we know the replay is ready to be played.
@@ -208,7 +208,7 @@ namespace typebeat.Game.Screens.Ranking
 
             if (player != null && AllowRetry)
             {
-                buttons.Add(new RetryButton { Width = 300 });
+                addWideButton(new RetryButton());
                 allowHotkeyRetry = true;
             }
 
@@ -250,6 +250,41 @@ namespace typebeat.Game.Screens.Ranking
                 fetchScores(-1);
             else if (ScorePanelList.IsScrolledToEnd)
                 fetchScores(1);
+
+            updateWideButtons();
+        }
+
+        private const float wide_button_width = 300;
+
+        private void addWideButton(Drawable button)
+        {
+            button.Width = wide_button_width;
+            wideButtons.Add(button);
+            buttons.Add(button);
+        }
+
+        /// <summary>
+        /// The widest buttons get narrower where the row would reach under the back button or off the screen, as on a phone held upright.
+        /// </summary>
+        private void updateWideButtons()
+        {
+            if (wideButtons.Count == 0)
+                return;
+
+            float others = buttons.Spacing.X * (buttons.Count - 1);
+
+            foreach (var button in buttons)
+            {
+                if (!wideButtons.Contains(button))
+                    others += button.DrawWidth;
+            }
+
+            // The row is in the middle, so what the back button takes at one end is missing at the other too.
+            float room = bottomPanel.DrawWidth - TwoLayerButton.SIZE_RETRACTED.X * 2 - others;
+            float width = Math.Clamp(room / wideButtons.Count, 50, wide_button_width);
+
+            foreach (var button in wideButtons)
+                button.Width = width;
         }
 
         #region Applause

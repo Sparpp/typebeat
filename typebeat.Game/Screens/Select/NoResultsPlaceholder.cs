@@ -143,7 +143,7 @@ namespace typebeat.Game.Screens.Select
                 addBulletPoint();
                 textFlow.AddText("Consider running the \"");
                 textFlow.AddLink(FirstRunSetupOverlayStrings.FirstRunSetupTitle, () => firstRunSetupOverlay?.Show());
-                textFlow.AddText("\" to download or import some beatmaps!");
+                textFlow.AddText("\" to download some beatmaps!");
             }
             else
             {

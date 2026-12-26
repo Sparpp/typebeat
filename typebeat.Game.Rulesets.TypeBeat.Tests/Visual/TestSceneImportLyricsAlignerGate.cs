@@ -5,20 +5,28 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Cursor;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
+using typebeat.Game.Rulesets.TypeBeat.Import;
+using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Tests.Visual;
@@ -53,6 +61,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 importer.Preference.Value = false;
                 importer.IsolatePreference.Value = true;
                 importer.CallQueue.Clear();
+                importer.Build = null;
+                importer.Guess = null;
                 aligner.DemucsInstalled = true;
                 aligner.DemucsNeedsRepair = false;
             });
@@ -111,6 +121,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("checkbox disabled", () => screen.AutomaticAlignment.Current.Disabled);
             AddAssert("checkbox unticked", () => !screen.AutomaticAlignment.Current.Value);
             AddAssert("tooltip names both versions and the place to update", () => tooltipOf(screen) == ImportLyricsScreen.AutomaticAlignmentTooltip(expectedTooltip, true));
+        }
+
+        /// <summary>The settings open over the screen, which stays the current one, and an install can end long after they closed.</summary>
+        [Test]
+        public void AnInstallMadeInTheSettingsShowsWithoutLeavingTheScreen()
+        {
+            AddStep("no Demucs either", () => aligner.DemucsInstalled = false);
+            loadImportScreen(installed: false);
+            AddAssert("both choices disabled", () => screen.AutomaticAlignment.Current.Disabled && screen.IsolateVocals.Current.Disabled);
+
+            AddStep("both are installed", () => aligner.IsInstalled = aligner.DemucsInstalled = true);
+            AddUntilStep("both choices enabled", () => !screen.AutomaticAlignment.Current.Disabled && !screen.IsolateVocals.Current.Disabled);
+            AddAssert("no tooltip", () => string.IsNullOrEmpty(tooltipOf(screen)) && string.IsNullOrEmpty(isolateTooltipOf(screen)));
+
+            AddStep("tick it", () => screen.AutomaticAlignment.Current.Value = true);
+            AddWaitStep("a while", 20);
+            AddAssert("still ticked", () => screen.AutomaticAlignment.Current.Value);
         }
 
         /// <summary>
@@ -233,6 +260,208 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("importer called", () => importer.Calls.Count, () => Is.EqualTo(1));
             AddAssert("automatic alignment asked for", () => importer.Calls.Single().Automatic);
             AddAssert("server asked for exactly when ticked", () => importer.Calls.Single().Server, () => Is.EqualTo(ticked));
+        }
+
+        /// <summary>Most screens end with the form's button. What is said below it comes into sight: what is still missing, the progress, the error.</summary>
+        [Test]
+        public void WhatIsSaidBelowTheButtonComesIntoSight()
+        {
+            TaskCompletionSource<LyricImportResult> import = null!;
+
+            AddStep("the importer takes its time", () =>
+            {
+                import = new TaskCompletionSource<LyricImportResult>();
+                importer.Build = (_, _, _) => import.Task;
+            });
+            loadImportScreen(installed: true);
+            AddWaitStep("wait", 5);
+            AddAssert("the form begins at its top", () => scroll().Target, () => Is.EqualTo(0));
+
+            AddStep("add audio alone", () => screen.AddFiles(new[] { "Some Artist - A Song.mp3" }));
+            AddUntilStep("the missing language can be read", () => isInSight(text("select the song's language to import")));
+
+            AddStep("back to the top", () => scroll().ScrollToStart(false));
+            AddStep("choose a language and import", () =>
+            {
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+                screen.ImportButton.TriggerClick();
+            });
+            AddUntilStep("the progress is in sight", () => isInSight(screen.ChildrenOfType<ImportProgressDisplay>().Single()));
+
+            AddStep("back to the top", () => scroll().ScrollToStart(false));
+            AddStep("the import fails", () => import.SetResult(LyricImportResult.Fail("unreadable")));
+            AddUntilStep("the error can be read", () => isInSight(text("unreadable")));
+
+            OsuScrollContainer scroll() => screen.ChildrenOfType<OsuScrollContainer>().First();
+
+            SpriteText? text(string text) => screen.ChildrenOfType<SpriteText>().FirstOrDefault(t => t.Text.ToString().Contains(text));
+
+            bool isInSight(Drawable? drawable)
+            {
+                if (drawable == null || drawable.DrawHeight == 0)
+                    return false;
+
+                var panel = scroll().ScreenSpaceDrawQuad.AABBFloat;
+                var shown = drawable.ScreenSpaceDrawQuad.AABBFloat;
+                return shown.Top >= panel.Top && shown.Bottom <= panel.Bottom;
+            }
+        }
+
+        /// <summary>The screen closes when its import is done, so what is dropped on it until then would be gone with it.</summary>
+        [Test]
+        public void FilesDroppedWhileAnImportRunsAreIgnored()
+        {
+            TaskCompletionSource<LyricImportResult> import = null!;
+
+            AddStep("the importer takes its time", () =>
+            {
+                import = new TaskCompletionSource<LyricImportResult>();
+                importer.Build = (_, _, _) => import.Task;
+            });
+            loadImportScreen(installed: true);
+            startImport(AlignerVocalMode.Aligned);
+
+            AddStep("drop another song with its lyrics", () => screen.AddFiles(new[] { "Another - Song.mp3", "Another - Song.lrc" }));
+            AddWaitStep("wait", 5);
+            AddAssert("the slots show the running import", () => shows("Some Artist - A Song.mp3") && !shows("Another - Song.mp3") && !shows("Another - Song.lrc"));
+
+            AddStep("the import fails", () => import.SetResult(LyricImportResult.Fail("stub")));
+            AddUntilStep("wait for it to end", () => screen.ImportButton.Enabled.Value);
+            AddStep("drop them again", () => screen.AddFiles(new[] { "Another - Song.mp3", "Another - Song.lrc" }));
+            AddAssert("they are taken", () => shows("Another - Song.mp3") && shows("Another - Song.lrc"));
+
+            bool shows(string text) => screen.ChildrenOfType<SpriteText>().Any(t => t.Text.ToString() == text);
+        }
+
+        /// <summary>A package the game cannot import ends like a failed build: on the screen, ready for another try.</summary>
+        [Test]
+        public void APackageThatDoesNotImportKeepsTheScreenOpen([Values] AlignerVocalMode vocalMode)
+        {
+            string directory = null!;
+
+            AddStep("the importer packs an archive without a map in it", () =>
+            {
+                directory = Directory.CreateTempSubdirectory("typebeat-import-screen-").FullName;
+                string path = Path.Combine(directory, "song.osz");
+
+                using (var zip = ZipFile.Open(path, ZipArchiveMode.Create))
+                using (var writer = new StreamWriter(zip.CreateEntry("notes.txt").Open()))
+                    writer.Write("no map in here");
+
+                importer.Build = (_, _, _) => Task.FromResult(LyricImportResult.Ok(path));
+            });
+            loadImportScreen(installed: true);
+            startImport(vocalMode);
+
+            AddUntilStep("the import can be tried again", () => importer.Calls.Count == 1 && screen.ImportButton.Enabled.Value);
+            AddAssert("the import screen is still there", () => screen.IsCurrentScreen());
+            AddUntilStep("the package is gone with its folder", () => !Directory.Exists(directory));
+        }
+
+        [Test]
+        public void AnImportedPackageClosesTheScreen()
+        {
+            string directory = null!;
+            string? package = null;
+
+            AddStep("the importer packs a map", () =>
+            {
+                directory = Directory.CreateTempSubdirectory("typebeat-import-screen-").FullName;
+                string audio = Path.Combine(directory, "Some Artist - A Song.mp3");
+                AudioFixtures.WriteMinimalMp3(audio);
+
+                importer.Build = async (artist, title, token) =>
+                {
+                    var result = await LyricMapImporter.BuildOszAsync(audio, null, artist, title, null, Array.Empty<string>(), _ => { }, token).ConfigureAwait(false);
+                    package = result.OszPath;
+                    return result;
+                };
+            });
+            loadImportScreen(installed: true);
+            startImport(AlignerVocalMode.Aligned);
+
+            AddUntilStep("the import screen closes", () => !screen.IsCurrentScreen());
+            AddUntilStep("the package is gone with its folder", () => package != null && !Directory.Exists(Path.GetDirectoryName(package)));
+            AddStep("clean up", () => Directory.Delete(directory, true));
+        }
+
+        /// <summary>The artist and title come from the audio file's name, the newest file's until the player writes their own.</summary>
+        [Test]
+        public void TheGuessedTitleFollowsTheAudioFileUntilItIsEdited()
+        {
+            string packed = null!;
+
+            AddStep("the importer guesses from the file's name", () =>
+            {
+                importer.Guess = LyricMapImporter.GuessArtistTitle;
+                importer.Build = (artist, title, _) =>
+                {
+                    packed = $"{artist} / {title}";
+                    return Task.FromResult(LyricImportResult.Fail("stub"));
+                };
+            });
+            loadImportScreen(installed: true);
+            AddStep("pick English", () => screen.Languages.Value = new[] { BeatmapLanguage.English });
+
+            AddStep("the wrong file", () => screen.AddFiles(new[] { "First - One.mp3" }));
+            AddStep("then the right one", () => screen.AddFiles(new[] { "Second - Two.mp3" }));
+            AddStep("import", () => screen.ImportButton.TriggerClick());
+            AddUntilStep("named after the right one", () => packed, () => Is.EqualTo("Second / Two"));
+
+            AddUntilStep("wait for the import to end", () => screen.ImportButton.Enabled.Value);
+            AddStep("write another title", () => screen.ChildrenOfType<LabelledTextBox>().Single(b => b.Current.Value == "Two").Current.Value = "Mine");
+            AddStep("another file", () => screen.AddFiles(new[] { "Third - Three.mp3" }));
+            AddStep("import", () => screen.ImportButton.TriggerClick());
+            AddUntilStep("both are left as they were", () => packed, () => Is.EqualTo("Second / Mine"));
+        }
+
+        /// <summary>A lyrics file that names its song fills in what the song file's name does not say, in the encoding of the chosen language.</summary>
+        [Test]
+        public void TheLyricsFileNamesASongFileWithoutAName()
+        {
+            string lyrics = Path.Combine(Path.GetTempPath(), $"typebeat_names_{Guid.NewGuid():N}.lrc");
+
+            AddStep("the importer guesses from the files", () =>
+            {
+                importer.Guess = LyricMapImporter.GuessArtistTitle;
+                File.WriteAllBytes(lyrics, Encoding.Latin1.GetBytes("[ar:Beyonc\u00e9]\n[ti:D\u00e9j\u00e0 Vu]\n[00:01.00]la\n"));
+            });
+            loadImportScreen(installed: true);
+
+            AddStep("a song file with a number for a name", () => screen.AddFiles(new[] { "track01.mp3" }));
+            AddAssert("no artist yet", names, () => Is.EqualTo("Unknown / track01"));
+            AddStep("its lyrics and its language", () =>
+            {
+                screen.AddFiles(new[] { lyrics });
+                screen.Languages.Value = new[] { BeatmapLanguage.French };
+            });
+            AddAssert("named by the lyrics", names, () => Is.EqualTo("Beyonc\u00e9 / D\u00e9j\u00e0 Vu"));
+
+            AddStep("a song file with both in its name", () => screen.AddFiles(new[] { "Second - Two.mp3" }));
+            AddAssert("which the lyrics leave alone", names, () => Is.EqualTo("Second / Two"));
+
+            AddStep("write another title, then the first files again", () =>
+            {
+                screen.ChildrenOfType<LabelledTextBox>().Single(b => b.Current.Value == "Two").Current.Value = "Mine";
+                screen.AddFiles(new[] { "track01.mp3", lyrics });
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+            });
+            AddAssert("what was written stays", names, () => Is.EqualTo("Second / Mine"));
+            AddStep("clean up", () => File.Delete(lyrics));
+
+            string names() => string.Join(" / ", screen.ChildrenOfType<LabelledTextBox>().Take(2).Select(b => b.Current.Value));
+        }
+
+        private void startImport(AlignerVocalMode vocalMode)
+        {
+            AddStep("add audio and choose a language", () =>
+            {
+                screen.AddFiles(new[] { "Some Artist - A Song.mp3" });
+                screen.Languages.Value = new[] { BeatmapLanguage.English };
+                screen.AutomaticAlignment.Current.Value = true;
+                screen.EstimatedVocals.Current.Value = vocalMode == AlignerVocalMode.Estimated;
+            });
+            AddStep("import", () => screen.ImportButton.TriggerClick());
         }
 
         // -----------------------------------------------------------------------------------------
@@ -434,7 +663,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public Task<LyricImportResult> InstallAsync(Action<string> progress, CancellationToken token) => throw new NotSupportedException();
         }
 
-        /// <summary>Records what each import asked for and fails it at once; holds the remembered server choice.</summary>
+        /// <summary>Records what each import asked for and fails it at once, unless a test says otherwise; holds the remembered server choice.</summary>
         internal class FakeImporter : ILyricMapImporter
         {
             public readonly Bindable<bool> Preference = new Bindable<bool>();
@@ -447,18 +676,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public List<(bool Automatic, bool Server, bool Isolate, IReadOnlyList<BeatmapLanguage> Languages)> Calls => CallQueue.ToList();
 
+            /// <summary>What an import of an artist and a title comes to; null fails it.</summary>
+            public Func<string, string, CancellationToken, Task<LyricImportResult>>? Build;
+
             public Bindable<bool>? ServerAlignerPreference => Preference.GetBoundCopy();
 
             public Bindable<bool>? IsolateVocalsPreference => IsolatePreference.GetBoundCopy();
 
-            public (string Artist, string Title) GuessArtistTitle(string audioPath) => ("Some Artist", "A Song");
+            public Func<string, string?, BeatmapLanguage, (string Artist, string Title)>? Guess;
+
+            public (string Artist, string Title) GuessArtistTitle(string audioPath, string? lyricsPath, BeatmapLanguage language)
+                => Guess?.Invoke(audioPath, lyricsPath, language) ?? ("Some Artist", "A Song");
 
             public Task<LyricImportResult> BuildOszAsync(string audioPath, string? lyricsPath, string artist, string title, Action<string> progress, CancellationToken token,
                                                          bool useAutomaticAlignment, IReadOnlyList<BeatmapLanguage> languages,
                                                          AlignerVocalMode vocalMode = AlignerVocalMode.Aligned, bool useServerAligner = false, bool isolateVocals = false)
             {
                 CallQueue.Enqueue((useAutomaticAlignment, useServerAligner, isolateVocals, languages));
-                return Task.FromResult(LyricImportResult.Fail("stub"));
+                return Build?.Invoke(artist, title, token) ?? Task.FromResult(LyricImportResult.Fail("stub"));
             }
 
             public Task<(LyricImportResult Result, string? TimingJson)> ProduceTimingJsonAsync(string audioPath, string lyricsContent, string artist, string title, Action<string> progress,

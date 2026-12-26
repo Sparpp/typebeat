@@ -83,7 +83,9 @@ namespace typebeat.Android
             // OnNewIntent() only fires for an activity if it's *re-launched* while it's on top of the activity stack.
             // on first launch we still have to fire manually.
             // reference: https://developer.android.com/reference/android/app/Activity#onNewIntent(android.content.Intent)
-            handleIntent(Intent);
+            // An activity that Android closed for its memory comes back with the same intent, whose file was imported the first time.
+            if (savedInstanceState == null && Intent?.Flags.HasFlag(ActivityFlags.LaunchedFromHistory) != true)
+                handleIntent(Intent);
 
             Debug.Assert(Window != null);
 
@@ -100,7 +102,9 @@ namespace typebeat.Android
             float smallestWidthDp = Math.Min(displaySize.X, displaySize.Y) / Resources.DisplayMetrics.Density;
             IsTablet = smallestWidthDp >= 600f;
 
-            RequestedOrientation = DefaultOrientation = IsTablet ? ScreenOrientation.FullUser : ScreenOrientation.SensorLandscape;
+            // Phones follow the way they are held, upright or sideways, and respect the system's rotation lock;
+            // the layout narrows for an upright phone (MobileUtils.GetTargetDrawSize). Tablets may also turn upside down.
+            RequestedOrientation = DefaultOrientation = IsTablet ? ScreenOrientation.FullUser : ScreenOrientation.User;
 
             // Currently (SDK 6.0.200), BundleAssemblies is not runnable for net6-android.
             // The assembly files are not available as files either after native AOT.

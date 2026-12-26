@@ -13,8 +13,10 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
+using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
@@ -109,6 +111,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         internal double VisibleRange => windowLength;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? lyricFontFamily;
+        private readonly FreestylePool freestylePool = new FreestylePool();
+
+        [Resolved(CanBeNull = true)]
+        private FontStore? fontStore { get; set; }
 
         // Video-editor semantics: this strip owns its horizontal view offset. Panning moves the
         // view WITHOUT seeking, and the playhead is a moving marker. `following` re-centres the
@@ -362,6 +368,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.LoadComplete();
             state.ViewSnapRequested += requestViewSnap;
+            state.InteractionEnded += releaseTextBox;
         }
 
         /// <summary>
@@ -789,6 +796,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         protected override void OnDrag(DragEvent e) => panWith(e);
 
+        protected override void OnDragEnd(DragEndEvent e) => releaseTextBox();
+
+        /// <summary>
+        /// Takes the keys away from a text box once a drag on the strip is over, as a click there does: the framework moves the focus
+        /// with clicks only. What was typed becomes an edit after the drag's.
+        /// </summary>
+        private void releaseTextBox()
+        {
+            if (GetContainingInputManager()?.FocusedDrawable is TextBox)
+                GetContainingFocusManager()?.ChangeFocus(null);
+        }
+
         private void beginPan()
         {
             dragStartViewStart = viewStart;
@@ -829,12 +848,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // Double click on empty space (outside every line band, before the first line or
             // after the last) authors a new line there; bands/blocks consume their own clicks.
+            if (state.RefuseDuringTapPass())
+                return true;
+
             double time = SnapToGrid(TimeAt(ToLocalSpace(e.ScreenSpaceMousePosition).X));
             var added = TypeBeatEditorOperations.AddLine(editorBeatmap, time);
 
             if (added != null)
             {
-                state.SelectedLine.Value = added;
+                state.SelectLine(added);
                 editorClock.SeekSmoothlyTo(added.Line.StartTime);
             }
 
@@ -845,7 +867,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             // The shared state outlives this drawable (the screen owns it), so the handler has to go.
             if (state.IsNotNull())
+            {
                 state.ViewSnapRequested -= requestViewSnap;
+                state.InteractionEnded -= releaseTextBox;
+            }
 
             base.Dispose(isDisposing);
         }
@@ -920,6 +945,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // their own clicks), and select the line so the detail panel edits it, on the track
                 // the click landed in (backlog 445).
                 strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
+
+                // Picking the other track inside a selected section keeps the section: that is how its backing vocals are timed.
+                if (!state.MultiSelectedLines.Contains(hitObject) || strip.trackAt(e.ScreenSpaceMousePosition) == state.SelectedTrack.Value)
+                    state.DropSection();
+
                 state.SelectedLine.Value = hitObject;
                 strip.selectTrackAt(e.ScreenSpaceMousePosition);
                 return true;
@@ -938,7 +968,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             [Resolved]
             private LyricEditState state { get; set; } = null!;
 
-            public LocalisableString TooltipText => "Ctrl/Cmd+click to merge words";
+            public const string TOOLTIP = "Ctrl/Cmd+click to merge words";
+
+            public LocalisableString TooltipText => TOOLTIP;
 
             public WordJoinTarget(TypeBeatHitObject hitObject, int leftIndex)
             {
@@ -992,6 +1024,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (TypeBeatEditorOperations.MergeWords(editorBeatmap, hitObject, leftIndex))
                 {
+                    state.DropSection();
+
                     if (state.ActiveLine.Value != hitObject)
                         state.SelectLineAtWord(hitObject, leftIndex);
                     else
@@ -1107,10 +1141,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 X = blockX;
                 Width = Math.Max(4, parent.PositionOf(unit.EndTime) - blockX);
 
-                // Freestyle slots shimmer in the word strip too (fixed-width label font, so the
-                // substitution cannot change the word's measured width). Substituted on the WHOLE
+                // Freestyle slots shimmer in the word strip too (glyphs of one advance in the label
+                // font, so the substitution cannot change the word's width). Substituted on the WHOLE
                 // word before it is cut, so the per-index glyph choice is unaffected by the cut.
-                string display = FreestyleGlyphs.Substitute(unit.Text, FreestyleGlyphs.FIXED_WIDTH_POOL, FreestyleGlyphs.TickFor(Time.Current));
+                string display = FreestyleGlyphs.Substitute(unit.Text, parent.freestylePool.For(parent.fontStore, parent.lyricFontFamily), FreestyleGlyphs.TickFor(Time.Current));
 
                 // The characters are cut at the word's EFFECTIVE syllable split, authored or
                 // derived, so "ap" sits left of the dotted line and "ple" right of it. Derived is
@@ -1134,6 +1168,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     // Holds index the typed text, not the original's.
                     if (!originalView)
                         runs = HeldRuns(runs, unit);
+
+                    // Only now: a plain '&' any earlier would be taken for a freestyle slot.
+                    runs = runs.Select(r => r with { Text = Typeability.ToPlain(r.Text) }).ToArray();
 
                     runsUnit = unit;
                     runsDisplay = display;
@@ -1263,6 +1300,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
+                state.DropSection();
+
                 // A block on another line selects that line AND this word in one click (backlog
                 // 343). Unit selection is scoped to the active line and cleared by the line change,
                 // so the word is held until the line is active rather than selected here and lost.
@@ -1275,7 +1314,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // Ctrl+click toggles a block in/out; Shift+click selects the run from the anchor;
                 // a plain click selects just this block. (Shift needs no Ctrl, so multi-select still
                 // works even if Ctrl is bound to something else.)
-                if (e.ControlPressed)
+                if (e.ControlPressed || e.SuperPressed)
                     state.ToggleUnit(index);
                 else if (e.ShiftPressed && state.SelectedUnitIndex.Value >= 0)
                     state.SelectUnitRange(state.SelectedUnitIndex.Value, index);
@@ -1306,17 +1345,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 if (index >= hitObject.Line.Units.Count)
                     return false;
 
                 grabStart = unit.StartTime;
                 grabEnd = unit.EndTime;
                 grabTime = strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMouseDownPosition).X);
-
-                // Dragging a block on another line pulls the active line over first, so the edit
-                // lands with the same state a click would have produced.
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
 
                 var sel = state.SelectedUnitIndices;
 
@@ -1326,13 +1363,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (groupDrag)
                 {
+                    state.DropSection();
                     groupIndices = sel.Where(i => i >= 0 && i < hitObject.Line.Units.Count).OrderBy(i => i).ToArray();
                     groupOrigStart = groupIndices.Select(i => hitObject.Line.Units[i].StartTime).ToArray();
                     groupOrigEnd = groupIndices.Select(i => hitObject.Line.Units[i].EndTime).ToArray();
                 }
                 else
                 {
-                    state.SelectUnit(index);
+                    // A block on another line pulls the active line over with its word selected, the
+                    // state a click would have produced.
+                    strip.selectWord(hitObject, index);
                 }
 
                 // Shift on a shared word edge drags the BOUNDARY: both the left word's end and the
@@ -1536,6 +1576,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
                 baseline = DragBaseline.Capture(editorBeatmap);
@@ -1572,8 +1615,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// pressed or released mid-drag cannot switch the gesture out from under the mapper's hand. The
         /// promotion lands on RELEASE, because the span it needs is only known once the divider has come
         /// to rest, and it is a no-op (leaving the plain re-time the drag already made) wherever a rest
-        /// cannot sit - which includes a word that already carries one, so a SHIFT+drag there is simply an
-        /// ordinary re-time, with no preview to promise otherwise.</para>
+        /// cannot sit, with no preview to promise otherwise.</para>
         ///
         /// <para>While such a drag sweeps, the rest it would author is DRAWN as it grows: a greyed band
         /// (the word strip's own rest fill) reaching from where the divider stood to where the cursor
@@ -1600,11 +1642,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private BeatmapLanguage appearanceLanguage;
             private bool appearanceOriginalView;
 
-            // Shift latched at drag start, and the run of the drag the promotion needs: where the
-            // divider STARTED (the rest's near edge) and where it was last dragged to (its far edge).
+            // Shift latched at drag start, and where the divider STARTED (the rest's near edge).
             private bool promote;
             private double promotedFrom;
-            private double draggedTo;
 
             [Resolved]
             private EditorBeatmap editorBeatmap { get; set; } = null!;
@@ -1751,52 +1791,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 promotionBand.X = left - X + Width / 2;
                 promotionBand.Width = Math.Max(0, right - left);
 
-                float wanted = wouldAuthor(now) ? 0.6f : 0f;
+                float wanted = TypeBeatEditorOperations.WithPromotedRest(hitObject.Line.Units[unitIndex], boundaryIndex, promotedFrom, now) != null ? 0.6f : 0f;
 
                 // Only re-aimed when it is actually somewhere else, so the fade is not restarted every
                 // frame (which would never let it arrive).
                 if (Math.Abs(promotionBand.Alpha - wanted) > 0.01f)
                     promotionBand.FadeTo(wanted, promotion_fade_ms, wanted > 0 ? Easing.OutQuint : Easing.Out);
-            }
-
-            /// <summary>
-            /// Whether releasing here would really author a rest, which is what the preview promises: the
-            /// sweep must be long enough to be one AND the rest it makes must fit among the word's own
-            /// breaths (see <see cref="TypeBeatEditorOperations.ExtendSubdivisionIntoPause"/>). The second
-            /// half is asked through the SAME derivation the operation uses, so the preview cannot promise
-            /// a rest the release would refuse.
-            /// </summary>
-            private bool wouldAuthor(double now)
-            {
-                if (Math.Abs(now - promotedFrom) < TypeBeatEditorOperations.MIN_SYLLABLE_MS)
-                    return false;
-
-                var units = hitObject.Line.Units;
-
-                if (unitIndex < 0 || unitIndex >= units.Count)
-                    return false;
-
-                var unit = units[unitIndex];
-                double min = TypeBeatEditorOperations.MIN_SYLLABLE_MS;
-
-                if (unit.EndTime - unit.StartTime < min * 3)
-                    return false;
-
-                double start = Math.Clamp(Math.Min(promotedFrom, now), unit.StartTime + min, unit.EndTime - min * 2);
-                double end = Math.Clamp(Math.Max(promotedFrom, now), start + min, unit.EndTime - min);
-
-                if (end - start < min || boundaryTime() is not double boundary)
-                    return false;
-
-                var splits = Gameplay.SyllableSegments.SplitsFor(unit);
-
-                if (boundaryIndex >= splits.Count)
-                    return false;
-
-                var candidate = new WordPause(start, end, splits[boundaryIndex]);
-
-                return Gameplay.PausedWord.UsableRests(unit.Text, unit.StartTime, unit.EndTime, unit.Pauses.Append(candidate)).Count
-                       == unit.Pauses.Count + 1;
             }
 
             protected override bool OnHover(HoverEvent e)
@@ -1822,20 +1822,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // at, and it is the natural promotion of "this syllable boundary is really a word
                 // boundary". Alt is free on this surface: the compose screen uses it only to SUPPRESS
                 // its typing hotkeys, and no other timeline gesture claims it.
-                if (e.AltPressed && TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex))
-                    return true;
+                if (e.AltPressed && !state.RefuseDuringTapPass())
+                    TypeBeatEditorOperations.SplitWord(editorBeatmap, hitObject, unitIndex, boundaryIndex);
 
-                // Pull selection to this word so the detail panel / subdivide button target it.
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
-                else
-                    state.SelectUnit(unitIndex);
+                // Pull selection to this word so the detail panel / subdivide button target it. After a split that is its
+                // first half; the words behind it have moved up one, and a selection left there would be on another word.
+                strip.selectWord(hitObject, unitIndex);
 
                 return true;
             }
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 if (!TypeBeatEditorOperations.RemoveSyllableBoundary(editorBeatmap, hitObject, unitIndex, boundaryIndex))
                     state.Refuse();
                 return true;
@@ -1843,6 +1844,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
+                // As a click does: the next key acts on the word that was just edited.
+                strip.selectWord(hitObject, unitIndex);
+
                 double? from = boundaryTime();
 
                 // SHIFT+drag promotes this divider into a rest. Whether THIS sweep is one the word can take
@@ -1850,7 +1857,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // updatePromotionBand, which only previews a rest the release would really author.
                 promote = e.ShiftPressed && from.HasValue;
                 promotedFrom = from ?? 0;
-                draggedTo = promotedFrom;
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();
                 baseline = DragBaseline.Capture(editorBeatmap);
@@ -1860,7 +1866,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             protected override void OnDrag(DragEvent e)
             {
                 baseline?.Restore();
-                draggedTo = strip.SnapToGrid(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
+                double draggedTo = strip.SnapToGrid(strip.TimeAt(strip.ToLocalSpace(e.ScreenSpaceMousePosition).X));
 
                 TypeBeatEditorOperations.SetSyllableBoundary(editorBeatmap, hitObject, unitIndex, boundaryIndex, draggedTo);
             }
@@ -1869,8 +1875,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 // The promotion is a modifier on the WHOLE gesture: the divider re-timed exactly as a
                 // plain drag re-times it, and only on release does the span it swept become a rest.
-                if (promote)
-                    TypeBeatEditorOperations.ExtendSubdivisionIntoPause(editorBeatmap, hitObject, unitIndex, boundaryIndex, promotedFrom, draggedTo);
+                // It ends where the divider stopped, as previewed: the cursor may have run on past a neighbour.
+                if (promote && boundaryTime() is double to)
+                    TypeBeatEditorOperations.ExtendSubdivisionIntoPause(editorBeatmap, hitObject, unitIndex, boundaryIndex, promotedFrom, to);
 
                 promote = false;
                 baseline = null;
@@ -2063,22 +2070,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnClick(ClickEvent e)
             {
-                if (state.ActiveLine.Value != hitObject)
-                    state.SelectedLine.Value = hitObject;
-                else
-                    state.SelectUnit(unitIndex);
+                strip.selectWord(hitObject, unitIndex);
 
                 return true;
             }
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return true;
+
                 TypeBeatEditorOperations.RemoveWordPause(editorBeatmap, hitObject, unitIndex, pauseIndex);
                 return true;
             }
 
             protected override bool OnDragStart(DragStartEvent e)
             {
+                if (state.RefuseDuringTapPass())
+                    return false;
+
+                strip.selectWord(hitObject, unitIndex);
                 strip.SetEdgeDragging(true);
                 state.BeginInteraction();
                 editorBeatmap.BeginChange();

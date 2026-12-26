@@ -84,10 +84,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// The mark mask of <paramref name="text"/>, and per character the tick count of an OPENING '=' there
-        /// (-1 everywhere else). A '=' straight after a mark closes; any other '=' opens.
+        /// (-1 everywhere else). A '=' straight after a mark closes; any other '=' opens, unless it is escaped.
         /// </summary>
         private static bool[] scan(string text, out int[] ticksAt)
         {
+            text = LyricEscapes.Mask(text);
+
             var mask = new bool[text.Length];
             ticksAt = new int[text.Length];
             Array.Fill(ticksAt, -1);

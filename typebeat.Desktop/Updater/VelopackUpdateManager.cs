@@ -5,7 +5,6 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Threading;
 using typebeat.Game;
@@ -14,6 +13,7 @@ using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Updater;
 using Velopack;
+using Velopack.Locators;
 using Velopack.Sources;
 using UpdateManager = typebeat.Game.Updater.UpdateManager;
 
@@ -50,14 +50,19 @@ namespace typebeat.Desktop.Updater
         /// <summary>
         /// Set when a download stalled this session, cleared when one completes. While set, update checks
         /// try the direct-origin feed first (see <see cref="UpdateFeed.InCheckOrder"/>), because the check
-        /// that found the update went through the feed whose path just stalled.
+        /// that found the update went through the feed whose path just stalled. A download that failed changes it over.
         /// </summary>
         private volatile bool preferOriginFeed;
 
         /// <summary>
+        /// Hands every piece of a download to the stall watchdog.
+        /// </summary>
+        private readonly WatchedFileDownloader downloader = new WatchedFileDownloader();
+
+        /// <summary>
         /// Monotonic millisecond source for the stall watchdog. Deliberately not a wall clock (which
         /// jumps) and not the drawable clock (which only advances on the update thread, while
-        /// velopack's progress callbacks arrive on its own download thread).
+        /// velopack's downloads run on threads of their own).
         /// </summary>
         private static double currentTimeMs() => Environment.TickCount64;
 
@@ -133,17 +138,23 @@ namespace typebeat.Desktop.Updater
             }
         }
 
-        private static Velopack.UpdateManager createUpdateManager(string feedUrl)
+        private Velopack.UpdateManager createUpdateManager(string feedUrl)
         {
-            IUpdateSource updateSource = new SimpleWebSource(feedUrl);
+            IUpdateSource updateSource = new SimpleWebSource(feedUrl, downloader);
 
             // No downgrades: the feed is trusted for what the newest build is, not to put players back on
             // an older one with known holes. There is one release stream, so nothing switches down to it.
             return new Velopack.UpdateManager(updateSource, new UpdateOptions
             {
                 AllowVersionDowngrade = false
-            });
+            }, FindInstall());
         }
+
+        /// <summary>
+        /// Where this copy of the game is installed. Velopack only remembers it once its setup has run, which a game started by
+        /// opening a file or link skips (see <c>Program.setupVelopack</c>), so in such a session it is looked up here.
+        /// </summary>
+        internal static IVelopackLocator FindInstall() => VelopackLocator.IsCurrentSet ? VelopackLocator.Current : VelopackLocator.CreateDefaultForPlatform(null!);
 
         private void downloadUpdate(Velopack.UpdateManager updateManager, UpdateInfo update, CancellationToken cancellationToken) => Task.Run(async () =>
         {
@@ -160,7 +171,7 @@ namespace typebeat.Desktop.Updater
 
             downloadStalled = false;
 
-            var watchdog = new DownloadStallWatchdog(currentTimeMs());
+            var watchdog = downloader.Watchdog = new DownloadStallWatchdog(currentTimeMs());
 
             // not wrapped in `using`: the poll delegate runs on the update thread and cancels this,
             // so it is disposed there too (see the finally below) rather than racing a tick.
@@ -181,21 +192,16 @@ namespace typebeat.Desktop.Updater
                             return;
 
                         downloadStalled = true;
-                        log($"Update download made no progress for {DownloadStallWatchdog.STALL_TIMEOUT_MS / 1000} seconds, cancelling");
+                        log($"Update download received next to nothing for {DownloadStallWatchdog.STALL_TIMEOUT_MS / 1000} seconds, cancelling");
                         stallCancellation.Cancel();
                     }, stall_poll_interval_ms, true);
 
-                    await updateManager.DownloadUpdatesAsync(update, p =>
-                    {
-                        watchdog.ReportProgress(p, currentTimeMs());
-                        progressNotification.Progress = p / 100f;
-                    }, cts.Token).ConfigureAwait(false);
+                    await updateManager.DownloadUpdatesAsync(update, p => progressNotification.Progress = p / 100f, cts.Token).ConfigureAwait(false);
 
-                    // completion is guarded by the user/game token alone, NOT the stall token: velopack
-                    // verifies the package after the transfer with no progress callbacks, so the
-                    // watchdog can trip in the gap between the last percent change and the await
-                    // returning. The download still finished; skipping this line for that would
-                    // strand the notification at an active 100% forever.
+                    // completion is guarded by the user/game token alone, NOT the stall token: the
+                    // watchdog can trip in the moment before the last piece arrives. The download
+                    // still finished; skipping this line for that would strand the notification at an
+                    // active 100% forever.
                     preferOriginFeed = false;
                     runOutsideOfGameplay(() => progressNotification.State = ProgressNotificationState.Completed, userCancellation.Token);
                 }
@@ -208,7 +214,7 @@ namespace typebeat.Desktop.Updater
                 {
                     // a stall is not the user's decision, so it gets a way back: an explicit retry
                     // affordance (FailDownload closes the progress notification outright) plus the
-                    // usual background schedule, which velopack resumes the partial package with.
+                    // usual background schedule.
                     log(@"Update download stalled; later checks this session try the direct-origin feed first");
                     preferOriginFeed = true;
                     postStalledDownloadNotification(cancellationToken);
@@ -222,6 +228,8 @@ namespace typebeat.Desktop.Updater
                 // In the case of an error, a separate notification will be displayed.
                 progressNotification.FailDownload();
                 Logger.Error(e, @"Update failed!");
+
+                preferOriginFeed = !preferOriginFeed;
 
                 // without this the background check loop ends here, and a single failed download
                 // means the client never looks for an update again until it is restarted.
@@ -241,10 +249,9 @@ namespace typebeat.Desktop.Updater
             return true;
         }, cancellationToken);
 
-        private void postStalledDownloadNotification(CancellationToken cancellationToken) => runOutsideOfGameplay(() => notificationOverlay.Post(new SimpleNotification
+        private void postStalledDownloadNotification(CancellationToken cancellationToken) => runOutsideOfGameplay(() => notificationOverlay.Post(new UpdateAvailableNotification(cancellationToken)
         {
             Text = @"Update download stalled. Click to retry",
-            Icon = FontAwesome.Solid.Download,
             Activated = () =>
             {
                 CheckForUpdate();

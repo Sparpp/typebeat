@@ -159,7 +159,7 @@ namespace typebeat.Game.Screens.Select
 
             // TODO: See if we can make this code path use the standard Download method.
 
-            if (dialogOverlay != null && beatmapSet.Status == BeatmapOnlineStatus.LocallyModified && !updateConfirmed)
+            if (dialogOverlay != null && beatmapSet.HasLocalEdits && !updateConfirmed)
             {
                 dialogOverlay.Push(new UpdateLocalConfirmationDialog(() =>
                 {

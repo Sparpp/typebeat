@@ -39,7 +39,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             return string.Concat(text.AsSpan(0, keep), ellipsis);
         }
 
-        public static string Quote(string text) => $"\"{text}\"";
+        /// <summary>Lyrics in quotes, with escaped marks as the line box shows them.</summary>
+        public static string Quote(string text) => $"\"{LyricEscapes.Escape(text)}\"";
 
         /// <summary>Texts as the lines they are on: <c>"a" / "b"</c>.</summary>
         public static string QuoteLines(IEnumerable<string> texts) => string.Join(" / ", texts.Select(Quote));
@@ -49,6 +50,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
         /// <summary><c>from 01:20:770 to 01:21:020</c>.</summary>
         public static string Span(double from, double to) => $"from {Time(from)} to {Time(to)}";
+
+        /// <summary>What one flag on the end of <paramref name="left"/> says of the edge it shares with <paramref name="right"/>.</summary>
+        public static string SharedEdge(string left, string right, double targetMs) => $"{Quote(left)} should end and {Quote(right)} should start at {Time(targetMs)}";
 
         /// <summary>A move by <paramref name="deltaMs"/>, as <c>120 ms later</c> or <c>45 ms earlier</c>.</summary>
         public static string Shift(double deltaMs) =>

@@ -160,6 +160,7 @@ namespace typebeat.Game.Overlays
             {
                 switch (e.Action)
                 {
+                    // Does nothing while the button is off (WizardScreen.HoldsNextStep).
                     case GlobalAction.Select:
                         DisplayedFooterContent?.NextButton.TriggerClick();
                         return true;
@@ -268,7 +269,7 @@ namespace typebeat.Game.Overlays
             {
                 shownSteps.Push(CurrentStepIndex.Value);
 
-                var nextScreen = (Screen)Activator.CreateInstance(steps[CurrentStepIndex.Value].Type)!;
+                var nextScreen = (WizardScreen)Activator.CreateInstance(steps[CurrentStepIndex.Value].Type)!;
 
                 loadingShowDelegate = Scheduler.AddDelayed(() => loading.Show(), 200);
                 nextScreen.OnLoadComplete += _ =>
@@ -276,6 +277,8 @@ namespace typebeat.Game.Overlays
                     loadingShowDelegate?.Cancel();
                     loading.Hide();
                 };
+
+                nextScreen.HoldsNextStep.BindValueChanged(_ => Scheduler.AddOnce(updateButtons));
 
                 stack.Push(nextScreen);
             }
@@ -325,7 +328,7 @@ namespace typebeat.Game.Overlays
             /// <param name="nextStep">The step the next button leads to, or null when it finishes the wizard.</param>
             public void UpdateButtons(int? currentStep, WizardScreen? currentScreen, Type? nextStep)
             {
-                NextButton.Enabled.Value = currentStep != null;
+                NextButton.Enabled.Value = currentStep != null && currentScreen?.HoldsNextStep.Value != true;
 
                 if (currentStep == null)
                     return;

@@ -9,6 +9,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
@@ -114,6 +115,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             /// <summary>The romaniser could not spell some letter of it: it imports with no text.</summary>
             public bool Flagged { get; }
+
+            /// <summary>This word with <paramref name="letters"/> typed after it, which no cut of the source falls in.</summary>
+            internal RomanisedWord EndingIn(string letters) => letters.Length == 0 ? this : new RomanisedWord(Source, Text + letters, Flagged, result, textIndex);
 
             /// <summary>The original to store for it (see <see cref="OriginalFor"/>).</summary>
             public string? Original => Flagged ? CollapseWhitespace(Source) : OriginalFor(Source, Text);
@@ -310,8 +314,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var words = collapsed.Length == 0
                 ? Array.Empty<RomanisedWord>()
                 : collapsed.Split(' ')
-                           .SelectMany(w => JapaneseReading.Segment(w, language) ?? new[] { w })
-                           .Select(w => RomaniseWord(w, language, keepMarkers)).ToArray();
+                           .Select(run => JapaneseImport.Words(run, language))
+                           .SelectMany(run => run.Select((w, i) => JapaneseImport.Romanise(w, i + 1 < run.Count ? run[i + 1] : null, language, keepMarkers))).ToArray();
 
             return new RomanisedLine(collapsed, words);
         }
@@ -528,7 +532,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (flagged.Count == 0)
                 return null;
 
-            string named = string.Join(", ", flagged.Distinct().Take(5));
+            string named = string.Join(", ", flagged.Distinct().Take(5).Select(LyricEscapes.Escape));
             string more = flagged.Distinct().Count() > 5 ? ", ..." : string.Empty;
 
             return flagged.Count == 1
@@ -544,7 +548,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (flagged.Count == 0)
                 return null;
 
-            string named = string.Join(", ", flagged.Distinct().Take(8));
+            string named = string.Join(", ", flagged.Distinct().Take(8).Select(LyricEscapes.Escape));
             string more = flagged.Distinct().Count() > 8 ? ", ..." : string.Empty;
 
             return $"{flagged.Count} word{(flagged.Count == 1 ? string.Empty : "s")} could not be romanised and "

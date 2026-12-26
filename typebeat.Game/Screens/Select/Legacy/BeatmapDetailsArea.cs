@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
 using typebeat.Game.Graphics.Containers;
 
 namespace typebeat.Game.Screens.Select.Legacy
@@ -67,6 +68,7 @@ namespace typebeat.Game.Screens.Select.Legacy
         }
 
         private Drawable? currentContent;
+        private DetailsScrollContainer? detailsScroll;
 
         private void updateDisplay()
         {
@@ -74,6 +76,11 @@ namespace typebeat.Game.Screens.Select.Legacy
             {
                 currentContent.Hide();
                 currentContent.Expire();
+
+                if (detailsScroll != null)
+                    detailsScroll.LifetimeEnd = currentContent.LifetimeEnd;
+
+                detailsScroll = null;
             }
 
             switch (header.Type.Value)
@@ -81,6 +88,12 @@ namespace typebeat.Game.Screens.Select.Legacy
                 default:
                 case Header.Selection.Details:
                     currentContent = new BeatmapMetadataWedge();
+                    contentContainer.Add(detailsScroll = new DetailsScrollContainer
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarVisible = false,
+                        Child = currentContent,
+                    });
                     break;
 
                 case Header.Selection.Ranking:
@@ -90,11 +103,10 @@ namespace typebeat.Game.Screens.Select.Legacy
                         Sorting = { BindTarget = header.Sorting },
                         FilterBySelectedMods = { BindTarget = header.FilterBySelectedMods },
                     };
+                    contentContainer.Add(currentContent);
 
                     break;
             }
-
-            contentContainer.Add(currentContent);
             currentContent.Show();
         }
 
@@ -102,6 +114,16 @@ namespace typebeat.Game.Screens.Select.Legacy
         {
             if (currentContent is BeatmapLeaderboardWedge leaderboardWedge)
                 leaderboardWedge.RefetchScores();
+        }
+
+        /// <summary>
+        /// Scrolls the details where they are taller than the screen leaves room for. Anywhere else the mouse does what it would without this.
+        /// </summary>
+        private partial class DetailsScrollContainer : OsuScrollContainer
+        {
+            protected override bool OnScroll(ScrollEvent e) => ScrollableExtent > 0 && base.OnScroll(e);
+
+            protected override bool OnDragStart(DragStartEvent e) => ScrollableExtent > 0 && base.OnDragStart(e);
         }
     }
 }

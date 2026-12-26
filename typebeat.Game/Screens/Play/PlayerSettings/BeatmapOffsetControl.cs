@@ -26,7 +26,6 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Overlays.Settings.Sections.Audio;
-using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
@@ -256,21 +255,24 @@ namespace typebeat.Game.Screens.Play.PlayerSettings
             if (!score.NewValue.BeatmapInfo.AsNonNull().Equals(beatmap.Value.BeatmapInfo))
                 return;
 
-            if (score.NewValue.Mods.Any(m => !m.UserPlayable || m is IHasNoTimedInputs))
+            if (!score.NewValue.HasPlayerTimedInputs())
                 return;
 
             var hitEvents = score.NewValue.HitEvents;
 
-            if (hitEvents.CalculateMedianHitError() is not double median)
+            // What the suggestion is made from; the graph and the average below show the whole play.
+            var measuring = hitEvents.Where(e => e.MeasuresOffset).ToList();
+
+            if (measuring.CalculateMedianHitError() is not double median)
                 return;
 
-            if (hitEvents.CalculateUnstableRate()?.Result is not double unstableRate)
+            if (measuring.CalculateUnstableRate()?.Result is not double unstableRate)
                 return;
 
             // affecting unstable rate here is used as a substitute of determining if a hit event represents a *timed* hit event,
             // i.e. a user input that the user had to *time to the track*,
             // i.e. one that it *makes sense to use* when doing anything with timing and offsets.
-            bool hasEnoughUsableEvents = hitEvents.Count(HitEventExtensions.AffectsUnstableRate) >= 50;
+            bool hasEnoughUsableEvents = measuring.Count(HitEventExtensions.AffectsUnstableRate) >= 50;
 
             // If we already have an old score with enough hit events and the new score doesn't have enough, continue displaying the old one rather than showing the user "play too short" message.
             if (lastValidScore != null && !hasEnoughUsableEvents)
@@ -379,8 +381,11 @@ namespace typebeat.Game.Screens.Play.PlayerSettings
 
         private static double computeSuggestedOffset(double median, double unstableRate, double currentOffset)
         {
-            const double ur_adjustment_cutoff = 90;
-            const double exponential_factor = -0.0116;
+            // osu! starts at 90, which no typing comes near. 750 is a standard deviation of 75 ms: the unevenness at
+            // which 19 of 20 first letters still land within type!beat's Great window of 150 ms. Past it the suggestion
+            // shrinks as osu!'s does past its own, in proportion.
+            const double ur_adjustment_cutoff = 750;
+            const double exponential_factor = -0.0116 * 90 / ur_adjustment_cutoff;
 
             double offsetAdjustment = median;
 

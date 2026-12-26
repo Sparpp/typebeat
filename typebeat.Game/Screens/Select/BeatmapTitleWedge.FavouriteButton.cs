@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using typebeat.Game.Beatmaps.Drawables.Cards;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -42,6 +43,8 @@ namespace typebeat.Game.Screens.Select
 
             private APIBeatmapSet? onlineBeatmapSet;
             private PostBeatmapFavouriteRequest? favouriteRequest;
+
+            private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -147,6 +150,18 @@ namespace typebeat.Game.Screens.Select
                 Action = toggleFavourite;
             }
 
+            protected override void LoadComplete()
+            {
+                base.LoadComplete();
+
+                favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+                favouriteChanges.BindCollectionChanged((_, _) =>
+                {
+                    if (onlineBeatmapSet != null)
+                        updateFavouriteState();
+                });
+            }
+
             protected override bool OnHover(HoverEvent e)
             {
                 hoverLayer.FadeIn(500, Easing.OutQuint);
@@ -173,13 +188,12 @@ namespace typebeat.Game.Screens.Select
 
             // Note: `setLoading()` and `setBeatmapSet()` are called externally via their public counterparts by song select when the beatmap changes,
             // as well as internally in order to display the progress and result of the (un)favourite operation when the button is clicked.
-            // In case of external calls, we want to cancel pending favourite requests, primarily to avoid a situation when a late success callback from an (un)favourite
-            // could show the favourite count from a prior beatmap.
+            // An external call forgets a pending favourite request rather than cancelling it: the (un)favourite still goes through, but its late callback
+            // does not show the favourite count of a prior beatmap.
 
             public void SetLoading()
             {
-                if (favouriteRequest?.CompletionState == APIRequestCompletionState.Waiting)
-                    favouriteRequest.Cancel();
+                favouriteRequest = null;
                 setLoading();
             }
 
@@ -194,8 +208,7 @@ namespace typebeat.Game.Screens.Select
 
             public void SetBeatmapSet(APIBeatmapSet? beatmapSet)
             {
-                if (favouriteRequest?.CompletionState == APIRequestCompletionState.Waiting)
-                    favouriteRequest.Cancel();
+                favouriteRequest = null;
                 setBeatmapSet(beatmapSet);
             }
 
@@ -212,10 +225,12 @@ namespace typebeat.Game.Screens.Select
             {
                 Enabled.Value = onlineBeatmapSet != null;
 
-                if (loadingSpinner.State.Value == Visibility.Hidden)
-                    valueText.Text = onlineBeatmapSet?.FavouriteCount.ToLocalisableString(@"N0") ?? "-";
+                BeatmapSetFavouriteState? state = onlineBeatmapSet == null ? null : BeatmapSetFavouriteState.Of(onlineBeatmapSet, api.LocalUserState);
 
-                isFavourite.Value = onlineBeatmapSet?.HasFavourited == true;
+                if (loadingSpinner.State.Value == Visibility.Hidden)
+                    valueText.Text = state?.FavouriteCount.ToLocalisableString(@"N0") ?? "-";
+
+                isFavourite.Value = state?.Favourited == true;
 
                 background.FadeColour(isFavourite.Value ? colours.Pink4.Darken(1f).Opacity(0.5f) : Color4.Black.Opacity(0.2f), 500, Easing.OutQuint);
                 valueText.FadeColour(isFavourite.Value ? colours.Pink1 : colourProvider.Content2, 500, Easing.OutQuint);
@@ -231,20 +246,16 @@ namespace typebeat.Game.Screens.Select
                 // there's also the part where we want to call `setLoading()` here to show the spinner, but that also sets `onlineBeatmapSet` to null.
                 var beatmapSet = onlineBeatmapSet;
 
-                favouriteRequest = new PostBeatmapFavouriteRequest(beatmapSet.OnlineID, isFavourite.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite);
-                favouriteRequest.Success += () =>
+                var request = favouriteRequest = new PostBeatmapFavouriteRequest(beatmapSet.OnlineID, isFavourite.Value ? BeatmapFavouriteAction.UnFavourite : BeatmapFavouriteAction.Favourite);
+                request.Success += () =>
                 {
-                    bool hasFavourited = favouriteRequest.Action == BeatmapFavouriteAction.Favourite;
-                    beatmapSet.HasFavourited = hasFavourited;
-                    beatmapSet.FavouriteCount += hasFavourited ? 1 : -1;
+                    bool hasFavourited = request.Action == BeatmapFavouriteAction.Favourite;
+                    api.LocalUserState.SetFavourite(beatmapSet.OnlineID, hasFavourited);
 
-                    // if the beatmap set reference changed under the callback, abort visual updates to avoid showing stale data
-                    if (onlineBeatmapSet == null || ReferenceEquals(beatmapSet, onlineBeatmapSet))
+                    if (stillShown())
                         setBeatmapSet(beatmapSet, withHeartAnimation: hasFavourited);
-
-                    api.LocalUserState.UpdateFavouriteBeatmapSets();
                 };
-                favouriteRequest.Failure += e =>
+                request.Failure += e =>
                 {
                     notifications?.Post(new SimpleNotification
                     {
@@ -252,12 +263,14 @@ namespace typebeat.Game.Screens.Select
                         Icon = FontAwesome.Solid.Times,
                     });
 
-                    // if the beatmap set reference changed under the callback, abort visual updates to avoid showing stale data
-                    if (onlineBeatmapSet == null || ReferenceEquals(beatmapSet, onlineBeatmapSet))
+                    if (stillShown())
                         setBeatmapSet(beatmapSet, withHeartAnimation: false);
                 };
-                api.Queue(favouriteRequest);
+                api.Queue(request);
                 setLoading();
+
+                // whether the button still waits for this request, or shows its beatmap set again.
+                bool stillShown() => !IsDisposed && (ReferenceEquals(request, favouriteRequest) || ReferenceEquals(beatmapSet, onlineBeatmapSet));
             }
         }
 

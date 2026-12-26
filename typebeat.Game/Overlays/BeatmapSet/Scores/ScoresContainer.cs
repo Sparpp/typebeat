@@ -11,13 +11,16 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Leaderboards;
+using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.Leaderboards;
@@ -38,6 +41,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
         private readonly FillFlowContainer topScoresContainer;
         private readonly LoadingLayer loading;
         private readonly NoScoresPlaceholder noScoresPlaceholder;
+        private readonly ClickablePlaceholder failedPlaceholder;
 
         [Resolved]
         private IAPIProvider api { get; set; }
@@ -132,6 +136,14 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
                                     AlwaysPresent = true,
                                     Margin = new MarginPadding { Vertical = 10 }
                                 },
+                                // As song select's leaderboards show it.
+                                failedPlaceholder = new ClickablePlaceholder(LeaderboardStrings.CouldntFetchScores, FontAwesome.Solid.Sync)
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                    Alpha = 0,
+                                    Action = getScores,
+                                },
                                 new FillFlowContainer
                                 {
                                     RelativeSizeAxes = Axes.X,
@@ -193,6 +205,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
             getScoresRequest = null;
 
             noScoresPlaceholder.Hide();
+            failedPlaceholder.Hide();
 
             if (BoardFor(Beatmap.Value) == GlobalLeaderboardKind.None)
             {
@@ -204,13 +217,22 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
             Show();
             loading.Show();
 
-            getScoresRequest = new GetScoresRequest(Beatmap.Value, Beatmap.Value.Ruleset);
+            var request = getScoresRequest = new GetScoresRequest(Beatmap.Value, Beatmap.Value.Ruleset);
             getScoresRequest.Success += scores =>
             {
                 Scores = scores;
 
                 if (!scores.Scores.Any())
                     noScoresPlaceholder.ShowWithScope(BeatmapLeaderboardScope.Global);
+            };
+            getScoresRequest.Failure += _ =>
+            {
+                // Cancelled for another difficulty's, which has its own answer coming.
+                if (request != getScoresRequest)
+                    return;
+
+                Scores = null;
+                failedPlaceholder.Show();
             };
 
             api.Queue(getScoresRequest);

@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.Platform;
 using Realms;
 using Realms.Schema;
@@ -437,7 +438,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(groups.Select(g => g.Order), Is.EqualTo(new[] { (int)BeatmapLanguage.Japanese, (int)BeatmapLanguage.English }));
+                Assert.That(groups.Select(g => g.Title), Is.EqualTo(new[] { BeatmapLanguage.Japanese, BeatmapLanguage.English }.Select(l => l.GetLocalisableDescription())));
                 Assert.That(none.Single().Order, Is.EqualTo(int.MaxValue), "a map with no language goes under its own last heading");
             });
         }

@@ -73,6 +73,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
+        /// <summary>
+        /// The one-time copy of the effect volume into the hitsound volume is not made again after a reset, over what the player set since.
+        /// </summary>
+        [Test]
+        public void AHitsoundVolumeSetAfterAResetIsKept()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "typebeat-reset-settings-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                using (var config = new OsuConfigManager(new NativeStorage(directory)))
+                {
+                    config.SeedHitsoundVolume(1);
+                    config.ResetToDefaults();
+                    config.SetValue(OsuSetting.HitsoundVolume, 0.2);
+                    config.Save();
+                }
+
+                using var next = new OsuConfigManager(new NativeStorage(directory));
+                next.SeedHitsoundVolume(1);
+                Assert.That(next.Get<double>(OsuSetting.HitsoundVolume), Is.EqualTo(0.2));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, true);
+            }
+        }
+
         [Test]
         public void RulesetSettingsReset()
         {

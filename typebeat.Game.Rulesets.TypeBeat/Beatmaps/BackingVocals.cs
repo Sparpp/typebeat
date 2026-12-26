@@ -18,9 +18,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// <param name="Text">The word as it is shown. Never empty.</param>
     /// <param name="StartTime">When it is sung (absolute ms), which is when it pops up in gameplay.</param>
     /// <param name="EndTime">When it stops being sung (absolute ms), never before <paramref name="StartTime"/>.</param>
-    /// <param name="Anchor">Where across the line it pops up, as a fraction of the line's width (0 the
-    /// lyric's left edge, 1 its right edge), or null for the default place
-    /// (<see cref="BackingVocals.DefaultAnchor"/>). Only a mapper's own placement is stored.</param>
+    /// <param name="Anchor">Where it pops up, as a fraction of the stage's width (0 its left edge, 1 its
+    /// right edge), or null for the default place over the line
+    /// (<see cref="BackingVocals.StageAnchorOf"/>). Only a mapper's own placement is stored.</param>
     /// <param name="Joined">Whether this is the next PIECE of the word before it rather than a word of its
     /// own (backlog 452, see <see cref="BackingVocals"/>): it starts where that one ends, and there is no
     /// space between them.</param>
@@ -130,10 +130,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return expanded.ToArray();
         }
 
-        /// <summary>The pieces a written word spells: "h|a" is "h" and "a", and a word without the mark is itself.</summary>
-        public static string[] PiecesOf(string token) => token.Split(PIECE_MARK, StringSplitOptions.RemoveEmptyEntries);
+        /// <summary>The pieces a written word spells, as plain text: "h|a" is "h" and "a", and a word without the mark is itself.</summary>
+        public static string[] PiecesOf(string token) => token.Split(PIECE_MARK, StringSplitOptions.RemoveEmptyEntries).Select(Typeability.ToPlain).ToArray();
 
-        /// <summary>The words as text, single spaces between words and <see cref="PIECE_MARK"/> between the pieces of one.</summary>
+        /// <summary>
+        /// The words as text, single spaces between words and <see cref="PIECE_MARK"/> between the pieces of one. What a word
+        /// holds that would not read back as a letter of it ('|', '\' and a round bracket without a partner) is a stand-in.
+        /// </summary>
         public static string SpellOut(IReadOnlyList<BackingVocal> words)
         {
             var sb = new StringBuilder();
@@ -143,8 +146,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 if (i > 0)
                     sb.Append(words[i].Joined ? PIECE_MARK : ' ');
 
-                sb.Append(words[i].Text);
+                foreach (char c in words[i].Text)
+                    sb.Append(c is PIECE_MARK or '\\' ? Typeability.ToStandIn(c) : c);
             }
+
+            var unpaired = new Stack<int>();
+
+            for (int i = 0; i < sb.Length; i++)
+            {
+                if (sb[i] == '(')
+                    unpaired.Push(i);
+                else if (sb[i] == ')' && !unpaired.TryPop(out _))
+                    sb[i] = Typeability.ToStandIn(')');
+            }
+
+            foreach (int i in unpaired)
+                sb[i] = Typeability.ToStandIn('(');
 
             return sb.ToString();
         }
@@ -274,40 +291,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         }
 
         /// <summary>
-        /// The words moved from a line window [<paramref name="oldStart"/>, <paramref name="oldEnd"/>]
-        /// into another, for an edit that cuts or joins lines: times are kept and fitted into the new
-        /// window, and a PLACED anchor is re-expressed against the new window so the word still pops up
-        /// over the same moment of the line (the editor draws an anchor at that moment). Default anchors
-        /// stay default.
-        /// </summary>
-        public static IReadOnlyList<BackingVocal> Rebase(IEnumerable<BackingVocal> words, double oldStart, double oldEnd, double newStart, double newEnd)
-        {
-            double oldSpan = oldEnd - oldStart;
-            double newSpan = newEnd - newStart;
-
-            return Fit(words.Select(w => w.Anchor is double anchor && oldSpan > 0 && newSpan > 0
-                ? w with { Anchor = RoundAnchor((oldStart + anchor * oldSpan - newStart) / newSpan) }
-                : w).ToArray(), newStart, newEnd);
-        }
-
-        /// <summary>
         /// <paramref name="line"/> with its backing vocals replaced by <paramref name="words"/>, fitted
         /// into its window; every other property is carried over unchanged (keep this in step with
-        /// <see cref="LyricLine"/>'s properties).
+        /// <see cref="LyricLine"/>'s properties). An <paramref name="endTime"/> moves the end of the window first.
         /// </summary>
-        public static LyricLine With(LyricLine line, IReadOnlyList<BackingVocal>? words) => new LyricLine
+        public static LyricLine With(LyricLine line, IReadOnlyList<BackingVocal>? words, double? endTime = null) => new LyricLine
         {
             RawText = line.RawText,
             StartTime = line.StartTime,
-            EndTime = line.EndTime,
+            EndTime = endTime ?? line.EndTime,
             SingEndTime = line.SingEndTime,
             Units = line.Units,
             SealGraceMs = line.SealGraceMs,
             Estimated = line.Estimated,
             Original = line.Original,
             UnromanisedWords = line.UnromanisedWords,
-            BackingVocals = Fit(words, line.StartTime, line.EndTime),
+            BackingVocals = Fit(words, line.StartTime, endTime ?? line.EndTime),
         };
+
+        /// <summary>
+        /// <see cref="With"/> for the LAST line of a song being imported, which no next line ends: it grows as far as the words
+        /// sung after its typed ones need and a map can store (<see cref="LastLineEnd"/>), and a word past that is left out.
+        /// </summary>
+        public static LyricLine WithOnLastLine(LyricLine line, IReadOnlyList<BackingVocal> words)
+        {
+            double stored = LastLineEnd(words, line.SingEndTime, line.EndTime);
+            return With(line, UpTo(words, stored), Math.Max(line.EndTime, stored));
+        }
+
+        /// <summary>
+        /// Where a stored map can end its last line: at <paramref name="end"/>, or later where <paramref name="words"/> need it, but
+        /// no further than <see cref="TimingJsonLoader.LAST_LINE_TAIL_MS"/> after the typed words (<paramref name="singEnd"/>).
+        /// </summary>
+        public static double LastLineEnd(IReadOnlyList<BackingVocal> words, double singEnd, double end)
+        {
+            double latest = singEnd + TimingJsonLoader.LAST_LINE_TAIL_MS;
+            return Math.Min(latest, UpTo(words, latest).Aggregate(end, (needed, w) => Math.Max(needed, w.EndTime)));
+        }
+
+        /// <summary>The words that are over by <paramref name="end"/>, or have at least <see cref="MIN_SPAN_MS"/> left before it.</summary>
+        public static IReadOnlyList<BackingVocal> UpTo(IReadOnlyList<BackingVocal> words, double end)
+            => words.Where(w => w.EndTime <= end || end - w.StartTime >= MIN_SPAN_MS).ToArray();
 
         /// <summary>The words shifted by <paramref name="deltaMs"/> (positive = later); anchors are fractions and do not move.</summary>
         public static IReadOnlyList<BackingVocal> Shift(IReadOnlyList<BackingVocal> words, double deltaMs)
@@ -425,8 +449,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 ? value
                 : null;
 
-        /// <summary>A word's display text as stored: trimmed, inner whitespace collapsed to single spaces, controls dropped.</summary>
-        public static string CleanText(string? text)
+        /// <summary>A word's display text as stored: plain, trimmed, inner whitespace collapsed to single spaces, controls dropped.</summary>
+        public static string CleanText(string? text) => Typeability.ToPlain(clean(text));
+
+        private static string clean(string? text)
         {
             if (string.IsNullOrWhiteSpace(text))
                 return string.Empty;
@@ -455,9 +481,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return sb.ToString();
         }
 
-        /// <summary>The words of a backing text: whitespace-separated, each cleaned; empty for nothing.</summary>
+        /// <summary>The words of a backing text: whitespace-separated, each cleaned but for its stand-ins (see <see cref="PiecesOf"/>); empty for nothing.</summary>
         public static string[] Words(string? text)
-            => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>() : CleanText(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            => string.IsNullOrWhiteSpace(text) ? Array.Empty<string>() : clean(text).Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
         #endregion
 
@@ -475,6 +501,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// is exactly what <see cref="Typeability.StripBackingVocals"/> gives (backlog 255's strip, unchanged).
         /// </summary>
         public readonly record struct Extraction(string Main, IReadOnlyList<Span> Spans);
+
+        /// <summary>
+        /// A text with its WIDE round brackets, which Chinese and Japanese lyrics are written with, as the plain ones they
+        /// mean. One character for one. Every reader of a lyrics document does this before <see cref="Extract"/>.
+        /// </summary>
+        public static string RoundBrackets(string text) => text.Replace('\uFF08', '(').Replace('\uFF09', ')');
 
         /// <summary>
         /// Splits an imported line into its typed part and its bracketed backing vocals. The TYPED part

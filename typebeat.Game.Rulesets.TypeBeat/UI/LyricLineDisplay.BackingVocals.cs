@@ -215,7 +215,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 }
 
                 text.Alpha = pop.Alpha;
-                text.Position = backingRest[i] + new Vector2(0, glyphHeight * BACKING_RISE * pop.Lift);
+                // Placed across the stage, so a line that slides (the scrolling line setting) must not take them along.
+                text.Position = backingRest[i] + new Vector2(-X / contentScale, glyphHeight * BACKING_RISE * pop.Lift);
                 text.Scale = new Vector2(pop.Scale);
                 text.Rotation = backingTilts[i] * pop.Tilt;
             }

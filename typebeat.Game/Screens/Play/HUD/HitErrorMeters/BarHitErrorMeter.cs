@@ -391,7 +391,7 @@ namespace typebeat.Game.Screens.Play.HUD.HitErrorMeters
         {
             const int arrow_move_duration = 800;
 
-            if (!judgement.IsHit || judgement.HitObject.HitWindows?.WindowFor(HitResult.Miss) == 0)
+            if (!IsTimedHit(judgement) || judgement.HitObject.HitWindows?.WindowFor(HitResult.Miss) == 0)
                 return;
 
             if (!judgement.Type.IsScorable() || judgement.Type.IsBonus())

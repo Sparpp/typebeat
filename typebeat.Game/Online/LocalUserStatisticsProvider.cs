@@ -43,6 +43,11 @@ namespace typebeat.Game.Online
         private readonly Dictionary<string, UserStatistics> statisticsCache = new Dictionary<string, UserStatistics>();
 
         /// <summary>
+        /// The banner the local user uploaded, or null. The answer to signing in does not have it, the one the statistics come in does.
+        /// </summary>
+        public string? CoverUrl { get; protected set; }
+
+        /// <summary>
         /// Returns the <see cref="UserStatistics"/> currently available for the given ruleset.
         /// This may return null if the requested statistics has not been fetched before yet.
         /// </summary>
@@ -65,6 +70,7 @@ namespace typebeat.Game.Online
         private void initialiseStatistics()
         {
             statisticsCache.Clear();
+            CoverUrl = null;
 
             if (api.LocalUser.Value == null || api.LocalUser.Value.Id <= 1)
                 return;
@@ -94,7 +100,11 @@ namespace typebeat.Game.Online
                 throw new InvalidOperationException($@"Retrieving statistics is not supported for ruleset {ruleset.ShortName}");
 
             var request = new GetUserRequest(api.LocalUser.Value.Id, ruleset);
-            request.Success += u => UpdateStatistics(u.Statistics, ruleset, callback);
+            request.Success += u =>
+            {
+                CoverUrl = u.CoverUrl;
+                UpdateStatistics(u.Statistics, ruleset, callback);
+            };
             request.Failure += exception =>
             {
                 // deliberately not Logger.Error: a lost connection is ordinary, and an error entry would pop a

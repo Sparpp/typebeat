@@ -3,14 +3,19 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Overlays;
+using typebeat.Game.Rulesets.Difficulty;
+using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
@@ -64,6 +69,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("row displays current letter grade", () => row.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddUntilStep("tooltip displays the same grade", () => tooltip.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddAssert("historical rank is preserved", () => score.Rank == storedRank);
+        }
+
+        /// <summary>A play whose original script the rating does not cover can never earn pp, which is a dash and not 0pp.</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TooltipShowsADashForAPlayThatCannotBeRated(bool rated)
+        {
+            BeatmapLeaderboardScore.LeaderboardScoreTooltip.PerformanceStatisticRow row = null!;
+
+            AddStep("load the row", () => Child = new DependencyProvidingContainer
+            {
+                AutoSizeAxes = Axes.Both,
+                CachedDependencies = new (System.Type, object)[] { (typeof(BeatmapDifficultyCache), new FixedDifficulties(rated)) },
+                Child = row = new BeatmapLeaderboardScore.LeaderboardScoreTooltip.PerformanceStatisticRow("pp", new ScoreInfo(new BeatmapInfo { Status = BeatmapOnlineStatus.Ranked }, new TypeBeatRuleset().RulesetInfo)
+                {
+                    Accuracy = 1,
+                    Passed = true,
+                    Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 },
+                }),
+            });
+            AddUntilStep(rated ? "a number" : "a dash", () => row.ChildrenOfType<OsuSpriteText>().Last().Text.ToString(),
+                () => rated ? Does.EndWith("pp").And.Not.EqualTo("0pp") : Is.EqualTo("-"));
+        }
+
+        private partial class FixedDifficulties : BeatmapDifficultyCache
+        {
+            private readonly bool rated;
+
+            public FixedDifficulties(bool rated) => this.rated = rated;
+
+            public override Task<StarDifficulty?> GetDifficultyAsync(IBeatmapInfo beatmapInfo, IRulesetInfo? rulesetInfo = null, IEnumerable<Mod>? mods = null,
+                                                                     CancellationToken cancellationToken = default, int computationDelay = 0)
+                => Task.FromResult<StarDifficulty?>(new StarDifficulty(new TypeBeatDifficultyAttributes(System.Array.Empty<Mod>(), 4, 400, canCalculatePerformance: rated), new PerformanceAttributes()));
         }
 
         [TestCase(ScoreRank.X, 0.90, 0, ScoreRank.A)]

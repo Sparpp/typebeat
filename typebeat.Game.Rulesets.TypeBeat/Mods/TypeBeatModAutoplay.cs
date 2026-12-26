@@ -54,7 +54,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             //
             // So does the hold lead-in (backlog 494): the live engine has a held letter due at its
             // hold's start, so autoplay presses there, and the header keeps the attach from putting
-            // the engine back on the even-spread targets.
+            // the engine back on the even-spread targets. The third input era (a hold that opens its
+            // syllable late is judged at the hold) rides in a header of its own, for the same reason.
             => new ModReplayData(new TypeBeatAutoGenerator(beatmap,
                     literate: mods.Any(m => m is TypeBeatModLiterate),
                     syllableTiming: !mods.Any(m => m is TypeBeatModHardRock),
@@ -64,7 +65,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                     authoredSyllablesOnly: true,
                     alignSubdivisionTargets: true,
                     earlyFinish: true,
-                    holdLeadIn: true).Generate(),
+                    holdLeadIn: true,
+                    inputEra3: true).Generate(),
                 new ModCreatedUser { Username = "typebot" });
     }
 }

@@ -66,6 +66,8 @@ namespace typebeat.Game.Screens.Select
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
+        private IBindable<APIState> apiState = null!;
+
         private Container<Placeholder> placeholderContainer = null!;
         private Placeholder? placeholder;
 
@@ -214,6 +216,10 @@ namespace typebeat.Game.Screens.Select
             beatmap.BindValueChanged(_ => RefetchScores());
             ruleset.BindValueChanged(_ => RefetchScores());
 
+            // The state can change on another thread.
+            apiState = api.State.GetBoundCopy();
+            apiState.BindValueChanged(_ => Scheduler.AddOnce(refetchScoresFromLogin));
+
             RefetchScores();
         }
 
@@ -225,6 +231,23 @@ namespace typebeat.Game.Screens.Select
         protected override void PopOut()
         {
             this.FadeOut(300, Easing.OutQuint);
+        }
+
+        /// <summary>
+        /// Whether the scores were last asked for with a login. The online boards are not the same without one.
+        /// </summary>
+        private bool fetchedLoggedIn;
+
+        private void refetchScoresFromLogin()
+        {
+            if (Scope.Value == BeatmapLeaderboardScope.Local)
+                return;
+
+            // Not while connecting. A connection that comes back, or a login that fails, changes nothing for the scores on show.
+            if (apiState.Value is not (APIState.Online or APIState.Offline) || api.IsLoggedIn == fetchedLoggedIn)
+                return;
+
+            RefetchScores();
         }
 
         private bool initialFetchComplete;
@@ -250,6 +273,8 @@ namespace typebeat.Game.Screens.Select
             {
                 var fetchBeatmapInfo = beatmap.Value.BeatmapInfo;
                 var fetchRuleset = ruleset.Value ?? fetchBeatmapInfo.Ruleset;
+
+                fetchedLoggedIn = api.IsLoggedIn;
 
                 // For now, we forcefully refresh to keep things simple.
                 // In the future, removing this requirement may be deemed useful, but will need ample testing of edge case scenarios

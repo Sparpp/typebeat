@@ -87,13 +87,20 @@ namespace typebeat.Game.Screens.Select
             }
             else
             {
+                // Before the deletions, which can take it out of the list.
+                var selectedItem = SelectedItem?.Value;
+
                 foreach (int i in changes.DeletedIndices.OrderDescending())
                     filters.RemoveAt(i + 1);
 
                 foreach (int i in changes.InsertedIndices)
+                {
                     filters.Insert(i + 1, new CollectionFilterMenuItem(collections[i].ToLive(realm)));
 
-                var selectedItem = SelectedItem?.Value;
+                    // A new name that moves the collection in the list is a deletion and an insertion.
+                    if (collections[i].ID == selectedItem?.Collection?.ID)
+                        selectAgain(selectedItem);
+                }
 
                 foreach (int i in changes.NewModifiedIndices)
                 {
@@ -106,23 +113,27 @@ namespace typebeat.Game.Screens.Select
 
                     if (updatedItem.ID == selectedItem?.Collection?.ID)
                     {
-                        // This current update and schedule is required to work around dropdown headers not updating text even when the selected item
-                        // changes. It's not great but honestly the whole dropdown menu structure isn't great. This needs to be fixed, but I'll issue
-                        // a warning that it's going to be a frustrating journey.
-                        Current.Value = allBeatmapsItem;
-                        Schedule(() =>
-                        {
-                            // current may have changed before the scheduled call is run.
-                            if (Current.Value != allBeatmapsItem)
-                                return;
-
-                            Current.Value = filters.SingleOrDefault(f => f.Collection?.ID == selectedItem.Collection?.ID) ?? filters[0];
-                        });
-
+                        selectAgain(selectedItem);
                         break;
                     }
                 }
             }
+        }
+
+        private void selectAgain(CollectionFilterMenuItem item)
+        {
+            // This current update and schedule is required to work around dropdown headers not updating text even when the selected item
+            // changes. It's not great but honestly the whole dropdown menu structure isn't great. This needs to be fixed, but I'll issue
+            // a warning that it's going to be a frustrating journey.
+            Current.Value = allBeatmapsItem;
+            Schedule(() =>
+            {
+                // current may have changed before the scheduled call is run.
+                if (Current.Value != allBeatmapsItem)
+                    return;
+
+                Current.Value = filters.SingleOrDefault(f => f.Collection?.ID == item.Collection?.ID) ?? filters[0];
+            });
         }
 
         private void selectionChanged(ValueChangedEvent<CollectionFilterMenuItem> filter)

@@ -23,6 +23,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays;
+using typebeat.Game.Screens.Edit;
 using osuTK;
 using osuTK.Graphics;
 using CommonStrings = typebeat.Game.Resources.Localisation.Web.CommonStrings;
@@ -39,9 +40,14 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private readonly BindableWithCurrent<FileInfo?> current = new BindableWithCurrent<FileInfo?>();
 
-        public IEnumerable<string> HandledExtensions => handledExtensions;
+        public IEnumerable<string> HandledExtensions => onHiddenEditorScreen ? Enumerable.Empty<string>() : handledExtensions;
 
         private readonly string[] handledExtensions;
+
+        private IBindable<Visibility>? editorScreenState;
+
+        // Read by the thread that hands out dropped files.
+        private volatile bool onHiddenEditorScreen;
 
         /// <summary>
         /// The initial path to use when displaying the <see cref="FileChooserPopover"/>.
@@ -95,6 +101,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
         private FormFieldCaption? caption;
         private OsuSpriteText placeholderText = null!;
         private OsuSpriteText filenameText = null!;
+        private SpriteIcon folderIcon = null!;
 
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -163,7 +170,6 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                             RelativeSizeAxes = Axes.X,
                                             Width = 1,
                                             Text = PlaceholderText,
-                                            Colour = colourProvider.Foreground1,
                                         },
                                         filenameText = new OsuSpriteText
                                         {
@@ -174,13 +180,12 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
                                 }
                             },
                         },
-                        new SpriteIcon
+                        folderIcon = new SpriteIcon
                         {
                             Anchor = Anchor.BottomRight,
                             Origin = Anchor.BottomRight,
                             Icon = FontAwesome.Solid.FolderOpen,
                             Size = new Vector2(16),
-                            Colour = colourProvider.Light1,
                         }
                     },
                 },
@@ -192,13 +197,24 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             base.LoadComplete();
 
             popoverState.BindValueChanged(_ => updateState());
-            current.BindDisabledChanged(_ => updateState());
+            current.BindDisabledChanged(disabled =>
+            {
+                if (disabled && popoverState.Value == Visibility.Visible)
+                    this.HidePopover();
+
+                updateState();
+            });
             current.BindValueChanged(_ =>
             {
                 updateState();
                 onFileSelected();
             }, true);
             FinishTransforms(true);
+
+            // The editor keeps a tab it has shown, hidden, when another is opened. Files dropped there are not for this one.
+            editorScreenState = this.FindClosestParent<EditorScreen>()?.State.GetBoundCopy();
+            editorScreenState?.BindValueChanged(state => onHiddenEditorScreen = state.NewValue == Visibility.Hidden, true);
+
             game.RegisterImportHandler(this);
         }
 
@@ -215,7 +231,9 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         protected override bool OnClick(ClickEvent e)
         {
-            this.ShowPopover();
+            if (!Current.Disabled)
+                this.ShowPopover();
+
             return true;
         }
 
@@ -233,8 +251,10 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
 
         private void updateState()
         {
-            caption!.Colour = Current.Disabled ? colourProvider.Foreground1 : colourProvider.Content2;
-            filenameText.Colour = Current.Disabled || Current.Value == null ? colourProvider.Foreground1 : colourProvider.Content1;
+            caption!.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Content2;
+            placeholderText.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Foreground1;
+            filenameText.Colour = Current.Disabled ? colourProvider.Background1 : Current.Value == null ? colourProvider.Foreground1 : colourProvider.Content1;
+            folderIcon.Colour = Current.Disabled ? colourProvider.Background1 : colourProvider.Light1;
 
             if (Current.Disabled)
                 background.VisualStyle = VisualStyle.Disabled;
@@ -260,7 +280,7 @@ namespace typebeat.Game.Graphics.UserInterfaceV2
             // not update. Dispatch drops on the host's update thread so they still reach it.
             host.UpdateThread.Scheduler.Add(() =>
             {
-                if (!IsDisposed)
+                if (!IsDisposed && !Current.Disabled)
                     Current.Value = new FileInfo(paths.First());
             });
             return Task.CompletedTask;

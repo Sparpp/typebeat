@@ -10,14 +10,18 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Input.Events;
+using osu.Framework.Input.States;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -105,6 +109,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        /// <summary>
+        /// Song select changes the map with the panel closed. Whether the map has originals takes reading it, which is not worth waiting for then.
+        /// </summary>
+        [Test]
+        public void TestMapIsNotReadWhileThePanelIsClosed()
+        {
+            CountingWorkingBeatmap working = null!;
+            create(withOriginals: true);
+
+            AddStep("close it", () => overlay.Hide());
+            AddStep("change map", () => overlay.Beatmap.Value = working = new CountingWorkingBeatmap(beatmap(Ruleset.Value, withOriginals: false)));
+            AddAssert("map was not read", () => working.Reads, () => Is.Zero);
+            AddStep("open it", () => overlay.Show());
+            AddAssert("marked unavailable", () => !polyglotState.AvailableForBeatmap.Value);
+        }
+
+        private class CountingWorkingBeatmap : TestWorkingBeatmap
+        {
+            public int Reads;
+
+            public CountingWorkingBeatmap(IBeatmap beatmap)
+                : base(beatmap)
+            {
+            }
+
+            protected override IBeatmap GetBeatmap()
+            {
+                Reads++;
+                return base.GetBeatmap();
+            }
+        }
+
         [Test]
         public void TestUnavailableOnAMapWithoutOriginals()
         {
@@ -114,6 +150,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still shown", () => polyglotState.Visible);
             AddStep("click it", () => polyglotPanel!.TriggerClick());
             AddAssert("not selected", () => !SelectedMods.Value.Any(m => m is TypeBeatModPolyglot));
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestEnterInTheSearchOnlySelectsAnAvailableMod(bool withOriginals)
+        {
+            create(withOriginals);
+
+            AddStep("select Shorthand", () => overlay.AllAvailableMods.Single(s => s.Mod is TypeBeatModShorthand).Active.Value = true);
+            AddUntilStep("selected", () => SelectedMods.Value.Any(m => m is TypeBeatModShorthand));
+            AddStep("search for Polyglot", () => overlay.SearchTerm = "polyglot");
+            AddUntilStep("its panel is the match", () => polyglotState.Preselected.Value);
+            AddStep("press Enter", () => overlay.OnPressed(new KeyBindingPressEvent<GlobalAction>(new InputState(), GlobalAction.Select)));
+
+            if (withOriginals)
+                AddUntilStep("Polyglot took its place", () => SelectedMods.Value.Single() is TypeBeatModPolyglot);
+            else
+            {
+                AddWaitStep("let the selection settle", 3);
+                AddAssert("Polyglot is not selected", () => !polyglotState.Active.Value);
+                AddAssert("Shorthand still is", () => SelectedMods.Value.Single() is TypeBeatModShorthand);
+            }
         }
 
         [Test]

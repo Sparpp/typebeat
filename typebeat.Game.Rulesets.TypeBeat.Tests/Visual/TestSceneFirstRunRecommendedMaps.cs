@@ -7,13 +7,17 @@ using System.Linq;
 using System.Net;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Track;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables.Cards;
+using typebeat.Game.Beatmaps.Drawables.Cards.Buttons;
 using typebeat.Game.Database;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
@@ -65,6 +69,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private Container? host;
         private FirstRunSetupOverlay overlay = null!;
         private BeatmapModelDownloader downloader = null!;
+        private TestPreviewTrackManager previews = null!;
 
         private ListAnswer answer;
         private GetRecommendedBeatmapSetsRequest? listRequest;
@@ -326,6 +331,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             back<ScreenWelcome>();
         }
 
+        [Test]
+        public void TestLeavingTheStepStopsThePreview()
+        {
+            showWizard(ListAnswer.Sets);
+            next<ScreenUIScale>();
+            next<ScreenGameplayPreset>();
+            next<ScreenRecommendedMaps>();
+            AddUntilStep("cards loaded", () => cards().Count(), () => Is.EqualTo(recommended.Length));
+
+            playAPreview();
+            next<ScreenLocalAligner>();
+            AddUntilStep("silent after Next", () => previews.IsPlayingPreview.Value, () => Is.False);
+
+            back<ScreenRecommendedMaps>();
+            AddAssert("no card shows a preview playing", () => overlay.CurrentScreen!.ChildrenOfType<PlayButton>().All(b => !b.Playing.Value));
+
+            playAPreview();
+            back<ScreenGameplayPreset>();
+            AddUntilStep("silent after Back", () => previews.IsPlayingPreview.Value, () => Is.False);
+        }
+
+        private void playAPreview()
+        {
+            AddStep("play a card's preview", () => cards().First().ChildrenOfType<PlayButton>().First().TriggerClick());
+            AddUntilStep("the preview plays", () => previews.IsPlayingPreview.Value, () => Is.True);
+        }
+
         protected override void Update()
         {
             base.Update();
@@ -353,12 +385,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         (typeof(IPerformFromScreenRunner), new ImmediatePerformer()),
                         (typeof(INotificationOverlay), new SilentNotifications()),
                         (typeof(BeatmapModelDownloader), downloader = new BeatmapModelDownloader(beatmapManager, API)),
+                        (typeof(PreviewTrackManager), previews = new TestPreviewTrackManager(new AudioAdjustments())),
                         // OsuGame provides this to the UI scale step's sample song select; the test game does not.
                         (typeof(BeatmapStore), beatmapStore = new RealmDetachedBeatmapStore()),
                     },
                     Children = new Drawable[]
                     {
                         beatmapStore,
+                        previews,
                         overlay = new FirstRunSetupOverlay(),
                         footer,
                     },
@@ -446,6 +480,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 r.Remove(set);
             }
         });
+
+        private partial class TestPreviewTrackManager : PreviewTrackManager
+        {
+            public TestPreviewTrackManager(IAdjustableAudioComponent mainTrackAdjustments)
+                : base(mainTrackAdjustments)
+            {
+            }
+
+            protected override TrackManagerPreviewTrack CreatePreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore) => new LocalPreviewTrack(beatmapSetInfo, trackStore);
+
+            private partial class LocalPreviewTrack : TrackManagerPreviewTrack
+            {
+                private readonly ITrackStore trackStore;
+
+                public LocalPreviewTrack(IBeatmapSetInfo beatmapSetInfo, ITrackStore trackStore)
+                    : base(beatmapSetInfo, trackStore, new EndpointConfiguration())
+                {
+                    this.trackStore = trackStore;
+                }
+
+                protected override Track GetTrack() => trackStore.GetVirtual(100000);
+            }
+        }
 
         private class ImmediatePerformer : IPerformFromScreenRunner
         {

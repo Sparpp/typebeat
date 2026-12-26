@@ -24,9 +24,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             {
                 result.Type = type;
                 result.JudgedTimeOffset = delta;
+                result.MeasuresOffset = false;
                 if (japanese != null)
                     japanese.InputResults = inputs;
             });
+        }
+
+        /// <summary>
+        /// Puts back the combo and score portions a watched replay stood on at the time a seek landed on (see
+        /// <see cref="ReplayAccountHistory"/>). The result counts are not part of it: reverting the results and
+        /// <see cref="ResyncAfterRewind"/> already bring those back.
+        /// </summary>
+        public void RestoreAccount(int combo, int highestCombo, ScoreProcessorStatistics portions)
+        {
+            SetScoreProcessorStatistics(portions);
+            HighestCombo.Value = highestCombo;
+            Combo.Value = combo;
+            RefreshScore();
         }
 
         // The framework rewinds whole results by their first award time. A best-tier amendment
@@ -37,11 +51,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             {
                 var cell = engine.Lines[key.Line].Cells[key.Cell];
                 var tier = key.Phase == 0 ? cell.JudgedTier : cell.EndJudgedTier;
-                if (tier == null)
+                double? delta = key.Phase == 0 ? cell.FirstCorrectDelta : cell.FirstEndDelta;
+
+                // Without a correct press the award is the one the line's end gave, which nothing improves. The
+                // engine files an unfixed typo as a miss there, but its result is a typo's.
+                if (tier == null || delta == null)
                     continue;
+
                 var type = TypeBeatResultMapping.CellResult(tier.Value, TypoRule.Deferred, engine.OffTime);
                 if (type.HasValue)
-                    UpdateCellResult(result, type.Value, key.Phase == 0 ? cell.FirstCorrectDelta : cell.FirstEndDelta,
+                    UpdateCellResult(result, type.Value, delta,
                         key.Phase == 0 ? cell.InputJudgements?.Select(i => TypeBeatResultMapping.CellResult(i.Type, TypoRule.Deferred, engine.OffTime) ?? HitResult.Miss).ToArray() : null);
             }
         }

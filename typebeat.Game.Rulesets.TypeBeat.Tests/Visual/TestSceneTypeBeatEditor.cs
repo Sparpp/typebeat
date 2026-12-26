@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input;
 using osu.Framework.Testing;
 using osu.Framework.Utils;
 using osuTK;
@@ -18,6 +19,7 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
@@ -532,6 +534,72 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("a third line was added", () => EditorBeatmap.HitObjects.Count == 3);
         }
 
+        /// <summary>The first click moves the playhead, and the band scrolls with it before the second one.</summary>
+        [Test]
+        public void TestDoubleClickOnTheBandAddsTheLineWhereItWasClicked()
+        {
+            LineBoundariesBand band = null!;
+            var clicks = new List<double>();
+            double before = 0;
+            int waited = 0;
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("pause with playhead over the last line", () =>
+            {
+                band = Editor.ChildrenOfType<LineBoundariesBand>().Single();
+                EditorClock.Stop();
+                EditorClock.Seek(4500);
+            });
+            AddUntilStep("band present + sized", () => band.IsLoaded && band.DrawWidth > 0 && Math.Abs(band.TimeAt(band.DrawWidth / 2) - 4500) < 20);
+            AddStep("note the time to click at", () => before = timeThere());
+
+            // One step, since the clicks have to follow each other quickly. Where they did not, it starts over.
+            AddUntilStep("double click, with the band scrolling in between", () =>
+            {
+                if (EditorBeatmap.HitObjects.Count == 3)
+                    return true;
+
+                if (clicks.Count % 2 == 1 ? timeThere() - clicks[^1] > 500 : clicks.Count == 0 || (++waited > 30 && Math.Abs(timeThere() - before) < 20))
+                {
+                    waited = 0;
+                    clicks.Add(timeThere());
+                    InputManager.MoveMouseTo(band.ToScreenSpace(new Vector2(band.DrawWidth * 0.9f, band.DrawHeight / 2)));
+                    InputManager.Click(MouseButton.Left);
+                }
+                else if (waited == 20)
+                    EditorClock.Seek(4500);
+
+                return false;
+            });
+
+            AddAssert("the line starts at the time first clicked", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[2].Line.StartTime, () => Is.EqualTo(clicks[^2]).Within(1));
+
+            double timeThere() => band.TimeAt(band.DrawWidth * 0.9f);
+        }
+
+        [Test]
+        public void TestDoubleClickOnALineOfTheBandAddsNone()
+        {
+            LineBoundariesBand band = null!;
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("pause with playhead over the last line", () =>
+            {
+                band = Editor.ChildrenOfType<LineBoundariesBand>().Single();
+                EditorClock.Stop();
+                EditorClock.Seek(4500);
+            });
+            AddUntilStep("line 1 is on the band", () => band.IsLoaded && band.DrawWidth > 0 && band.PositionOf(2000) > 0 && band.PositionOf(4500) < band.DrawWidth * 0.6f);
+            AddStep("double click it", () =>
+            {
+                InputManager.MoveMouseTo(band.ToScreenSpace(new Vector2(band.PositionOf(2000), band.DrawHeight / 2)));
+                InputManager.Click(MouseButton.Left);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is selected, the playhead at its start", () => state().SelectedLine.Value == firstLine() && EditorClock.CurrentTime == 1000);
+            AddAssert("and as it was", () => (EditorBeatmap.HitObjects.Count, firstLine().Line.EndTime), () => Is.EqualTo((2, 3000d)));
+        }
+
         [Test]
         public void TestClickBandSelectsLineAndSeeks()
         {
@@ -594,6 +662,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("plain click row 2", () => clickRow(1));
             AddUntilStep("section collapsed", () => state().MultiSelectedLines.Count == 0);
+        }
+
+        /// <summary>A row is the whole line: after a click on it no single word is left for Copy and Delete to take.</summary>
+        [Test]
+        public void TestAClickOnTheRowOfTheLineLetsGoOfItsWord()
+        {
+            AddUntilStep("two rows", () => rows().Count == 2);
+
+            AddStep("click row 1", () => clickRow(0));
+            AddUntilStep("its line is the active one", () => state().ActiveLine.Value == rows()[0].HitObject);
+            AddStep("pick a word in it", () => state().SelectUnit(0));
+
+            AddStep("click row 1 again", () => clickRow(0));
+            AddAssert("no word is picked", () => state().SelectedUnitIndices, () => Is.Empty);
+            AddAssert("the line is", () => state().SelectedLine.Value == rows()[0].HitObject);
         }
 
         [Test]
@@ -671,6 +754,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("playhead reached line 2", () => EditorClock.CurrentTime > 3200);
             AddStep("stop", () => EditorClock.Stop());
             AddAssert("section still marked", () => state().MultiSelectedLines.Count == 2);
+        }
+
+        [Test]
+        public void TestASingleMarkedLineIsDroppedWhenPlaybackMovesOn()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("mark the first line", () =>
+            {
+                EditorClock.Seek(1000);
+                clickRow(0, ctrl: true);
+            });
+            AddUntilStep("one line marked", () => state().MultiSelectedLines.Count == 1 && state().ActiveLine.Value == rows()[0].HitObject);
+
+            AddStep("play", () => EditorClock.Start());
+            AddUntilStep("playhead reached line 2", () => EditorClock.CurrentTime > 3200);
+            AddStep("stop", () => EditorClock.Stop());
+            AddAssert("no line is marked or selected", () => state().MultiSelectedLines.Count == 0 && state().SelectedLine.Value == null);
+            AddUntilStep("line 2 is active", () => state().ActiveLine.Value == rows()[1].HitObject);
         }
 
         [Test]
@@ -772,6 +874,91 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and took the note back", () => EditorBeatmap.ReviewEdits, () => Is.Null);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTheLastTapOfAPassCanBeAHold(bool touch)
+        {
+            Touch finger() => new Touch(TouchSource.Touch2, compose().TapTiming.ScreenSpaceDrawQuad.Centre);
+
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("select only line 2", () => clickRow(1));
+            AddUntilStep("line 2 selected", () => state().SelectedLine.Value == rows()[1].HitObject);
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active && EditorClock.IsRunning);
+            AddAssert("one word to time", () => compose().TapTiming.Session!.Queue.Count == 1);
+
+            AddStep(touch ? "touch the panel" : "press space", () =>
+            {
+                if (touch)
+                    InputManager.BeginTouch(finger());
+                else
+                    InputManager.PressKey(Key.Space);
+            });
+            AddUntilStep("tapped", () => compose().TapTiming.Session!.QueueComplete);
+            AddUntilStep("the hold is shown growing", () => state().TapHoldStart != null
+                && EditorClock.CurrentTime > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
+
+            AddStep("let go", () =>
+            {
+                if (touch)
+                    InputManager.EndTouch(finger());
+                else
+                    InputManager.ReleaseKey(Key.Space);
+            });
+            AddUntilStep("the song stops", () => !EditorClock.IsRunning);
+            AddAssert("one tap with its hold was recorded", () => compose().TapTiming.Session!.TappedCount == 1
+                                                                  && compose().TapTiming.Session!.Releases.Single() > compose().TapTiming.Session!.Taps[0] + TapTimingSession.HOLD_THRESHOLD_MS * 2);
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
+        [Test]
+        public void TestResumingAtTheEndOfTheSongKeepsTheTaps()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("start a pass over the whole sheet", () =>
+            {
+                state().SelectedLine.Value = null;
+                state().ClearMultiLineSelection();
+                compose().ToggleTapTiming();
+            });
+            AddUntilStep("recording", () => compose().TapTiming.Active);
+
+            tapAfterTheClockAdvances();
+            AddUntilStep("a tap was recorded", () => compose().TapTiming.Session?.TappedCount == 1);
+
+            AddStep("go to the end", () => EditorClock.Seek(EditorClock.TrackLength));
+            AddUntilStep("the song has ended", () => !EditorClock.IsRunning && EditorClock.CurrentTime >= EditorClock.TrackLength);
+            AddWaitStep("settle", 2);
+
+            AddStep("press P", () => InputManager.Key(Key.P));
+            AddWaitStep("settle", 5);
+            AddAssert("the tap is still there", () => compose().TapTiming.Session?.TappedCount == 1);
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
+        [Test]
+        public void TestFinishingWithTheKeyDownKeepsTheHold()
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddStep("select only line 2", () => clickRow(1));
+            AddUntilStep("line 2 selected", () => state().SelectedLine.Value == rows()[1].HitObject);
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active && EditorClock.IsRunning);
+            AddStep("press space", () => InputManager.PressKey(Key.Space));
+            AddUntilStep("the hold is shown growing", () => state().TapHoldStart != null);
+
+            AddStep("finish", () => compose().ToggleTapTiming());
+            AddStep("let go", () => InputManager.ReleaseKey(Key.Space));
+            AddAssert("the word has the hold", () => HeldWord.UsableHolds(TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[1].Line.Units[0]).Count, () => Is.EqualTo(1));
+        }
+
         [Test]
         public void TestTapTimingCancelLeavesNoTrace()
         {
@@ -810,6 +997,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("queue covers only the selected line", () =>
                 compose().TapTiming.Session!.Queue.All(t => t.LineIndex == 1));
+
+            AddStep("cancel", () => compose().TapTiming.Cancel());
+            AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestTapTimingTakesTheWordsPickedOnThePlayheadLine(bool backing)
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+
+            AddStep("two words on line 2, main and backing", () =>
+            {
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, lineAt(1), "two words");
+                TypeBeatEditorOperations.SetBackingVocalText(EditorBeatmap, lineAt(1), "ooh aah");
+            });
+            AddAssert("they are there", () => lineAt(1).Line.Units.Count == 2 && lineAt(1).Line.BackingVocals.Count == 2);
+
+            AddStep("put the playhead on line 2, nothing selected", () =>
+            {
+                state().ClearMultiLineSelection();
+                state().SelectedLine.Value = null;
+                EditorClock.Seek(3500);
+            });
+            AddUntilStep("line 2 is active", () => state().ActiveLine.Value == lineAt(1));
+
+            AddStep("pick its second word", () =>
+            {
+                if (backing)
+                    state().SelectBackingWord(1);
+                else
+                    state().SelectUnit(1);
+            });
+
+            AddStep("start a pass", () => compose().ToggleTapTiming());
+            AddUntilStep("recording", () => compose().TapTiming.Active);
+            AddAssert("only that word is timed", () => compose().TapTiming.Session!.Queue, () => Is.EqualTo(new[] { new TapTarget(1, 1, Backing: backing) }));
 
             AddStep("cancel", () => compose().TapTiming.Cancel());
             AddUntilStep("no longer recording", () => !compose().TapTiming.Active);
@@ -1688,6 +1912,49 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             dragOnStrip(() => pressX, () => targetX);
 
             AddAssert("with the toggle off nothing snaps", () => Math.Abs(wordStart() - caret) > 2 * msPerPixel);
+        }
+
+        /// <summary>
+        /// A drag on the strip takes the keys from a line's text as a click there does: Space plays the song again instead of typing
+        /// into the lyric. What was typed before it is kept.
+        /// </summary>
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public void TestADragOnTheStripTakesTheKeysFromTheLyric(bool pan, bool typed)
+        {
+            AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
+            AddUntilStep("rows built", () => rows().Count == 2);
+            AddStep("a word clear of the line's ends and of the line list", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(0);
+                TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, lineAt(0), 0, 1400, 2600);
+            });
+            AddUntilStep("strip sized", () => strip().IsLoaded && strip().DrawWidth > 0);
+            AddUntilStep("word pulled in", () => wordStart() == 1400);
+
+            AddStep("click into the line's text", () =>
+            {
+                InputManager.MoveMouseTo(textBoxOf(0));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it has the keys", () => textBoxOf(0).HasFocus);
+
+            if (typed)
+                AddStep("type", () => textBoxOf(0).Text = "hallo world");
+
+            dragOnStrip(() => strip().PositionOf(pan ? 1200 : 1400) + 3, () => strip().PositionOf(1700));
+
+            AddUntilStep("the box let go of them", () => !textBoxOf(0).HasFocus);
+
+            if (typed)
+                AddUntilStep("the typed text is kept", () => lineAt(0).Line.RawText, () => Is.EqualTo("hallo world"));
+            else
+                AddAssert("the word is where it was dragged to", () => wordStart(), () => Is.GreaterThan(1600));
+
+            AddStep("press Space", () => InputManager.Key(Key.Space));
+            AddUntilStep("the song plays", () => EditorClock.IsRunning);
         }
 
         /// <summary>

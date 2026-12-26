@@ -275,6 +275,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
+        /// Edits that went online are no longer local ones: the next upload from the other device is an ordinary update of the
+        /// copy they were made in, and nothing asks about overwriting them.
+        /// </summary>
+        [Test]
+        public async Task SubmittedEditsAreNotLocalOnes()
+        {
+            using var context = new SynchronousRealmTestContext();
+            var server = new Server();
+
+            using var a = new Device(Path.Combine(directory, "a"), server);
+            using var b = new Device(Path.Combine(directory, "b"), server);
+            using var c = new Device(Path.Combine(directory, "c"), server);
+
+            await runScenario(server, a, b, c).ConfigureAwait(false);
+
+            // A holds the outdated version and edits it: an update would take the edit.
+            a.EditAndSave(encode("hello again", onlineId: Server.BEATMAP_ID, onlineSetId: Server.SET_ID));
+            a.MetadataLookup();
+
+            Assert.That(a.Set().AllBeatmapsUpToDate, Is.False);
+            Assert.That(a.Set().HasLocalEdits, Is.True);
+
+            // It submits that instead.
+            var put = server.PutBeatmapSet(Server.SET_ID, new[] { Server.BEATMAP_ID }, create: 0);
+            byte[] upload = await a.Export(a.Set().ID, put).ConfigureAwait(false);
+            server.Ingest(Server.SET_ID, upload);
+            await a.ImportAsUpdate(upload, $"{Server.SET_ID}.typb", a.Set().ID).ConfigureAwait(false);
+            a.MetadataLookup();
+            b.MetadataLookup();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(a.Set().Beatmaps.Single().LastLocalUpdate, Is.Null);
+                Assert.That(a.Set().HasLocalEdits, Is.False);
+                Assert.That(b.Set().AllBeatmapsUpToDate, Is.False, "B is offered it");
+                Assert.That(b.Set().HasLocalEdits, Is.False, "and what it submitted before is not in the way");
+            });
+        }
+
+        /// <summary>
         /// A submits from the editor, C downloads that upload, then B (A's account on another device) downloads it,
         /// edits and submits again. A and C are left holding the same, now outdated, version.
         /// </summary>

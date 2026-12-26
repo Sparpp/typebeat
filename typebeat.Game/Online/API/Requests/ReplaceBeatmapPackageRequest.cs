@@ -24,6 +24,9 @@ namespace typebeat.Game.Online.API.Requests
 
         public uint BeatmapSetID { get; }
 
+        /// <inheritdoc cref="PutBeatmapSetRequest.BaseVersionNo"/>
+        public int BaseVersionNo { get; init; }
+
         private readonly byte[] package;
 
         public ReplaceBeatmapPackageRequest(uint beatmapSetID, byte[] package)
@@ -37,6 +40,7 @@ namespace typebeat.Game.Online.API.Requests
             var request = base.CreateWebRequest();
             request.AddFile(@"beatmapArchive", package);
             request.Method = HttpMethod.Put;
+            request.AddHeader(PutBeatmapSetRequest.BASE_VERSION_HEADER, $@"{BaseVersionNo}");
             request.Timeout = 600_000;
             return request;
         }

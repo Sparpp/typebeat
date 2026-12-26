@@ -91,6 +91,17 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NotifyOnMapReviewAnswerTooltip => new TranslatableString(getKey(@"notify_on_map_review_answer_tooltip"),
             @"When the owner of a map you reviewed marks your flags fixed or won't fix, or reopens them");
 
+        /// <summary>
+        /// "Show a notice when followed players come online or go offline"
+        /// </summary>
+        public static LocalisableString NotifyOnFollowedPresence => new TranslatableString(getKey(@"notify_on_followed_presence"),
+            @"Show a notice when followed players come online or go offline");
+
+        /// <summary>
+        /// "Notify me when others upload maps I work on"
+        /// </summary>
+        public static LocalisableString NotifyOnMapUpload => new TranslatableString(getKey(@"notify_on_map_upload"), @"Notify me when others upload maps I work on");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

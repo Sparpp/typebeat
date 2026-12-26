@@ -8,7 +8,8 @@ namespace typebeat.Game.Online.API.Requests
 {
     /// <summary>
     /// The review activity on the signed-in player's own sets since a cursor, and optionally the owners' answers to
-    /// the player's own reviews: <c>GET /api/v2/me/map-review-activity?since=&amp;answers=1</c>.
+    /// the player's own reviews, others' uploads of the player's maps and the player's open invites:
+    /// <c>GET /api/v2/me/map-review-activity?since=&amp;answers=1&amp;uploads=1&amp;invites=1</c>.
     /// <see cref="MapReviewNotifier"/> makes it.
     /// </summary>
     public class GetMapReviewActivityRequest : APIRequest<APIMapReviewActivity>
@@ -25,10 +26,23 @@ namespace typebeat.Game.Online.API.Requests
         /// </summary>
         public bool Answers { get; }
 
-        public GetMapReviewActivityRequest(string? since, bool answers = false)
+        /// <summary>
+        /// Whether to ask for <see cref="APIMapReviewActivityItem.KIND_UPLOAD"/> items too, only sent when asked for the
+        /// same reason as <see cref="Answers"/>.
+        /// </summary>
+        public bool Uploads { get; }
+
+        /// <summary>
+        /// The same for <see cref="APIMapReviewActivityItem.KIND_INVITE"/> items.
+        /// </summary>
+        public bool Invites { get; }
+
+        public GetMapReviewActivityRequest(string? since, bool answers = false, bool uploads = false, bool invites = false)
         {
             Since = since;
             Answers = answers;
+            Uploads = uploads;
+            Invites = invites;
         }
 
         protected override WebRequest CreateWebRequest()
@@ -40,6 +54,12 @@ namespace typebeat.Game.Online.API.Requests
 
             if (Answers)
                 req.AddParameter(@"answers", @"1", RequestParameterType.Query);
+
+            if (Uploads)
+                req.AddParameter(@"uploads", @"1", RequestParameterType.Query);
+
+            if (Invites)
+                req.AddParameter(@"invites", @"1", RequestParameterType.Query);
 
             return req;
         }

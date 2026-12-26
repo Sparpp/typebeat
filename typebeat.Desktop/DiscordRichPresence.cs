@@ -100,6 +100,7 @@ namespace typebeat.Desktop
         };
 
         private IBindable<APIUser>? user;
+        private IBindable<APIState> apiState = null!;
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config, SessionStatics session)
@@ -156,6 +157,11 @@ namespace typebeat.Desktop
             base.LoadComplete();
 
             user = api.LocalUser.GetBoundCopy();
+            apiState = api.State.GetBoundCopy();
+
+            // Signing out or changing account changes who is shown. The API changes these from its own thread.
+            user.BindValueChanged(_ => Schedule(schedulePresenceUpdate));
+            apiState.BindValueChanged(_ => Schedule(schedulePresenceUpdate));
 
             ruleset.BindValueChanged(_ => schedulePresenceUpdate());
             userActivity.BindValueChanged(_ => schedulePresenceUpdate());
@@ -325,8 +331,7 @@ namespace typebeat.Desktop
                 return;
             }
 
-            // Multiplayer is not supported in this build; Discord room-join requests cannot be actioned.
-            Logger.Log($"Ignoring Discord multiplayer room-join request (room ID: {roomId}); multiplayer is not supported.", LoggingTarget.Network, LogLevel.Important);
+            game.PresentMultiplayerMatch(roomId, password);
         });
 
         private static readonly int ellipsis_length = Encoding.UTF8.GetByteCount(new[] { '…' });

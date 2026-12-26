@@ -2,11 +2,13 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using typebeat.Game.Extensions;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 {
@@ -18,8 +20,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>
         /// What a flag says, short, for its tooltip and as its popover's heading (owner decisions 2026-12-13). The
         /// reviewer's own words when they wrote any (an other flag's note, or a comment on a timing flag); otherwise
-        /// a short sentence made from what they picked, like <c>wanna should be split as wan|na</c>,
-        /// <c>company should end at 00:37:485</c> or <c>company ends too early</c>. The owner's answer and whether
+        /// a short sentence made from what they picked, like <c>"wanna" should be split as "wan|na"</c>,
+        /// <c>"company" should end at 00:37:485</c> or <c>"company" ends too early</c>. The owner's answer and whether
         /// it was added after the review's first submission follow it. The kind, the severity and the place, which
         /// the flag's colour, fill and position already show, are in <see cref="Details"/>.
         /// </summary>
@@ -126,7 +128,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>
         /// Reads a typed time the way the editor's own timestamp box does (bare numbers are milliseconds). A time outside
-        /// the range a flag may carry, or not a number at all, does not read.
+        /// the range a flag may carry, or not a number at all, does not read. Nor does one with anything after it, which that
+        /// box would skip: here the words are a comment (<see cref="FindTime"/>).
         /// </summary>
         public static bool TryParseTime(string typed, out double milliseconds)
         {
@@ -140,7 +143,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 return inRange(bare);
             }
 
-            if (EditorTimestampParser.TryParse(trimmed, out var parsed, out _) && inRange(parsed.Value.TotalMilliseconds))
+            // The editor's parser accepts " (...)" and " - ..." after the time, each set off by a space.
+            if (!trimmed.Any(char.IsWhiteSpace) && EditorTimestampParser.TryParse(trimmed, out var parsed, out _) && inRange(parsed.Value.TotalMilliseconds))
             {
                 milliseconds = parsed.Value.TotalMilliseconds;
                 return true;
@@ -181,7 +185,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             {
                 case ReviewFlagScope.Word:
                     text.Append("line ").Append((flag.LineIndex ?? 0) + 1);
-                    text.Append(" \"").Append(flag.WordText).Append('"');
+                    text.Append(" \"").Append(LyricEscapes.Escape(flag.WordText ?? string.Empty)).Append('"');
 
                     switch (part)
                     {
@@ -239,7 +243,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var scope = ReviewFlags.ScopeOf(flag);
             var part = ReviewFlags.PartOf(flag);
 
-            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : flag.WordText;
+            string word = string.IsNullOrEmpty(flag.WordText) ? "the word" : $"\"{LyricEscapes.Escape(flag.WordText)}\"";
             string cut = $"{word}'s {Ordinal((flag.BoundaryIndex ?? 0) + 1)} cut";
             bool onWord = scope == ReviewFlagScope.Word;
             bool onCut = onWord && part == ReviewFlagPart.Boundary;
@@ -294,7 +298,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
                 case ReviewFlagKind.Subdivisions:
                     if (flag.TargetSplit is string split)
-                        return $"{word} should be split as {split}";
+                        return $"{word} should be split as \"{LyricEscapes.Escape(split)}\"";
 
                     if (flag.TargetCount is int count)
                         return $"{word} should have {count} {(count == 1 ? "piece" : "pieces")}";

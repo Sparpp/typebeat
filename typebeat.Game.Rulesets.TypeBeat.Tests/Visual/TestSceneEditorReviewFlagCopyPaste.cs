@@ -254,6 +254,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the flags it was copied from stay", () => ReviewSession.UnsentCount, () => Is.EqualTo(5));
         }
 
+        /// <summary>One flag copied from its popover, pasted onto another word: its time keeps its distance from the flagged spot.</summary>
+        [Test]
+        public void TestOneCopiedFlagsTimeIsMeasuredFromItsSpot()
+        {
+            AddAssert("moved with the spot", () =>
+            {
+                var copied = new APIMapReviewFlag { Kind = MapReviewWire.KIND_EARLY, Severity = MapReviewWire.SEVERITY_MUST_FIX, AnchorMs = 1000, TargetMs = 1100 };
+                var lines = TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToList();
+                var pasted = ReviewFlagClipboard.TryParseFlags(ReviewFlagClipboard.Serialize(copied))!.Flags.Single().PlaceOn(lines, 1, 0)!;
+
+                return pasted.AnchorMs != 1000 ? pasted.TargetMs - pasted.AnchorMs : null;
+            }, () => Is.EqualTo(100));
+        }
+
         [Test]
         public void TestOutsideReviewTheMenuAndKeysAreUnchanged()
         {

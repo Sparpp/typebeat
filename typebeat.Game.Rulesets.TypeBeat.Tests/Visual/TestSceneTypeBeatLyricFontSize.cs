@@ -163,6 +163,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             };
         }
 
+        /// <summary>The strips that blend two pace colours into each other are as tall as the underline they join.</summary>
+        [TestCase(42f)]
+        [TestCase(72f)]
+        public void TestPaceBlendsAreAsTallAsTheUnderline(float fontSize)
+        {
+            AddStep("blended pace colours", () =>
+            {
+                config.SetValue(TypeBeatRulesetSetting.ShowPaceColours, true);
+                config.SetValue(TypeBeatRulesetSetting.PaceColourGradient, 100f);
+            });
+
+            load(fontSize, 1000);
+
+            AddAssert("the two words are blended", () => stage.DisplayAt(0)!.PaceBlendWidth(0), () => Is.GreaterThan(0));
+            AddAssert("the blend is as tall as the underline", () => stage.DisplayAt(0)!.PaceBlendHeight(0), () => Is.EqualTo(stage.DisplayAt(0)!.PaceTrackHeight(0)));
+
+            AddStep("restore the pace colours", () =>
+            {
+                config.GetBindable<bool>(TypeBeatRulesetSetting.ShowPaceColours).SetDefault();
+                config.GetBindable<float>(TypeBeatRulesetSetting.PaceColourGradient).SetDefault();
+            });
+        }
+
         /// <summary>
         /// A long line at the size is shrunk to fit, never clipped: the auto-shrink guard in
         /// <see cref="LyricLineDisplay"/> bounds its WIDTH, whatever size it was requested at, so

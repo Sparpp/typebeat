@@ -185,14 +185,24 @@ jobs:
 
           # Land every feed asset (releases.linux.json, assets.linux.json, *.nupkg) into
           # /data/downloads/releases/ with the same temp-then-atomic-mv dance. The AppImage is a
-          # download artifact, not a feed asset, so it is excluded here.
-          for f in "${GITHUB_WORKSPACE}"/release-linux/*; do
-            b=$(basename "$f")
-            case "$b" in *.AppImage) continue;; esac
-            $SSH "set -e
-              docker cp '${REMOTE_TMP}/${b}' ${APP_CONTAINER}:/data/downloads/releases/.incoming-${b}
-              docker exec ${APP_CONTAINER} mv -f '/data/downloads/releases/.incoming-${b}' '/data/downloads/releases/${b}'
-              echo 'feed asset deployed: ${b}'"
+          # download artifact, not a feed asset, so it is excluded here. The packages land BEFORE the
+          # manifests, as on macOS and Windows, so a client polling mid-deploy never reads a manifest
+          # naming a package that is not there yet.
+          for pass in packages manifests; do
+            for f in "${GITHUB_WORKSPACE}"/release-linux/*; do
+              b=$(basename "$f")
+              case "$b" in *.AppImage) continue;; esac
+              case "$b" in
+                *.json|RELEASES*) manifest=1 ;;
+                *)                manifest=0 ;;
+              esac
+              if [ "${pass}" = packages ] && [ "${manifest}" -eq 1 ]; then continue; fi
+              if [ "${pass}" = manifests ] && [ "${manifest}" -eq 0 ]; then continue; fi
+              $SSH "set -e
+                docker cp '${REMOTE_TMP}/${b}' ${APP_CONTAINER}:/data/downloads/releases/.incoming-${b}
+                docker exec ${APP_CONTAINER} mv -f '/data/downloads/releases/.incoming-${b}' '/data/downloads/releases/${b}'
+                echo 'feed asset deployed: ${b}'"
+            done
           done
 
           $SSH "rm -rf ${REMOTE_TMP}"

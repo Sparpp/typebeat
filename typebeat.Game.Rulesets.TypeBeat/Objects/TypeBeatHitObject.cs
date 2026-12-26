@@ -75,6 +75,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
 
         public bool LegacyJapaneseAlignment { get; set; }
 
+        public bool LegacyJapaneseSyllables { get; set; }
+
         /// <summary>Shorthand mod, stamped like <see cref="Literate"/>. Play-time only.</summary>
         public bool Shorthand { get; set; }
 
@@ -109,7 +111,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
             // with judgement reads the engine's cells instead (see TypeBeatPlayfield's seal grant).
 
             var typingLine = TypingLine.ForMods(Line, Literate, Polyglot, PolyglotLanguage, japaneseCharacterTiming: true, legacyJapaneseSpaces: LegacyJapaneseSpaces, shorthand: Shorthand,
-                spaceless: Spaceless, japaneseAuthoredReadings: !LegacyJapaneseReadings, legacyJapaneseAlignment: LegacyJapaneseAlignment);
+                spaceless: Spaceless, japaneseAuthoredReadings: !LegacyJapaneseReadings, legacyJapaneseAlignment: LegacyJapaneseAlignment, legacyJapaneseSyllables: LegacyJapaneseSyllables);
 
 
             for (int i = 0; i < typingLine.Cells.Count; i++)
@@ -127,13 +129,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects
                     LineIndex = LineIndex,
                     CellIndex = i,
                     Expected = cell.Expected,
+                    IsFreestyle = cell.IsFreestyle,
                     MinimumRomajiInputs = cell.MinimumRomajiInputs,
                     JapaneseInputScoring = cell.MinimumRomajiInputs > 0,
                 });
                 if (cell.EndTargetTime is double endTarget)
                     AddNested(new TypeBeatCharObject
                     {
-                        StartTime = endTarget, LineIndex = LineIndex, CellIndex = i, Expected = cell.Expected, Phase = 1,
+                        StartTime = endTarget, LineIndex = LineIndex, CellIndex = i, Expected = cell.Expected, IsFreestyle = cell.IsFreestyle, Phase = 1,
                         ScoringEnabled = false,
                     });
 

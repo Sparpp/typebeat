@@ -28,7 +28,8 @@ namespace typebeat.Game.Screens.Select
             get => beatmap;
             set
             {
-                if (beatmap?.Equals(value) == true)
+                // An edited map is still equal to the one before the edit, but its scores are others.
+                if (beatmap?.Equals(value) == true && beatmap.Hash == value?.Hash)
                     return;
 
                 beatmap = value;

@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -62,6 +63,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void SyncedLinesGoToTheNearestLineOfTheMap()
+        {
+            const string source = "[00:10.00]世界\n[00:11.20]你好\n[00:12.40]朋友\n[00:13.60]再见";
+            IReadOnlyList<string?> match(params double[] starts) => OriginalLyricGenerator.MatchLines(starts.Select(s => line("la la", s)).ToArray(), source, BeatmapLanguage.Chinese);
+
+            Assert.That(match(11200, 12400, 13600), Is.EqualTo(new[] { "你好", "朋友", "再见" }), "a line that the map lacks");
+            Assert.That(match(10050, 11250, 11800, 13500), Is.EqualTo(new[] { "世界", "你好", "朋友", "再见" }));
+            Assert.That(match(10000, 10700, 11200, 12400), Is.EqualTo(new[] { "世界", null, "你好", "朋友" }), "a line that the source lacks");
+        }
+
+        [Test]
         public void RecoversWordBoundariesInsideUnspacedJapanese()
         {
             Assert.That(OriginalLyricGenerator.MatchWords(line("konnichiha sekai"), "こんにちは世界", BeatmapLanguage.Japanese),
@@ -82,7 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var map = createMap();
             var targets = TypeBeatEditorOperations.OrderedLines(map);
             var snapshot = targets.Select(h => h.Line).ToArray();
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(2));
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(2));
 
             for (int i = 0; i < targets.Count; i++)
             {
@@ -118,14 +130,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void StaleLookupCannotOverwriteEditsOrRemovedLines()
+        public void LinesEditedOrRemovedDuringTheLookupGetNothingAndTheOthersDo()
         {
             var map = createMap();
             var targets = TypeBeatEditorOperations.OrderedLines(map);
             var snapshot = targets.Select(h => h.Line).ToArray();
+
             targets[0].Line = line("different lyric");
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.Zero);
-            Assert.That(LyricOriginals.HasOriginals(map), Is.False);
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(1));
+            Assert.That(targets.Select(h => h.Line.Original), Is.EqualTo(new[] { null, "Привет мир" }));
+
+            var shorter = createMap();
+            TypeBeatEditorOperations.DeleteLine(shorter, TypeBeatEditorOperations.OrderedLines(shorter)[0]);
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(shorter, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.OrderedLines(shorter).Single().Line.Original, Is.EqualTo("Привет мир"));
+        }
+
+        [Test]
+        public void AnOriginalTypedDuringTheLookupIsKept()
+        {
+            var map = createMap();
+            var targets = TypeBeatEditorOperations.OrderedLines(map);
+            var snapshot = targets.Select(h => h.Line).ToArray();
+
+            TypeBeatEditorOperations.SetLineOriginal(map, targets[0], "手書きの歌詞");
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, new[] { "こんにちは世界", "Привет мир" }, replaceExisting: true), Is.EqualTo(1));
+            Assert.That(targets[0].Line.Original, Is.EqualTo("手書きの歌詞"));
+        }
+
+        [Test]
+        public void ALineRetimedDuringTheLookupGetsItsOriginalAndKeepsItsNewTimes()
+        {
+            var map = createMap();
+            var targets = TypeBeatEditorOperations.OrderedLines(map);
+            var snapshot = targets.Select(h => h.Line).ToArray();
+
+            TypeBeatEditorOperations.ShiftAllTimes(map, 250);
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(2));
+            Assert.That(targets[0].Line.Units.Select(u => (u.Original, u.StartTime)), Is.EqualTo(new[] { ("こんにちは", 1250.0), ("世界", 2250.0) }));
         }
 
         [Test]
@@ -134,7 +176,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var map = createMap();
             var targets = TypeBeatEditorOperations.OrderedLines(map);
             TypeBeatEditorOperations.SetLineOriginal(map, targets[0], "手書きの歌詞");
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets, targets.Select(h => h.Line).ToArray(), new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets.Select(h => h.Line).ToArray(), new[] { "こんにちは世界", "Привет мир" }), Is.EqualTo(1));
             Assert.That(targets[0].Line.Original, Is.EqualTo("手書きの歌詞"));
         }
 
@@ -187,7 +229,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var targets = TypeBeatEditorOperations.OrderedLines(map);
             var snapshot = targets.Select(h => h.Line).ToArray();
             var originals = await OriginalLyricGenerator.GenerateAsync("", "", BeatmapLanguage.Japanese, snapshot, CancellationToken.None).ConfigureAwait(false);
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets, snapshot, originals), Is.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, originals), Is.EqualTo(1));
             Assert.That(target.Line.Units.Select(u => u.Original), Is.EqualTo(new[] { "不安", "定", "に" }));
             Assert.That(JapaneseInputPlan.Create("不安定に", target.Line).Groups.Any(g => g.Reading == "てい"), Is.True);
             Assert.That(target.Line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)),
@@ -227,7 +269,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             target.Line = line("konnichiwa sekai");
             var snapshot = TypeBeatEditorOperations.OrderedLines(map).Select(h => h.Line).ToArray();
             var originals = await OriginalLyricGenerator.GenerateAsync("", "", BeatmapLanguage.Japanese, snapshot, CancellationToken.None).ConfigureAwait(false);
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, TypeBeatEditorOperations.OrderedLines(map), snapshot, originals), Is.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, snapshot, originals), Is.EqualTo(1));
             Assert.That(target.Line.RawText, Is.EqualTo("konnichiwa sekai"));
             Assert.That(target.Line.Units.Select(u => u.Original), Is.EqualTo(new[] { "こんにちは", "世界" }));
             Assert.That(target.Line.Units.Select(u => (u.StartTime, u.EndTime, u.SyllableSplits)),

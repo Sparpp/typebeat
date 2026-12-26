@@ -226,8 +226,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(HoldTickMarkers.WithoutMarks("f==*c=*k"), Is.EqualTo("f*ck"));
         }
 
+        /// <summary>A capital, a comma or a letter put right elsewhere in the word leaves the hold where the mapper dragged it.</summary>
+        [TestCase("Lo=**ve you", 1)]
+        [TestCase("lo=**ve, you", 1)]
+        [TestCase("glo=**ve you", 2)]
+        [TestCase("lO=**ve you", 1)]
+        public void AHoldStaysWithItsLetterWhenTheWordIsRespelled(string box, int held)
+        {
+            var beatmap = createBeatmap("love you", withHold: (0, 1, 2), moved: h => h with { StartTime = 1310, EndTime = 1730, Ticks = new[] { 1400d, 1600 } });
+            var line = lineAt(beatmap, 0);
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, box), Is.True);
+
+            var hold = line.Line.Units[0].Objects.Holds.Single();
+            Assert.That((hold.Char, hold.StartTime, hold.EndTime), Is.EqualTo((held, 1310d, 1730d)));
+            Assert.That(hold.Ticks, Is.EqualTo(new[] { 1400d, 1600 }));
+        }
+
+        /// <summary>A hold whose letter went, or whose mark was taken out, goes; a mark on another word is a new hold.</summary>
+        [Test]
+        public void AHoldGoesWithItsLetter()
+        {
+            var beatmap = createBeatmap("love you", withHold: (0, 1, 2), moved: h => h with { StartTime = 1310, EndTime = 1730, Ticks = new[] { 1400d, 1600 } });
+            var line = lineAt(beatmap, 0);
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, "la=**ve you"), Is.True);
+            Assert.That(line.Line.Units[0].Objects.Holds.Single().StartTime, Is.Not.EqualTo(1310));
+
+            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, "Lave you"), Is.True);
+            Assert.That(line.Line.Units[0].Objects.Holds, Is.Empty);
+        }
+
         /// <summary>A Word-granularity line of 1000 ms words from 1000, with an optional hold (word, char, ticks).</summary>
-        private static EditorBeatmap createBeatmap(string text, (int Word, int Char, int Ticks)? withHold = null)
+        private static EditorBeatmap createBeatmap(string text, (int Word, int Char, int Ticks)? withHold = null, Func<WordHold, WordHold>? moved = null)
         {
             string[] words = text.Split(' ');
             var units = words.Select((w, i) => new TimedUnit
@@ -242,6 +273,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 var hold = TypeBeatEditorOperations.DefaultHold(units[word], c, 0)!.Value;
                 hold = hold with { Ticks = HoldTicks.Even(hold.StartTime, hold.EndTime, ticks) };
+                hold = moved?.Invoke(hold) ?? hold;
                 units[word] = units[word].WithObjects(units[word].Objects with { Holds = new[] { hold } });
             }
 

@@ -56,7 +56,7 @@ namespace typebeat.Game.Screens.Edit
         /// <param name="withEditorSettings">Whether the editor's own setting that the file stores, the grid's beat divisor, comes
         /// back too. An undo leaves it alone, since changing the grid is not a change of the map (backlog 507), and undoing a
         /// lyric edit should not move it; edits a review held take it back, so the map comes back exactly as it was held.</param>
-        /// <param name="chartOnly">Whether the song metadata, lyric font, difficulty name and review edits stay as they are, since the
+        /// <param name="chartOnly">Whether the song metadata, lyric font, difficulty name, review edits and bookmarks stay as they are, since the
         /// server refuses a set whose difficulties disagree on the song.</param>
         public static void ApplyState(EditorBeatmap editorBeatmap, byte[] state, bool withEditorSettings = false, bool chartOnly = false)
         {
@@ -106,6 +106,9 @@ namespace typebeat.Game.Screens.Edit
 
                 editorBeatmap.BeatmapInfo.DifficultyName = decoded.BeatmapInfo.DifficultyName;
                 editorBeatmap.ReviewEdits = decoded.ReviewEdits;
+
+                if (!editorBeatmap.Bookmarks.SequenceEqual(decoded.Bookmarks))
+                    editorBeatmap.Bookmarks.ReplaceRange(0, editorBeatmap.Bookmarks.Count, decoded.Bookmarks);
             }
 
             editorBeatmap.PreviewTime.Value = target.PreviewTime;

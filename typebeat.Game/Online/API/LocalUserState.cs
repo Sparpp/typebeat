@@ -2,8 +2,11 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using osu.Framework.Platform;
+using osu.Framework.Threading;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 
@@ -12,16 +15,42 @@ namespace typebeat.Game.Online.API
     public partial class LocalUserState : Component, ILocalUserState
     {
         public IBindable<APIUser> User => localUser;
+        public IBindable<string?> AvatarUrl => avatarUrl;
         public IBindableList<APIRelation> Friends => friends;
         public IBindableList<APIRelation> Blocks => blocks;
         public IBindableList<int> FavouriteBeatmapSets => favouriteBeatmapSets;
+        public IBindableDictionary<int, bool> FavouriteChanges => favouriteChanges;
 
         private readonly IAPIProvider api;
 
         private readonly Bindable<APIUser> localUser = new Bindable<APIUser>(createGuestUser());
+        private readonly Bindable<string?> avatarUrl = new Bindable<string?>();
         private readonly BindableList<APIRelation> friends = new BindableList<APIRelation>();
         private readonly BindableList<APIRelation> blocks = new BindableList<APIRelation>();
         private readonly BindableList<int> favouriteBeatmapSets = new BindableList<int>();
+        private readonly BindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
+
+        /// <summary>Whether <see cref="favouriteBeatmapSets"/> has been had since signing in, so that the next answer tells what changed.</summary>
+        private bool favouritesKnown;
+
+        /// <summary>
+        /// How long after a failed request for one of the lists it is asked for again, in milliseconds. Nothing else would
+        /// ask before the next sign-in, and the list would stay empty.
+        /// </summary>
+        private const double retry_delay = 60000;
+
+        /// <summary>
+        /// How long what was asked for stands before coming back to the window asks again, in milliseconds. The website can
+        /// have changed any of it in the meantime.
+        /// </summary>
+        private const double refresh_interval = 3 * 60000;
+
+        private double lastRefresh;
+        private IBindable<bool> windowActive = null!;
+
+        private ScheduledDelegate? friendsRetry;
+        private ScheduledDelegate? blocksRetry;
+        private ScheduledDelegate? favouritesRetry;
 
         // Upstream also kept three settings here in sync with the website: the online status, a cached
         // "was a supporter" flag for the placeholder user and "PMs from friends only". All three were
@@ -31,6 +60,52 @@ namespace typebeat.Game.Online.API
         public LocalUserState(IAPIProvider api)
         {
             this.api = api;
+        }
+
+        [BackgroundDependencyLoader]
+        private void load(GameHost host)
+        {
+            windowActive = host.IsActive.GetBoundCopy();
+        }
+
+        protected override void LoadComplete()
+        {
+            base.LoadComplete();
+
+            // Scheduled as the window does not report this on the update thread.
+            windowActive.BindValueChanged(active =>
+            {
+                if (active.NewValue)
+                    Schedule(refresh);
+            });
+        }
+
+        private void refresh()
+        {
+            if (api.State.Value != APIState.Online || Time.Current - lastRefresh < refresh_interval)
+                return;
+
+            lastRefresh = Time.Current;
+
+            int userId = localUser.Value.OnlineID;
+
+            var meReq = new GetMeRequest();
+            meReq.Success += me =>
+            {
+                if (me.OnlineID == userId && localUser.Value.OnlineID == userId)
+                    setAvatar(me.AvatarUrl);
+            };
+
+            api.Queue(meReq);
+
+            UpdateFriends();
+            UpdateFavouriteBeatmapSets();
+        }
+
+        private void setAvatar(string? url)
+        {
+            localUser.Value.AvatarUrl = url;
+            avatarUrl.Value = url;
         }
 
         #region Logging in / out
@@ -56,6 +131,8 @@ namespace typebeat.Game.Online.API
         public void SetLocalUser(APIMe me)
         {
             localUser.Value = me;
+            setAvatar(me.AvatarUrl);
+            lastRefresh = Time.Current;
 
             UpdateFriends();
             UpdateBlocks();
@@ -68,9 +145,12 @@ namespace typebeat.Game.Online.API
             Schedule(() =>
             {
                 localUser.Value = createGuestUser();
+                avatarUrl.Value = null;
                 friends.Clear();
                 blocks.Clear();
                 favouriteBeatmapSets.Clear();
+                favouriteChanges.Clear();
+                favouritesKnown = false;
             });
         }
 
@@ -78,6 +158,8 @@ namespace typebeat.Game.Online.API
 
         public void UpdateFriends()
         {
+            friendsRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -94,11 +176,15 @@ namespace typebeat.Game.Online.API
                 friends.RemoveAll(f => !updatedFriends.Contains(f.TargetID));
             };
 
+            friendsReq.Failure += _ => friendsRetry = Scheduler.AddDelayed(UpdateFriends, retry_delay);
+
             api.Queue(friendsReq);
         }
 
         public void UpdateBlocks()
         {
+            blocksRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -118,11 +204,15 @@ namespace typebeat.Game.Online.API
                 friends.RemoveAll(f => updatedBlocks.Contains(f.TargetID));
             };
 
+            blocksReq.Failure += _ => blocksRetry = Scheduler.AddDelayed(UpdateBlocks, retry_delay);
+
             api.Queue(blocksReq);
         }
 
         public void UpdateFavouriteBeatmapSets()
         {
+            favouritesRetry?.Cancel();
+
             if (!api.IsLoggedIn)
                 return;
 
@@ -132,11 +222,33 @@ namespace typebeat.Game.Online.API
                 var existingBeatmapSets = favouriteBeatmapSets.ToHashSet();
                 var updatedBeatmapSets = res.BeatmapSetIds.ToHashSet();
 
-                favouriteBeatmapSets.AddRange(updatedBeatmapSets.Except(existingBeatmapSets));
+                int[] added = updatedBeatmapSets.Except(existingBeatmapSets).ToArray();
+                int[] removed = existingBeatmapSets.Except(updatedBeatmapSets).ToArray();
+
+                favouriteBeatmapSets.AddRange(added);
                 favouriteBeatmapSets.RemoveAll(b => !updatedBeatmapSets.Contains(b));
+
+                if (favouritesKnown)
+                {
+                    foreach (int id in added)
+                        favouriteChanges[id] = true;
+                    foreach (int id in removed)
+                        favouriteChanges[id] = false;
+                }
+
+                favouritesKnown = true;
             };
 
+            favouritesReq.Failure += _ => favouritesRetry = Scheduler.AddDelayed(UpdateFavouriteBeatmapSets, retry_delay);
+
             api.Queue(favouritesReq);
+        }
+
+        public void SetFavourite(int beatmapSetId, bool favourited)
+        {
+            favouriteChanges[beatmapSetId] = favourited;
+
+            UpdateFavouriteBeatmapSets();
         }
     }
 }

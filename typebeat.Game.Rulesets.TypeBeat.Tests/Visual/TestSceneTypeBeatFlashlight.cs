@@ -40,7 +40,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private LyricLineDisplay upcomingDisplay => stage.DisplayAt(1)!;
 
         [SetUpSteps]
-        public void SetUpSteps()
+        public void SetUpSteps() => create(active_text);
+
+        private void create(string text)
         {
             AddStep("create drawable ruleset with Flashlight", () =>
             {
@@ -49,7 +51,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 var beatmap = new Beatmap { HitObjects = new List<Rulesets.Objects.HitObject>() };
                 beatmap.BeatmapInfo.Ruleset = ruleset.RulesetInfo;
 
-                addLine(beatmap, 0, active_text);
+                addLine(beatmap, 0, text);
                 addLine(beatmap, 1, "secondline");
 
                 var playable = CreateWorkingBeatmap(beatmap).GetPlayableBeatmap(ruleset.RulesetInfo, Array.Empty<Mod>());
@@ -108,6 +110,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("line start now hidden", () => activeDisplay.CellAlpha(0) < 0.05f);
             AddUntilStep("char at new caret lit", () => activeDisplay.CellAlpha(10) > 0.5f);
             AddUntilStep("char two ahead of caret lit", () => activeDisplay.CellAlpha(12) > 0.5f);
+        }
+
+        /// <summary>The dot a wrong key leaves on a space goes dark with the letters around it, and comes back with them.</summary>
+        [Test]
+        public void TestSpaceErrorDotHidesWithItsGap()
+        {
+            create("abcd efghijklmnopqrst");
+            AddStep("a wrong key is typed on a space", () => engine.WrongInputOnWordGaps = true);
+
+            AddRepeatStep("type a char", () => InputManager.Key(Key.J), 5);
+            AddUntilStep("the space has its dot", () => activeDisplay.SpaceErrorDotVisibleAt(4));
+
+            AddRepeatStep("type on", () => InputManager.Key(Key.J), 10);
+            AddUntilStep("its neighbours are hidden", () => activeDisplay.CellAlpha(3) < 0.05f && activeDisplay.CellAlpha(5) < 0.05f);
+            AddAssert("and so is the dot", () => activeDisplay.SpaceErrorDotVisibleAt(4), () => Is.False);
+
+            AddRepeatStep("erase back", () => InputManager.Key(Key.BackSpace), 8);
+            AddUntilStep("its neighbours are lit", () => activeDisplay.CellAlpha(3) > 0.5f && activeDisplay.CellAlpha(5) > 0.5f);
+            AddUntilStep("and so is the dot", () => activeDisplay.SpaceErrorDotVisibleAt(4));
         }
 
         [Test]

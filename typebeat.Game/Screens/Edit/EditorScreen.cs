@@ -46,6 +46,19 @@ namespace typebeat.Game.Screens.Edit
         {
         }
 
+        /// <summary>
+        /// Puts text still being typed on this screen into the map, for a save the mapper asked for. The box it is typed in keeps its focus.
+        /// </summary>
+        public virtual void CommitPendingText()
+        {
+        }
+
+        /// <summary>
+        /// Whether the cursor is in a text box of this screen that belongs to a part of the map. What is typed next goes to the part the
+        /// box was made for, so it is lost if that part is replaced meanwhile, also when nothing has been typed yet.
+        /// </summary>
+        public virtual bool IsTyping => false;
+
         #region Clipboard operations
 
         public BindableBool CanCopy { get; } = new BindableBool();
@@ -70,6 +83,15 @@ namespace typebeat.Game.Screens.Edit
         /// </remarks>
         public virtual void Paste()
         {
+        }
+
+        /// <summary>
+        /// Performs a "clone" operation appropriate for the given screen: what <see cref="Copy"/> takes, put down again.
+        /// </summary>
+        public virtual void Clone()
+        {
+            Copy();
+            Paste();
         }
 
         /// <summary>

@@ -12,6 +12,13 @@ namespace typebeat.Game.Online.API
         internal string Email = string.Empty;
         internal string Password = string.Empty;
 
+        public RegistrationRequest()
+        {
+            // The framework's own repeat calls PrePerform again, which would send every field twice. The first try may have
+            // created the account besides.
+            AllowRetryOnTimeout = false;
+        }
+
         protected override void PrePerform()
         {
             AddParameter(@"user[username]", Username);

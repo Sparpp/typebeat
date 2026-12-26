@@ -3,7 +3,6 @@
 
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Localisation;
-using typebeat.Game.Localisation;
 using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Screens.Ranking.Statistics.User
@@ -16,7 +15,6 @@ namespace typebeat.Game.Screens.Ranking.Statistics.User
         }
 
         protected override LocalisableString Label => UsersStrings.ShowStatsTotalScore;
-        public override LocalisableString TooltipText => RankingStatisticsStrings.ClassicScoringAlwaysUsed;
 
         protected override LocalisableString FormatCurrentValue(long current) => current.ToLocalisableString(@"N0");
 

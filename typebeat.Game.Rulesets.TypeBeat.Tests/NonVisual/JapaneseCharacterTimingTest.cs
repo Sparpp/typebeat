@@ -207,9 +207,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var line = source("nihon", "二本");
             var map = editor(line);
-            var targets = new[] { first(map) };
             var originals = OriginalLyricGenerator.MatchLines(new[] { line }, "日本", BeatmapLanguage.Japanese);
-            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, targets, new[] { line }, originals, replaceExisting: true), Is.EqualTo(1));
+            Assert.That(TypeBeatEditorOperations.AddGeneratedOriginals(map, new[] { line }, originals, replaceExisting: true), Is.EqualTo(1));
             Assert.That(first(map).Line.Original, Is.EqualTo("日本"));
             Assert.That(first(map).Line.Units.Single().Original, Is.EqualTo("日本"));
             Assert.That(first(map).Line.Units.Single().StartTime, Is.EqualTo(1000));

@@ -11,25 +11,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 {
     public partial class LyricLineDisplay
     {
-        /// <summary>Approach-only timing: holds own their span, and their syllable's suffix waits for the release.</summary>
+        /// <summary>Approach-only timing: holds own their span, and the letters they hand off to wait for the release.</summary>
         private (double start, double end) approachBarSpan(int index)
         {
             if (holdDurations[index] > 0)
                 return (Line.Cells[index].HoldStart!.Value, Line.Cells[index].HoldEnd!.Value);
 
             var span = sungSpan(index);
-            int group = grouping.IndexOf(index);
             int word = Line.WordIndexOf(index);
-            if (group >= 0 && word >= 0)
-            {
-                for (int i = index - 1; i >= 0 && grouping.IndexOf(i) == group && Line.WordIndexOf(i) == word; i--)
-                {
-                    if (holdDurations[i] <= 0)
-                        continue;
+            if (word < 0 || span.start == span.end) // judged on one moment, so its bar lands there
+                return span;
 
-                    span.start = Math.Max(span.start, Line.Cells[i].HoldEnd!.Value);
-                    return (span.start, Math.Max(span.start, span.end));
+            // Walked over the whole word: a hyphen typed as a space sits in no syllable, and Easy judges the word as one.
+            for (int i = index - 1, next = index; i >= Line.Words[word].StartCell; i--)
+            {
+                if (!Line.Cells[i].IsCountable)
+                    continue;
+
+                double due;
+                if (holdDurations[i] > 0)
+                    due = Line.Cells[i].HoldEnd!.Value;
+                else if (sungSpan(i).start > span.start) // a stretched or freestyle letter, judged on its own target
+                    due = Line.Cells[next].TargetTime;
+                else
+                {
+                    next = i;
+                    continue;
                 }
+
+                // A hold's hand-off stops at a hyphen or a rest, so a letter past one can be due before the release.
+                span.start = Math.Max(span.start, Math.Min(Line.Cells[index].TargetTime, due));
+                return (span.start, Math.Max(span.start, span.end));
             }
 
             return span;

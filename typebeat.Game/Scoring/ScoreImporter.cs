@@ -171,6 +171,17 @@ namespace typebeat.Game.Scoring
                 return existing;
             }
 
+            // The player's own finished play. This runs inside the import's database write, which must not wait for a server for it.
+            if (api.IsLoggedIn && api.LocalUser.Value is APIUser self && self.Id == id)
+            {
+                return new APIUser
+                {
+                    Id = self.Id,
+                    Username = self.Username,
+                    CountryCode = self.CountryCode,
+                };
+            }
+
             var userRequest = new GetUserRequest(id);
 
             api.Perform(userRequest);

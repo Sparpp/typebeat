@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -446,6 +447,61 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTextTypedForANewFlagComesBackOnTheSameSpot()
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            flagLine(1);
+            AddStep("type a note, as a suggestion", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.SuggestionButton.TriggerClick();
+                popover.DetailBox.Text = "this is sung twice";
+            });
+            AddStep("close it by clicking the strip", () =>
+            {
+                var strip = Editor.ChildrenOfType<LyricTimeline>().Single().ScreenSpaceDrawQuad;
+                InputManager.MoveMouseTo(strip.TopLeft + new Vector2(strip.Width * 0.9f, strip.Height * 0.5f));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(2);
+            AddAssert("another line starts empty", () => popover.DetailBox.Text.Length == 0 && popover.Kind.Value != ReviewFlagKind.Other);
+            AddStep("close it", () => InputManager.Key(Key.Escape));
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(1);
+            AddAssert("the note is back", () => (popover.DetailBox.Text, popover.DetailBox.IsPresent, popover.Kind.Value, popover.Severity.Value),
+                () => Is.EqualTo(("this is sung twice", true, ReviewFlagKind.Other, ReviewFlagSeverity.Suggestion)));
+            AddStep("add it", () => popover.CommitButton.TriggerClick());
+            AddUntilStep("added", () => ReviewSession.VisibleFlags.Count(f => f.IsDraft && f.Text == "this is sung twice"), () => Is.EqualTo(1));
+
+            flagLine(1);
+            AddAssert("a further flag starts empty", () => popover.DetailBox.Text, () => Is.Empty);
+            AddStep("type another, and cancel", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = "never mind";
+                popover.CancelButton.TriggerClick();
+            });
+            AddUntilStep("closed", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            flagLine(1);
+            AddAssert("that one is gone", () => popover.DetailBox.Text, () => Is.Empty);
+
+            void flagLine(int index)
+            {
+                AddStep($"select line {index}", () => state().SelectLine(lineAt(index)));
+                AddUntilStep("it is active", () => state().ActiveLine.Value, () => Is.SameAs(lineAt(index)));
+                AddStep("flag it", () => banner().FlagLinesButton.TriggerClick());
+                AddUntilStep("popover open", () => banner().PopoverAnchor.Popover is ReviewFlagPopover shown && shown != popover && (popover = shown).State.Value == Visibility.Visible);
+            }
+        }
+
+        [Test]
         public void TestAReviewerWithdrawsTheirOwnFlag()
         {
             ReviewFlagPopover popover = null!;
@@ -591,6 +647,96 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the flag reads as changed, in its place", () => flag(9100) is APIMapReviewFlag f && f.Kind == MapReviewWire.KIND_SUBDIVISIONS
                                                                        && f.Severity == MapReviewWire.SEVERITY_SUGGESTION && f.TargetSplit == "hel|lo"
                                                                        && f.TargetMs == null && f.Part == MapReviewWire.PART_WHOLE && f.UnitIndex == 0);
+        }
+
+        [Test]
+        public void TestAChangeToASentFlagThatFailsToSaveKeepsWhatWasTyped()
+        {
+            const string comment = "He holds this one until the drums come in.";
+
+            ReviewFlagPopover popover = null!;
+
+            AddStep("have an earlier submission of their own", () =>
+            {
+                server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID, ReviewTestSetup.CreateFlag(9100), ReviewTestSetup.CreateFlag(9101), ReviewTestSetup.CreateFlag(9102)));
+                ReviewSession.Refresh();
+            });
+            AddUntilStep("read", () => ReviewSession.List?.Reviews.Any(r => r.Id == 600) == true && ReviewSession.FetchState.Value == ReviewFetchState.Loaded);
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+
+            open(9100);
+            AddStep("the connection is down", () => server.Refuse = r => r is EditMapReviewFlagRequest ? new WebException("timed out", WebExceptionStatus.Timeout) : null);
+            AddStep("write a comment and save", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddUntilStep("and can be saved again", () => popover.CommitButton.Enabled.Value);
+
+            AddStep("the connection is back, the answer on its way", () =>
+            {
+                server.Refuse = null;
+                server.HoldWrites = true;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddStep("saved", () =>
+            {
+                server.HoldWrites = false;
+                server.ReleaseHeld();
+            });
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            AddAssert("the flag says it", () => flag(9100).Text, () => Is.EqualTo(comment));
+
+            // Withdrawn after all: the popover goes with the flag.
+            open(9102);
+            AddStep("a change fails to save", () =>
+            {
+                server.Refuse = r => r is EditMapReviewFlagRequest ? new WebException("timed out", WebExceptionStatus.Timeout) : null;
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            staysWithTheComment();
+            AddUntilStep("the flag can be withdrawn", () => popover.WithdrawButton.Enabled.Value);
+            AddStep("withdraw it", () => popover.WithdrawButton.TriggerClick());
+            AddUntilStep("the flag is gone", () => ReviewSession.VisibleFlags.All(f => f.Id != 9102));
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            // Answered by the owner while the comment was being written: it can't be saved, but it can be copied.
+            open(9101);
+            AddStep("the owner answers it", () =>
+            {
+                server.List.Reviews.Single(r => r.Id == 600).Flags.Single(f => f.Id == 9101).Status = MapReviewWire.STATUS_FIXED;
+                server.Refuse = r => r is EditMapReviewFlagRequest ? ReviewTestSetup.Refusal(HttpStatusCode.Conflict, "This flag was answered.") : null;
+            });
+            AddStep("write a comment and save", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Other).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("the listing has the answer", () => ReviewSession.VisibleFlags.All(f => f.Id != 9101));
+            staysWithTheComment();
+            AddAssert("with nothing to save it to", () => !popover.CommitButton.Enabled.Value && !popover.WithdrawButton.Enabled.Value);
+
+            AddStep("stop placing", () => ReviewSession.StopPlacing());
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            void open(long id)
+            {
+                AddStep("open a sent flag", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(id), rowOf(0)));
+                AddUntilStep("it opens for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                           && popover.EditsSentFlag && popover.Target.Key == id);
+            }
+
+            void staysWithTheComment()
+            {
+                AddWaitStep("let it settle", 3);
+                AddAssert("the popover is open with the comment", () => popover.State.Value == Visibility.Visible && popover.DetailBox.Text == comment);
+            }
         }
 
         [Test]
@@ -877,6 +1023,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("which is a count, not a split", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetCount == 3 && f.TargetSplit == null);
         }
 
+        [TestCase("24")]
+        [TestCase("1999")]
+        public void TestASubdivisionFlagOnANumberAsksForNoCount(string word)
+        {
+            ReviewFlagPopover popover = null!;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep($"flag \"{word}\"", () =>
+            {
+                var place = ReviewAnchors.CaptureWord(lyricLines(), 0, 0, ReviewFlagPart.Whole);
+                place.WordText = word;
+                compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForNew(place), rowOf(0));
+            });
+            AddUntilStep("popover open", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible);
+            AddStep("pick subdivisions", () => popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick());
+            AddAssert("the box holds the word as it is", () => popover.DetailBox.Text, () => Is.EqualTo(word));
+            AddAssert("which says nothing", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetSplit == null && f.TargetCount == null);
+
+            AddStep("say how many pieces", () => popover.DetailBox.Text = "3");
+            AddAssert("which is a count", () => popover.BuildFlag(out _)?.TargetCount, () => Is.EqualTo(3));
+        }
+
         [Test]
         public void TestASubdivisionFlagStartsFromTheWordsSubdivisions()
         {
@@ -928,6 +1096,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the time is added to the comment", () => popover.DetailBox.Text, () => Is.EqualTo("should start at " + ReviewFlagText.FormatTime(1500)));
             AddAssert("which reads as that time", () => popover.BuildFlag(out _) is APIMapReviewFlag f && f.TargetMs == 1500);
 
+            // How osu!'s modders write.
+            AddStep("write the comment after a time", () => popover.DetailBox.Text = "00:01:234 - it drags");
+            AddAssert("both are kept", () => popover.BuildFlag(out _) is APIMapReviewFlag f ? (f.Text, f.TargetMs) : default, () => Is.EqualTo(("00:01:234 - it drags", (double?)1234)));
+            clickTimestamp();
+            AddUntilStep("the clock's time does not replace the comment", () => popover.DetailBox.Text, () => Is.EqualTo("00:01:234 - it drags " + ReviewFlagText.FormatTime(1500)));
+
             AddStep("close the popover", () => compose().LineList.PopoverAnchor.Close());
             AddUntilStep("closed", () => popover.State.Value == Visibility.Hidden);
             clickTimestamp();
@@ -971,6 +1145,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // Unsent flags are kept on disk, so the next test would start with this one.
             AddStep("remove it", () => popover.RemoveButton.TriggerClick());
             AddUntilStep("gone", () => ReviewSession.UnsentCount, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestACommentOnADraggedSubdivisionIsThereWhenItsFlagIsOpenedAgain()
+        {
+            const string comment = "cut after the vowel";
+
+            ReviewFlagPopover popover = null!;
+            long key = 0;
+
+            AddAssert("placing starts", () => ReviewSession.StartPlacing());
+            AddStep("drag the cut of \"second\" to 00:03:500", () => compose().LineList.PopoverAnchor.Open(
+                ReviewFlagTarget.ForNew(ReviewAnchors.CaptureWord(lyricLines(), 1, 0, ReviewFlagPart.Boundary, 0), 3500, ReviewFlagKind.Early), rowOf(1)));
+            untilOpen();
+            AddStep("say in words how it should be cut", () =>
+            {
+                popover.KindButton(ReviewFlagKind.Subdivisions).TriggerClick();
+                popover.DetailBox.Text = comment;
+                popover.CommitButton.TriggerClick();
+            });
+            AddUntilStep("placed", () => ReviewSession.UnsentCount, () => Is.EqualTo(1));
+            AddStep("note the flag", () => key = ReviewSession.VisibleFlags.Single(f => f.IsDraft).Key);
+            AddUntilStep("the popover closes", () => popover.State.Value, () => Is.EqualTo(Visibility.Hidden));
+
+            AddStep("open it again", () => compose().LineList.PopoverAnchor.Open(ReviewFlagTarget.ForFlag(key), rowOf(1)));
+            untilOpen();
+            AddAssert("the comment is in the box", () => popover.DetailBox.Text, () => Is.EqualTo(comment));
+
+            AddStep("make it a suggestion and save", () =>
+            {
+                popover.SuggestionButton.TriggerClick();
+                popover.CommitButton.TriggerClick();
+            });
+            AddAssert("the flag still says it", () => ReviewSession.VisibleFlags.Where(f => f.Key == key).Select(f => (f.Severity, f.Text)).Single(), () => Is.EqualTo((MapReviewWire.SEVERITY_SUGGESTION, comment)));
+
+            removeUnsentFlags();
+
+            void untilOpen() => AddUntilStep("open for editing", () => (popover = compose().LineList.PopoverAnchor.Popover!) != null && popover.State.Value == Visibility.Visible
+                                                                         && popover.IsEditor);
         }
 
         [Test]

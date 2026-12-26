@@ -4,6 +4,7 @@
 #nullable disable
 
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -105,5 +106,12 @@ namespace typebeat.Game.Overlays
         }
 
         public virtual LocalisableString? NextStepText => null;
+
+        /// <summary>
+        /// Whether the wizard has to stay on this step for now: the next button is off while this is true. Never, unless
+        /// the step sets it. A step that may have to hold from the start sets it in its constructor, as the button
+        /// already works while a step loads.
+        /// </summary>
+        public BindableBool HoldsNextStep { get; } = new BindableBool();
     }
 }

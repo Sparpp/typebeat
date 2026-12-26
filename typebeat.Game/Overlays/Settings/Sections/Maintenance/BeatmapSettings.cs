@@ -16,6 +16,7 @@ using typebeat.Game.Database;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays.Notifications;
+using Realms;
 
 namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 {
@@ -25,6 +26,9 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 
         /// <summary>How many update downloads run at once, so a long list neither floods the server nor the notifications.</summary>
         public const int CONCURRENT_UPDATES = 3;
+
+        /// <summary>How often in a row the check waits for a server that refuses its lookups. After that it goes on without the answers.</summary>
+        private const int max_lookup_waits = 8;
 
         private SettingsButtonV2 updateAllButton = null!;
         private SettingsButtonV2 deleteBeatmapsButton = null!;
@@ -122,7 +126,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
         /// <summary>
         /// The sets the "update all" button updates: every local set the song select would show an update button
         /// for (<see cref="BeatmapSetInfo.AllBeatmapsUpToDate"/> false), except deleted, protected and never-online
-        /// sets. Sets the player edited locally are counted apart and left alone: updating overwrites the edits, which
+        /// sets. Sets the player edited locally (<see cref="BeatmapSetInfo.HasLocalEdits"/>) are counted apart and left alone: updating overwrites the edits, which
         /// is why the single-set button asks first (<see cref="Screens.Select.UpdateLocalConfirmationDialog"/>), and one bulk click
         /// should not stand in for that question.
         /// </summary>
@@ -136,7 +140,7 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                 if (set.DeletePending || set.Protected || set.OnlineID <= 0 || set.AllBeatmapsUpToDate)
                     continue;
 
-                if (set.Status == BeatmapOnlineStatus.LocallyModified)
+                if (set.HasLocalEdits)
                     locallyModified++;
                 else
                     toUpdate.Add(set);
@@ -259,7 +263,8 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
         /// (<see cref="BeatmapUpdaterMetadataLookup"/>): it records each difficulty's current online version and the
         /// files the online version offers, which is what <see cref="BeatmapSetInfo.AllBeatmapsUpToDate"/> reads.
         /// Locally edited sets are not looked up; they are never updated in bulk. One set at a time, off the update
-        /// thread (each lookup is a blocking request), with the count on the button.
+        /// thread (each lookup is a blocking request), with the count on the button. A large library asks more than the
+        /// server answers at once; a set it refused is asked about again after a moment.
         /// </summary>
         private async Task checkAll()
         {
@@ -270,7 +275,11 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
                                       .Select(s => s.ID)
                                       .ToList());
 
-            using var lookup = new BeatmapUpdaterMetadataLookup(api, storage);
+            var source = new APIBeatmapMetadataSource(api);
+            using var lookup = new BeatmapUpdaterMetadataLookup(source, new LocalCachedBeatmapMetadataSource(storage));
+
+            // How often in a row the server has refused.
+            int refusals = 0;
 
             for (int i = 0; i < ids.Count; i++)
             {
@@ -279,12 +288,35 @@ namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 
                 updateAllButton.Text = MaintenanceSettingsStrings.CheckingBeatmapsForUpdates(i + 1, ids.Count);
                 Guid id = ids[i];
+                int refusedBefore = source.RefusedLookups;
 
-                await Task.Run(() => realm.Write(r =>
+                await Task.Run(() =>
                 {
-                    if (r.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && !set.DeletePending)
-                        lookup.Update(set, preferOnlineFetch: true);
-                })).ConfigureAwait(true);
+                    // Asked before the write starts: every other write, the update thread's too, waits for that one.
+                    var results = realm.Run(r => find(r) is BeatmapSetInfo set ? lookup.LookUp(set, preferOnlineFetch: true) : null);
+
+                    if (results == null)
+                        return;
+
+                    realm.Write(r =>
+                    {
+                        if (find(r) is BeatmapSetInfo set)
+                            lookup.Apply(set, results);
+                    });
+                }).ConfigureAwait(true);
+
+                if (source.RefusedLookups == refusedBefore)
+                {
+                    refusals = 0;
+                }
+                else if (refusals < max_lookup_waits)
+                {
+                    // Longer each time: a set with many difficulties needs that many answers.
+                    await Task.Delay(++refusals * 1000).ConfigureAwait(true);
+                    i--;
+                }
+
+                BeatmapSetInfo? find(Realm r) => r.Find<BeatmapSetInfo>(id) is BeatmapSetInfo set && !set.DeletePending ? set : null;
             }
         }
 

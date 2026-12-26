@@ -366,6 +366,7 @@ namespace typebeat.Game.Screens.Play
             }
 
             replayLoaded.BindTo(drawableRuleset.HasReplayLoaded);
+            drawableRuleset.InterfaceShown.BindTo(ShowHud);
         }
 
         protected FailingLayer CreateFailingLayer() => new FailingLayer

@@ -149,7 +149,6 @@ namespace typebeat.Game.Users
         protected UpdateableFlag CreateFlag() => new UpdateableFlag(User.CountryCode)
         {
             Size = new Vector2(36, 26),
-            Action = Action,
         };
 
         protected Drawable CreateTeamLogo() => new UpdateableTeamFlag(User.Team)

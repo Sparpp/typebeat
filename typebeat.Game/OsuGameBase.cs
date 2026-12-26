@@ -358,9 +358,9 @@ namespace typebeat.Game
 
             dependencies.CacheAs(Storage);
 
-            var largeStore = new LargeTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
+            var largeStore = new OnlineTextureStore(Host.Renderer, Host.CreateTextureLoaderStore(new NamespacedResourceStore<byte[]>(Resources, @"Textures")));
             largeStore.AddTextureSource(new TextureLoaderStore(createOnlineResourceStore()));
-            dependencies.Cache(largeStore);
+            dependencies.CacheAs<LargeTextureStore>(largeStore);
 
             dependencies.Cache(onlineAssetStore = new OnlineAssetCachingStore(Host, realm, createOnlineResourceStore()));
 
@@ -426,6 +426,8 @@ namespace typebeat.Game
             base.Content.Add(new BeatmapOnlineChangeIngest(beatmapUpdater, realm, metadataClient));
 
             BeatmapManager.ProcessBeatmap = (beatmapSet, scope) => beatmapUpdater.Process(beatmapSet, scope);
+            BeatmapManager.ProcessSavedBeatmaps = beatmapUpdater.ProcessDifficulties;
+            BeatmapManager.LookUpMetadata = beatmapUpdater.LookUpAhead;
 
             dependencies.Cache(userCache = new UserLookupCache());
             base.Content.Add(userCache);

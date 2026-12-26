@@ -28,8 +28,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
             // The difficult-character count rides on the attributes because only the difficulty pass
             // can see the map's lyric lines; a stack that is not the ruleset's own (a test harness
-            // handing base attributes in) has none, and 0 prices every miss as a wiped cleanliness
-            // term rather than silently measuring against the cell count.
+            // handing base attributes in) has none, and 0 prices any miss at zero
+            // rather than silently measuring against the cell count.
             var counts = PerformancePoints.CountNotes(score) with
             {
                 DifficultCharacters = attributes is TypeBeatDifficultyAttributes typed ? typed.DifficultCharacters : 0,

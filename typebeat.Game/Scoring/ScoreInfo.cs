@@ -370,16 +370,25 @@ namespace typebeat.Game.Scoring
         }
 
         /// <summary>
-        /// One ruleset instance per ruleset type for <see cref="GetDisplayRank"/>, which runs once per leaderboard
-        /// row. <see cref="Rulesets.Ruleset.GetDisplayRankForScore"/> reads only the score it is given, so sharing an
-        /// instance gives the same grade as creating one per call.
+        /// One ruleset instance per ruleset type for <see cref="GetDisplayRank"/> and <see cref="GetDisplayMissCount"/>, which run once per
+        /// leaderboard row. What they ask reads only what it is given, so sharing an instance gives the same answer as creating one per call.
         /// </summary>
-        private static readonly ConcurrentDictionary<string, Ruleset> display_rank_rulesets = new ConcurrentDictionary<string, Ruleset>();
+        private static readonly ConcurrentDictionary<string, Ruleset> display_rulesets = new ConcurrentDictionary<string, Ruleset>();
+
+        private Ruleset displayRuleset => display_rulesets.GetOrAdd(Ruleset.InstantiationInfo, _ => Ruleset.CreateInstance());
 
         /// <summary>The current display grade, without changing the grade saved with the score.</summary>
-        public ScoreRank GetDisplayRank() => Ruleset.Available
-            ? display_rank_rulesets.GetOrAdd(Ruleset.InstantiationInfo, _ => Ruleset.CreateInstance()).GetDisplayRankForScore(this)
-            : Rank;
+        public ScoreRank GetDisplayRank() => Ruleset.Available ? displayRuleset.GetDisplayRankForScore(this) : Rank;
+
+        /// <summary>The misses the score is shown with (see <see cref="GetStatisticsForDisplay"/>): its own and the results the ruleset counts as one.</summary>
+        public int GetDisplayMissCount()
+        {
+            if (!Ruleset.Available)
+                return Statistics.GetValueOrDefault(HitResult.Miss);
+
+            var rulesetInstance = displayRuleset;
+            return Statistics.Where(s => rulesetInstance.GetDisplayResultFor(s.Key) == HitResult.Miss).Sum(s => s.Value);
+        }
 
         public IEnumerable<HitResultDisplayStatistic> GetStatisticsForDisplay()
         {

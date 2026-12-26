@@ -81,6 +81,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             });
         }
 
+        [TestCase("00:37:485 - it drags")]
+        [TestCase("00:37:485 (it drags)")]
+        [TestCase("00:37:485 it drags")]
+        public void TestWordsAfterATypedTimeMakeItAComment(string typed)
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(ReviewFlagText.TryParseTime(typed, out _), Is.False);
+                Assert.That(ReviewFlagText.FindTime(typed, out double found), Is.True);
+                Assert.That(found, Is.EqualTo(37485));
+            });
+        }
+
         [TestCase("NaN")]
         [TestCase("Infinity")]
         [TestCase("1e20")]

@@ -398,6 +398,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
         /// only, live while playing.
         /// </summary>
         KeyboardHitsoundMode,
+
+        /// <summary>Keep the typing caret at the stage's centre and slide the lyric line under it. Display only.</summary>
+        ScrollingLine,
+
+        /// <summary>
+        /// Whether the live WPM HUD counter measures raw typing speed (including incorrect character
+        /// keypresses) instead of accepted keypresses only. Off by default; display only, live while
+        /// playing, and never reaches the replay CONFIG frame.
+        /// </summary>
+        ShowRawWpm,
     }
 
     /// <summary>When the keyboard hitsounds click (see <see cref="UI.KeyboardHitsoundCues"/>).</summary>
@@ -807,6 +817,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
             SetDefault(TypeBeatRulesetSetting.SyllableFadeInDuration, DEFAULT_SYLLABLE_FADE_IN_DURATION_MS, 0f, MAX_SYLLABLE_FADE_IN_DURATION_MS, 1f);
             SetDefault(TypeBeatRulesetSetting.TextPopIn, true);
             SetDefault(TypeBeatRulesetSetting.AnimatedFreestyle, true);
+            SetDefault(TypeBeatRulesetSetting.ScrollingLine, false);
             SetDefault(TypeBeatRulesetSetting.TextPopInAmount, DEFAULT_TEXT_POP_IN_AMOUNT, 0f, MAX_TEXT_POP_IN_AMOUNT, 1f);
             SetDefault(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.BottomToTopFill);
             SetDefault(TypeBeatRulesetSetting.PaceColourGradient, 0.0f, 0.0f, 100.0f, 1.0f);
@@ -822,6 +833,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
             SetDefault(TypeBeatRulesetSetting.ApproachBarAlignment, DEFAULT_ALIGNMENT_PERCENT, 0f, 100f, 1f);
             SetDefault(TypeBeatRulesetSetting.KeyboardHitsounds, false);
             SetDefault(TypeBeatRulesetSetting.KeyboardHitsoundMode, KeyboardHitsoundMode.PerCharacter);
+            SetDefault(TypeBeatRulesetSetting.ShowRawWpm, false);
         }
     }
 }

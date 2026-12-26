@@ -30,16 +30,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
 
         protected override Task<ScoreInfo[]> FetchScores()
         {
-            // Don't attempt to index scores if the given score has an invalid online ID.
-            // This can happen if the score failed to submit but is otherwise in a presentable state.
-            return scoreId <= 0 ? Task.FromResult<ScoreInfo[]>([]) : base.FetchScores();
-        }
-
-        protected override Task<ScoreInfo[]> FetchNextPage(int direction)
-        {
-            // Don't attempt to index scores if the given score has an invalid online ID.
-            // This can happen if the score failed to submit but is otherwise in a presentable state.
-            return scoreId <= 0 ? Task.FromResult<ScoreInfo[]>([]) : base.FetchNextPage(direction);
+            // Without an online ID there is no score to start from: nothing was typed, or the score failed to submit.
+            // The others' results are shown all the same.
+            return scoreId <= 0 ? FetchScoresFromHighest() : base.FetchScores();
         }
 
         protected override APIRequest<MultiplayerScore> CreateScoreRequest() => new ShowPlaylistScoreRequest(RoomId, PlaylistItem.ID, scoreId);

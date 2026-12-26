@@ -7,7 +7,6 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Primitives;
-using osu.Framework.Input.Handlers.Tablet;
 using osu.Framework.Layout;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
@@ -51,8 +50,6 @@ namespace typebeat.Game.Graphics.Containers
 
         private RectangleF? customRect;
         private bool customRectIsRelativePosition;
-
-        private ITabletHandler? tabletHandler;
 
         /// <summary>
         /// Set a custom position and scale which overrides any user specification.
@@ -127,7 +124,7 @@ namespace typebeat.Game.Graphics.Containers
         }
 
         [BackgroundDependencyLoader]
-        private void load(GameHost host, OsuConfigManager config, ISafeArea safeArea)
+        private void load(OsuConfigManager config, ISafeArea safeArea)
         {
             scalingMode = config.GetBindable<ScalingMode>(OsuSetting.Scaling);
             scalingMode.ValueChanged += _ => Scheduler.AddOnce(updateSize);
@@ -153,7 +150,6 @@ namespace typebeat.Game.Graphics.Containers
             scalingMenuBackgroundDim = config.GetBindable<float>(OsuSetting.ScalingBackgroundDim);
             scalingMenuBackgroundDim.ValueChanged += _ => Scheduler.AddOnce(updateSize);
 
-            tabletHandler = host.AvailableInputHandlers.OfType<ITabletHandler>().SingleOrDefault();
         }
 
         protected override void LoadComplete()
@@ -229,12 +225,6 @@ namespace typebeat.Game.Graphics.Containers
             sizableContainer.TransformTo(nameof(CornerRadius), requiresMasking ? corner_radius : 0, TRANSITION_DURATION, requiresMasking ? Easing.OutQuart : Easing.None)
                             .OnComplete(_ => { sizableContainer.Masking = requiresMasking; });
 
-            // when "everything" scaling mode is active, tablets are expected to constrain output area to the scaled size of the game
-            if (tabletHandler != null)
-            {
-                tabletHandler.OutputAreaSize.Value = scalingMode.Value == ScalingMode.Everything ? new Vector2(sizeX.Value, sizeY.Value) : Vector2.One;
-                tabletHandler.OutputAreaOffset.Value = scalingMode.Value == ScalingMode.Everything ? new Vector2(posX.Value, posY.Value) : new Vector2(0.5f);
-            }
         }
 
         private partial class ScalingBackgroundScreen : BackgroundScreenDefault

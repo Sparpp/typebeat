@@ -165,6 +165,69 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("all again", () => search().ResultText.EndsWith("of 5", StringComparison.Ordinal));
         }
 
+        /// <summary>The lines selected are "Everything I loved" and "everything that I owned"; "And every time ..." comes after them.</summary>
+        [Test]
+        public void TestFindInSelectionLeavesOutADeletedLine()
+        {
+            findInTheTwoMiddleLines("every");
+            AddUntilStep("one in each", () => search().ResultText.EndsWith("of 2", StringComparison.Ordinal));
+
+            AddStep("delete the second of them", () => TypeBeatEditorOperations.DeleteLine(EditorBeatmap, line(2)));
+            AddUntilStep("only the first is left", () => search().ResultText, () => Is.EqualTo("1 of 1"));
+
+            openReplace();
+            type("any");
+            clickButton("Replace all");
+            AddUntilStep("replaced in it", () => line(1).Line.RawText, () => Is.EqualTo("anything I loved"));
+            AddAssert("not in the line that was not selected", () => line(2).Line.RawText, () => Is.EqualTo(lyrics[3]));
+        }
+
+        [Test]
+        public void TestFindInSelectionKeepsItsLinesOverAnUndo()
+        {
+            AddStep("add a line above", () => TypeBeatEditorOperations.AddLine(EditorBeatmap, 2500));
+            AddStep("select the second line of the song", () => state().SelectLine(line(2)));
+            pressFind();
+            type("i");
+            clickButton("Match whole word");
+            clickButton("Find in selection");
+            AddUntilStep("found in it", () => matched(), () => Is.EqualTo(new[] { lyrics[1] }));
+
+            AddStep("undo the added line", () => Editor.Undo());
+            AddUntilStep("undone", () => EditorBeatmap.HitObjects.Count == lyrics.Length);
+            AddUntilStep("the rows are new", () => panel().ChildrenOfType<LineListPanel.LineRow>().Count() == lyrics.Length);
+            AddWaitStep("settle", 3);
+            AddAssert("still found in it", () => matched(), () => Is.EqualTo(new[] { lyrics[1] }));
+        }
+
+        [Test]
+        public void TestReplacingInTheSelectionAndUndoingItKeepsTheSelection()
+        {
+            findInTheTwoMiddleLines("every");
+            openReplace();
+            type("any");
+            clickButton("Replace all");
+            AddUntilStep("only in the two", () => new[] { 1, 2, 3 }.Select(i => line(i).Line.RawText), () => Is.EqualTo(new[] { "anything I loved", "anything that I owned", lyrics[3] }));
+
+            AddStep("undo", () => Editor.Undo());
+            AddUntilStep("the same two again", () => matched(), () => Is.EqualTo(new[] { lyrics[1], lyrics[2] }));
+        }
+
+        private void findInTheTwoMiddleLines(string text)
+        {
+            pressFind();
+            type(text);
+            AddStep("select two lines", () =>
+            {
+                state().SelectLine(line(1));
+                state().ToggleLine(line(2));
+            });
+            clickButton("Find in selection");
+        }
+
+        /// <summary>The texts of the lines a match is marked in.</summary>
+        private string[] matched() => panel().ChildrenOfType<LineListPanel.LineRow>().Where(r => r.VisibleSearchMatches.Any()).Select(r => r.HitObject.Line.RawText).ToArray();
+
         [Test]
         public void TestReplaceOneAfterTheOther()
         {
@@ -182,6 +245,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("and that one", () => InputManager.Key(Key.Enter));
             AddUntilStep("replaced", () => line(4).Line.RawText, () => Is.EqualTo("Love is all I liked"));
             AddUntilStep("none left", () => search().ResultText, () => Is.EqualTo("No results"));
+        }
+
+        [TestCase("Replace")]
+        [TestCase("All")]
+        public void TestReplacingWithTheCaretInALineKeepsBoth(string how)
+        {
+            pressFind();
+            type("loved");
+            openReplace();
+            type("liked");
+            AddUntilStep("found", () => search().ResultText, () => Is.EqualTo("1 of 2"));
+
+            AddStep("edit the second row", () => click(row(1).TextBox));
+            AddUntilStep("in it", () => row(1).TextBox.HasFocus);
+            // Two spaces, which the line does not keep: the box and the line then differ even once committed.
+            AddStep("add a word", () => row(1).TextBox.Text = "Everything I  truly loved");
+
+            AddStep($"click {how}", () => click(search().ChildrenOfType<LyricSearchBar.BarButton>().Single(b => b.Text == how)));
+            AddUntilStep("out of the row", () => search().ReplaceBox.HasFocus);
+            AddWaitStep("settle", 2);
+            AddAssert("the word and the replacement", () => line(1).Line.RawText, () => Is.EqualTo("Everything I truly liked"));
+            AddAssert("the other line", () => line(4).Line.RawText, () => Is.EqualTo(how == "All" ? "Love is all I liked" : lyrics[4]));
         }
 
         [Test]

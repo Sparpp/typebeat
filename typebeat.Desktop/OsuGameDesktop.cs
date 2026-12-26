@@ -77,10 +77,12 @@ namespace typebeat.Desktop
             string? executablePath = Environment.ProcessPath;
             int processId = Environment.ProcessId;
 
-            switch (GameRelaunch.Decide(updaterCanRestart(), RuntimeInfo.OS, executablePath, Assembly.GetEntryAssembly()?.GetName().Name))
+            IVelopackLocator? install = findUpdaterInstall();
+
+            switch (GameRelaunch.Decide(install != null, RuntimeInfo.OS, executablePath, Assembly.GetEntryAssembly()?.GetName().Name))
             {
                 case RelaunchMethod.Updater:
-                    RestartOnExitAction = () => Velopack.UpdateExe.Start(waitPid: (uint)processId);
+                    RestartOnExitAction = () => Velopack.UpdateExe.Start(install, waitPid: (uint)processId);
                     return true;
 
                 case RelaunchMethod.OwnExecutable:
@@ -98,29 +100,31 @@ namespace typebeat.Desktop
         }
 
         /// <summary>
-        /// Whether an updater-managed install is actually present to restart through. Version alone does
+        /// The updater-managed install to restart through, or null when there is none. Version alone does
         /// not answer this: <see cref="OsuGameBase.IsDeployedBuild"/> is about the assembly version and
         /// <see cref="IsPackageManaged"/> is about somebody else owning updates, while what matters here is
         /// only whether the updater laid this copy down and left its launcher next to it.
         /// </summary>
-        private static bool updaterCanRestart()
+        private static IVelopackLocator? findUpdaterInstall()
         {
             // An external provider owns the install, so its updater binary is not ours to drive.
             if (IsPackageManaged)
-                return false;
+                return null;
 
             try
             {
-                var locator = VelopackLocator.IsCurrentSet ? VelopackLocator.Current : VelopackLocator.CreateDefaultForPlatform(null!);
+                var locator = VelopackUpdateManager.FindInstall();
 
                 return locator.CurrentlyInstalledVersion != null
                        && !string.IsNullOrEmpty(locator.UpdateExePath)
-                       && File.Exists(locator.UpdateExePath);
+                       && File.Exists(locator.UpdateExePath)
+                    ? locator
+                    : null;
             }
             catch (Exception e)
             {
                 Logger.Log($"Could not tell whether this is an updater-managed install: {e.Message}", LoggingTarget.Runtime, LogLevel.Important);
-                return false;
+                return null;
             }
         }
 

@@ -158,6 +158,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         private OsuCheckbox estimatedVocalsCheckbox = null!;
         private TooltipCheckbox isolateVocalsCheckbox = null!;
         private RoundedButton importButton = null!;
+        private OsuScrollContainer scroll = null!;
         private OsuSpriteText statusText = null!;
         private ImportProgressDisplay progressDisplay = null!;
         private Container contentContainer = null!;
@@ -165,6 +166,9 @@ namespace typebeat.Game.Screens.ImportLyrics
         private CancellationTokenSource? importCancellation;
         private bool importing;
         private bool exitConfirmed;
+
+        /// <summary>Set once an import has succeeded, for the moment until the screen closes.</summary>
+        private bool closing;
 
         /// <summary>Set while a slot's system file dialog is open, so a second click does not open another.</summary>
         private bool choosingFile;
@@ -179,6 +183,11 @@ namespace typebeat.Game.Screens.ImportLyrics
 
         /// <summary>Set while <see cref="refreshAlignerAvailability"/> drives the checkboxes, so its own writes are not taken for the player's choice.</summary>
         private bool refreshingAligners;
+
+        /// <summary>Why the aligner and Demucs cannot run, as the choices show it.</summary>
+        private (string? Aligner, string? Demucs) shownReasons;
+
+        private (string? Aligner, string? Demucs) unavailableReasons() => (AlignerUnavailableReason(alignerManager), IsolateVocalsUnavailableReason(alignerManager));
 
         /// <summary>
         /// The stored "isolate vocals" choice (on by default), or a screen-local stand-in when the
@@ -216,7 +225,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                             RelativeSizeAxes = Axes.Both,
                             Colour = colourProvider.Background4,
                         },
-                        new OsuScrollContainer
+                        scroll = new OsuScrollContainer
                         {
                             RelativeSizeAxes = Axes.Both,
                             Padding = new MarginPadding { Horizontal = 50, Vertical = 40 },
@@ -233,12 +242,13 @@ namespace typebeat.Game.Screens.ImportLyrics
                                         Text = "import a song",
                                         Font = OsuFont.TorusAlternate.With(size: 32, weight: FontWeight.SemiBold),
                                     },
-                                    new OsuSpriteText
+                                    new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 16))
                                     {
+                                        RelativeSizeAxes = Axes.X,
+                                        AutoSizeAxes = Axes.Y,
                                         Text = "drop an audio file (.mp3/.ogg/.wav) or video (.mp4, needs ffmpeg) in the game window, "
                                                + "plus a lyrics file (.txt/.lrc/.elrc/.ttml)",
                                         Colour = colourProvider.Content2,
-                                        Font = OsuFont.Default.With(size: 16),
                                     },
                                     audioSlot = new FileSlot("audio", "drop .mp3 / .ogg / .wav / .mp4", LyricImportExtensions.AUDIO.Concat(LyricImportExtensions.VIDEO).ToArray())
                                     {
@@ -312,7 +322,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected override void LoadComplete()
         {
             base.LoadComplete();
-            languageDropdown.SelectedValues.BindValueChanged(_ => updateImportButton());
+            languageDropdown.SelectedValues.BindValueChanged(_ =>
+            {
+                // A lyrics file in an older encoding is read in the one of its language, and so are the names in it.
+                if (lyricsPath != null && (artistBox.Current.Value, titleBox.Current.Value) == guessedMetadata)
+                    guessMetadata();
+
+                updateImportButton();
+            });
 
             isolateVocalsPreference = importer?.IsolateVocalsPreference ?? new Bindable<bool>(true);
 
@@ -360,6 +377,13 @@ namespace typebeat.Game.Screens.ImportLyrics
             }
 
             refreshAlignerAvailability();
+
+            // The settings open over this screen, and what is installed there shows here without leaving it.
+            Scheduler.AddDelayed(() =>
+            {
+                if (!importing && unavailableReasons() != shownReasons)
+                    refreshAlignerAvailability();
+            }, 1000, true);
 
             AddFiles(initialFiles);
         }
@@ -432,6 +456,7 @@ namespace typebeat.Game.Screens.ImportLyrics
                 return;
 
             refreshingAligners = true;
+            shownReasons = unavailableReasons();
 
             try
             {
@@ -527,9 +552,13 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// <summary>
         /// Assigns each path to the audio or lyrics slot by extension (update thread). Called on entry
         /// with any files the screen was opened for and again for each subsequent drop while current.
+        /// While an import runs the screen takes none: it closes when that is done, and they would go with it.
         /// </summary>
         public void AddFiles(IEnumerable<string> paths)
         {
+            if (importing || closing)
+                return;
+
             foreach (string path in paths)
             {
                 if (LyricImportExtensions.IsAudio(path))
@@ -547,7 +576,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         /// </summary>
         private void chooseFile(FileSlot slot, string kind)
         {
-            if (choosingFile)
+            if (choosingFile || importing || closing)
                 return;
 
             choosingFile = OpenSystemFileDialog(kind, slot.Extensions, path => Schedule(() =>
@@ -570,23 +599,38 @@ namespace typebeat.Game.Screens.ImportLyrics
         protected virtual bool OpenSystemFileDialog(string filterName, string[] extensions, Action<string?> closed, Action failed)
             => IO.SystemFileDialog.Open(host, filterName, extensions, closed, failed);
 
+        /// <summary>The artist and title the last guess left in the boxes. While they still hold it, another file is guessed afresh.</summary>
+        private (string Artist, string Title) guessedMetadata;
+
         private void setAudio(string path)
         {
             audioPath = path;
             audioSlot.SetFile(System.IO.Path.GetFileName(path));
-
-            if (importer != null && string.IsNullOrEmpty(artistBox.Current.Value) && string.IsNullOrEmpty(titleBox.Current.Value))
-            {
-                (string artist, string title) = importer.GuessArtistTitle(path);
-                artistBox.Current.Value = artist;
-                titleBox.Current.Value = title;
-            }
+            guessMetadata();
         }
 
         private void setLyrics(string path)
         {
             lyricsPath = path;
             lyricsSlot.SetFile(System.IO.Path.GetFileName(path));
+            guessMetadata();
+        }
+
+        /// <summary>Fills in the artist and title from the chosen files, unless the player has written their own.</summary>
+        private void guessMetadata()
+        {
+            if (importer == null || string.IsNullOrEmpty(audioPath))
+                return;
+
+            (string Artist, string Title) entered = (artistBox.Current.Value, titleBox.Current.Value);
+
+            if (entered != guessedMetadata && (!string.IsNullOrEmpty(entered.Artist) || !string.IsNullOrEmpty(entered.Title)))
+                return;
+
+            (string artist, string title) = importer.GuessArtistTitle(audioPath, lyricsPath, BeatmapLanguageExtensions.PrimaryOf(languageDropdown.SelectedValues.Value));
+            artistBox.Current.Value = artist;
+            titleBox.Current.Value = title;
+            guessedMetadata = (artistBox.Current.Value, titleBox.Current.Value);
         }
 
         /// <summary>
@@ -614,6 +658,21 @@ namespace typebeat.Game.Screens.ImportLyrics
                 statusText.Text = "select the song's language to import";
             else
                 statusText.Text = string.Empty;
+        }
+
+        private float heightBelowButton;
+
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+
+            // What is still missing, the progress and the error stand below the button, where most screens end. They come into sight as they appear.
+            float height = statusText.DrawHeight + (progressDisplay.IsPresent ? progressDisplay.DrawHeight : 0);
+
+            if (height > heightBelowButton)
+                scroll.ScrollToEnd();
+
+            heightBelowButton = height;
         }
 
         private void startImport()
@@ -679,15 +738,27 @@ namespace typebeat.Game.Screens.ImportLyrics
                 {
                     Schedule(() => report("importing beatmap"));
 
-                    if (vocalMode != AlignerVocalMode.Aligned && beatmaps != null)
+                    if (beatmaps != null)
                     {
+                        // An import that fails does not throw: it posts its notification and returns no set. The
+                        // global file route returns nothing either way, so this goes to the beatmap manager directly,
+                        // through the same notification path.
+                        var sets = (await beatmaps.ImportReturningSets(result.OszPath).ConfigureAwait(false)).ToArray();
+
+                        if (sets.Length == 0)
+                        {
+                            Schedule(() => finishFailure(null));
+                            return;
+                        }
+
                         // The estimated vocals choice is remembered on the imported SET (realm user data,
-                        // never in the package), so the editor's re-align runs the same way. That needs
-                        // the set back, which the global file route does not return, so this one import
-                        // goes to the beatmap manager directly, through the same notification path. An
-                        // aligned import (every set's default) keeps the global route unchanged.
-                        foreach (var set in await beatmaps.ImportReturningSets(result.OszPath).ConfigureAwait(false))
-                            beatmaps.SetAlignerVocalMode(set.ID, vocalMode);
+                        // never in the package), so the editor's re-align runs the same way. Aligned is every
+                        // set's default.
+                        if (vocalMode != AlignerVocalMode.Aligned)
+                        {
+                            foreach (var set in sets)
+                                beatmaps.SetAlignerVocalMode(set.ID, vocalMode);
+                        }
                     }
                     else
                         await game.Import(result.OszPath).ConfigureAwait(false);
@@ -704,7 +775,29 @@ namespace typebeat.Game.Screens.ImportLyrics
                 {
                     Schedule(() => finishFailure(e.Message));
                 }
+                finally
+                {
+                    deletePackage(result.OszPath);
+                }
             });
+        }
+
+        /// <summary>
+        /// Deletes the package of an import that has ended, and the folder that was made for it. The game's importer has taken
+        /// the package away already where it imported it.
+        /// </summary>
+        private static void deletePackage(string oszPath)
+        {
+            try
+            {
+                System.IO.File.Delete(oszPath);
+                // Only ever an empty folder.
+                System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(oszPath)!);
+            }
+            catch (Exception e)
+            {
+                Logger.Log($@"[import] left the package behind: {e.Message}");
+            }
         }
 
         /// <summary>
@@ -724,11 +817,14 @@ namespace typebeat.Game.Screens.ImportLyrics
         private void finishSuccess()
         {
             importing = false;
+            closing = true;
             progressDisplay.Complete();
 
             // Give the final tick and its sample a moment to land before the screen slides away.
             Scheduler.AddDelayed(() =>
             {
+                closing = false;
+
                 if (this.IsCurrentScreen())
                     this.Exit();
             }, 700);
@@ -741,6 +837,7 @@ namespace typebeat.Game.Screens.ImportLyrics
             // failed stage row is already showing.
             Logger.Log($@"[import] failed: {error}");
             progressDisplay.Fail(error);
+            scroll.ScrollToEnd();
             updateImportButton();
         }
 

@@ -42,6 +42,11 @@ namespace typebeat.Game.Utils
 
         private readonly IDisposable? sentrySession;
 
+        /// <summary>
+        /// Whether errors are being sent.
+        /// </summary>
+        public bool IsReporting => sentrySession != null;
+
         private readonly OsuGame game;
 
         /// <summary>

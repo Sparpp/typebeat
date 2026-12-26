@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -10,10 +11,13 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
+using osu.Framework.Timing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Tests.Visual;
@@ -91,6 +95,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 config.GetBindable<double>(OsuSetting.HitsoundVolume).SetDefault();
                 audio.VolumeSample.SetDefault();
             });
+        }
+
+        /// <summary>Conductor all but stops the song while a player falls behind, so the song says nothing about how far apart two keys were.</summary>
+        [Test]
+        public void TestEveryKeyClicksWhileTheSongStandsStill()
+        {
+            TypingEngine engine = null!;
+            KeyboardHitsounds slow = null!;
+
+            AddStep("clicks of a song that stands still", () =>
+            {
+                engine = new TypingEngine(new LyricBeatmap
+                {
+                    Metadata = new LyricBeatmapMetadata { Artist = "Test", Title = "Song", FolderPath = @"X:\nowhere", AudioFileName = "a.mp3" },
+                    Lines = new List<LyricLine>
+                    {
+                        new LyricLine
+                        {
+                            RawText = "aaaa", StartTime = 0, EndTime = 9000, SingEndTime = 5000,
+                            Units = new[] { new TimedUnit { Text = "aaaa", StartTime = 1000, EndTime = 3000 } },
+                        },
+                    },
+                    Granularity = TimingGranularity.Word,
+                });
+                engine.Update(1000);
+
+                var settings = new TypeBeatRulesetConfigManager(null, new TypeBeatRuleset().RulesetInfo);
+                settings.SetValue(TypeBeatRulesetSetting.KeyboardHitsoundMode, KeyboardHitsoundMode.PerCharacter);
+
+                Child = new DependencyProvidingContainer
+                {
+                    CachedDependencies = new (System.Type, object)[] { (typeof(TypeBeatRulesetConfigManager), settings) },
+                    Clock = new FramedClock(new ManualClock { CurrentTime = 1000, IsRunning = true }),
+                    Child = slow = new KeyboardHitsounds(engine),
+                };
+            });
+            AddUntilStep("loaded", () => slow.IsLoaded);
+
+            AddStep("two keys at one moment", () =>
+            {
+                engine.ProcessKey('a', 1000);
+                engine.ProcessKey('a', 1000);
+            });
+            AddAssert("one click", () => slow.PlayCount, () => Is.EqualTo(1));
+
+            AddWaitStep("wait", 5);
+            AddStep("the next key", () => engine.ProcessKey('a', 1001));
+            AddAssert("clicks", () => slow.PlayCount, () => Is.EqualTo(2));
         }
 
         [Test]

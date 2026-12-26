@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
@@ -13,6 +14,8 @@ using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 
@@ -35,6 +38,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private PanelUpdateBeatmapButton button = null!;
 
         private TestDownloader downloader = null!;
+
+        [Cached(typeof(IDialogOverlay))]
+        private readonly RecordingDialogOverlay dialogs = new RecordingDialogOverlay();
 
         [BackgroundDependencyLoader]
         private void load(BeatmapManager beatmaps)
@@ -84,6 +90,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("button shown", () => button.Alpha == 1);
         }
 
+        /// <summary>Moving the beatdrop keeps the map's rank, and the update would still take it.</summary>
+        [Test]
+        public void TestAnEditThatKeptTheRankIsAskedAbout()
+        {
+            int began = 0;
+
+            AddStep("outdated, with a beatdrop moved here", () =>
+            {
+                dialogs.Pushed.Clear();
+                downloader.DownloadBegan += _ => began++;
+
+                var s = set(other_md5);
+                s.Status = BeatmapOnlineStatus.Ranked;
+                s.Beatmaps.Single().LastLocalUpdate = v2.AddDays(-1);
+                button.BeatmapSet = s;
+            });
+            AddUntilStep("button can be pressed", () => button.Alpha == 1 && button.Enabled.Value);
+            AddStep("press it", () => button.TriggerClick());
+
+            AddAssert("the player is asked", () => dialogs.Pushed.Single(), Is.InstanceOf<UpdateLocalConfirmationDialog>);
+            AddAssert("nothing was downloaded", () => began, () => Is.Zero);
+        }
+
         [Test]
         public void TestEveryButtonOfASetFollowsItsDownload()
         {
@@ -117,6 +146,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         private static bool showsProgress(PanelUpdateBeatmapButton button, float progress) => button.ChildrenOfType<Box>().Any(b => Precision.AlmostEquals(b.Width, progress));
+
+        private class RecordingDialogOverlay : IDialogOverlay
+        {
+            public readonly List<PopupDialog> Pushed = new List<PopupDialog>();
+
+            public PopupDialog? CurrentDialog => null;
+
+            public void Push(PopupDialog dialog) => Pushed.Add(dialog);
+        }
 
         private class TestDownloader : BeatmapModelDownloader
         {

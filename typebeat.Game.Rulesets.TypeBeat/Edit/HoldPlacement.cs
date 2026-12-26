@@ -148,6 +148,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return holds;
         }
 
+        /// <summary>
+        /// <paramref name="resized"/>, which is <paramref name="unit"/> moved onto the grid, with the holds only that lost
+        /// scaled with the word instead. A new hold in a short word starts as early as it may, so a start snapped a few
+        /// milliseconds later trims it, and <see cref="Resized"/> lets a trimmed hold go: right for an edge dragged over
+        /// it, not for a word that is as long as before.
+        /// </summary>
+        internal static TimedUnit KeepHolds(TimedUnit unit, TimedUnit resized)
+        {
+            var before = HeldWord.UsableHolds(unit);
+            var usable = HeldWord.UsableHolds(resized);
+
+            if (usable.Count >= before.Count)
+                return resized;
+
+            var old = unit.Objects.Holds;
+            var holds = resized.Objects.Holds.ToArray();
+            var scaled = unit.Objects.Retimed(unit.StartTime, unit.EndTime, resized.StartTime, resized.EndTime).Holds;
+
+            for (int i = 0; i < holds.Length; i++)
+            {
+                if (before.Contains(old[i]) && !usable.Contains(holds[i]))
+                    holds[i] = scaled[i];
+            }
+
+            var kept = resized.WithObjects(resized.Objects with { Holds = holds });
+            return HeldWord.UsableHolds(kept).Count > usable.Count ? kept : resized;
+        }
+
         private static WordHold trimmed(WordHold hold, int length, double wordStart, double wordEnd)
         {
             double start = hold.Char == 0 ? wordStart : Math.Max(hold.StartTime, wordStart + TypeBeatEditorOperations.MIN_SYLLABLE_MS);

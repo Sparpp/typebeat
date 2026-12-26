@@ -96,8 +96,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
             Assert.Multiple(() =>
             {
-                // Every input is inside the readout's first 2500 ms, so each is worth (1/5)/(2500/60000).
-                Assert.That(engine.LiveRollingWpm, Is.EqualTo(input.Length * 4.8).Within(1e-6));
+                // Every input lands inside the 500 ms minimum span, so (n - 1) gaps are worth (n - 1) * 24 WPM.
+                Assert.That(engine.LiveRollingWpm, Is.EqualTo((input.Length - 1) * 24.0).Within(1e-6));
                 Assert.That(engine.Mistypes, Is.Zero);
             });
         }
@@ -109,13 +109,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.Update(1500);
             foreach (char c in "ten")
                 engine.ProcessKey(c, 1500);
-            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 4.8).Within(1e-9));
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(2 * 24.0).Within(1e-9));
             engine.ProcessKey(' ', 1500);
-            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 4.8).Within(1e-9), "confirmation is not an extra text-producing input");
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(2 * 24.0).Within(1e-9), "confirmation is not an extra text-producing input");
             engine.ProcessKey('t', 1500);
-            Assert.That(engine.LiveRollingWpm, Is.EqualTo(4 * 4.8).Within(1e-9));
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 24.0).Within(1e-9));
             engine.ProcessKey(' ', 1500);
-            Assert.That(engine.LiveRollingWpm, Is.EqualTo(4 * 4.8).Within(1e-9), "skipping does not manufacture WPM");
+            Assert.That(engine.LiveRollingWpm, Is.EqualTo(3 * 24.0).Within(1e-9), "skipping does not manufacture WPM");
         }
 
         [TestCase(false)]

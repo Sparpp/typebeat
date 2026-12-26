@@ -21,6 +21,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>How far a search for the same text anywhere in the map reaches.</summary>
         public const double FAR_MS = 10000;
 
+        /// <summary>How close a time is to its snapshot to count as not retimed at all.</summary>
+        public const double SAME_MS = 1;
+
         /// <summary>How much a snapshot's span is widened when asking whether something new stands in its place.</summary>
         public const double OVERLAP_MS = 500;
 
@@ -48,12 +51,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             string? lineText = flag.LineText;
             var atPosition = unitAt(lines, lineIndex, unitIndex);
 
+            // 0. The same word starting or ending just when it did, wherever it stands now (words or lines were added or
+            // removed before it).
+            if (findUnmovedWord(lines, flag, wordText, start, out int foundLine, out int foundUnit))
+                return word(flag, lines, foundLine == lineIndex && foundUnit == unitIndex ? ReviewAnchorState.Exact : ReviewAnchorState.Moved, foundLine, foundUnit);
+
             // 1. The word at the snapshot position, with the snapshot text, near its time.
             if (atPosition != null && atPosition.Text == wordText && Math.Abs(atPosition.StartTime - start) <= NEAR_MS)
                 return word(flag, lines, ReviewAnchorState.Exact, lineIndex, unitIndex);
 
             // 2. The same word in a line with the same text, near its time (lines were inserted or removed above).
-            if (lineText != null && findWord(lines, flag, wordText, lineText, start, NEAR_MS, out int foundLine, out int foundUnit))
+            if (lineText != null && findWord(lines, flag, wordText, lineText, start, NEAR_MS, out foundLine, out foundUnit))
                 return word(flag, lines, ReviewAnchorState.Moved, foundLine, foundUnit);
 
             // 3. Something else stands where the word was (it was retyped, or split in place).
@@ -80,12 +88,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             var atPosition = lineIndex >= 0 && lineIndex < lines.Count ? lines[lineIndex] : null;
             bool textAtPosition = atPosition != null && ReviewAnchors.LineTextMatches(atPosition, lineText);
 
+            // 0. The same line starting just when it did, wherever it stands now (lines were added or removed above).
+            if (findLine(lines, lineIndex, lineText, anchor, SAME_MS, out int found))
+                return run(lines, found == lineIndex ? ReviewAnchorState.Exact : ReviewAnchorState.Moved, found, count);
+
             // 1. The line at the snapshot position, with the snapshot text, near its time.
             if (textAtPosition && Math.Abs(atPosition!.StartTime - anchor) <= NEAR_MS)
                 return run(lines, ReviewAnchorState.Exact, lineIndex, count);
 
             // 2. A line with the same text, near the time.
-            if (findLine(lines, lineIndex, lineText, anchor, NEAR_MS, out int found))
+            if (findLine(lines, lineIndex, lineText, anchor, NEAR_MS, out found))
                 return run(lines, ReviewAnchorState.Moved, found, count);
 
             // 3. Something else stands where the line was (it was retyped in place).
@@ -165,6 +177,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             var units = lines[lineIndex].Units;
             return unitIndex >= 0 && unitIndex < units.Count ? units[unitIndex] : null;
+        }
+
+        /// <summary>
+        /// The unit with <paramref name="wordText"/> that still starts or ends when the flagged word did, one that does both
+        /// first. Ties go to the candidate nearest the snapshot position. In a line whose text has not changed a word can only
+        /// be where it was, so a repeat of it there is passed over (the line was moved by just the time between the two).
+        /// </summary>
+        private static bool findUnmovedWord(IReadOnlyList<LyricLine> lines, APIMapReviewFlag flag, string wordText, double start, out int foundLine, out int foundUnit)
+        {
+            int snapshotLine = tieBreakIndex(flag.LineIndex ?? 0);
+            int snapshotUnit = tieBreakIndex(flag.UnitIndex ?? 0);
+            bool foundBoth = false;
+            int bestOffset = int.MaxValue;
+
+            foundLine = -1;
+            foundUnit = -1;
+
+            for (int l = 0; l < lines.Count; l++)
+            {
+                var units = lines[l].Units;
+
+                for (int u = 0; u < units.Count; u++)
+                {
+                    bool sameStart = Math.Abs(units[u].StartTime - start) <= SAME_MS;
+                    bool sameEnd = flag.WordEndMs is double end && Math.Abs(units[u].EndTime - end) <= SAME_MS;
+
+                    if ((!sameStart && !sameEnd) || units[u].Text != wordText)
+                        continue;
+
+                    if (u != flag.UnitIndex && flag.LineText is string lineText && ReviewAnchors.LineTextMatches(lines[l], lineText))
+                        continue;
+
+                    bool both = sameStart && sameEnd;
+                    int offset = Math.Abs(l - snapshotLine) * 1000 + Math.Abs(u - snapshotUnit);
+
+                    if (foundLine < 0 || (both && !foundBoth) || (both == foundBoth && offset < bestOffset))
+                    {
+                        foundBoth = both;
+                        bestOffset = offset;
+                        foundLine = l;
+                        foundUnit = u;
+                    }
+                }
+            }
+
+            return foundLine >= 0;
         }
 
         /// <summary>

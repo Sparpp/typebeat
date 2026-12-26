@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using JetBrains.Annotations;
 using Newtonsoft.Json;
@@ -88,6 +89,20 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         /// <remarks>Not copied by the realm write mapper, like <see cref="IntroPoolInclusion"/>.</remarks>
         public bool KeepsOnlineIds { get; set; }
+
+        /// <summary>
+        /// What the server said about the difficulties of a set that is being imported, until the import has used it
+        /// (see <see cref="BeatmapUpdaterMetadataLookup.LookUpAhead"/>).
+        /// </summary>
+        [Ignored]
+        internal IReadOnlyDictionary<(Guid id, string md5), OnlineBeatmapMetadata?>? OnlineAnswers { get; set; }
+
+        /// <summary>
+        /// The online version this copy was made from, null if unknown or if a difficulty lost its ID. Never higher than what the copy
+        /// holds, or "Get the latest" would take others' changes for the player's own.
+        /// </summary>
+        /// <remarks>Not copied by the realm write mapper, like <see cref="IntroPoolInclusion"/>.</remarks>
+        public int? OnlineVersionNo { get; set; }
 
         /// <summary>
         /// How the local auto-aligner times this set's words on its next import or re-align (see
@@ -194,6 +209,45 @@ namespace typebeat.Game.Beatmaps
                 OnlineFileManifest = manifest;
         }
 
+        /// <summary>
+        /// The IDs of the online set's difficulties as last reported, comma separated, or <c>null</c> when no lookup has reported them yet.
+        /// </summary>
+        /// <remarks>Not copied by the realm write mapper, like <see cref="OnlineFileManifest"/>.</remarks>
+        public string? OnlineDifficulties { get; set; }
+
+        /// <summary>
+        /// Whether the online set has a difficulty this copy lacks. An update replaces the whole set, so never for one with work of the
+        /// player's own in it: edits, a difficulty that is not online, one that was deleted here, or a version that was gone back to.
+        /// </summary>
+        public bool OnlineDifficultiesMissingLocally => !KeepsOnlineIds && !HasLocalEdits
+                                                                        && !Beatmaps.Any(b => b.OnlineID <= 0 && b.LastLocalUpdate != null)
+                                                                        && LacksAnOnlineDifficulty;
+
+        /// <summary>Whether <see cref="OnlineDifficulties"/> names one that is not here, for whatever reason.</summary>
+        internal bool LacksAnOnlineDifficulty
+            => !string.IsNullOrEmpty(OnlineDifficulties)
+               && OnlineDifficulties.Split(',').Any(id => Beatmaps.All(b => b.OnlineID.ToString(CultureInfo.InvariantCulture) != id));
+
+        /// <summary>Records what the last successful lookup reported (<see cref="OnlineDifficulties"/>), on the terms of <see cref="RecordOnlineFileManifest"/>.</summary>
+        public void RecordOnlineDifficulties(IEnumerable<int> ids)
+        {
+            string difficulties = string.Join(',', ids.Order().Select(id => id.ToString(CultureInfo.InvariantCulture)));
+
+            if (OnlineDifficulties != difficulties)
+                OnlineDifficulties = difficulties;
+        }
+
+        /// <summary>
+        /// Stores <see cref="OnlineVersionNo"/>, or null if one of the difficulties that are online in that version has no ID here.
+        /// </summary>
+        /// <param name="versionNo">The version this copy was made from.</param>
+        /// <param name="onlineIds">The IDs of its difficulties. One missing here beside one without an ID looks like a lost ID.</param>
+        public void RecordOnlineVersionNo(int? versionNo, IReadOnlyCollection<int> onlineIds)
+        {
+            int held = Beatmaps.AsEnumerable().Select(b => b.OnlineID).Intersect(onlineIds).Count();
+            OnlineVersionNo = held == Math.Min(onlineIds.Count, Beatmaps.Count) ? versionNo : null;
+        }
+
         public double MaxStarDifficulty => Beatmaps.Count == 0 ? 0 : Beatmaps.Max(b => b.StarRating);
 
         public double MaxLength => Beatmaps.Count == 0 ? 0 : Beatmaps.Max(b => b.Length);
@@ -236,17 +290,24 @@ namespace typebeat.Game.Beatmaps
         IEnumerable<INamedFileUsage> IHasNamedFiles.Files => Files;
 
         /// <summary>
-        /// Whether every difficulty is at the online version and the local copy carries no file the online
-        /// version offers but it lacks.
+        /// Whether every difficulty is at the online version and the online version has no file and no difficulty
+        /// the local copy lacks.
         /// </summary>
         /// <remarks>
-        /// Two arms. The first is osu!lazer's rule unchanged: the per-difficulty MD5
+        /// Three arms. The first is osu!lazer's rule unchanged: the per-difficulty MD5
         /// (<see cref="BeatmapInfo.MatchesOnlineVersion"/>), so a status or metadata change on the server (ranking
         /// a pending set bumps its online timestamp) offers no UPDATE while the files are the same. The second is
         /// the tracked-file manifest (<see cref="OnlineFilesMissingLocally"/>, against the recorded
         /// <see cref="LocalFileManifest"/>), which makes a file-only version cut visible (backlog 396): the MD5
-        /// path cannot see a cut that only adds a stem, so presence is the signal for it.
+        /// path cannot see a cut that only adds a stem, so presence is the signal for it. The third is the same for a
+        /// difficulty the mapper added (<see cref="OnlineDifficultiesMissingLocally"/>).
         /// </remarks>
-        public bool AllBeatmapsUpToDate => Beatmaps.All(b => b.MatchesOnlineVersion) && !OnlineFilesMissingLocally;
+        public bool AllBeatmapsUpToDate => Beatmaps.All(b => b.MatchesOnlineVersion) && !OnlineFilesMissingLocally && !OnlineDifficultiesMissingLocally;
+
+        /// <summary>
+        /// Whether this set holds edits an update would overwrite. The status alone does not tell: a save that only moves the
+        /// beatdrop or changes an offered phrase keeps the map's rank, and with it the set's status.
+        /// </summary>
+        public bool HasLocalEdits => Status == BeatmapOnlineStatus.LocallyModified || Beatmaps.Any(b => b.LastLocalUpdate != null && !b.MatchesOnlineVersion);
     }
 }

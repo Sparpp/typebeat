@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Testing;
@@ -111,6 +112,75 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 foreach (var b in r.All<RealmKeyBinding>().Where(b => b.RulesetName == "typebeat" && b.ActionInt < 2).ToList())
                     r.Remove(b);
             }));
+        }
+
+        /// <summary>
+        /// Chat outside rooms and the scroll speed do not exist here: a row for them could be bound and never did anything,
+        /// and held its key against the actions that do.
+        /// </summary>
+        [Test]
+        public void TestActionsThatDoNothingHaveNoRow()
+        {
+            GlobalAction[] dead = { GlobalAction.ToggleChat, GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed, GlobalAction.EditorTimingMode };
+
+            AddStep("an install from before still has them saved", () => realm.Write(r =>
+            {
+                foreach (var action in dead.Where(a => !r.All<RealmKeyBinding>().AsEnumerable().Any(b => b.RulesetName == null && b.ActionInt == (int)a)))
+                    r.Add(new RealmKeyBinding(action, new KeyCombination(InputKey.F8)));
+            }));
+
+            AddAssert("no rows for them", () => rows().Any(r => r.Action is GlobalAction action && dead.Contains(action)), () => Is.False);
+
+            foreach (var neighbour in new[] { GlobalAction.ToggleNowPlaying, GlobalAction.SaveReplay })
+            {
+                AddAssert($"none of them conflicts with {neighbour}", () => rows().Single(r => r.Action is GlobalAction action && action == neighbour)
+                                                                                 .GetAllSectionBindings().Any(b => dead.Contains((GlobalAction)b.ActionInt)), () => Is.False);
+            }
+        }
+
+        /// <summary>The editor copies with the platform's own chord, so it pastes, clones and finds with the same modifier.</summary>
+        [TestCase(RuntimeInfo.Platform.macOS, InputKey.Super)]
+        [TestCase(RuntimeInfo.Platform.Windows, InputKey.Control)]
+        [TestCase(RuntimeInfo.Platform.Linux, InputKey.Control)]
+        public void TestTheEditorsClipboardChordsFollowThePlatform(RuntimeInfo.Platform platform, InputKey modifier)
+        {
+            KeyCombination chordFor(GlobalAction action) => GlobalActionContainer.EditorKeyBindingsFor(platform).Single(b => (GlobalAction)b.Action == action).KeyCombination;
+
+            AddAssert("paste", () => chordFor(GlobalAction.EditorPaste), () => Is.EqualTo(new KeyCombination(modifier, InputKey.V)));
+            AddAssert("paste timings", () => chordFor(GlobalAction.EditorPasteTimings), () => Is.EqualTo(new KeyCombination(modifier, InputKey.Shift, InputKey.V)));
+            AddAssert("clone", () => chordFor(GlobalAction.EditorCloneSelection), () => Is.EqualTo(new KeyCombination(modifier, InputKey.D)));
+            AddAssert("find", () => chordFor(GlobalAction.EditorFind), () => Is.EqualTo(new KeyCombination(modifier, InputKey.F)));
+        }
+
+        /// <summary>
+        /// What an existing macOS install goes through (<see cref="RealmAccess"/>'s version 72): a chord still on the old Ctrl
+        /// default is dropped, for the store to put the new default there, and one the mapper chose stays.
+        /// </summary>
+        [Test]
+        public void TestOldEditorClipboardChordsAreDropped()
+        {
+            GlobalAction[] actions = { GlobalAction.EditorPaste, GlobalAction.EditorPasteTimings, GlobalAction.EditorCloneSelection, GlobalAction.EditorFind, GlobalAction.EditorAddBookmark };
+            GlobalAction[]? left = null;
+
+            AddStep("migrate and undo it", () => realm.Run(r =>
+            {
+                using var transaction = r.BeginWrite();
+
+                r.RemoveAll<RealmKeyBinding>();
+                r.Add(new RealmKeyBinding(GlobalAction.EditorPaste, new KeyCombination(InputKey.Control, InputKey.V)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorPasteTimings, new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.V)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorCloneSelection, new KeyCombination(InputKey.Control, InputKey.D)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorFind, new KeyCombination(InputKey.F3)));
+                r.Add(new RealmKeyBinding(GlobalAction.EditorAddBookmark, new KeyCombination(InputKey.Control, InputKey.B)));
+
+                RealmAccess.DropOldEditorClipboardBindings(r);
+
+                left = r.All<RealmKeyBinding>().AsEnumerable().Select(b => (GlobalAction)b.ActionInt).Where(actions.Contains).ToArray();
+
+                transaction.Rollback();
+            }));
+
+            AddAssert("the moved one and the others are left", () => left, () => Is.EquivalentTo(new[] { GlobalAction.EditorFind, GlobalAction.EditorAddBookmark }));
         }
 
         private IEnumerable<KeyBindingRow> rows() => panel.ChildrenOfType<KeyBindingRow>();

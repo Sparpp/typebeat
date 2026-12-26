@@ -66,8 +66,8 @@ namespace typebeat.Game.Screens.Edit.Submission
         private static readonly double[] delays_before_gateway_round = { 5000, 15000, 45000, 45000 };
 
         /// <summary>
-        /// Number of times a chunked upload session that made progress is started again from scratch
-        /// before the flow gives up. The session reattaches on the payload's content-derived SHA-256, so
+        /// Number of times in a row a chunked upload session that made progress is started again from scratch
+        /// without getting further before the flow gives up. The session reattaches on the payload's content-derived SHA-256, so
         /// a fresh start keeps every chunk the server already holds and re-sends only the missing ones.
         /// </summary>
         public const int MAX_CHUNKED_RESUMES = 3;
@@ -452,8 +452,8 @@ namespace typebeat.Game.Screens.Edit.Submission
         /// <summary>
         /// Decides what follows a failed chunked upload session.
         /// </summary>
-        /// <param name="resumesMade">Chunked sessions already restarted for this submission.</param>
-        /// <param name="hadProgress">Whether the server confirmed it holds at least one chunk.</param>
+        /// <param name="resumesMade">Chunked sessions restarted since the upload last got further.</param>
+        /// <param name="hadProgress">Whether the server confirmed, to any session of this submission, that it holds at least one chunk.</param>
         /// <param name="directAttemptsMade">Single-request upload attempts already spent.</param>
         /// <param name="exception">The failure that ended the session.</param>
         /// <remarks>

@@ -235,9 +235,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString SyncMetadataWithAllDifficulties => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties"), @"Sync metadata with all difficulties");
 
         /// <summary>
-        /// "Copies artist, title, source, and tags to all difficulties"
+        /// "Copies artist, title, creator, language, source and tags to all difficulties"
         /// </summary>
-        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, source, and tags to all difficulties");
+        public static LocalisableString SyncMetadataWithAllDifficultiesTooltip => new TranslatableString(getKey(@"sync_metadata_with_all_difficulties_tooltip"), @"Copies artist, title, creator, language, source and tags to all difficulties");
 
         /// <summary>
         /// "Ruleset ({0})"
@@ -268,6 +268,16 @@ namespace typebeat.Game.Localisation
         /// "Drag image here to set beatmap background!"
         /// </summary>
         public static LocalisableString DragToSetBackground => new TranslatableString(getKey(@"drag_to_set_background"), @"Drag image here to set beatmap background!");
+
+        /// <summary>
+        /// "Tick "Separate background for this difficulty" to choose your own"
+        /// </summary>
+        public static LocalisableString BackgroundNeedsOwn => new TranslatableString(getKey(@"background_needs_own"), @"Tick ""Separate background for this difficulty"" to choose your own");
+
+        /// <summary>
+        /// "Only the map's owner can add or remove a font file"
+        /// </summary>
+        public static LocalisableString FontFileIsTheOwners => new TranslatableString(getKey(@"font_file_is_the_owners"), @"Only the map's owner can add or remove a font file");
 
         /// <summary>
         /// "Drag video here to set beatmap video!"

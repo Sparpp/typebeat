@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The macOS app's Info.plist (build-macos.yml, vpk pack with plist). The first part is what vpk writes by itself; the workflow puts the
+  version in. The rest makes map, replay and skin files open the game, as WindowsAssociationManager does on Windows: type!beat's
+  own are the game's, osu!'s are only offered to it.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>type!beat</string>
+  <key>CFBundleIdentifier</key>
+  <string>sh.mingda.typebeat</string>
+  <key>CFBundleVersion</key>
+  <string>0.0.0</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.0.0</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleSignature</key>
+  <string>????</string>
+  <key>CFBundleExecutable</key>
+  <string>type!beat</string>
+  <key>CFBundleIconFile</key>
+  <string>typebeat.icns</string>
+  <key>NSPrincipalClass</key>
+  <string>NSApplication</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Beatmap</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>typb</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>typebeat.icns</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>sh.mingda.typebeat.beatmap</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Replay</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>tbr</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>typebeat.icns</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>sh.mingda.typebeat.replay</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Skin</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>tbs</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>typebeat.icns</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>sh.mingda.typebeat.skin</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Beatmap</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>osz</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Replay</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>osr</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>type!beat Skin</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>osk</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>sh.mingda.typebeat.beatmap</string>
+      <key>UTTypeDescription</key>
+      <string>type!beat Beatmap</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>typb</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>sh.mingda.typebeat.replay</string>
+      <key>UTTypeDescription</key>
+      <string>type!beat Replay</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>tbr</string>
+        </array>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>sh.mingda.typebeat.skin</string>
+      <key>UTTypeDescription</key>
+      <string>type!beat Skin</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>tbs</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

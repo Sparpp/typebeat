@@ -200,6 +200,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        /// <summary>A word that needs no respelling keeps the syllables the aligner measured, whatever stands beside it.</summary>
+        [TestCase("café")]
+        [TestCase("coffee")]
+        public void APlainWordKeepsItsMeasuredSyllablesBesideAnyOther(string other)
+        {
+            string timing = "{\"version\":2,\"lines\":[{\"text\":\"" + other + " hello\",\"start_ms\":1000,\"end_ms\":4000,\"words\":["
+                            + "{\"text\":\"" + other + "\",\"start_ms\":1000,\"end_ms\":2000},"
+                            + "{\"text\":\"hello\",\"start_ms\":2500,\"end_ms\":3000,\"syllables\":[{\"text\":\"hel\",\"start_ms\":2500,\"end_ms\":2700},{\"text\":\"lo\",\"start_ms\":2700,\"end_ms\":3000}]}]}]}";
+
+            var word = load(TimingJsonPostProcess.RomaniseLines(timing, null)).Single().Units[1];
+
+            Assert.That(word.Text, Is.EqualTo("hello"));
+            Assert.That(word.SyllableBoundaries, Is.EqualTo(new[] { 2700.0 }));
+        }
+
         #region Korean timing.json
 
         private const string korean_timing =
@@ -251,6 +266,132 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(unit.Text, Is.EqualTo("katta"));
             Assert.That(unit.SyllableBoundaries, Is.EqualTo(new[] { 600.0 }));
             Assert.That(SyllableSegments.SegmentTexts("katta", unit.SyllableSplits), Is.EqualTo(new[] { "kat", "ta" }));
+        }
+
+        #endregion
+
+        #region Words the aligner could not hear
+
+        private static string afterAligner(string json, string? language) => TimingJsonPostProcess.AfterAligner(json, language);
+
+        private static string untimed(string text, double at) => $"{{\"text\":\"{text}\",\"start_ms\":{at},\"end_ms\":{at},\"untimed\":true,\"syllables\":[]}}";
+
+        /// <summary>
+        /// The aligner reads a to z only. It writes a line in any other script, or of freestyle letters, at 0 ms,
+        /// which also left the line before it no time to be typed in.
+        /// </summary>
+        [Test]
+        public void LinesTheAlignerCouldNotHearArePlacedBetweenTheLinesItTimed()
+        {
+            string json = "{\"version\":2,\"song_end_ms\":20000,\"lines\":["
+                          + "{\"text\":\"hello world\",\"start_ms\":1000,\"end_ms\":2000,\"words\":[{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"world\",\"start_ms\":1400,\"end_ms\":2000}]},"
+                          + $"{{\"text\":\"사랑해 아리랑\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("사랑해", 2000)},{untimed("아리랑", 2000)}]}},"
+                          + "{\"text\":\"good night\",\"start_ms\":5000,\"end_ms\":6000,\"words\":[{\"text\":\"good\",\"start_ms\":5000,\"end_ms\":5400},{\"text\":\"night\",\"start_ms\":5400,\"end_ms\":6000}]},"
+                          + $"{{\"text\":\"&&&\",\"start_ms\":0,\"end_ms\":0,\"ref_ms\":8000,\"words\":[{untimed("&&&", 6000)}]}},"
+                          + $"{{\"text\":\"안녕 baby\",\"start_ms\":10000,\"end_ms\":10500,\"words\":[{untimed("안녕", 6000)},{{\"text\":\"baby\",\"start_ms\":10000,\"end_ms\":10500}}]}}]}}";
+
+            var lines = load(afterAligner(json, "korean"));
+
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello world", "saranghae arirang", "good night", "&&&", "annyeong baby" }));
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { 1000.0, 2000, 5000, 8000, 9300 }), "the fourth line sits on its own stamp");
+            Assert.That(lines.All(l => l.EndTime > l.StartTime), "every line has a window");
+            Assert.That(lines.Select(l => l.Estimated), Is.EqualTo(new[] { false, true, false, true, false }));
+            Assert.That(lines[1].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2000.0, 3050.0), (3050, 4100) }));
+            Assert.That(lines[4].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (9300.0, 10000.0), (10000, 10500) }), "a word ahead of a timed one leads up to it");
+            Assert.That(lines[0].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (1400, 2000) }), "a timed word keeps its times");
+        }
+
+        /// <summary>Lines before the first word the aligner timed are sung just ahead of it, not at the start of the audio.</summary>
+        [TestCase("")]
+        [TestCase("\"ref_ms\":37000,")]
+        public void LinesBeforeTheFirstTimedWordLeadUpToIt(string secondLineStamp)
+        {
+            string json = "{\"version\":2,\"song_end_ms\":60000,\"lines\":["
+                          + $"{{\"text\":\"사랑해 아리랑\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("사랑해", 0)},{untimed("아리랑", 0)}]}},"
+                          + $"{{\"text\":\"안녕\",\"start_ms\":0,\"end_ms\":0,{secondLineStamp}\"words\":[{untimed("안녕", 0)}]}},"
+                          + "{\"text\":\"good night\",\"start_ms\":40000,\"end_ms\":41000,\"words\":[{\"text\":\"good\",\"start_ms\":40000,\"end_ms\":40400},{\"text\":\"night\",\"start_ms\":40400,\"end_ms\":41000}]}]}";
+
+            var lines = load(afterAligner(json, "korean"));
+            double second = secondLineStamp.Length == 0 ? 39300 : 37000;
+
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { second - 2100, second, 40000 }));
+            Assert.That(lines[0].Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (second - 2100, second - 1050), (second - 1050, second) }));
+        }
+
+        /// <summary>The aligner stretches a word over the voice up to the next one it knows, so the word between them has no room left.</summary>
+        [Test]
+        public void AWordTheAlignerCouldNotHearSharesTheWordStretchedOverIt()
+        {
+            string json = "{\"version\":2,\"song_end_ms\":20000,\"lines\":[{\"text\":\"hello 사랑 - baby\",\"start_ms\":1000,\"end_ms\":3500,\"words\":["
+                          + $"{{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":3000}},{untimed("사랑", 3000)},{untimed("-", 3000)},{{\"text\":\"baby\",\"start_ms\":3000,\"end_ms\":3500}}]}}]}}";
+
+            var units = load(afterAligner(json, "korean")).Single().Units;
+
+            Assert.That(units.Select(u => u.Text), Is.EqualTo(new[] { "hello", "sarang", "-", "baby" }));
+            Assert.That(units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 2429.0), (2429, 3000), (3000, 3000), (3000, 3500) }));
+        }
+
+        [Test]
+        public void ADocumentWhoseUntimedWordsHoldNothingToTypeIsReturnedVerbatim()
+        {
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"oh -\",\"start_ms\":1000,\"end_ms\":2000,\"words\":[{{\"text\":\"oh\",\"start_ms\":1000,\"end_ms\":2000}},{untimed("-", 2000)}]}},"
+                          + $"{{\"text\":\"...\",\"start_ms\":0,\"end_ms\":0,\"words\":[{untimed("...", 2000)}]}}]}}";
+
+            Assert.That(afterAligner(json, null), Is.SameAs(json));
+        }
+
+        #endregion
+
+        #region Aligned times kept
+
+        /// <summary>The aligner writes one word per token, a lone symbol included, and the line text loses the symbol on decode.</summary>
+        [Test]
+        public void ALineWithALoneSymbolKeepsItsAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"♪ hello ♪ world\",\"start_ms\":1000,\"end_ms\":3000,\"words\":["
+                                + "{\"text\":\"♪\",\"start_ms\":1000,\"end_ms\":1000,\"untimed\":true},{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":1400},"
+                                + "{\"text\":\"♪\",\"start_ms\":1400,\"end_ms\":1400,\"untimed\":true},{\"text\":\"world\",\"start_ms\":2500,\"end_ms\":2900}]}]}";
+
+            var line = load(afterAligner(json, null)).Single();
+
+            Assert.That(line.RawText, Is.EqualTo("hello world"));
+            Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (2500, 2900) }));
+
+            // A bracketed word beside the symbol still becomes a backing vocal at its own time.
+            var bracketed = load(afterAligner(json.Replace("hello", "(hello)"), null)).Single();
+            Assert.That(bracketed.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (2500.0, 2900.0) }));
+            Assert.That(bracketed.BackingVocals, Is.EqualTo(new[] { new BackingVocal("hello", 1000, 1400) }));
+        }
+
+        /// <summary>Japanese is cut at its dictionary words, where a heart touching the last one becomes a word of its own.</summary>
+        [Test]
+        public void AJapaneseLineEndingInAHeartKeepsItsAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"君が好き♡\",\"start_ms\":1000,\"end_ms\":3000,\"words\":[{\"text\":\"君が好き♡\",\"start_ms\":1000,\"end_ms\":3000,\"syllables\":["
+                                + "{\"text\":\"君\",\"start_ms\":1000,\"end_ms\":1200},{\"text\":\"が\",\"start_ms\":1200,\"end_ms\":2300},{\"text\":\"好\",\"start_ms\":2300,\"end_ms\":2600},"
+                                + "{\"text\":\"き\",\"start_ms\":2600,\"end_ms\":2900},{\"text\":\"♡\",\"start_ms\":2900,\"end_ms\":3000}]}]}]}";
+
+            var line = load(afterAligner(json, "japanese")).Single();
+
+            Assert.That(line.RawText, Is.EqualTo("kimi ga suki"));
+            Assert.That(line.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1200.0), (1200, 2300), (2300, 2900) }));
+        }
+
+        /// <summary>The authoring marks of a word that needs no romanising survive on a line where another word does, as they do from an LRC.</summary>
+        [Test]
+        public void ALineWithAnAccentKeepsItsFreestyleLettersAndCuts()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"café WORD\",\"start_ms\":1000,\"end_ms\":3000,\"words\":["
+                                + "{\"text\":\"café\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"WORD\",\"start_ms\":2000,\"end_ms\":3000}]}]}";
+
+            var freestyle = load(afterAligner(json.Replace("WORD", "&&&"), null)).Single();
+            Assert.That(freestyle.RawText, Is.EqualTo("cafe &&&"));
+            Assert.That(freestyle.Units.Select(u => (u.StartTime, u.EndTime)), Is.EqualTo(new[] { (1000.0, 1400.0), (2000, 3000) }));
+
+            var cut = load(afterAligner(json.Replace("WORD", "hel|lo"), null)).Single();
+            Assert.That(cut.RawText, Is.EqualTo("cafe hello"));
+            Assert.That(cut.Units[1].SyllableSplits, Is.EqualTo(new[] { 3 }));
+            Assert.That(cut.Units[1].SyllableBoundaries, Is.EqualTo(new[] { 2500.0 }));
         }
 
         #endregion
@@ -309,6 +450,58 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var (result, beatmap, _) = package(TimingJsonPostProcess.RomaniseLines(json, "chinese"), "chinese");
             Assert.That(result.Notice, Does.Contain("我爱你"));
             Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("我爱你"));
+        }
+
+        /// <summary>A line whose only Latin letters are in brackets is still a line to romanise, not a backing vocal.</summary>
+        [TestCase("我爱你 (yeah)", "我爱你", "yeah")]
+        [TestCase("(oh) 夜空", "夜空", "oh")]
+        public void ALineTheRomaniserCannotSpellKeepsItsPlaceBesideABracket(string text, string unromanised, string backing)
+        {
+            string[] words = text.Split(' ');
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"{text}\",\"start_ms\":1000,\"end_ms\":3000,\"words\":[{{\"text\":\"{words[0]}\",\"start_ms\":1000,\"end_ms\":2000}},{{\"text\":\"{words[1]}\",\"start_ms\":2000,\"end_ms\":3000}}]}},"
+                          + "{\"text\":\"hello\",\"start_ms\":4000,\"end_ms\":5000}]}";
+
+            // From the aligner with word times, from it without any, and from a line-timed TTML.
+            foreach (string timing in new[]
+                     {
+                         TimingJsonPostProcess.RomaniseLines(json, "chinese"),
+                         TimingJsonPostProcess.RomaniseLines($"{{\"version\":2,\"lines\":[{{\"text\":\"{text}\",\"start_ms\":1000,\"end_ms\":3000}},{{\"text\":\"hello\",\"start_ms\":4000,\"end_ms\":5000}}]}}", "chinese"),
+                         LyricMapImporter.SynthesizeTimingJsonFromTtml($"<tt><body><p begin=\"1.0\" end=\"3.0\">{text}</p><p begin=\"4.0\" end=\"5.0\">hello</p></body></tt>", language: "chinese")!,
+                     })
+            {
+                var lines = load(timing);
+
+                Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { string.Empty, "hello" }));
+                Assert.That(LyricOriginals.UnromanisedWords(lines).Single(), Does.Contain(unromanised));
+                Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { backing }));
+                Assert.That(package(timing, "chinese").Result.Notice, Does.Contain(unromanised));
+            }
+        }
+
+        /// <summary>A line all in brackets stays a backing vocal when it had to be romanised, or could not be, or has an emoji beside it.</summary>
+        [TestCase("(さくら)", "japanese")]
+        [TestCase("(yeah 我爱你)", "chinese")]
+        [TestCase("\u2764\uFE0F (yeah)", null)]
+        public void ABackingLineInAnotherScriptIsStillNoLineToType(string text, string? language)
+        {
+            string words = string.Join(',', text.Split(' ').Select((w, i) => $"{{\"text\":\"{w}\",\"start_ms\":{4000 + 100 * i},\"end_ms\":{4100 + 100 * i}}}"));
+            string json = $"{{\"version\":2,\"lines\":[{{\"text\":\"hello\",\"start_ms\":1000,\"end_ms\":3000}},{{\"text\":\"{text}\",\"start_ms\":4000,\"end_ms\":4200,\"words\":[{words}]}}]}}";
+
+            Assert.That(load(TimingJsonPostProcess.RomaniseLines(json, language)).Select(l => l.RawText), Is.EqualTo(new[] { "hello" }));
+        }
+
+        /// <summary>A bracket on a line that also holds an unromanised word, which has no token in the line's text.</summary>
+        [Test]
+        public void ABracketBesideAnUnromanisedWordKeepsTheAlignedTimes()
+        {
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"Hello (oh) 夜空\",\"start_ms\":1000,\"end_ms\":2600,\"words\":["
+                                + "{\"text\":\"Hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"(oh)\",\"start_ms\":1400,\"end_ms\":1700},{\"text\":\"夜空\",\"start_ms\":1700,\"end_ms\":2600}]}]}";
+
+            var line = load(TimingJsonPostProcess.RomaniseLines(json, "chinese")).Single();
+
+            Assert.That(line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(new[] { ("Hello", 1000.0, 1400.0) }));
+            Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("oh", 1400, 1700) }));
+            Assert.That(line.UnromanisedWords, Is.EqualTo(new[] { new UnromanisedWord(1, "夜空", 1700, 2600) }));
         }
 
         [Test]

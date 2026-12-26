@@ -120,11 +120,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 // retired FT mod for the caret); its table entry carries the reasoning.
                 ReplayEraBits.Apply(engine, frame, EraWord.Config);
 
-                // THE SECOND WORD IS ABSENT UNTIL PROVEN OTHERWISE (backlog 347). Every flag the
-                // extended header carries is CLEARED here, and set only by that frame (below), which
-                // the recorder writes straight after this one. So a replay recorded before the second
-                // carrier existed re-derives with every second-word era off, exactly as played, even
-                // on an engine the live factory built with those flags on (the watch path).
+                // THE LATER WORDS ARE ABSENT UNTIL PROVEN OTHERWISE (backlog 347). Every flag the
+                // extended and third headers carry is CLEARED here, and set only by those frames
+                // (below), which the recorder writes straight after this one. So a replay recorded
+                // before a carrier existed re-derives with every era of its word off, exactly as
+                // played, even on an engine the live factory built with those flags on (the watch path).
                 ClearExtendedEras(engine);
 
                 // WallClockFrames (backlog 256, bit 9) is deliberately NOT applied to anything here,
@@ -154,6 +154,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 // like WallClockFrames it says when the frames were stamped, and the engine carries
                 // it only so the live key handler (and a watch path handing a play back) can.
                 ReplayEraBits.Apply(engine, frame, EraWord.ConfigExtended);
+                return;
+            }
+
+            if (frame.IsConfigThird)
+            {
+                // The THIRD flags word, on the same terms: flags only, before the first keystroke.
+                ReplayEraBits.Apply(engine, frame, EraWord.ConfigThird);
                 return;
             }
 
@@ -191,12 +198,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         private const char first_typeable_code_point = ' ';
 
         /// <summary>
-        /// Clear every era flag the SECOND flags word (<see cref="TypeBeatReplayFrame.CONFIG_EXTENDED"/>)
-        /// carries, which is what a replay with no extended header decodes to. Called on every CONFIG
+        /// Clear every era flag the SECOND and THIRD flags words (<see cref="TypeBeatReplayFrame.CONFIG_EXTENDED"/>,
+        /// <see cref="TypeBeatReplayFrame.CONFIG_THIRD"/>) carry, which is what a replay without those headers decodes to. Called on every CONFIG
         /// frame, and by the watch path before it primes a newly attached replay, so an engine the live
         /// factory built with these flags on never judges a stored run under them by accident.
         /// </summary>
-        public static void ClearExtendedEras(TypingEngine engine) => ReplayEraBits.WriteAll(engine, EraWord.ConfigExtended, false);
+        public static void ClearExtendedEras(TypingEngine engine)
+        {
+            ReplayEraBits.WriteAll(engine, EraWord.ConfigExtended, false);
+            ReplayEraBits.WriteAll(engine, EraWord.ConfigThird, false);
+        }
 
         /// <summary>
         /// Re-derive engine state at <paramref name="time"/> from scratch, by resetting and replaying

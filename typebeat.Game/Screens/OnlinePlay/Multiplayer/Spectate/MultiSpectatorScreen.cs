@@ -298,8 +298,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
 
             // type!beat watches each player from the session's first frame, so the watcher can be well behind the stream when
             // the player passes, and every keystroke after the watcher's position still has to be judged. Upstream stops the
-            // player's clock at the pass; here it runs on until the watched play is complete too.
-            instance.WhenGameplayCompleted(() => syncManager.RemoveManagedClock(instance.SpectatorPlayerClock));
+            // player's clock at the pass; here it runs on until the watched play is complete too, and past that, as the results
+            // wait for the storyboard to end.
+            instance.WhenGameplayCompleted(() => syncManager.RemoveManagedClock(instance.SpectatorPlayerClock, drain: true));
         });
 
         protected override void QuitGameplay(int userId) => Schedule(() =>

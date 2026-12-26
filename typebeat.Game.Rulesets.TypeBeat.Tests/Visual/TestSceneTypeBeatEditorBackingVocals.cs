@@ -327,6 +327,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("backing track picked", () => state().BackingTrackSelected);
+            AddUntilStep("with no word selected there is none to remove", () => !panelButton("remove word").Enabled.Value);
 
             AddStep("add word", () => clickPanelButton("add word"));
             AddUntilStep("a backing word lands at the playhead", () => lineAt(0).Line.BackingVocals.Count == 3
@@ -335,6 +336,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("selected, and no typed word was added", () => state().SelectedBackingIndex.Value == 0 && lineAt(0).Line.Units.Count == words);
             AddUntilStep("the strip draws it", () => strip().BackingBlockCount(lineAt(0)) == 3);
 
+            AddUntilStep("which can be removed", () => panelButton("remove word").Enabled.Value);
             AddStep("remove word", () => clickPanelButton("remove word"));
             AddUntilStep("the selected backing word goes", () => lineAt(0).Line.BackingVocals.Select(w => w.Text).SequenceEqual(new[] { "down", "down" }));
             AddAssert("still no typed word touched", () => lineAt(0).Line.Units.Count == words);
@@ -465,6 +467,87 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press Delete", () => InputManager.Key(Key.Delete));
             AddUntilStep("both go", () => lineAt(0).Line.BackingVocals.Count == 0);
             AddAssert("the typed words stay", () => lineAt(0).Line.Units.Count == 5);
+        }
+
+        private void dragEdge(string name, int word, bool end, double ms, bool shift = false)
+        {
+            Vector2 edge() => end
+                ? strip().BackingBlockOf(lineAt(0), word).ScreenSpaceDrawQuad.TopRight + new Vector2(-2, 5)
+                : strip().BackingBlockOf(lineAt(0), word).ScreenSpaceDrawQuad.TopLeft + new Vector2(2, 5);
+
+            Vector2 from = default;
+
+            AddStep("settle on the edge", () => InputManager.MoveMouseTo(from = edge()));
+            AddStep("press", () =>
+            {
+                if (shift)
+                    InputManager.PressKey(Key.ShiftLeft);
+
+                InputManager.PressButton(MouseButton.Left);
+            });
+            AddStep("start the drag", () => InputManager.MoveMouseTo(from + new Vector2(20, 0)));
+            AddStep(name, () => InputManager.MoveMouseTo(from + new Vector2(strip().ToScreenSpace(new Vector2(strip().PositionOf(3000 + ms), 0)).X
+                                                                              - strip().ToScreenSpace(new Vector2(strip().PositionOf(3000), 0)).X, 0)));
+            AddStep("release", () =>
+            {
+                InputManager.ReleaseButton(MouseButton.Left);
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            });
+        }
+
+        [Test]
+        public void TestDraggingAnEdgeOfSeveralSelectedBackingWordsResizesAll()
+        {
+            showLineOne();
+            AddStep("select both", () =>
+            {
+                state().SelectBackingWord(0);
+                state().SelectBackingRange(0, 1);
+            });
+
+            dragEdge("drag the first one's end later", 0, end: true, 100);
+
+            AddAssert("both got longer by the same", () =>
+            {
+                var words = lineAt(0).Line.BackingVocals;
+                double longer = words[0].EndTime - 3600;
+                return longer > 50 && Math.Abs(words[1].EndTime - 4400 - longer) < 0.01 && words[0].StartTime == 3000 && words[1].StartTime == 3800;
+            });
+            AddAssert("and stay selected", () => state().SelectedBackingIndices.SetEquals(new[] { 0, 1 }));
+        }
+
+        [Test]
+        public void TestShiftDraggingATouchingEdgeMovesBothBackingWords()
+        {
+            showLineOne();
+            AddStep("let the two touch", () => TypeBeatEditorOperations.SetBackingVocalTiming(EditorBeatmap, lineAt(0), 0, 3000, 3800));
+
+            dragEdge("drag the edge earlier", 0, end: true, -300, shift: true);
+
+            AddAssert("both follow it", () =>
+            {
+                var words = lineAt(0).Line.BackingVocals;
+                return words[0].EndTime < 3700 && words[1].StartTime == words[0].EndTime && words[0].StartTime == 3000 && words[1].EndTime == 4400;
+            });
+        }
+
+        [Test]
+        public void TestCtrlClickBetweenTwoBackingWordsJoinsThem()
+        {
+            showLineOne();
+
+            AddStep("ctrl-click the gap", () =>
+            {
+                InputManager.MoveMouseTo(strip().BackingJoinOf(lineAt(0), 0));
+                InputManager.PressKey(Key.ControlLeft);
+                InputManager.Click(MouseButton.Left);
+                InputManager.ReleaseKey(Key.ControlLeft);
+            });
+
+            AddAssert("one word in two pieces", () => TypeBeatEditorOperations.BackingVocalText(lineAt(0).Line), () => Is.EqualTo("down|down"));
+            AddAssert("held through the gap", () => lineAt(0).Line.BackingVocals[0].EndTime, () => Is.EqualTo(3800));
+            AddAssert("and selected", () => state().BackingTrackSelected && state().SelectedBackingIndex.Value == 0);
+            AddUntilStep("nothing left to join", () => strip().BackingJoinOf(lineAt(0), 0).Alpha == 0 && strip().BackingJoinOf(lineAt(0), 1).Alpha == 0);
         }
 
         [Test]

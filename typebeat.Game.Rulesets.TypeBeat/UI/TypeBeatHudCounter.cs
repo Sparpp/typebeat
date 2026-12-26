@@ -4,15 +4,19 @@
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Screens.Edit.GameplayTest;
+using typebeat.Game.Screens.Play;
 using typebeat.Game.Skinning;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
@@ -70,9 +74,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [Resolved]
         private TypeBeatPlayfield? playfield { get; set; }
 
-        private readonly SteadyWpmReadout readout = new SteadyWpmReadout();
+        // On the HUD's own layer, which is not inside the playfield.
+        [Resolved]
+        private DrawableRuleset? drawableRuleset { get; set; }
 
-        /// <summary>The measurement behind the shown number, before it is steadied.</summary>
+        private readonly Bindable<bool> showRawWpm = new Bindable<bool>();
+        private bool hasMeasured;
+
+        /// <summary>The measurement shown by the counter.</summary>
         internal double MeasuredWpm { get; private set; }
 
         public TypeBeatWpmCounter()
@@ -80,15 +89,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
         }
 
+        [BackgroundDependencyLoader(true)]
+        private void load(TypeBeatRulesetConfigManager? config)
+        {
+            config?.BindWith(TypeBeatRulesetSetting.ShowRawWpm, showRawWpm);
+        }
+
         protected override void Update()
         {
             base.Update();
             // The engine owns rate handling, including the build-specific editor preview tempo.
             // Applying the editor tempo again here would scale the counter twice.
-            if (playfield != null)
+            if ((playfield ?? drawableRuleset?.Playfield as TypeBeatPlayfield)?.Engine is { } engine)
             {
-                MeasuredWpm = playfield.Engine.LiveRollingWpm;
-                Text = readout.Read(MeasuredWpm, playfield.Engine.ElapsedRealTimeMs).ToString("0");
+                double wpm = showRawWpm.Value ? engine.LiveRawWpm : engine.LiveRollingWpm;
+                if (hasMeasured && wpm == MeasuredWpm)
+                    return;
+
+                hasMeasured = true;
+                MeasuredWpm = wpm;
+                Text = wpm.ToString("0");
             }
         }
     }
@@ -112,8 +132,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         [BackgroundDependencyLoader(true)]
-        private void load(IBeatmap? playableBeatmap, IReadOnlyList<Mod>? gameplayMods, EditorTestPlayback? editorPlayback)
+        private void load(IBeatmap? playableBeatmap, IReadOnlyList<Mod>? gameplayMods, EditorTestPlayback? editorPlayback, GameplayState? gameplayState)
         {
+            // The first two are the playfield's, which the HUD's own layer is not inside of.
+            playableBeatmap ??= gameplayState?.Beatmap;
+            gameplayMods ??= gameplayState?.Mods;
+
             mods = gameplayMods;
             double statisticsRate = editorPlayback?.StatisticsRate ?? 1;
             // An unranked mod earns no pp, so the live counter shows the dash for it, as the results screen does.

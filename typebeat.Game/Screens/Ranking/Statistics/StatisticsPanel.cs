@@ -113,6 +113,9 @@ namespace typebeat.Game.Screens.Ranking.Statistics
             // Todo: The placement of this is temporary. Eventually we'll both generate the playable beatmap _and_ run through it in a background task to generate the hit events.
             Task.Run(() => workingBeatmap.GetPlayableBeatmap(newScore.Ruleset, newScore.Mods), loadCancellation.Token).ContinueWith(task => Schedule(() =>
             {
+                // While the panel is hidden these wait for it to be opened, one for each score that was selected meanwhile.
+                if (localCancellationSource.IsCancellationRequested)
+                    return;
                 bool hitEventsAvailable = newScore.HitEvents.Count != 0;
                 Container<Drawable> container;
 

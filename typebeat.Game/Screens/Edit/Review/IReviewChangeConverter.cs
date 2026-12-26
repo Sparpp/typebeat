@@ -39,5 +39,8 @@ namespace typebeat.Game.Screens.Edit.Review
         /// time it was given. Null for a change that is nowhere in the song.
         /// </summary>
         double? TimeOf(APIMapReviewFlag flag, IBeatmap openMap);
+
+        /// <summary>The lines of a chart in the order they are typed, to preview it beside another version of it.</summary>
+        IReadOnlyList<VersionPreviewLine> LinesOf(string chart);
     }
 }

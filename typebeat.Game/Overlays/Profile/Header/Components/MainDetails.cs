@@ -28,6 +28,10 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
         private GlobalRankDisplay detailGlobalRank = null!;
         private ProfileValueDisplay detailCountryRank = null!;
 
+        private Container ppAndGrades = null!;
+        private Drawable ppAndPlayTime = null!;
+        private Drawable grades = null!;
+
         public readonly Bindable<UserProfileData?> User = new Bindable<UserProfileData?>();
 
         [BackgroundDependencyLoader]
@@ -76,13 +80,13 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                         }
                     },
                     // No rank graph: the server keeps no rank history (no rank_history on the wire).
-                    new Container
+                    ppAndGrades = new Container
                     {
                         RelativeSizeAxes = Axes.X,
                         AutoSizeAxes = Axes.Y,
                         Children = new Drawable[]
                         {
-                            new FillFlowContainer
+                            ppAndPlayTime = new FillFlowContainer
                             {
                                 AutoSizeAxes = Axes.Both,
                                 Anchor = Anchor.CentreLeft,
@@ -102,7 +106,7 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                                     },
                                 }
                             },
-                            new FillFlowContainer
+                            grades = new FillFlowContainer
                             {
                                 AutoSizeAxes = Axes.Both,
                                 Anchor = Anchor.CentreRight,
@@ -129,6 +133,18 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
             base.LoadComplete();
 
             User.BindValueChanged(e => updateDisplay(e.NewValue), true);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // The grades go under the pp and the play time where there is no room beside them.
+            bool sameRow = ppAndPlayTime.DrawWidth + 10 + grades.DrawWidth <= ppAndGrades.DrawWidth;
+
+            ppAndPlayTime.Anchor = ppAndPlayTime.Origin = sameRow ? Anchor.CentreLeft : Anchor.TopLeft;
+            grades.Anchor = grades.Origin = sameRow ? Anchor.CentreRight : Anchor.TopLeft;
+            grades.Y = sameRow ? 0 : ppAndPlayTime.DrawHeight + 10;
         }
 
         private void updateDisplay(UserProfileData? data)

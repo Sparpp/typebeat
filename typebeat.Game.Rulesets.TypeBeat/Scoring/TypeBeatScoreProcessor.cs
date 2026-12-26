@@ -96,6 +96,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         public TypeBeatScoreProcessor(TypeBeatRuleset ruleset)
             : base(ruleset)
         {
+            // A revert subtracts the result's own combo move from a combo that hand-written moves (see
+            // TypeBeatComboFeed) have changed since. Reverts run strictly backwards, so what the result found
+            // is what stood before it, and the HUD reads that while a seek walks back.
+            JudgementReverted += result =>
+            {
+                Combo.Value = result.ComboAtJudgement;
+                HighestCombo.Value = result.HighestComboAtJudgement;
+            };
         }
 
         /// <summary>Wrong keypresses recorded so far (see <see cref="MISTYPE_RESULT"/>).</summary>
@@ -118,6 +126,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// been re-derived to an earlier time (<c>TypeBeatPlayfield.onRewound</c>, which documents the
         /// ordering that makes this safe). Reachable only while watching a replay or autoplay: live
         /// play cannot seek, and nothing here touches the stored score being watched.
+        ///
+        /// <para>Combo and the score portions are not reconciled here: <see cref="ReplayAccountHistory"/> puts
+        /// those back whole, right after this.</para>
         ///
         /// <para><see cref="ScoreProcessor.RevertResultInternal"/> undoes a result, and every count
         /// this processor keeps rides on one EXCEPT these two. The mistype count is written by
@@ -353,8 +364,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// watching a replay or autoplay, and only through results: a backwards seek rebuilds the
         /// engine (see <see cref="ResyncAfterRewind"/>) and the framework reverts the results whose
         /// time is now in the future, which is exactly the subtraction these two fields are for. The
-        /// hand-written breaks this pairs with remain invisible to it, which is the residue that
-        /// method documents.</para>
+        /// hand-written breaks this pairs with remain invisible to it, so the combo itself is put back from
+        /// <see cref="ReplayAccountHistory"/> afterwards.</para>
         /// </summary>
         protected override void ApplyScoreChange(JudgementResult result)
         {

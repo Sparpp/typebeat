@@ -2,7 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osu.Framework.Input;
+using osu.Framework.Platform;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Tests.Visual;
 using osuTK.Input;
@@ -11,6 +14,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     public partial class TestSceneTypeBeatOriginalLyricInput : OsuManualInputManagerTestScene
     {
+        [Resolved]
+        private Clipboard clipboard { get; set; } = null!;
+
+        /// <summary>A line end or a tab in the copied text separates words, and the box holds one line.</summary>
+        [TestCase("keep on shining\r\nand never stop\n", "keep on shining and never stop")]
+        [TestCase("one\ttwo\n\nthree", "one two three")]
+        [TestCase("one line", "one line")]
+        public void TestPastedLinesStayApart(string copied, string expected)
+        {
+            OriginalLyricTextBox box = null!;
+
+            AddStep("create input", () => Child = box = new OriginalLyricTextBox { Anchor = Anchor.Centre, Origin = Anchor.Centre, Width = 400, Height = 40 });
+            AddStep("focus", () =>
+            {
+                InputManager.MoveMouseTo(box);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("focused", () => box.HasFocus);
+            AddStep("paste", () =>
+            {
+                clipboard.SetText(copied);
+                InputManager.Keys(PlatformAction.Paste);
+            });
+            AddUntilStep("the words are apart", () => box.Text, () => Is.EqualTo(expected));
+        }
+
         [TestCase(true, "「あいう」、。")]
         [TestCase(false, "[あいう],.")]
         public void TestCommittedInputAndIme(bool japanese, string expected)

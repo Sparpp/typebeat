@@ -125,6 +125,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString FlagReopened => new TranslatableString(getKey(@"flag_reopened"), @"Flag reopened");
 
         /// <summary>
+        /// "About an older version of this difficulty"
+        /// </summary>
+        public static LocalisableString FlagOutdated => new TranslatableString(getKey(@"flag_outdated"), @"About an older version of this difficulty");
+
+        /// <summary>
         /// "Review hidden"
         /// </summary>
         public static LocalisableString ReviewHidden => new TranslatableString(getKey(@"review_hidden"), @"Review hidden");

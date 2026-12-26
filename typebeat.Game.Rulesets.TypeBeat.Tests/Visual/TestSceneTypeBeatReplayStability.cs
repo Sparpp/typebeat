@@ -249,6 +249,72 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
+        /// A play failed by a wrong key holds that key's release as well, after the press that failed it. Its replay fails once
+        /// it has run out of frames, not at the next judgement; the replay of a play that
+        /// passed does not fail for it.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void TestAReplayFailsAtItsEndWhereAWrongKeyFailedThePlay(bool failed)
+        {
+            const double last_frame = 900;
+
+            IBeatmap beatmap = createBeatmap();
+
+            var frames = new List<Rulesets.Replays.ReplayFrame>
+            {
+                TypeBeatReplayFrame.CreateConfigFrame(500, true),
+                new TypeBeatReplayFrame(500, 'a'),
+                TypeBeatReplayFrame.CreateKeyFrame(700, true, 1),
+                new TypeBeatReplayFrame(700, 'x'),
+                TypeBeatReplayFrame.CreateKeyFrame(last_frame, false, 1),
+            };
+
+            if (!failed)
+            {
+                frames.Add(new TypeBeatReplayFrame(950, TypeBeatReplayFrame.BACKSPACE));
+                frames.Add(new TypeBeatReplayFrame(1000, 'b'));
+                frames.Add(new TypeBeatReplayFrame(2500, 'c'));
+                frames.Add(new TypeBeatReplayFrame(3000, 'd'));
+            }
+
+            AddStep("set beatmap", () => Beatmap.Value = CreateWorkingBeatmap(beatmap));
+            AddStep("set ruleset", () => Ruleset.Value = beatmap.BeatmapInfo.Ruleset);
+            AddStep("Sudden Death", () => SelectedMods.Value = new Mod[] { new TypeBeatModSuddenDeath() });
+            AddStep("push player", () => pushNewPlayer(new Score
+            {
+                Replay = new Replay { Frames = frames },
+                ScoreInfo = new ScoreInfo { Passed = !failed, Rank = failed ? ScoreRank.F : ScoreRank.D },
+            }));
+
+            AddUntilStep("wait until player is loaded", () => currentPlayer.IsCurrentScreen());
+            skipIntroIfPresent();
+
+            if (failed)
+            {
+                double failedAt = 0;
+                AddUntilStep("the replay fails", () =>
+                {
+                    failedAt = frameStableClock.CurrentTime;
+                    return currentPlayer.GameplayState.HealthProcessor.HasFailed;
+                });
+                AddAssert("the wrong key was typed", () => playbackEngine.Mistypes, () => Is.EqualTo(1));
+                AddAssert("after its last frame, with the line still open", () => failedAt, () => Is.InRange(last_frame, 1900));
+                AddAssert("its score is failed", () => currentPlayer.GameplayState.ScoreProcessor.Rank.Value, () => Is.EqualTo(ScoreRank.F));
+            }
+            else
+            {
+                AddUntilStep("wait for completion", () => currentPlayer.GameplayState.HasCompleted);
+                AddAssert("the wrong key was typed", () => playbackEngine.Mistypes, () => Is.EqualTo(1));
+                AddAssert("not failed", () => !currentPlayer.GameplayState.HealthProcessor.HasFailed);
+            }
+
+            AddStep("exit player", () => currentPlayer.Exit());
+            AddUntilStep("player exited", () => !currentPlayer.IsCurrentScreen());
+            AddStep("clear mods", () => SelectedMods.SetDefault());
+        }
+
+        /// <summary>
         /// Backlog 165: seeking BACKWARDS while watching a replay used to freeze gameplay. The engine
         /// has no reverse gear and the feeder's frame index only grew, so every keystroke between the
         /// seek target and the old position was already spent: the lyric stack and caret stopped dead

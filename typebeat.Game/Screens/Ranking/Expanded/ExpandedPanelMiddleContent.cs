@@ -74,7 +74,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             var topStatistics = new List<StatisticDisplay>
             {
                 new AccuracyStatistic(score.Accuracy),
-                new ComboStatistic(score.MaxCombo, score.GetMaximumAchievableCombo()),
+                new ComboStatistic(score.MaxCombo, score.Ruleset.CreateInstance().GetMaximumAchievableCombo(score, starDifficulty.DifficultyAttributes)),
                 new PerformanceStatistic(score),
             };
 

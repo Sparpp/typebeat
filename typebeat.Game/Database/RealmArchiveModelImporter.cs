@@ -414,6 +414,8 @@ namespace typebeat.Game.Database
                 item.Files.AddRange(files);
                 item.Hash = ComputeHash(item);
 
+                Prepare(item, archive, realm, parameters);
+
                 // TODO: do we want to make the transaction this local? not 100% sure, will need further investigation.
                 using (var transaction = realm.BeginWrite())
                 {
@@ -466,6 +468,13 @@ namespace typebeat.Game.Database
 
             return (Live<TModel>?)item.ToLive(Realm);
         });
+
+        /// <summary>
+        /// The slow part of an import, done before its write, which every other write waits for: the files are stored and the hash is known.
+        /// </summary>
+        protected virtual void Prepare(TModel model, ArchiveReader? archive, Realm realm, ImportParameters parameters)
+        {
+        }
 
         /// <summary>
         /// Any file extensions which should be included in hash creation.

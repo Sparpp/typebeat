@@ -12,14 +12,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     {
         /// <summary>
         /// The text a line's box in the line list edits: its <see cref="PipeDisplayText"/> with its backing vocals in brackets
-        /// after it, or in the <paramref name="original"/> view its <see cref="OriginalPipeDisplayText"/> when it has one.
+        /// after it, or in the <paramref name="original"/> view its <see cref="OriginalPipeDisplayText"/> when it has one, else its
+        /// text without the hold marks, which that view does not read back.
         /// </summary>
         public static string LineBoxText(EditorBeatmap editorBeatmap, LyricLine line, bool original)
         {
             string? language = OriginalSubdivisionLanguage(editorBeatmap, line);
 
             return original
-                ? OriginalPipeDisplayText(line, language) ?? PipeDisplayText(line, language)
+                ? OriginalPipeDisplayText(line, language) ?? PipeDisplayText(line, language, withHolds: false)
                 : PipeDisplayText(line, language) + BackingSuffix(line);
         }
 
@@ -31,7 +32,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // The row shows the line's BACKING VOCALS in round brackets after its text (backlog 445),
             // so a trailing bracketed group is edited back into them rather than into the lyric.
-            string lineText = PipeDisplayText(hitObject.Line, OriginalSubdivisionLanguage(editorBeatmap, hitObject.Line));
+            // Escapes are read first: an escaped bracket belongs to no group.
+            text = LyricEscapes.Parse(text);
+            string lineText = LyricEscapes.Parse(PipeDisplayText(hitObject.Line, OriginalSubdivisionLanguage(editorBeatmap, hitObject.Line)));
             var (main, backing) = SplitBackingSuffix(text, lineText, hitObject.Line.BackingVocals.Count > 0);
 
             editorBeatmap.BeginChange();

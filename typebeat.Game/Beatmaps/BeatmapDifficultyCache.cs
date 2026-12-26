@@ -350,6 +350,13 @@ namespace typebeat.Game.Beatmaps
 
                 return null;
             }
+            catch (InvalidOperationException notRateable)
+            {
+                // The map has no rating at this speed, which happens on each selection of one with over 30 minutes of lyrics.
+                Logger.Log($"No difficulty for {beatmapInfo}: {notRateable.Message}");
+
+                return null;
+            }
             catch (Exception unknownException)
             {
                 Logger.Error(unknownException, "Failed to calculate beatmap difficulty");

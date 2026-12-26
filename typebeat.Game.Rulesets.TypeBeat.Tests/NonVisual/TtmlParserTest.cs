@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
@@ -49,12 +50,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("span")]
         public void ADeeplyNestedLineDoesNotOverflowTheStack(string element)
         {
-            const int depth = 100000;
+            // A small stack instead of a deeper file: the XML reader's own time grows with the square of the depth.
+            const int depth = 10000;
+            const int stack_size = 256 * 1024;
 
             string nested = string.Concat(Enumerable.Repeat($"<{element}>", depth)) + "deep" + string.Concat(Enumerable.Repeat($"</{element}>", depth));
             string ttml = line_timed.Replace("So the bar is where I go", "So the bar " + nested);
 
-            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            bool parsed = false;
+            IReadOnlyList<LyricLine> lines = Array.Empty<LyricLine>();
+
+            var thread = new Thread(() => parsed = TtmlParser.TryParse(ttml, out lines, out _), stack_size);
+            thread.Start();
+            thread.Join();
+
+            Assert.That(parsed, Is.True);
             Assert.That(lines.Select(l => l.RawText), Does.Contain("The club isn't the best place to find a lover"), "the rest of the file is still read");
         }
 
@@ -131,6 +141,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines.Single().RawText, Is.EqualTo("You made heart ache"));
             Assert.That(lines.Single().Units.Count, Is.EqualTo(4), "a backing vocal never becomes a word the player types");
             Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "I", "still", "see" }), "it is the line's backing vocals (backlog 445)");
+        }
+
+        /// <summary>A translation or a romanisation written inside its line is never lyric text, in the line or in its backing vocals.</summary>
+        [Test]
+        public void TranslationsAndRomanisationsInsideALineAreLeftOut()
+        {
+            const string annotated =
+                """
+                <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+                  <p begin="1.000" end="4.000"><span begin="1.000" end="2.000">hello</span> <span begin="2.000" end="3.000">world</span><span ttm:role="x-bg"><span begin="3.000" end="3.500">(ooh)</span><span ttm:role="x-translation" xml:lang="fr">oh</span></span><span ttm:role="x-translation" xml:lang="fr">bonjour le monde</span><span ttm:role="x-roman">harou</span></p>
+                  <p begin="4.000" end="8.000">good night<span ttm:role="x-translation" xml:lang="fr">bonne nuit</span></p>
+                </div></body></tt>
+                """;
+
+            Assert.That(TtmlParser.TryParse(annotated, out IReadOnlyList<LyricLine> lines, out _), Is.True);
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello world", "good night" }));
+            Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh" }));
         }
 
         [Test]
@@ -261,6 +288,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(TtmlParser.LooksLikeTtml(syllable_timed), Is.True);
                 Assert.That(TtmlParser.LooksLikeTtml("<?xml version=\"1.0\"?><tt xmlns=\"http://www.w3.org/ns/ttml\"/>"), Is.True);
+                Assert.That(TtmlParser.LooksLikeTtml("<?xml version=\"1.0\"?>\n<!-- subtitles -->\n<tt:tt xmlns:tt=\"http://www.w3.org/ns/ttml\"/>"), Is.True);
+                Assert.That(TtmlParser.LooksLikeTtml("<ttm:agent/>"), Is.False);
+                Assert.That(TtmlParser.LooksLikeTtml("<html><tt:tt/></html>"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("[00:01.00] hello\n[00:03.00] world"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml("hello world"), Is.False);
                 Assert.That(TtmlParser.LooksLikeTtml(""), Is.False);
@@ -268,6 +298,105 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(TtmlParser.IsTtmlFile("song.TTML"), Is.True);
                 Assert.That(TtmlParser.IsTtmlFile("song.lrc"), Is.False);
             });
+        }
+
+        /// <summary>A file that states no end, or one that is only where the singing ends, still gives its last line a tail to be typed in.</summary>
+        [TestCase("")]
+        [TestCase(" dur=\"14.063\"")]
+        public void TheLastLineKeepsItsTailWhenTheFileEndsWithTheSinging(string dur)
+        {
+            string ttml = $"<tt><body{dur}><p begin=\"9.731\" end=\"12.105\">one two</p><p begin=\"12.105\" end=\"14.063\">three four</p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines[^1].EndTime, Is.EqualTo(14063 + TimingJsonLoader.LAST_LINE_TAIL_MS).Within(0.001));
+
+            Assert.That(TimingJsonLoader.TryParse(LyricMapImporter.SynthesizeTimingJsonFromTtml(ttml)!, out var imported), Is.True);
+            Assert.That(imported[^1].EndTime, Is.EqualTo(lines[^1].EndTime));
+        }
+
+        [Test]
+        public void LinesGroupedBySingerComeOutInTimeOrder()
+        {
+            const string ttml = "<tt><body dur=\"20\"><div><p begin=\"1\" end=\"2\">one</p><p begin=\"5\" end=\"6\">three</p></div>"
+                                + "<div><p begin=\"3\" end=\"4\">two</p><p begin=\"7\" end=\"8\">four</p></div></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "one", "two", "three", "four" }));
+            Assert.That(lines.All(l => l.EndTime > l.StartTime), Is.True);
+        }
+
+        /// <summary>The other times TTML allows: a number with its unit, and a length instead of an end.</summary>
+        [Test]
+        public void TimesWithAUnitAndLengthsAreRead()
+        {
+            Assert.That(new[] { "12.5s", "1500ms", "2m", "1h" }.Select(t => TtmlParser.TryParseTimestamp(t, out double ms) ? ms : -1), Is.EqualTo(new[] { 12500.0, 1500, 120000, 3600000 }));
+            Assert.That(new[] { "s", "12.5x", "-1s", "1:2s" }.Any(t => TtmlParser.TryParseTimestamp(t, out _)), Is.False);
+
+            const string ttml = "<tt><body><p begin=\"1s\" dur=\"2.5s\">one two</p><p begin=\"4\" end=\"6\"><span begin=\"4\" dur=\"500ms\">three</span> <span begin=\"5\" end=\"6\">four</span></p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines[0].SingEndTime, Is.EqualTo(3500));
+            Assert.That(lines[1].Units[0].EndTime, Is.EqualTo(4500));
+        }
+
+        /// <summary>A word outside the spans takes the room between its neighbours, rather than the whole line, which pushed every later word to the line's end.</summary>
+        [Test]
+        public void AnUntimedWordLeavesTheTimedOnesWhereTheyAre()
+        {
+            static IEnumerable<(string, double, double)> unitsOf(string line)
+            {
+                Assert.That(TtmlParser.TryParse($"<tt><body><p begin=\"1\" end=\"5\">{line}</p></body></tt>", out var lines, out _), Is.True);
+                return lines.Single().Units.Select(u => (u.Text, u.StartTime, u.EndTime));
+            }
+
+            Assert.That(unitsOf("<span begin=\"1\" end=\"1.5\">Hello</span> - big <span begin=\"3.5\" end=\"4\">world</span> now"), Is.EqualTo(new[]
+            {
+                ("Hello", 1000.0, 1500.0), ("-", 1500, 2000), ("big", 2000, 3500), ("world", 3500, 4000), ("now", 4000, 5000),
+            }));
+
+            // The same for a word that states only where it starts.
+            Assert.That(unitsOf("<span begin=\"1\">Hello</span> <span begin=\"3\">world</span>"), Is.EqualTo(new[] { ("Hello", 1000.0, 3000.0), ("world", 3000, 5000) }));
+        }
+
+        /// <summary>The words of one timed span share its time by their letters. With the whole span each, all but the first ended up on its end.</summary>
+        [Test]
+        public void TheWordsOfOneSpanShareItsTime()
+        {
+            foreach (string text in new[] { "big world go", "big world<br/>go", " big <span>world</span> go" })
+            {
+                Assert.That(unitsOf($"<p begin=\"1\" end=\"5\"><span begin=\"1\" end=\"5\">{text}</span></p>"), Is.EqualTo(new[]
+                {
+                    ("big", 1000.0, 2200.0), ("world", 2200, 4200), ("go", 4200, 5000),
+                }), text);
+            }
+
+            // The end of a word and the word after it.
+            Assert.That(unitsOf("<p begin=\"1\" end=\"4\"><span begin=\"1\" end=\"2\">hel</span><span begin=\"2\" end=\"4\">lo my</span></p>"),
+                Is.EqualTo(new[] { ("hello", 1000.0, 3000.0), ("my", 3000, 4000) }));
+        }
+
+        [Test]
+        public void ALineWithoutTimesEndsWithItsLastWord()
+        {
+            Assert.That(unitsOf("<p><span begin=\"1\" end=\"2\">one</span> <span begin=\"6\" end=\"7\">two</span> <span begin=\"8\" end=\"9\">three</span></p>"),
+                Is.EqualTo(new[] { ("one", 1000.0, 2000.0), ("two", 6000, 7000), ("three", 8000, 9000) }));
+        }
+
+        private static IEnumerable<(string, double, double)> unitsOf(string paragraph)
+        {
+            Assert.That(TtmlParser.TryParse($"<tt><body>{paragraph}</body></tt>", out var lines, out _), Is.True);
+            return lines.Single().Units.Select(u => (u.Text, u.StartTime, u.EndTime));
+        }
+
+        [TestCase("hello there<br/>my friend")]
+        [TestCase("<span begin=\"1\" end=\"4\">hello there<br/>my friend</span>")]
+        public void ALineBreakSeparatesWords(string line)
+        {
+            string ttml = $"<tt xmlns:ttm=\"http://www.w3.org/ns/ttml#metadata\"><body><p begin=\"1\" end=\"4\">{line}<span ttm:role=\"x-bg\">oh<br/>yeah</span></p></body></tt>";
+
+            Assert.That(TtmlParser.TryParse(ttml, out var lines, out _), Is.True);
+            Assert.That(lines.Single().RawText, Is.EqualTo("hello there my friend"));
+            Assert.That(lines.Single().BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "oh", "yeah" }));
         }
 
         #endregion

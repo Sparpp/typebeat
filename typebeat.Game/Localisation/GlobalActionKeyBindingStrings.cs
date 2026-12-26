@@ -235,6 +235,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EditorFind => new TranslatableString(getKey(@"editor_find"), @"Find");
 
         /// <summary>
+        /// "Toggle snap to grid"
+        /// </summary>
+        public static LocalisableString EditorToggleSnapToGrid => new TranslatableString(getKey(@"editor_toggle_snap_to_grid"), @"Toggle snap to grid");
+
+        /// <summary>
         /// "Cycle grid spacing"
         /// </summary>
         public static LocalisableString EditorCycleGridSpacing => new TranslatableString(getKey(@"editor_cycle_grid_spacing"), @"Cycle grid spacing");

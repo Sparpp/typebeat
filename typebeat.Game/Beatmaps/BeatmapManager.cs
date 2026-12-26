@@ -14,6 +14,7 @@ using osu.Framework.Audio;
 using osu.Framework.Audio.Track;
 using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Audio;
@@ -26,8 +27,10 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Models;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Utils;
@@ -56,6 +59,15 @@ namespace typebeat.Game.Beatmaps
         private readonly LegacyBeatmapExporter legacyBeatmapExporter;
 
         public ProcessBeatmapDelegate? ProcessBeatmap { private get; set; }
+
+        /// <inheritdoc cref="BeatmapImporter.LookUpMetadata"/>
+        public ProcessBeatmapDelegate? LookUpMetadata { private get; set; }
+
+        /// <summary>
+        /// Processes a set after a save, given the difficulties whose files are not the ones they were last processed with.
+        /// Without it <see cref="ProcessBeatmap"/> processes the whole set.
+        /// </summary>
+        public Action<BeatmapSetInfo, IReadOnlySet<Guid>>? ProcessSavedBeatmaps { private get; set; }
 
         public override bool PauseImports
         {
@@ -87,6 +99,7 @@ namespace typebeat.Game.Beatmaps
 
             beatmapImporter = CreateBeatmapImporter(storage, realm);
             beatmapImporter.ProcessBeatmap = (beatmapSet, scope) => ProcessBeatmap?.Invoke(beatmapSet, scope);
+            beatmapImporter.LookUpMetadata = (beatmapSet, scope) => LookUpMetadata?.Invoke(beatmapSet, scope);
             beatmapImporter.PostNotification = obj => PostNotification?.Invoke(obj);
 
             workingBeatmapCache = CreateWorkingBeatmapCache(audioManager, gameResources, userResources, defaultBeatmap, host);
@@ -153,7 +166,7 @@ namespace typebeat.Game.Beatmaps
         /// </summary>
         /// <remarks>
         /// Contrary to <see cref="CopyExistingDifficulty"/>, this method does not preserve hitobjects and beatmap-level settings from <paramref name="referenceWorkingBeatmap"/>.
-        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata and existing timing points.
+        /// The created beatmap will have zero hitobjects and will have default settings (including difficulty settings), but will preserve metadata, the freestyle colour and existing timing points.
         /// </remarks>
         /// <param name="targetBeatmapSet">The <see cref="BeatmapSetInfo"/> to add the new difficulty to.</param>
         /// <param name="referenceWorkingBeatmap">The <see cref="WorkingBeatmap"/> to use as a baseline reference when creating the new difficulty.</param>
@@ -167,7 +180,8 @@ namespace typebeat.Game.Beatmaps
             var newBeatmap = new Beatmap
             {
                 BeatmapInfo = newBeatmapInfo,
-                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray()
+                Bookmarks = referenceWorkingBeatmap.Beatmap.Bookmarks.ToArray(),
+                FreestyleColour = referenceWorkingBeatmap.Beatmap.FreestyleColour,
             };
 
             foreach (var timingPoint in referenceWorkingBeatmap.Beatmap.ControlPointInfo.TimingPoints)
@@ -458,15 +472,31 @@ namespace typebeat.Game.Beatmaps
                 Debug.Assert(beatmapInfo.File != null);
 
                 var setInfo = beatmapInfo.BeatmapSet;
+                string[] ownFiles = { beatmapInfo.Metadata.AudioFile, beatmapInfo.Metadata.BackgroundFile };
 
                 DeleteFile(setInfo, beatmapInfo.File);
                 setInfo.Beatmaps.Remove(beatmapInfo);
                 r.Remove(beatmapInfo.Metadata);
                 r.Remove(beatmapInfo);
 
+                // Nothing in the editor shows a file that no difficulty uses, and it counts towards the upload limit.
+                foreach (string filename in ownFiles)
+                {
+                    if (setInfo.GetFile(filename) is RealmNamedFileUsage file && !isUsedByAnyDifficulty(setInfo, filename))
+                        DeleteFile(setInfo, file);
+                }
+
                 updateHashAndMarkDirty(setInfo);
                 workingBeatmapCache.Invalidate(setInfo);
             });
+        }
+
+        private bool isUsedByAnyDifficulty(BeatmapSetInfo setInfo, string filename)
+        {
+            return setInfo.Beatmaps.Any(b => isFile(b.Metadata.AudioFile) || isFile(b.Metadata.BackgroundFile))
+                   || setInfo.Beatmaps.AsEnumerable().Any(b => GetWorkingBeatmap(b).Storyboard.Layers.Any(l => l.Elements.Any(e => isFile(e.Path))));
+
+            bool isFile(string name) => string.Equals(name, filename, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -556,6 +586,37 @@ namespace typebeat.Game.Beatmaps
             var setInfo = beatmapInfo.BeatmapSet;
             Debug.Assert(setInfo != null);
 
+            // A failed save rolls the database back, not the detached copies. Left as the save changed them, the difficulty no longer
+            // finds its file, and every later save takes the file's name for another difficulty's.
+            var files = setInfo.Files.ToArray();
+            var (setHash, setStatus) = (setInfo.Hash, setInfo.Status);
+            var (hash, md5Hash, status, lastLocalUpdate) = (beatmapInfo.Hash, beatmapInfo.MD5Hash, beatmapInfo.Status, beatmapInfo.LastLocalUpdate);
+
+            try
+            {
+                writeSave(beatmapInfo, beatmapContent, beatmapSkin, storyboard, transferCollections);
+            }
+            catch
+            {
+                if (!setInfo.IsManaged)
+                {
+                    setInfo.Files.Clear();
+                    setInfo.Files.AddRange(files);
+                    (setInfo.Hash, setInfo.Status) = (setHash, setStatus);
+                }
+
+                if (!beatmapInfo.IsManaged)
+                    (beatmapInfo.Hash, beatmapInfo.MD5Hash, beatmapInfo.Status, beatmapInfo.LastLocalUpdate) = (hash, md5Hash, status, lastLocalUpdate);
+
+                throw;
+            }
+        }
+
+        private void writeSave(BeatmapInfo beatmapInfo, IBeatmap beatmapContent, ISkin? beatmapSkin, Storyboard? storyboard, bool transferCollections)
+        {
+            var setInfo = beatmapInfo.BeatmapSet;
+            Debug.Assert(setInfo != null);
+
             // Difficulty settings must be copied first due to the clone in `Beatmap<>.BeatmapInfo_Set`.
             // This should hopefully be temporary, assuming said clone is eventually removed.
 
@@ -596,7 +657,7 @@ namespace typebeat.Game.Beatmaps
 
                 // AddFile generally handles updating/replacing files, but this is a case where the filename may have also changed so let's delete for simplicity.
                 var existingFileInfo = beatmapInfo.Path != null ? setInfo.GetFile(beatmapInfo.Path) : null;
-                string targetFilename = createBeatmapFilenameFromMetadata(beatmapInfo);
+                string targetFilename = CreateBeatmapFilenameFromMetadata(beatmapInfo);
 
                 // Whether this save substantively changes the map for ONLINE-STATUS purposes. For a
                 // native-format ruleset we ask it to compare the new encoding against the stored one
@@ -648,7 +709,7 @@ namespace typebeat.Game.Beatmaps
                 beatmapInfo.MD5Hash = stream.ComputeMD5Hash();
                 beatmapInfo.Hash = stream.ComputeSHA2Hash();
 
-                inSaveTransaction(r, setInfo, managed => AddFile(managed, stream, createBeatmapFilenameFromMetadata(beatmapInfo), r));
+                inSaveTransaction(r, setInfo, managed => AddFile(managed, stream, CreateBeatmapFilenameFromMetadata(beatmapInfo), r));
 
                 // Recompute the set hash; demote the set to LocallyModified only for substantive changes
                 // (a beatdrop-only edit keeps the set's prior online status, e.g. Ranked).
@@ -657,7 +718,28 @@ namespace typebeat.Game.Beatmaps
 
                 var liveBeatmapSet = r.Find<BeatmapSetInfo>(setInfo.ID)!;
 
+                // Working out a difficulty's figures takes as long for every other difficulty as for the saved one, and autosave does it
+                // while the mapper works. The detached copies may hold older figures, or still name a file that a background save has replaced,
+                // so what is stored is kept.
+                var toProcess = setInfo.Beatmaps.Concat(liveBeatmapSet.Beatmaps).Select(b => b.ID).ToHashSet();
+                var keepFigures = new List<Action>();
+
+                foreach (var other in liveBeatmapSet.Beatmaps.AsEnumerable().Where(b => b.ID != beatmapInfo.ID))
+                {
+                    if (other.File == null)
+                        continue;
+
+                    keepFigures.Add(rememberFigures(other));
+
+                    // No objects: either there is nothing to work out, or its file was missing when it was processed.
+                    if (other.StarRating >= 0 && StoredBeatmapFacts.IsProcessed(other) && other.TotalObjectCount > 0)
+                        toProcess.Remove(other.ID);
+                }
+
                 setInfo.CopyChangesToRealm(liveBeatmapSet);
+
+                foreach (var keep in keepFigures)
+                    keep();
 
                 if (transferCollections)
                     beatmapInfo.TransferCollectionReferences(r, oldMd5Hash);
@@ -667,16 +749,49 @@ namespace typebeat.Game.Beatmaps
 
                 // do not look up metadata.
                 // this is a locally-modified set now, so looking up metadata is busy work at best and harmful at worst.
-                ProcessBeatmap?.Invoke(liveBeatmapSet, MetadataLookupScope.None);
+                if (ProcessSavedBeatmaps != null)
+                    ProcessSavedBeatmaps(liveBeatmapSet, toProcess);
+                else
+                    ProcessBeatmap?.Invoke(liveBeatmapSet, MetadataLookupScope.None);
             });
 
             Debug.Assert(beatmapInfo.BeatmapSet != null);
 
-            static string createBeatmapFilenameFromMetadata(BeatmapInfo beatmapInfo)
+            // The file and everything BeatmapUpdater derives from it. Of the metadata only what the copy has no value for: the copy may hold a new
+            // one that is not in the file yet (the audio gain).
+            static Action rememberFigures(BeatmapInfo b)
             {
-                var metadata = beatmapInfo.Metadata;
-                return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
+                var file = (b.Hash, b.MD5Hash);
+                var figures = (b.StarRating, b.Length, b.BPM, b.EndTimeObjectCount, b.TotalObjectCount, b.TargetWpm, b.AverageWpm, b.FreestylePercentage, b.HasIntroBeatdrop);
+                var metadata = new BeatmapMetadata
+                {
+                    LanguageIDs = b.Metadata.LanguageIDs,
+                    AudioGain = b.Metadata.AudioGain,
+                    LyricFont = b.Metadata.LyricFont,
+                    LyricFontFile = b.Metadata.LyricFontFile,
+                };
+
+                return () =>
+                {
+                    (b.Hash, b.MD5Hash) = file;
+                    (b.StarRating, b.Length, b.BPM, b.EndTimeObjectCount, b.TotalObjectCount, b.TargetWpm, b.AverageWpm, b.FreestylePercentage, b.HasIntroBeatdrop) = figures;
+
+                    if (b.Metadata.LanguageIDs.Length == 0)
+                        b.Metadata.LanguageIDs = metadata.LanguageIDs;
+                    if (b.Metadata.AudioGain == BeatmapMetadata.DEFAULT_AUDIO_GAIN)
+                        b.Metadata.AudioGain = metadata.AudioGain;
+                    if (string.IsNullOrEmpty(b.Metadata.LyricFont))
+                        b.Metadata.LyricFont = metadata.LyricFont;
+                    if (string.IsNullOrEmpty(b.Metadata.LyricFontFile))
+                        b.Metadata.LyricFontFile = metadata.LyricFontFile;
+                };
             }
+        }
+
+        internal static string CreateBeatmapFilenameFromMetadata(BeatmapInfo beatmapInfo)
+        {
+            var metadata = beatmapInfo.Metadata;
+            return $"{metadata.Artist} - {metadata.Title} ({metadata.Author.Username}) [{beatmapInfo.DifficultyName}]{TypeBeatFileExtensions.DIFFICULTY_WRITTEN}".GetValidFilename();
         }
 
         /// <summary>
@@ -849,9 +964,69 @@ namespace typebeat.Game.Beatmaps
 
         #region Implementation of ICanAcceptFiles
 
-        public Task Import(params string[] paths) => beatmapImporter.Import(paths);
+        /// <summary>
+        /// Asks before a package opened from outside the game replaces a copy with local edits, as the downloader does before a
+        /// download. Without it such a package is imported like any other.
+        /// </summary>
+        public Action<PopupDialog>? PresentDialog { private get; set; }
 
-        public Task Import(ImportTask[] tasks, ImportParameters parameters = default) => beatmapImporter.Import(tasks, parameters);
+        public Task Import(params string[] paths) => Import(paths.Select(p => new ImportTask(p)).ToArray());
+
+        public Task Import(ImportTask[] tasks, ImportParameters parameters = default)
+            => PresentDialog == null ? beatmapImporter.Import(tasks, parameters) : importAskingFirst(tasks, parameters, PresentDialog);
+
+        /// <summary>Imports what replaces no local edits, and each of the others once the player says so. Does not wait for the answers.</summary>
+        private async Task importAskingFirst(ImportTask[] tasks, ImportParameters parameters, Action<PopupDialog> presentDialog)
+        {
+            var overEdits = await Task.Run(() => tasks.Where(replacesLocalEdits).ToArray()).ConfigureAwait(false);
+
+            ask(0);
+
+            if (overEdits.Length == 0 || overEdits.Length < tasks.Length)
+                await beatmapImporter.Import(tasks.Except(overEdits).ToArray(), parameters).ConfigureAwait(false);
+
+            void ask(int index)
+            {
+                if (index == overEdits.Length)
+                    return;
+
+                presentDialog(new UpdateLocalConfirmationDialog(() =>
+                {
+                    Task.Run(() => beatmapImporter.Import(new[] { overEdits[index] }, parameters));
+                    ask(index + 1);
+                }, () => ask(index + 1)));
+            }
+        }
+
+        /// <summary>Whether the package is another version of a set that is here with local edits. One that holds the edited difficulties replaces nothing.</summary>
+        private bool replacesLocalEdits(ImportTask task)
+        {
+            try
+            {
+                // The importer reads (and closes) the stream of a task itself.
+                using var reader = (task.Stream is MemoryStream stream ? new ImportTask(new MemoryStream(stream.ToArray()), task.Path) : new ImportTask(task.Path)).GetReader();
+
+                string[] charts = reader.Filenames.Where(TypeBeatFileExtensions.IsDifficulty).ToArray();
+
+                if (charts.Length == 0)
+                    return false;
+
+                int onlineId = ReadInfo(reader.GetStream(charts[0])).BeatmapSet?.OnlineID ?? -1;
+
+                if (onlineId <= 0)
+                    return false;
+
+                var hashes = charts.Select(c => reader.GetStream(c).ComputeMD5Hash()).ToHashSet();
+
+                return QueryBeatmapSet(s => s.OnlineID == onlineId && !s.DeletePending)?.PerformRead(s => s.HasLocalEdits && !s.Beatmaps.All(b => hashes.Contains(b.MD5Hash))) == true;
+            }
+            catch (Exception e)
+            {
+                // The import says what is wrong with the package.
+                Logger.Log($"{task} could not be read ahead of its import: {e.Message}", LoggingTarget.Database);
+                return false;
+            }
+        }
 
         public Task<IEnumerable<Live<BeatmapSetInfo>>> Import(ProgressNotification notification, ImportTask[] tasks, ImportParameters parameters = default) =>
             beatmapImporter.Import(notification, tasks, parameters);

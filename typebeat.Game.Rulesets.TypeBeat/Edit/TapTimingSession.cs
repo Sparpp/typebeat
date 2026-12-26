@@ -126,8 +126,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (target.UnitIndex < 0 || target.UnitIndex >= units.Count)
                 return string.Empty;
 
-            var unit = units[target.UnitIndex];
-            return TapTimingBuilder.SyllableTextOf(unit.Text, target.SyllableIndex, TapTimingBuilder.SyllableCount(unit));
+            return TapTimingBuilder.SyllableTextOf(units[target.UnitIndex], target.SyllableIndex);
         }
 
         /// <summary>Whether the slot at <paramref name="index"/> is a word's first syllable (its start).</summary>

@@ -189,10 +189,6 @@ namespace typebeat.Game.Extensions
             {
                 case BeatmapLeaderboardScope.Local:
                     return false;
-
-                case BeatmapLeaderboardScope.Country:
-                case BeatmapLeaderboardScope.Friend:
-                    return true;
             }
 
             return filterMods;

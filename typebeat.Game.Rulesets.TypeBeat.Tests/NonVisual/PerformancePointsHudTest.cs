@@ -338,7 +338,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 // GREAT rewind repriced on the count alone; with that factor deleted a spotless
                 // play at a full combo prices to scale·SR^2·acc^1.8 whatever the count is, and
                 // the assertion below would compare a number with itself. One miss puts the count
-                // back in the arithmetic, through the cleanliness ratio it is the denominator of.
+                // back in the arithmetic, through the miss multiplier.
                 var type = applied.Count == 0 ? HitResult.Miss : HitResult.Great;
                 var result = new JudgementResult(cell, cell.CreateJudgement()) { Type = type };
                 processor.ApplyResult(result);

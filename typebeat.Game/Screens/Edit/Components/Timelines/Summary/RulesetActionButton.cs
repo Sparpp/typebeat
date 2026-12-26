@@ -72,7 +72,9 @@ namespace typebeat.Game.Screens.Edit.Components.Timelines.Summary
             rulesetAction.Suppressed.BindValueChanged(_ => updateOccupied(), true);
 
             rulesetAction.Text.BindValueChanged(t => Text = t.NewValue, true);
-            rulesetAction.Armed.BindValueChanged(_ => updateColour(), true);
+            // Scheduled, as leaving the editor in the middle of a tap pass disarms this from the thread the screen is disposed on.
+            rulesetAction.Armed.BindValueChanged(_ => Scheduler.AddOnce(updateColour));
+            updateColour();
         }
 
         private void updateOccupied()

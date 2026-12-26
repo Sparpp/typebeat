@@ -10,12 +10,12 @@ using typebeat.Game.Overlays.Dialog;
 namespace typebeat.Game.Screens.Edit.Review
 {
     /// <summary>
-    /// Asks before "Update my copy" replaces a reviewer's copy while edits are held for it, which the update would lose: its
-    /// difficulties get new ids, and the held edits could never come back on them.
+    /// Asks before "Update my copy" replaces a reviewer's copy that has unsaved edits, or edits held for it while they reviewed,
+    /// which the update would lose: its difficulties get new ids, and held edits could never come back on them.
     /// </summary>
     public partial class UpdateMyCopyDialog : DangerousActionDialog
     {
-        /// <param name="difficulties">The names of the difficulties with edits held for them.</param>
+        /// <param name="difficulties">The names of the difficulties with unsaved or held edits.</param>
         /// <param name="update">Updates the copy.</param>
         public UpdateMyCopyDialog(IReadOnlyList<string> difficulties, Action update)
         {

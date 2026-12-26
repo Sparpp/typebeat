@@ -15,18 +15,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     {
         /// <summary>
         /// Adds generated originals in one undo step. A lookup made against older map content must
-        /// never overwrite edits made while it was running. Romanized text and all timings survive.
+        /// never overwrite edits made while it was running: a line whose words or original changed since
+        /// <paramref name="snapshot"/> gets nothing. Romanized text and all timings survive.
         /// </summary>
-        public static int AddGeneratedOriginals(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> targets,
-                                               IReadOnlyList<LyricLine> snapshot, IReadOnlyList<string?> originals, bool replaceExisting = false)
+        public static int AddGeneratedOriginals(EditorBeatmap beatmap, IReadOnlyList<LyricLine> snapshot, IReadOnlyList<string?> originals, bool replaceExisting = false)
         {
-            if (targets.Count != snapshot.Count || targets.Count != originals.Count)
+            if (snapshot.Count != originals.Count)
                 throw new ArgumentException("Generated lyrics must correspond to the requested lines.");
 
-            var current = OrderedLines(beatmap);
-
-            if (current.Count != targets.Count || current.Where((h, i) => !ReferenceEquals(h, targets[i]) || !ReferenceEquals(h.Line, snapshot[i])).Any())
-                return 0;
+            var targets = OrderedLines(beatmap);
+            var matches = MapRealignment.Match(targets.Select(h => wordsOf(h.Line)).ToArray(), snapshot.Select(wordsOf).ToArray());
 
             int changed = 0;
             beatmap.BeginChange();
@@ -35,8 +33,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 for (int i = 0; i < targets.Count; i++)
                 {
-                    var line = snapshot[i];
-                    string? original = LyricOriginals.OriginalFor(originals[i], line.RawText);
+                    if (matches[i] is not int asked)
+                        continue;
+
+                    var line = targets[i].Line;
+                    string? original = LyricOriginals.OriginalFor(originals[asked], line.RawText);
 
                     if (original == null || (!replaceExisting && LyricOriginals.HasOriginals(new[] { line })))
                         continue;
@@ -53,6 +54,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             return changed;
+
+            static string wordsOf(LyricLine line)
+                => string.Join('\u0001', line.Units.SelectMany(u => new[] { u.Text, u.Original }).Prepend(line.Original).Prepend(line.RawText));
         }
     }
 }

@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>A clean-ish reference play: 4 stars, 500 notes, no misses, 90% acc, full combo.</summary>
-        private const double reference_pp = 154.52032883115018; // v28 calibrated dials
+        private const double reference_pp = 164.07787296995465; // v29 dials, evaluated outside the game
 
         [Test]
         public void Compute_MatchesAnIndependentlyEvaluatedReferencePlay()
@@ -112,26 +112,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region Cleanliness
+        #region Misses against accuracy, and the combo
 
         [Test]
         public void Compute_GiveUpRunCollapsesTowardsZero()
         {
-            // 1000 notes on a 4-star map, 900 of them missed: exactly the shape the miss term exists
-            // to kill. It must not merely be "smaller", it must be negligible next to a clean play.
-            //
-            // DEPARTURE 4 MAKES IT EXACTLY ZERO. The miss term still clamps, so the core is 0 —
-            // and because the combo bonus MULTIPLIES the price rather than being added beside it,
-            // a zeroed core takes the bonus with it. The v21 shape paid this play 0.375 pp for the
-            // run of ten it briefly held; there is no consolation prize now, which is the point of
-            // moving the bonus inside the product.
-            double giveUp = PerformancePoints.Compute(4, notes: 1000, difficultCharacters: 1000, misses: 900, accuracy: 0.1, maxCombo: 10, no_mods);
+            // 1000 notes on a 4-star map, 900 of them missed: exactly the shape the guard on the missed share exists
+            // to kill. Accuracy is held at the reference play's, so only the misses can be what does it.
+            double giveUp = PerformancePoints.Compute(4, notes: 1000, difficultCharacters: 1000, misses: 900, accuracy: 0.9, maxCombo: 10, no_mods);
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(giveUp, Is.Zero, "a multiplicative bonus cannot outlive a zeroed core");
-                Assert.That(giveUp, Is.LessThan(reference_pp / 100));
-            });
+            Assert.That(giveUp, Is.GreaterThan(0).And.LessThan(reference_pp / 100));
         }
 
         [Test]
@@ -139,40 +129,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => Assert.That(PerformancePoints.Compute(6, notes: 400, difficultCharacters: 400, misses: 400, accuracy: 0, maxCombo: 0, no_mods), Is.Zero);
 
         [Test]
-        public void Compute_MissesDominateAccuracyAndCombo()
+        public void Compute_MissingATenthOfTheMapCostsMoreThanLooseTiming()
         {
-            // Same map, same length. A sloppy-but-complete play beats a high-accuracy play that
-            // dropped part of the map, which is what the 10 exponent is for.
-            //
-            // THE MISS COUNT HAS MOVED THREE TIMES NOW, AND NOT ALWAYS IN THE SAME DIRECTION.
-            // Backlog 96 squared the RATIO, which softened the term so far that the case only held
-            // at 150 misses. Backlog 97 squared the COUNT, which hardened it so far that 150 misses
-            // was a flat ZERO and the comparison went degenerate (any positive number beats zero, so
-            // the test asserted nothing about the miss term at all); it was restated at 10 misses to
-            // dodge the 23-miss cliff. Backlog 101 drops the power to 1.2, which moves that cliff
-            // out to 178 and takes the 10-miss term back up from 0.107 to 0.725, and at 0.725 the
-            // ACCURATE play wins: the crossover sits between 11 and 12 misses, so 10 no longer
-            // tested the claim at all and would have failed.
-            //
-            // Restated at 25 misses, i.e. 5% of the map. Both plays price properly (the miss term is
-            // 0.368) and the case is decided by the miss term rather than by a clamp.
-            //
-            // THE SLOPPY PLAY'S ACCURACY HAS MOVED TOO, from 0.60 to 0.85, and for the same class of
-            // reason: backlog 227 put a soft knee at 80% on the accuracy term, which multiplies a
-            // 60% play by 0.00034. The comparison would then be decided by the KNEE (the sloppy play
-            // prices at 0.03) and would say nothing whatever about the miss exponent. At 0.85 both
-            // plays sit above the knee, where it costs 12% and 0.5% respectively.
-            //
-            // BACKLOG 270 NARROWS THE GAP WITHOUT CLOSING IT, which is the point of the change and
-            // is why the case is restated rather than deleted. Under v20 the missy play was ALSO
-            // charged a combo multiplier for its broken run (0.70 of the map, worth 0.716 of the
-            // term) and landed at ~44 against ~130. Combo is now an additive bonus, so the missy
-            // play keeps its core pp and collects 0.7 of the 37.5 a full combo is worth: ~90
-            // against ~168. The miss term is still what decides it, which is the claim.
-            double sloppyButClean = PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses: 0, accuracy: 0.85, maxCombo: 500, no_mods);
-            double accurateButMissy = PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses: 25, accuracy: 0.93, maxCombo: 350, no_mods);
+            // Same map, same length: a loose but complete play beats a tighter one that dropped a tenth of the
+            // difficult characters. At 5% dropped the tighter play wins, so this is close to where the two meet.
+            double looseButClean = PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses: 0, accuracy: 0.85, maxCombo: 500, no_mods);
+            double tightButMissy = PerformancePoints.Compute(4, 500, difficultCharacters: 500, misses: 50, accuracy: 0.93, maxCombo: 350, no_mods);
 
-            Assert.That(sloppyButClean, Is.GreaterThan(accurateButMissy));
+            Assert.That(looseButClean, Is.GreaterThan(tightButMissy));
         }
 
         #endregion
@@ -250,7 +214,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // A single perfect note on a 5-star map. This used to be TINY (24.0), and the length
             // floor was the entire reason: the term bottomed out at 0.1 and cut the play to a
             // tenth. Backlog 152 deleted the length factor, so a one-note map is now priced purely
-            // by its rating, accuracy and combo, and this play is worth MORE than the 4-star
+            // by its rating and accuracy, and this play is worth MORE than the 4-star
             // 500-note reference play at 90%. That inversion is deliberate and is not reachable: pp
             // is a pure function over primitives and this feeds it a rating no one-cell map could
             // ever carry, since the star rating is what knows how long a map is (LyricDifficulty's
@@ -260,18 +224,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(pp, Is.EqualTo(405.31382635569446).Within(1e-5)); // v28 dials
+                Assert.That(pp, Is.EqualTo(440.04752890228644).Within(1e-5)); // v29 dials
                 Assert.That(pp, Is.GreaterThan(reference_pp));
             });
         }
 
-        [Test]
-        public void Compute_ClampsAComboAboveTheNoteCountRatherThanRewardingIt()
+        [TestCase(500)]
+        [TestCase(3000)]
+        public void Compute_TheComboPaysItsShareOfFivePercentAtEveryLength(int notes)
         {
-            double honest = PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 500, no_mods);
-            double tampered = PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 5000, no_mods);
+            double at(int combo) => PerformancePoints.Compute(4, notes, difficultCharacters: 500, 5, 0.9, combo, no_mods);
 
-            Assert.That(tampered, Is.EqualTo(honest).Within(1e-9));
+            Assert.Multiple(() =>
+            {
+                Assert.That(at(notes), Is.EqualTo(at(0) * 1.05).Within(1e-9));
+                Assert.That(at(notes / 2), Is.EqualTo(at(0) * 1.025).Within(1e-9));
+                Assert.That(at(notes * 10), Is.EqualTo(at(notes)), "a combo above the note count earns no more than a full one");
+                Assert.That(at(-3), Is.EqualTo(at(0)));
+            });
+        }
+
+        [Test]
+        public void Compute_TheComboIsMeasuredAgainstTheMinimumInputCountWhenOneIsGiven()
+        {
+            double full = PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 500, no_mods);
+
+            Assert.That(PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 800, no_mods, comboNotes: 800), Is.EqualTo(full).Within(1e-9));
+            Assert.That(PerformancePoints.Compute(4, 500, difficultCharacters: 500, 0, 0.9, 500, no_mods, comboNotes: 800), Is.LessThan(full));
         }
 
 
@@ -320,7 +299,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 // notes stays the map's CELL count. Letting keypresses in would inflate the LENGTH
-                // bonus and shrink the COMBO denominator, paying a masher twice for mashing.
+                // bonus of the mods that read it, paying a masher for mashing.
                 Assert.That(counts.Notes, Is.EqualTo(400));
                 Assert.That(counts.Misses, Is.EqualTo(50));
                 Assert.That(counts.Typos, Is.EqualTo(137));
@@ -369,41 +348,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void Compute_IgnoreHitInflationWouldChangeTheAnswer()
         {
-            // The reason CountNotes has to exclude it. Line containers are one ignore_hit per LINE,
-            // so a 400-note map with 60 lines would read as 460 "notes". The note count sits under
-            // both penalty terms, the combo RATIO and Flashlight's bonus, and the most visible
-            // casualty is the combo: a genuine full combo would stop reading as one. On a spotless
-            // play (this one) the penalty terms are exactly 1.0 either way, so the combo ratio is
-            // the whole of what moves here now that backlog 152 has removed the length factor that
-            // used to move with it.
-            //
-            // THE BOUND IS RESTATED AT 2% RATHER THAN 3% (backlog 270), honestly and not to make a
-            // failing test pass. Combo used to be a FACTOR of the whole play, so a ratio of 400/460
-            // cost 13.0% of the pp under v20's log-bent term and 29.5% under the plain ratio before
-            // it. As an ADDITIVE bonus it can only ever cost the bonus' own share: the product half
-            // is identical at both note counts, so the whole difference is 60/460 of what a full
-            // combo is worth at 4 stars, i.e. 4.89 pp against a play worth 167.9, which is 2.9%.
-            // Still several times any plausible rounding, and still an answer the inflation would
-            // change.
-            double fullCombo = PerformancePoints.Compute(4, 400, difficultCharacters: 400, 0, 0.85, 400, no_mods);
-            double inflated = PerformancePoints.Compute(4, 460, difficultCharacters: 460, 0, 0.85, 400, no_mods);
+            // The reason CountNotes has to exclude it. Line containers are one ignore_hit per LINE, so a 400-note
+            // map with 60 lines would read as 460 "notes" and a full combo would stop counting as one.
+            double honest = PerformancePoints.Compute(4, 400, difficultCharacters: 400, 0, 0.85, 400, no_mods);
+            double inflated = PerformancePoints.Compute(4, 460, difficultCharacters: 400, 0, 0.85, 400, no_mods);
 
-            Assert.Multiple(() =>
-            {
-                // DEPARTURE 4 CHANGES WHAT THIS PROVES, and the answer is now about the KICKER
-                // rather than about the cell count. Below the ceiling's cap the ceiling and the
-                // run's share cancel - the ceiling is linear in the cells, so the bonus works out
-                // as 1.5 * maxCombo / 20000 and does not read the cell count at all - which is why
-                // a 400-cell full combo and a 400-run on a 460-cell map carry the SAME 2% bonus.
-                // What separates them is that the first is spotless over the whole map and so earns
-                // the 1.5x spotless-full-combo kicker, and the second is not. The price ratio is
-                // therefore exactly 1.03/1.02, and the v21 shape's "a few percent" bound no longer
-                // holds: the inflation costs this play 0.97%, not 2.9%.
-                double core = fullCombo / 1.018;
-
-                Assert.That(inflated, Is.EqualTo(core * 1.012).Within(1e-9));
-                Assert.That(inflated, Is.LessThan(fullCombo));
-            });
+            Assert.That(inflated, Is.LessThan(honest * 0.995));
         }
 
         #endregion
@@ -412,18 +362,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         // THERE IS NO TYPO TERM (departure 1), so the tests that used to price a recovered wrong
         // keypress are deleted rather than renumbered: the counts are still derived for the
         // surfaces that display them, but nothing in the price reads them. What is pinned here
-        // is the cleanliness term, which is judged over the map's DIFFICULT characters rather
-        // than its cells (departure 2) with the power on the missed FRACTION (departure 3).
+        // is the miss multiplier (v29): misses are compared with a normal count for the map's
+        // DIFFICULT characters, so the same misses cost less on a map with more hard typing.
         [Test]
-        public void Compute_ASpotlessPlayIsPricedAsIfTheMissTermWereNotThere()
+        public void MissMultiplier_IsLengthNeutralAtZeroMissesAndScalesWithHardParts()
         {
-            // Zero misses leaves cleanliness at exactly 1 on every map, which is what keeps a
-            // spotless play's price a pure function of rating, accuracy, mods and combo.
-            double missy = PerformancePoints.Compute(4, 500, 500, 0, 0.9, 500, no_mods);
-            double same = PerformancePoints.Compute(4, 500, 500, 0, 0.9, 500, no_mods);
+            Assert.Multiple(() =>
+            {
+                Assert.That(PerformancePoints.MissMultiplier(200, 0), Is.EqualTo(1.0).Within(1e-12), "zero misses is neutral on short maps");
+                Assert.That(PerformancePoints.MissMultiplier(1000, 0), Is.EqualTo(1.0).Within(1e-12), "zero misses is neutral on long maps (no hidden length bonus)");
+                Assert.That(PerformancePoints.MissMultiplier(1000, 10), Is.EqualTo(Math.Pow(8.0 / 18.0, 0.15) * Math.Pow(0.99, 4.0)).Within(1e-12));
+                Assert.That(PerformancePoints.MissMultiplier(2000, 10),
+                    Is.GreaterThan(PerformancePoints.MissMultiplier(500, 10)), "the same misses cost less with more hard typing");
+                Assert.That(1 - PerformancePoints.MissMultiplier(1000, 1), Is.InRange(0.01, 0.03), "the first miss is a small step");
+            });
+        }
 
-            Assert.That(missy, Is.EqualTo(same).Within(1e-12));
-            Assert.That(missy, Is.GreaterThan(0));
+        [Test]
+        public void MissMultiplier_IsDefinedForMapsWithoutDifficultCharactersAndForBadInputs()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(PerformancePoints.MissMultiplier(0, 0), Is.EqualTo(1).Within(1e-12), "no hard characters and no misses is neutral");
+                Assert.That(PerformancePoints.MissMultiplier(0, 1), Is.Zero, "nothing there can absorb a miss");
+                Assert.That(PerformancePoints.MissMultiplier(double.NaN, 1), Is.Zero);
+                Assert.That(PerformancePoints.MissMultiplier(-5, 0), Is.EqualTo(1).Within(1e-12));
+                Assert.That(PerformancePoints.MissMultiplier(100, -5), Is.EqualTo(PerformancePoints.MissMultiplier(100, 0)));
+            });
         }
 
         [Test]
@@ -442,12 +407,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void Compute_TheMissPenaltyFallsOffACliffAtTheDifficultCharacterCount()
         {
-            // The base is 1 - (misses/difficult)^1.2, which reaches zero when the fraction is 1
-            // and would run NEGATIVE past it; Math.Max clamps it, so the term is a cliff rather
-            // than a curve. This is departure 3's move: the cliff sits at the DIFFICULT CHARACTER
-            // count now, not at the count-power root of the note count it used to be pinned to,
-            // so on a 500-note map whose difficulty is spread over 300 difficult characters it
-            // falls at 300 dropped, not at 500.
+            // The guard is 1 - misses/difficult, which reaches zero when every difficult character is missed and
+            // would run NEGATIVE past it, so it is clamped: on a 500-note map with 300 difficult characters it
+            // reaches zero at 300 dropped, not at 500.
             Assert.Multiple(() =>
             {
                 Assert.That(PerformancePoints.Compute(6, 500, 300, 300, 1.0, 200, no_mods), Is.Zero,
@@ -644,29 +606,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// THE MOD MULTIPLIER SCALES THE PRODUCT AND NOT THE COMBO BONUS (backlog 270). It used to
-        /// distribute over the whole of pp, because pp WAS a product; combo is an additive bonus
-        /// now and sits outside every factor, the mod multiplier included, so a modded play is
-        /// <c>product * modMult + bonus</c> and not <c>(product + bonus) * modMult</c>.
-        ///
-        /// <para>That is the one placement mistake the shape invites, so the bonus is subtracted
-        /// out explicitly here rather than being allowed to cancel: putting it inside the product
-        /// would leave every full-combo pin in this file green and only this assertion and the
-        /// WireCompat parity pin red.</para>
+        /// pp is a plain product, so a mod multiplier scales the whole price, the combo bonus included.
         /// </summary>
         [Test]
-        public void Compute_AppliesTheModMultiplierToTheWholePriceBonusIncluded()
+        public void Compute_AppliesTheModMultiplierToTheWholePrice()
         {
             double bare = PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, no_mods);
 
             Assert.Multiple(() =>
             {
-                // Backlog 101 moves this from 29.377848 (which is where 97 put it, from 96's
-                // 69.935719 and 95's 59.280683), ONLY through the miss term: the play carries no
-                // typos, so its typo term is exactly 1.0 whatever the power, and the whole
-                // change is max(0, 1 - 5^1.2/300)^10 = 0.97700^10 replacing 0.91667^10. Five misses
-                // is far under the 116-miss cliff on a 300-note map, so this prices comfortably.
-                Assert.That(bare, Is.EqualTo(41.720031642308733).Within(1e-5)); // v28 dials
+                // Five misses over 300 difficult characters.
+                Assert.That(bare, Is.EqualTo(43.470397912791277).Within(1e-5)); // v29 dials
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModNoFail())),
                     Is.EqualTo(bare * 0.90).Within(1e-9)); // pp:const no_fail_multiplier=0.90
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModLegacyFletcher())),
@@ -677,12 +627,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     Is.EqualTo(bare).Within(1e-9));
                 Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModFlashlight())),
                     Is.EqualTo(bare * PerformancePoints.FlashlightMultiplier(300)).Within(1e-9));
-
-                // And the v21 reading stated as its own assertion, now INVERTED: the bonus is a
-                // FRACTION of the price rather than an amount beside it, so a mod multiplier does
-                // reach it — the old shape is the one that would leave 10% of the bonus unmultiplied.
-                Assert.That(PerformancePoints.Compute(3, 300, difficultCharacters: 300, 5, 0.8, 250, mods(new TypeBeatModNoFail())),
-                    Is.EqualTo(bare * 0.90).Within(1e-9)); // pp:const no_fail_multiplier=0.90
             });
         }
 
@@ -803,7 +747,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // v24 = the PP Sandbox's dials re-read after the owner retuned the lab: Easy 0.9 to 0.85,
             // and the knee position written as the 0 the lab's panel holds (inert at width 0, so the
             // only live move is Easy's, which reprices Easy rows alone).
-            Assert.That(PerformancePoints.VERSION, Is.EqualTo(28)); // pp:version
+            Assert.That(PerformancePoints.VERSION, Is.EqualTo(29)); // pp:version
         }
 
         #endregion

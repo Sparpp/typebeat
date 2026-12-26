@@ -273,10 +273,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// (<see cref="WordBackspaceTarget"/>, <see cref="RetypeSelectionAnchor"/>) and the Dyslexia scan
         /// stay inside one word rather than reaching back to the head of the line. The skip paths that
         /// also read this are unreachable under the mod (only a space press skips a word, and the mod
-        /// refuses it), so they need no second look. Shorthand's completed spaces are deliberately
-        /// left as they were: that mod is incompatible with Dyslexia, and its gesture behaviour is not
-        /// this mod's to change.</para>
+        /// refuses it), so they need no second look. Shorthand's completed spaces are boundaries for the
+        /// gestures alone (<see cref="isGestureGap"/>).</para>
         /// </summary>
         private bool isWordGap(TypingCell cell) => cell.Expected == ' ' && (cell.IsTypeable || (Spaceless && cell.IsAutoCompleted));
+
+        /// <summary>
+        /// A word gap as the two word gestures see it: <see cref="isWordGap"/>, and the spaces <see cref="Shorthand"/> completes.
+        /// Kept apart because a gesture only decides which backspaces a live play makes, and a replay stores those; the rules
+        /// above run again in every replay, and stay what they were there.
+        /// </summary>
+        private bool isGestureGap(TypingCell cell) => isWordGap(cell) || (Shorthand && cell.Expected == ' ' && cell.IsAutoCompleted);
     }
 }

@@ -63,6 +63,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// is recorded a little after its key time (at most the pairing grace) is never stamped earlier than
     /// a tick a watcher may already have played past. Ticks only follow the CONFIG frame: a stream
     /// opens with its header or a watcher cannot judge it.</para>
+    ///
+    /// <para><b>BEFORE THE FIRST KEY</b> the header is streamed as well (never into the replay, whose own still
+    /// comes with the first key), so that ticks carry a watcher through the intro. The first key's header follows it
+    /// in the stream and selects the same rules again. Not under the Puppeteer mod: there the header's time is the
+    /// anchor of the whole run.</para>
     /// </summary>
     public partial class TypeBeatReplayRecorder : ReplayRecorder<TypeBeatAction>
     {
@@ -82,6 +87,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// most a press is recorded after its key time), with room for a rate mod.
         /// </summary>
         public const double STREAM_TICK_LAG_MS = 250;
+
+        /// <summary>Whether the session being streamed was opened with a header ahead of the run's own.</summary>
+        private bool streamOpened;
 
         /// <summary>The time of the newest frame recorded or streamed, on the run's axis.</summary>
         private double newestStreamedTime = double.NegativeInfinity;
@@ -136,7 +144,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         private double stampOf(double time, double? wallStamp) => wallStamped && wallStamp is double stamp ? stamp : StampFor(puppeteer, wallStamped, time);
 
-        /// <summary>Writes the two header frames ahead of a run's first frame, which is at <paramref name="time"/>.</summary>
+        /// <summary>Writes the header frames ahead of a run's first frame, which is at <paramref name="time"/>.</summary>
         private void emitHeaderAt(double time)
         {
             if (configEmitted)
@@ -152,24 +160,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
             double configTime = wallStamped ? AnchorTimeFor(puppeteer!.AnchorMs!.Value) : HeaderTimeFor(time);
 
-            var (config, extended) = HeaderFramesFor(engine, configTime, wallStamped);
+            foreach (var frame in headerAt(configTime))
+                emit(frame);
+        }
 
-            emit(config);
-            emit(extended);
+        private IEnumerable<TypeBeatReplayFrame> headerAt(double time)
+        {
+            var (config, extended, third) = HeaderFramesFor(engine, time, wallStamped);
+
+            yield return config;
+            yield return extended;
+            yield return third;
+
             if (engine.UsesJapaneseRomaji)
-                emit(new TypeBeatReplayFrame(configTime, TypeBeatReplayFrame.JAPANESE_ALIGNMENT));
+                yield return TypeBeatReplayFrame.CreateJapaneseAlignmentFrame(time);
         }
 
         /// <summary>
-        /// The two header frames a run opens with, read off <paramref name="engine"/> through
+        /// Opens the stream ahead of the first key, from the moment the song runs. One that begins again after a lost
+        /// connection is opened again: with nothing typed yet, a watcher can still judge all of it.
+        /// </summary>
+        /// <returns>Whether it is open.</returns>
+        private bool openStream()
+        {
+            if (!IsStreaming || puppeteer != null)
+                return streamOpened = false;
+
+            // The clock may still be on its way back to the start of the play.
+            if (streamOpened || Time.Elapsed <= 0)
+                return streamOpened;
+
+            double time = HeaderTimeFor(Math.Floor(Time.Current));
+
+            foreach (var frame in headerAt(time))
+                SendToSpectators(frame);
+
+            newestStreamedTime = time;
+            return streamOpened = true;
+        }
+
+        /// <summary>
+        /// The header frames a run opens with, read off <paramref name="engine"/> through
         /// <see cref="ReplayEraBits"/>: the CONFIG
-        /// frame, and the SECOND flags word (backlog 347) straight after it at the same time, which
+        /// frame, and the SECOND (backlog 347) and THIRD flags words straight after it at the same time, which
         /// is the order <see cref="ReplayEngineFeed.Apply"/> relies on (the CONFIG frame clears those
-        /// flags, the extended one sets them). Static for the same reason <see cref="WallStamps"/>
+        /// flags, the later ones set them). Static for the same reason <see cref="WallStamps"/>
         /// is: a recorder cannot be stood up headlessly, and this is what a test feeds a second
         /// engine to prove it ends up judging like the first.
         /// </summary>
-        public static (TypeBeatReplayFrame Config, TypeBeatReplayFrame Extended) HeaderFramesFor(TypingEngine engine, double time, bool wallClockFrames)
+        public static (TypeBeatReplayFrame Config, TypeBeatReplayFrame Extended, TypeBeatReplayFrame Third) HeaderFramesFor(TypingEngine engine, double time, bool wallClockFrames)
         {
             var config = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG);
             ReplayEraBits.Record(engine, config, EraWord.Config);
@@ -180,7 +219,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             var extended = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG_EXTENDED);
             ReplayEraBits.Record(engine, extended, EraWord.ConfigExtended);
 
-            return (config, extended);
+            var third = new TypeBeatReplayFrame(time, TypeBeatReplayFrame.CONFIG_THIRD);
+            ReplayEraBits.Record(engine, third, EraWord.ConfigThird);
+
+            return (config, extended, third);
         }
 
         /// <summary>
@@ -248,7 +290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         {
             base.Update();
 
-            if (!configEmitted)
+            if (!configEmitted && !openStream())
                 return;
 
             double? tick = StreamTickTime(newestStreamedTime, StampFor(puppeteer, wallStamped, Math.Floor(Time.Current)));

@@ -10,17 +10,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using osu.Framework.Screens;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
+using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -32,6 +35,7 @@ using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit
 {
@@ -106,6 +110,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Resolved]
         private Storage storage { get; set; } = null!;
 
+        [Resolved]
+        private GameHost host { get; set; } = null!;
+
         [Resolved(CanBeNull = true)]
         private BeatmapManager? beatmaps { get; set; }
 
@@ -114,6 +121,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         [Resolved(CanBeNull = true)]
         private EditorReviewSession? reviewSession { get; set; }
+
+        // whose difficulty it is, is known only once the reviews are read.
+        private IBindable<ReviewFetchState>? reviewsRead;
+
+        /// <summary>
+        /// Whether the map's owner gave the difficulty to the player, who then picks any font but adds and removes no font file.
+        /// </summary>
+        private bool isGivenDifficulty => reviewSession?.IsGivenDifficulty(Beatmap.BeatmapInfo.OnlineID) == true;
 
         // Guards putting the lyrics chooser back after a file reached it while a review was being placed.
         private bool rollingBackLyrics;
@@ -235,12 +250,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Seed the font controls from what the map already carries; the value-changed wiring in
             // LoadComplete only runs on later, user-made changes.
-            string initialFamily = string.IsNullOrEmpty(Beatmap.Metadata.LyricFont) ? LYRIC_FONT_NONE : Beatmap.Metadata.LyricFont;
-            fontDropdown.Current.Value = initialFamily;
-            bundleToggle.Current.Value = !string.IsNullOrEmpty(Beatmap.Metadata.LyricFontFile);
-            bundleToggle.Current.Disabled = initialFamily == LYRIC_FONT_NONE;
-            updateBundleNote(initialFamily);
-            updateFontPreview(initialFamily);
+            showFont();
 
             // The set's stored aligner vocal mode (realm user data, see BeatmapSetInfo.AlignerVocalMode).
             estimatedVocalsToggle.Current.Value = storedVocalMode() == AlignerVocalMode.Estimated;
@@ -291,12 +301,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             });
             bundleToggle.Current.BindValueChanged(e => bundleChanged(e.NewValue));
 
+            reviewsRead = reviewSession?.FetchState.GetBoundCopy();
+            reviewsRead?.BindValueChanged(_ => updateBundleLock(fontDropdown.Current.Value), true);
+
             // Two-way between the row and the map (backlog 384). Map to row seeds it and follows an
             // undo; row to map stores the NORMALISED pick, so choosing the default removes the key.
             // Neither direction loops: each write lands on a value the other side already holds.
             mapFreestyleColour = Beatmap.FreestyleColour.GetBoundCopy();
             mapFreestyleColour.BindValueChanged(c => freestyleColour.Value = FreestyleColourKey.Resolve(c.NewValue), true);
-            freestyleColour.BindValueChanged(c => Beatmap.FreestyleColour.Value = FreestyleColourKey.Normalise(c.NewValue));
+            freestyleColour.BindValueChanged(_ =>
+            {
+                // The picker moves with the mouse, and every write to the map is an undo step: a drag is one of them (see Update).
+                freestyleColourPending = isMouseHeld;
+
+                if (!freestyleColourPending)
+                    storeFreestyleColour();
+            });
 
             Beatmap.IntroBeatdrop.BindValueChanged(drop =>
             {
@@ -356,7 +376,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && parsed >= 0)
+            if (beatdropBox.Number is double parsed && parsed >= 0)
                 Beatmap.IntroBeatdrop.Value = Math.Round(parsed);
             else
             {
@@ -368,9 +388,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void applyShift()
         {
-            string raw = offsetBox.Current.Value?.Trim() ?? string.Empty;
-
-            if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double delta))
+            if (offsetBox.Number is not double delta)
             {
                 notify("Enter a number of milliseconds to shift by");
                 return;
@@ -379,9 +397,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (delta == 0)
                 return;
 
-            TypeBeatEditorOperations.ShiftAllTimes(Beatmap, delta);
-            offsetBox.Current.Value = string.Empty;
-            notify($"Shifted all lyric timings by {delta:0.##} ms");
+            // Less than asked when the first line would land before the song.
+            double applied = TypeBeatEditorOperations.ShiftAllTimes(Beatmap, delta);
+
+            if (applied != 0)
+                offsetBox.Current.Value = string.Empty;
+
+            notify($"Shifted all lyric timings by {applied:0.##} ms");
         }
 
         private CancellationTokenSource? importCancellation;
@@ -482,11 +504,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             notifications?.Post(progressNotification);
 
             importCancellation?.Cancel();
-            importCancellation = new CancellationTokenSource();
-            var token = importCancellation.Token;
+            var cancellation = importCancellation = new CancellationTokenSource();
+            var token = cancellation.Token;
             progressNotification.CancelRequested += () =>
             {
-                importCancellation?.Cancel();
+                cancellation.Cancel();
                 return true;
             };
 
@@ -532,21 +554,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     if (realignment != null)
                     {
-                        Schedule(() =>
+                        int aligned = await whenMapIsFree(() =>
                         {
                             var current = TypeBeatEditorOperations.OrderedLines(Beatmap).Select(h => h.Line).ToList();
 
-                            if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || retimed.Count == 0)
-                            {
-                                progressNotification.State = ProgressNotificationState.Cancelled;
-                                progressNotification.Text = "The alignment produced no usable lines";
-                                return;
-                            }
+                            if (realignment.Apply(timingJson, current, language) is not IReadOnlyList<LyricLine> retimed || realignment.TimedLines == 0)
+                                return 0;
 
                             replaceLines(retimed);
-                            progressNotification.State = ProgressNotificationState.Completed;
-                            progressNotification.Text = $"Aligned {retimed.Count} lyric lines";
-                        });
+                            return realignment.TimedLines;
+                        }, token).ConfigureAwait(false);
+
+                        progressNotification.State = aligned > 0 ? ProgressNotificationState.Completed : ProgressNotificationState.Cancelled;
+                        progressNotification.Text = aligned > 0 ? $"Aligned {aligned} lyric lines" : "The alignment produced no usable lines";
                         return;
                     }
 
@@ -557,12 +577,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         return;
                     }
 
-                    Schedule(() =>
+                    await whenMapIsFree(() =>
                     {
                         replaceLines(lines);
-                        progressNotification.State = ProgressNotificationState.Completed;
-                        progressNotification.Text = $"Imported {lines.Count} lyric lines";
-                    });
+                        return true;
+                    }, token).ConfigureAwait(false);
+
+                    progressNotification.State = ProgressNotificationState.Completed;
+                    progressNotification.Text = $"Imported {lines.Count} lyric lines";
+                }
+                catch (OperationCanceledException)
+                {
+                    progressNotification.State = ProgressNotificationState.Cancelled;
+                    progressNotification.Text = "Timing failed: import cancelled";
                 }
                 catch (Exception e)
                 {
@@ -576,6 +603,50 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
             });
         }
+
+        /// <summary>
+        /// Runs <paramref name="change"/>, the last step of a job that ran in the background, on the update thread as soon as the map can take it,
+        /// whichever tab is open. The section's own scheduler would wait for the setup tab: a hidden screen gets no updates.
+        /// The task is cancelled when <paramref name="token"/> is, or when the editor closed first.
+        /// </summary>
+        private Task<T> whenMapIsFree<T>(Func<T> change, CancellationToken token)
+        {
+            var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            host.UpdateThread.Scheduler.Add(attempt);
+            return done.Task;
+
+            void attempt()
+            {
+                if (IsDisposed || token.IsCancellationRequested)
+                {
+                    done.SetCanceled(CancellationToken.None);
+                    return;
+                }
+
+                if (!mapIsFree)
+                {
+                    host.UpdateThread.Scheduler.AddDelayed(attempt, 100);
+                    return;
+                }
+
+                try
+                {
+                    done.SetResult(change());
+                }
+                catch (Exception e)
+                {
+                    done.SetException(e);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether the lines can be replaced without breaking what the mapper is in the middle of: a drag, the cursor in a lyric box, a tap pass
+        /// (its Finish writes back the lines it started from), a review being placed, or another screen on top of the editor.
+        /// </summary>
+        private bool mapIsFree => !Beatmap.TransactionActive && reviewSession?.Locked.Value != true
+                                                             && (editor == null || (editor.IsCurrentScreen() && !editor.IsTyping && !editor.RulesetAction.Armed.Value));
 
         // ---- the lyric font picker (backlog 291) ----
 
@@ -600,11 +671,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// A new font was picked. The old bundled file (if any) belongs to the OLD font, so it is
-        /// removed unconditionally, and the bundle toggle is reset to the new family's DEFAULT under
+        /// A new font was picked. The old bundled file (if any) belongs to the OLD font, so this difficulty
+        /// always lets go of it, and the bundle toggle is reset to the new family's DEFAULT under
         /// the bundling rule (see <see cref="BundleDefaultFor"/>): ON, with the copy made right
         /// here, for a family the mapper installed themselves; OFF with a cannot-bundle note for a
-        /// known OS-bundled one.
+        /// known OS-bundled one. On a difficulty given to the player no file comes or goes: the font has
+        /// one only if the set already holds it.
         /// </summary>
         private void fontChanged(string family)
         {
@@ -615,17 +687,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             Beatmap.Metadata.LyricFont = none ? string.Empty : family;
 
-            bool touchedFiles = removeBundledFile();
+            bool given = isGivenDifficulty;
+            bool touchedFiles = !given && removeBundledFile();
 
-            bool wantBundle = !none && BundleDefaultFor(family);
+            if (given)
+                Beatmap.Metadata.LyricFontFile = existingFontFile(family);
+
+            bool wantBundle = given ? Beatmap.Metadata.LyricFontFile.Length > 0 : !none && BundleDefaultFor(family);
 
             updatingFontControls = true;
             bundleToggle.Current.Disabled = false;
             bundleToggle.Current.Value = wantBundle;
-            bundleToggle.Current.Disabled = none;
             updatingFontControls = false;
 
-            if (wantBundle)
+            if (wantBundle && !given)
             {
                 if (tryBundleFont(family))
                     touchedFiles = true;
@@ -633,7 +708,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     setToggleSilently(false);
             }
 
-            updateBundleNote(family);
+            updateBundleLock(family);
             updateFontPreview(family);
 
             Beatmap.SaveState();
@@ -642,6 +717,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // through the same immediate-save convention every resource edit here follows.
             if (touchedFiles)
                 editor?.SaveAndReload(withDialog: false);
+        }
+
+        // The font the controls show: an undo changes the map's without telling them.
+        private (string Family, string File) shownFont;
+
+        private void showFont()
+        {
+            shownFont = (Beatmap.Metadata.LyricFont, Beatmap.Metadata.LyricFontFile);
+            string family = string.IsNullOrEmpty(shownFont.Family) ? LYRIC_FONT_NONE : shownFont.Family;
+
+            updatingFontControls = true;
+            fontDropdown.Current.Value = family;
+            bundleToggle.Current.Disabled = false;
+            bundleToggle.Current.Value = !string.IsNullOrEmpty(shownFont.File);
+            updatingFontControls = false;
+
+            updateBundleLock(family);
+            updateFontPreview(family);
         }
 
         private void bundleChanged(bool on)
@@ -751,7 +844,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        /// <summary>Removes the currently bundled font file, if any. Returns whether anything changed.</summary>
+        /// <summary>The set's font file that is <paramref name="family"/>'s, as the file itself says, or empty.</summary>
+        private string existingFontFile(string family)
+        {
+            if (family == LYRIC_FONT_NONE)
+                return string.Empty;
+
+            var set = working.Value.BeatmapSetInfo;
+            return set.Files.Select(f => f.Filename).FirstOrDefault(f => f.EndsWith(@".ttf", StringComparison.OrdinalIgnoreCase) && isOfFamily(f)) ?? string.Empty;
+
+            bool isOfFamily(string filename)
+            {
+                try
+                {
+                    using var stream = working.Value.GetStream(set.GetPathForFile(filename));
+
+                    // too large for gameplay to use.
+                    if (stream.Length > LyricFontManager.MAX_BUNDLED_FONT_BYTES)
+                        return false;
+
+                    byte[] font = stream.ReadAllBytesToArray();
+
+                    return MapFontSafety.MakeSafe(font) && SixLabors.Fonts.FontDescription.LoadDescription(new MemoryStream(font)).FontFamilyInvariantCulture == family;
+                }
+                catch (Exception e)
+                {
+                    Logger.Error(e, $"Failed to read the map's font file '{filename}'.");
+                    return false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Removes the currently bundled font file, if any, from this difficulty, and from the set when no other difficulty
+        /// names it. Returns whether anything changed.
+        /// </summary>
         private bool removeBundledFile()
         {
             string filename = Beatmap.Metadata.LyricFontFile;
@@ -761,12 +888,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             var file = working.Value.BeatmapSetInfo.GetFile(filename);
 
-            if (file != null && beatmaps != null)
+            if (file != null && beatmaps != null && !otherDifficultyBundles(filename))
                 beatmaps.DeleteFile(working.Value.BeatmapSetInfo, file);
 
             Beatmap.Metadata.LyricFontFile = string.Empty;
             return true;
         }
+
+        /// <summary>Whether another difficulty of the set, as saved, names <paramref name="filename"/> as its bundled font.</summary>
+        private bool otherDifficultyBundles(string filename) => working.Value.BeatmapSetInfo.Beatmaps.Where(b => !b.Equals(Beatmap.BeatmapInfo)).Any(b =>
+        {
+            var other = beatmaps!.GetWorkingBeatmap(b);
+            return string.Equals((other.Beatmap?.Metadata ?? other.Metadata).LyricFontFile, filename, StringComparison.OrdinalIgnoreCase);
+        });
 
         /// <summary>
         /// The regular face's file path for an installed family, via SixLabors (which read that
@@ -790,9 +924,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
         }
 
-        private void updateBundleNote(string family)
+        private void updateBundleLock(string family)
         {
-            if (family == LYRIC_FONT_NONE)
+            bundleToggle.Current.Disabled = family == LYRIC_FONT_NONE || isGivenDifficulty;
+
+            if (isGivenDifficulty)
+                bundleNote.Text = EditorSetupStrings.FontFileIsTheOwners;
+            else if (family == LYRIC_FONT_NONE)
                 bundleNote.Text = string.Empty;
             else if (OsBundledFontFamilies.Contains(family))
                 bundleNote.Text = $"{family} is a system font, can't be bundled";
@@ -820,8 +958,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             try
             {
-                content = File.ReadAllText(file.FullName);
-                return true;
+                string? text = LyricFileText.Decode(File.ReadAllBytes(file.FullName), Beatmap.Metadata.Language);
+                content = text ?? string.Empty;
+
+                if (text == null)
+                    notify(LyricFileText.UNREADABLE);
+
+                return text != null;
             }
             catch (Exception e)
             {
@@ -848,6 +991,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 importTtml(file, content);
                 return true;
             }
+
+            content = LyricEscapes.Parse(content);
 
             if (!LrcParser.HasWordStamps(content))
                 return false;
@@ -906,6 +1051,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// mapper has set one, else the one the lyrics' script says.
         /// </summary>
         private string? romanisationLanguage(string lyrics) => LyricOriginals.RomanisationLanguage(Beatmap.Metadata.Language, new[] { lyrics });
+
+        private bool freestyleColourPending;
+
+        private bool isMouseHeld => GetContainingInputManager()?.CurrentState.Mouse.Buttons.IsPressed(MouseButton.Left) == true;
+
+        private void storeFreestyleColour()
+        {
+            freestyleColourPending = false;
+            Beatmap.FreestyleColour.Value = FreestyleColourKey.Normalise(freestyleColour.Value);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            if (freestyleColourPending && !isMouseHeld)
+                storeFreestyleColour();
+
+            if (shownFont != (Beatmap.Metadata.LyricFont, Beatmap.Metadata.LyricFontFile))
+                showFont();
+        }
 
         protected override void Dispose(bool isDisposing)
         {

@@ -13,6 +13,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
+using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Rulesets.UI;
 
@@ -86,7 +87,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
     /// <see cref="WINDOW_SCALE"/> and every press that lands on the right character judges Great.
     /// Everything else stays REAL and is what the mod is actually scored on: a wrong character is
     /// still wrong, a skipped word is still skipped, a missed line is still missed, completion is
-    /// still completion, and the results screen works exactly as it always does. The score
+    /// still completion, and the results screen works exactly as it always does. The audio offset is
+    /// not calibrated on these distances either (<see cref="IHasNoTimedInputs"/>). The score
     /// processor and its byte-compatible JS mirror in the web repo are untouched.</para>
     ///
     /// <para><b>Known physics, documented rather than fought.</b> The gameplay clock integrates the
@@ -118,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
     /// <c>PuppeteerReplayTransform</c>). <see cref="WallStampMs"/> is the axis, and the reason every
     /// constant in this file is now a contract.</para>
     /// </summary>
-    public class TypeBeatModPuppeteer : Mod, IUpdatableByPlayfield, IApplicableToTrack, IApplicableToDrawableRuleset<TypeBeatHitObject>, IApplicableToTypingEngine
+    public class TypeBeatModPuppeteer : Mod, IUpdatableByPlayfield, IApplicableToTrack, IApplicableToDrawableRuleset<TypeBeatHitObject>, IApplicableToTypingEngine, IHasNoTimedInputs
     {
         /// <summary>
         /// The label only. The class is still <c>TypeBeatModPuppeteer</c> and the acronym is still
@@ -537,14 +539,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// between successive frames are never negative.</item>
         /// </list>
         ///
-        /// <para>A SEEK re-anchors the tape (see <see cref="SeekReanchor"/>) but deliberately leaves
-        /// this axis alone, because a stamp that went backwards would scramble the stored order.
-        /// KNOWN LIMITATION, and backlog 257 corrects what backlog 256 wrote here: live play is NOT
-        /// seek-free. The intro skip and the instrumental-gap skips seek forwards, and a run that
-        /// used one re-derives on a tape that never took the skip, so every keystroke after it
-        /// derives at a track time earlier than the one it was really played at. Closing that means
-        /// recording the seek (a second anchor in the stream), which is an era of its own; until then
-        /// a Puppeteer replay is exact only for a run that skipped nothing.</para>
+        /// <para>A SKIP (the intro's or an instrumental gap's, the only seeks of a live play) re-anchors
+        /// the tape (see <see cref="SeekReanchor"/>) and moves this axis on by the ticks the tape
+        /// would have taken to play that stretch. A run that skipped is therefore stored as one that
+        /// waited, which needs nothing new in the format: it derives to the song position it was
+        /// really played at, and whoever watches it can skip there or not, as in any other replay.
+        /// After a gap entered faster than the song the two tapes differ a little until the next key,
+        /// because the live one drops the gap floor at the skip and the derived one keeps it.</para>
+        ///
+        /// <para>Runs recorded before that hold no trace of a skip. Their keys after one derive at
+        /// earlier song times than they were played at, for good.</para>
         /// </summary>
         public double? WallStampMs => tape is null ? null : anchorPositionMs + integratedTicks;
 
@@ -580,8 +584,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// <summary>The rounded track position the tape was anchored at. See <see cref="AnchorMs"/>.</summary>
         private double anchorPositionMs;
 
-        /// <summary>Model ticks taken since the anchor. See <see cref="WallStampMs"/>.</summary>
+        /// <summary>Model ticks since the anchor, those a skip saved included. See <see cref="WallStampMs"/>.</summary>
         private long integratedTicks;
+
+        /// <summary>The tape of the stored run being watched, or null in a play of one's own.</summary>
+        private WatchedTape? watched;
+
+        private IFrameStableClock? watchedClock;
+
+        /// <summary>The watcher's own speed control, which changes the song's speed beside this mod.</summary>
+        private IBindable<double>? watchedSpeed;
 
         public TypeBeatModPuppeteer()
         {
@@ -633,6 +645,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             // judging Great, and could not re-arm while the sprint continued. The flag's own doc has
             // the whole argument, including why no finite cap value fixes it.
             engine.RushCapExempt = true;
+
+            // The forgiven windows grade presses; they do not hold lines open.
+            engine.TimingForgiven = true;
         }
 
         /// <summary>Publish the starting rate from the first frame.</summary>
@@ -640,6 +655,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         {
             reset();
             publish();
+        }
+
+        /// <summary>
+        /// Watch a stored run, whose tape is known, instead of running one on the keys. Null when what is attached is not one.
+        /// </summary>
+        /// <param name="replay">The derivation that gives the run its track times.</param>
+        /// <param name="clock">The clock the run is watched on.</param>
+        /// <param name="speed">The speed the watcher has set, if they can.</param>
+        public void Watch(PuppeteerReplayTransform.LiveDerivation? replay, IFrameStableClock clock, IBindable<double>? speed)
+        {
+            watched = replay == null ? null : new WatchedTape(replay, PuppeteerTuning.For(AdjustPitch.Value));
+            watchedClock = clock;
+            watchedSpeed = speed;
         }
 
         public void Update(Playfield playfield)
@@ -652,6 +680,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
             // Read every frame, including the ones that return early, so the wall delta is one
             // frame's worth and not a whole stretch of frames.
             double wallElapsed = wallElapsedMs();
+
+            if (watched != null)
+            {
+                // At another speed the run goes by faster or slower as a whole, its stops included.
+                double watchedMs = wallElapsed > MAX_REAL_FRAME_MS ? 0 : Math.Max(wallElapsed, 0) * (watchedSpeed?.Value ?? 1);
+
+                tape = watched.Advance(time, watchedMs, playfield.Clock.IsRunning, watchedClock?.CatchUpPending == true, typeBeatPlayfield.Engine);
+                lastTrackTime = time;
+                publish();
+                return;
+            }
 
             if (tape is not PuppeteerState state || lastTrackTime is not double previous)
             {
@@ -680,8 +719,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                 // played, so re-anchor onto the clock rather than letting the correction term drag
                 // the rate to a bound while it catches up. See SeekReanchor for the two directions.
                 //
-                // The RECORDING axis is deliberately not re-anchored with it (see WallStampMs): a
-                // stamp that went backwards would scramble the stored frame order.
+                // The RECORDING axis is not re-anchored with it: a stamp that went backwards would
+                // scramble the stored frame order. A skip is recorded as the time it saved, the ticks
+                // the tape would have taken to play up to here (see WallStampMs).
+                if (trackDelta > 0)
+                    integratedTicks += PuppeteerClock.TicksTo(state, time, ArmFor(typeBeatPlayfield.Engine, previous), PuppeteerTuning.For(AdjustPitch.Value));
+
                 tape = reanchored;
                 pendingWallMs = 0;
                 publish();

@@ -9,6 +9,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
@@ -42,6 +43,11 @@ namespace typebeat.Game.Online
         [Resolved]
         private MetadataClient metadataClient { get; set; } = null!;
 
+        /// <summary>
+        /// <see cref="OsuSetting.NotifyOnFollowedPresence"/>. Nobody who came or went while it was off is announced later.
+        /// </summary>
+        private readonly Bindable<bool> enabled = new Bindable<bool>(true);
+
         private readonly IBindableList<APIRelation> friends = new BindableList<APIRelation>();
         private readonly IBindableDictionary<int, UserPresence> friendPresences = new BindableDictionary<int, UserPresence>();
 
@@ -71,6 +77,9 @@ namespace typebeat.Game.Online
         /// </summary>
         private double? nextOfflineAlertTime;
 
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config) => config.BindWith(OsuSetting.NotifyOnFollowedPresence, enabled);
+
         protected override void LoadComplete()
         {
             base.LoadComplete();
@@ -86,7 +95,6 @@ namespace typebeat.Game.Online
         {
             base.Update();
 
-            // Always on: the "NotifyOnFriendPresenceChange" setting (default on, no control) was removed in backlog 483.
             alertOnlineUsers();
             alertOfflineUsers();
         }
@@ -202,10 +210,13 @@ namespace typebeat.Game.Online
             // If a user quickly switches online-offline, we might reach here without actually having a notification
             // to fire. Importantly, we should still reset the next alert time in such a scenario.
 
-            if (onlineAlertQueue.Count == 1)
-                notifications.Post(new SingleFriendOnlineNotification(onlineAlertQueue.Single()));
-            else if (onlineAlertQueue.Count > 1)
-                notifications.Post(new MultipleFriendsOnlineNotification(onlineAlertQueue.ToArray()));
+            if (enabled.Value)
+            {
+                if (onlineAlertQueue.Count == 1)
+                    notifications.Post(new SingleFriendOnlineNotification(onlineAlertQueue.Single()));
+                else if (onlineAlertQueue.Count > 1)
+                    notifications.Post(new MultipleFriendsOnlineNotification(onlineAlertQueue.ToArray()));
+            }
 
             onlineAlertQueue.Clear();
             nextOnlineAlertTime = null;
@@ -219,10 +230,13 @@ namespace typebeat.Game.Online
             // If a user quickly switches offline-online, we might reach here without actually having a notification
             // to fire. Importantly, we should still reset the next alert time in such a scenario.
 
-            if (offlineAlertQueue.Count == 1)
-                notifications.Post(new SingleFriendOfflineNotification(offlineAlertQueue.Single()));
-            else if (offlineAlertQueue.Count > 1)
-                notifications.Post(new MultipleFriendsOfflineNotification(offlineAlertQueue.ToArray()));
+            if (enabled.Value)
+            {
+                if (offlineAlertQueue.Count == 1)
+                    notifications.Post(new SingleFriendOfflineNotification(offlineAlertQueue.Single()));
+                else if (offlineAlertQueue.Count > 1)
+                    notifications.Post(new MultipleFriendsOfflineNotification(offlineAlertQueue.ToArray()));
+            }
 
             offlineAlertQueue.Clear();
             nextOfflineAlertTime = null;

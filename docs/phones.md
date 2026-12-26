@@ -26,7 +26,7 @@ Plays from the app carry the Mobile mod (`MB`), which the game adds by itself (`
 
 ## What else is different
 
-- A play follows however the phone is held when it starts, and stays that way to its end. Menus stay sideways on a phone; a tablet turns freely (`MobileUtils`).
+- A play follows however the phone is held when it starts, and stays that way to its end. The menus follow the way a phone is held too, unless its rotation lock is on; a tablet turns freely (`MobileUtils`).
 - There is no editor on a phone, as opposed to a tablet: no edit or import buttons.
 - The lyric aligner and Demucs are for Windows, Linux and macOS only.
 - Japanese Polyglot plays need a dictionary the packages only copy next to a computer's game. The app carries it itself (`JapaneseDictionary`); its package version in both projects must be the ruleset project's.

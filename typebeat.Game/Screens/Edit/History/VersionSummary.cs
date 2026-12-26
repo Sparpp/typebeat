@@ -18,9 +18,15 @@ namespace typebeat.Game.Screens.Edit.History
     {
         private static readonly string[] font_extensions = [@".ttf", @".otf", @".woff2"];
 
-        /// <summary>What differs between two versions' file lists, such as: Hard, Easy added, audio.</summary>
-        public static IReadOnlyList<LocalisableString> Between(IReadOnlyList<APIMapReviewCopyFile> older, IReadOnlyList<APIMapReviewCopyFile> newer)
+        /// <summary>
+        /// What differs between two versions' file lists, such as: Hard, Easy added, audio. The names that only one version has
+        /// are said as one difficulty where <paramref name="renamed"/> has them.
+        /// </summary>
+        public static IReadOnlyList<LocalisableString> Between(IReadOnlyList<APIMapReviewCopyFile> older, IReadOnlyList<APIMapReviewCopyFile> newer,
+                                                               IReadOnlyList<(string From, string To)>? renamed = null)
         {
+            renamed ??= [];
+
             var was = older.ToLookup(keyOf, f => f.Sha256);
             var now = newer.ToLookup(keyOf, f => f.Sha256);
 
@@ -29,9 +35,24 @@ namespace typebeat.Game.Screens.Edit.History
                       // only a difficulty is named as added or removed; any other kind just differs.
                       .Select(key => (key.kind, key.name, change: key.kind != Kind.Difficulty || (was.Contains(key) && now.Contains(key)) ? VersionSectionState.Changed
                           : now.Contains(key) ? VersionSectionState.Added : VersionSectionState.Removed))
-                      .OrderBy(c => c.kind).ThenBy(c => c.change).ThenBy(c => c.name, StringComparer.OrdinalIgnoreCase)
-                      .Select(c => describe(c.kind, c.name, c.change))
+                      // said under the old name.
+                      .Where(c => c.change != VersionSectionState.Added || renamed.All(r => r.To != c.name))
+                      .Select(c => (c.kind, c.name, c.change, to: c.change == VersionSectionState.Removed ? renamed.FirstOrDefault(r => r.From == c.name).To : null))
+                      .OrderBy(c => c.kind).ThenBy(c => c.to != null ? VersionSectionState.Changed : c.change).ThenBy(c => c.name, StringComparer.OrdinalIgnoreCase)
+                      .Select(c => c.to != null ? VersionHistoryStrings.Renamed(c.name, c.to) : describe(c.kind, c.name, c.change))
                       .ToList();
+        }
+
+        /// <summary>The charts whose difficulty name only the one version has. With some on both sides, one may be the other renamed.</summary>
+        public static (IReadOnlyList<APIMapReviewCopyFile> Gone, IReadOnlyList<APIMapReviewCopyFile> Added) OnOneSide(IReadOnlyList<APIMapReviewCopyFile> older, IReadOnlyList<APIMapReviewCopyFile> newer)
+        {
+            return (without(older, newer), without(newer, older));
+
+            static IReadOnlyList<APIMapReviewCopyFile> without(IReadOnlyList<APIMapReviewCopyFile> files, IReadOnlyList<APIMapReviewCopyFile> others)
+            {
+                var names = others.Select(keyOf).ToHashSet();
+                return files.Where(f => ReviewCopySource.IsChart(f.Filename) && !names.Contains(keyOf(f))).ToList();
+            }
         }
 
         private static LocalisableString describe(Kind kind, string name, VersionSectionState change)

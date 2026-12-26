@@ -5,9 +5,11 @@
 // Adaptations on entry: namespaces; public constant renames (fork ALL_UPPER style).
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -337,8 +339,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region Plain LRC is byte-identical (backlog 356)
 
         // Every plain-path feature in one file: offset, duplicated tags, 2- and 3-digit fractions,
-        // backing vocals, pipes, ampersands, a '<' that is not a stamp, a romanised line and a
-        // trailing terminator.
+        // backing vocals, pipes, ampersands, a '<' that is not a stamp and a romanised line.
         private const string plain_features_lyrics =
             "[ti:Pin]\n[offset:+120]\n"
             + "[00:01.00][00:20.50] chorus line again\n"
@@ -347,8 +348,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             + "[00:07.10] &&&\n"
             + "[00:09.00] さくら さくら\n"
             + "[00:11.00] (backing only)\n"
-            + "[00:13.00] last one, isn't it?\n"
-            + "[00:16.00]\n";
+            + "[00:13.00] last one, isn't it?\n";
 
         /// <summary>Everything a parsed line carries, at full double precision.</summary>
         private static string fingerprint(System.Collections.Generic.IReadOnlyList<LyricLine> lines)
@@ -559,6 +559,100 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         #endregion
+
+        /// <summary>Of the lines on one timestamp the first in the file stays, whether the second ones stand under it or in a block of their own.</summary>
+        [Test]
+        public void OfTheLinesOnOneTimestampTheFirstStays([Values] bool inBlocks, [Values("", "<00:01.00>")] string firstWordStamp)
+        {
+            string[] first = Enumerable.Range(0, 12).Select(i => $"[00:{i * 3 + 1:00}.00]{(i == 0 ? firstWordStamp : string.Empty)}first {(char)('a' + i)}\n").ToArray();
+            string[] second = first.Select(l => l.Replace("first", "second").Replace(".00]", ".000]")).ToArray();
+
+            string lrc = inBlocks ? string.Concat(first.Concat(second)) : string.Concat(first.Zip(second, (a, b) => a + b));
+            string expected = string.Concat(first);
+
+            assertSameLines(LrcParser.Parse(lrc), LrcParser.Parse(expected));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(lrc, null).TrimEnd('\n'), Is.EqualTo(expected.TrimEnd('\n')));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(expected, null), Is.SameAs(expected));
+        }
+
+        /// <summary>A line left out ends nothing either: the last line keeps the length it has without its translation.</summary>
+        [Test]
+        public void ALineLeftOutIsNoTerminator()
+        {
+            assertSameLines(LrcParser.Parse("[00:01.00]hello\n[00:01.00]hallo\n"), LrcParser.Parse("[00:01.00]hello\n"));
+        }
+
+        /// <summary>Backing vocals and empty stamps on the timestamp of a line are no second line, in either order.</summary>
+        [TestCase("[00:01.00]hello there\n[00:01.00](ooh)\n[00:01.00]\n[00:05.00]next\n[00:07.00]\n")]
+        [TestCase("[00:01.00]\n[00:01.00](ooh)\n[00:01.00]hello there\n[00:05.00]next\n[00:07.00]\n")]
+        public void BackingVocalsOnTheTimestampOfALineStay(string lrc)
+        {
+            var lines = LrcParser.Parse(lrc);
+
+            Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { "hello there", "next" }));
+            Assert.That(lines[0].BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh" }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(lrc, null), Is.SameAs(lrc));
+        }
+
+        /// <summary>A line written once for several timestamps is sung at each of them that no earlier line has.</summary>
+        [Test]
+        public void ARepeatedLineLosesOnlyTheTimestampsAlreadyTaken()
+        {
+            const string repeated = "[00:01.00][00:09.00]chorus\n[00:05.00]verse\n[00:13.00]\n";
+            Assert.That(LrcParser.Parse(repeated).Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (1000.0, "chorus"), (5000, "verse"), (9000, "chorus") }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(repeated, null), Is.SameAs(repeated));
+
+            const string clashing = "[offset:500]\n[00:05.00]verse\n[00:01.00][00:05.00] [00:09.00]chorus\n[00:13.00]\n";
+            Assert.That(LrcParser.Parse(clashing).Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (500.0, "chorus"), (4500, "verse"), (8500, "chorus") }));
+            Assert.That(LrcParser.KeepFirstLineOfEachStamp(clashing, null), Is.EqualTo("[offset:500]\n[00:05.00]verse\n[00:01.00] [00:09.00]chorus\n[00:13.00]\n"));
+        }
+
+        private static void assertSameLines(IReadOnlyList<LyricLine> actual, IReadOnlyList<LyricLine> expected)
+        {
+            Assert.That(actual.Select(l => (l.RawText, l.StartTime, l.EndTime, l.SingEndTime)), Is.EqualTo(expected.Select(l => (l.RawText, l.StartTime, l.EndTime, l.SingEndTime))));
+            Assert.That(actual.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(expected.SelectMany(l => l.Units).Select(u => (u.Text, u.StartTime, u.EndTime))));
+        }
+
+        /// <summary>An empty stamp where the singing stops ends the line's words there; its window still runs to the next line.</summary>
+        [Test]
+        public void AnEmptyStampBeforeAGapEndsTheSinging()
+        {
+            var lines = LrcParser.Parse("[00:10.00]\n[00:10.00]I love you baby\n[00:12.00]\n[00:30.00]next line\n[00:32.00]\n");
+
+            Assert.That(lines[0].EndTime, Is.EqualTo(30000));
+            Assert.That(lines[0].SingEndTime, Is.EqualTo(12000));
+            Assert.That(lines[0].Units[^1].StartTime, Is.LessThan(12000));
+
+            var stamped = LrcParser.Parse("[00:10.00]<00:10.00>oh <00:10.50>forever\n[00:12.00]\n[00:30.00]next line\n[00:32.00]\n");
+            Assert.That(stamped[0].Units[^1].EndTime, Is.EqualTo(12000));
+        }
+
+        /// <summary>The last word of a stamped line before a gap is as long as its own letters take, not the whole line's.</summary>
+        [Test]
+        public void ALastStampedWordIsNotStretchedOverAGap()
+        {
+            const string lrc = "[00:10.00]<00:10.00>I <00:10.30>will <00:10.60>wait <00:10.90>for <00:11.10>you <00:11.30>forever\n[00:40.00]<00:40.00>next <00:40.50>line<00:41.00>\n";
+
+            Assert.That(TimingJsonLoader.TryParse(LyricMapImporter.SynthesizeTimingJsonFromEnhancedLrc(lrc, "english", out _)!, out var lines), Is.True);
+
+            var last = lines[0].Units[^1];
+            Assert.That(last.EndTime, Is.EqualTo(11300 + 7 * LrcParser.MAX_MS_PER_TYPEABLE_CHAR));
+            Assert.That(last.SyllableBoundaries[^1], Is.LessThan(13500));
+            Assert.That(lines[0].EndTime, Is.EqualTo(40000));
+
+            // With no gap a held word still runs to the next line, or to the empty stamp ahead of it.
+            const string held = "[00:10.00]<00:10.00>I <00:10.30>will <00:10.60>wait <00:10.90>for <00:11.10>you\n[00:13.00]next line\n[00:15.00]\n";
+            Assert.That(LrcParser.Parse(held)[0].Units[^1].EndTime, Is.EqualTo(13000));
+            Assert.That(LrcParser.Parse(held.Replace("[00:13.00]", "[00:12.50]\n[00:13.00]"))[0].Units[^1].EndTime, Is.EqualTo(12500));
+        }
+
+        [Test]
+        public void ASpaceBetweenRepeatedStampsKeepsTheRepeat()
+        {
+            var lines = LrcParser.Parse("[00:01.00] [00:05.00] hello\n[00:03.00] [x2] there\n[00:09.00]\n");
+
+            Assert.That(lines.Select(l => (l.StartTime, l.RawText)), Is.EqualTo(new[] { (1000.0, "hello"), (3000, "there"), (5000, "hello") }));
+        }
 
         [Test]
         public void LastLineWithoutTerminatorGetsDefaultDuration()

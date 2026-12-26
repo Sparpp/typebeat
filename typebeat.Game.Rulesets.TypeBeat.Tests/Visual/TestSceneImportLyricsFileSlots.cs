@@ -11,6 +11,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Tests.Visual;
@@ -71,6 +72,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("pick a file in it", () => screen.ChildrenOfType<OsuFileSelector>().Single().CurrentFile.Value = new FileInfo("song.mp3"));
             AddUntilStep("slot shows it", () => shows("song.mp3"));
             AddUntilStep("the browser closes", () => !screen.ChildrenOfType<OsuFileSelector>().Any());
+        }
+
+        /// <summary>The kinds of file it takes are listed at the end of a long line, which goes on below where the screen is narrow.</summary>
+        [TestCase(1f)]
+        [TestCase(0.6f)]
+        [TestCase(0.4f)]
+        public void EveryKindOfFileCanBeRead(float width)
+        {
+            loadImportScreen(true);
+            AddStep($"the screen has {width} of the width", () => screen.Width = width);
+            AddUntilStep("the lyrics files can be read", () =>
+            {
+                var end = screen.ChildrenOfType<SpriteText>().FirstOrDefault(t => t.Text.ToString().Contains(".ttml)"));
+                var panel = screen.ChildrenOfType<OsuScrollContainer>().First().ScreenSpaceDrawQuad.AABBFloat;
+                return end != null && end.DrawWidth > 0 && end.ScreenSpaceDrawQuad.AABBFloat.Right <= panel.Right && end.ScreenSpaceDrawQuad.AABBFloat.Left >= panel.Left;
+            });
         }
 
         private void clickSlot(string label) => AddStep($"click the {label} slot", () =>

@@ -10,6 +10,8 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Database;
+using typebeat.Game.Models;
+using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -153,6 +155,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 return songSelect.GetForwardActions(carousel.CurrentBeatmap!).Select(i => i.Text.Value.ToString()).Except(menu).ToArray();
             }, () => Is.Empty);
             AddAssert("editing is there", () => risenCard()!.ContextMenuItems.Any(i => i.Text.Value.ToString() == "Edit"));
+        }
+
+        /// <summary>
+        /// The card stays the same one when its map is edited, but not the rank: that was got on the map before the edit.
+        /// </summary>
+        [Test]
+        public void TestTheRankIsThatOfTheEditedMap()
+        {
+            AddStep("a score on the selected map", () =>
+            {
+                edit("before the edit");
+                addScore("before the edit");
+            });
+            AddUntilStep("its rank is on the card", rankShown);
+
+            AddStep("edit it", () => edit("after the edit"));
+            AddUntilStep("no rank", rankShown, () => Is.False);
+
+            AddStep("a score on the edited one", () => addScore("after the edit"));
+            AddUntilStep("its rank is on the card", rankShown);
+
+            void edit(string hash) => realm.Write(r => r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!.Hash = hash);
+
+            void addScore(string hash) => realm.Write(r =>
+            {
+                var beatmap = r.Find<BeatmapInfo>(carousel.CurrentBeatmap!.ID)!;
+                r.Add(new ScoreInfo(beatmap, beatmap.Ruleset, new RealmUser { Username = "player" }) { TotalScore = 1000, BeatmapHash = hash });
+            });
+
+            bool rankShown() => liveCards().Single(c => c.Selected.Value).ChildrenOfType<PanelLocalRankDisplay>().Single().HasRank;
         }
 
         private IEnumerable<HandCardMapset> liveCards() => carousel.ChildrenOfType<HandCardMapset>().Where(c => c.Item != null);

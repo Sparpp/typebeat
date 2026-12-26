@@ -70,7 +70,8 @@ namespace typebeat.Game
         /// registered handler that claims their extension and to no other. Handlers whose extension sets
         /// overlap are registered at different times on purpose, so that a transient one (an editor file
         /// chooser, alive only while its screen is) shadows the permanent one underneath it for as long
-        /// as it is on screen, then hands the extension straight back when it is disposed.
+        /// as it is on screen, then hands the extension straight back when it is disposed. One on an editor
+        /// tab that is not showing claims nothing.
         /// </remarks>
         /// <param name="handler">The handler to register.</param>
         public void RegisterImportHandler(ICanAcceptFiles handler) => runOnImporters(importers => importers.Insert(0, handler));

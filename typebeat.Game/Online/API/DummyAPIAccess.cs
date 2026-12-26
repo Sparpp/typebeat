@@ -241,14 +241,19 @@ namespace typebeat.Game.Online.API
                 Id = DUMMY_USER_ID,
             });
 
+            public Bindable<string?> AvatarUrl { get; } = new Bindable<string?>();
+
             public BindableList<APIRelation> Friends { get; } = new BindableList<APIRelation>();
             public BindableList<APIRelation> Blocks { get; } = new BindableList<APIRelation>();
             public BindableList<int> FavouriteBeatmapSets { get; } = new BindableList<int>();
+            public BindableDictionary<int, bool> FavouriteChanges { get; } = new BindableDictionary<int, bool>();
 
             IBindable<APIUser> ILocalUserState.User => User;
+            IBindable<string?> ILocalUserState.AvatarUrl => AvatarUrl;
             IBindableList<APIRelation> ILocalUserState.Friends => Friends;
             IBindableList<APIRelation> ILocalUserState.Blocks => Blocks;
             IBindableList<int> ILocalUserState.FavouriteBeatmapSets => FavouriteBeatmapSets;
+            IBindableDictionary<int, bool> ILocalUserState.FavouriteChanges => FavouriteChanges;
 
             public void UpdateFriends()
             {
@@ -261,6 +266,8 @@ namespace typebeat.Game.Online.API
             public void UpdateFavouriteBeatmapSets()
             {
             }
+
+            public void SetFavourite(int beatmapSetId, bool favourited) => FavouriteChanges[beatmapSetId] = favourited;
         }
     }
 }

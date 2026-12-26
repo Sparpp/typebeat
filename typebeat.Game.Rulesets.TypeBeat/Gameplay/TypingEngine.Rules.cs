@@ -981,6 +981,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         public bool InputEra2 { get; set; }
 
         /// <summary>
+        /// THE THIRD INPUT ERA, one flag for a set of rules like <see cref="InputEra2"/>:
+        /// <list type="number">
+        /// <item>A HELD LETTER MAY BE LET GO 80 MS EARLY IN REAL TIME, whatever speed a rate mod plays the song at
+        /// (<see cref="PlaybackRate"/>). Before, the 80 ms were lyric time: 40 ms at 2.00x and 160 ms at 0.50x.</item>
+        /// <item>A BACKSPACE INTO A FINISHED LINE STAYS THERE with <see cref="ManualNewlines"/> off, until the line closes or
+        /// the player types on (<see cref="CaretStaysOnFinishedLine"/>). Before, the next frame moved the caret on again.</item>
+        /// <item>A HOLD ON THE FIRST LETTER OF A SYLLABLE IS JUDGED AT THE HOLD'S START when it starts later than the
+        /// syllable (<see cref="JudgedSpanOf"/>), where the letter is shown due. Before, at the syllable's start.</item>
+        /// </list>
+        ///
+        /// <para>An ERA, the first bit of the THIRD CONFIG flags word (<see cref="Replays.TypeBeatReplayFrame.CONFIG_THIRD"/>),
+        /// on the terms of <see cref="InputEra2"/>: false by default and for every replay stored before it, set for every live
+        /// stack (<c>DrawableTypeBeatRuleset.createEngine</c>).</para>
+        /// </summary>
+        public bool InputEra3 { get; set; }
+
+        /// <summary>
         /// AUTHORED SYLLABLES ONLY (backlog 363): which of the line's two syllable groupings this run
         /// is judged, lit, marked and paced on. On, a word the mapper did not subdivide (no authored
         /// boundary, no usable pause) is ONE group spanning its whole unit

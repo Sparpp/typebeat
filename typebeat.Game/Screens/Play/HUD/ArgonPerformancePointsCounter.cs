@@ -74,6 +74,7 @@ namespace typebeat.Game.Screens.Play.HUD
 
         protected override IHasText CreateText() => text = new ArgonCounterTextComponent(Anchor.TopRight, BeatmapsetsStrings.ShowScoreboardHeaderspp.ToUpper())
         {
+            Alpha = alpha_when_invalid,
             WireframeOpacity = { BindTarget = WireframeOpacity },
             ShowLabel = { BindTarget = ShowLabel },
         };

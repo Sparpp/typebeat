@@ -16,6 +16,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
 
         /// <summary>The second word, on the <see cref="TypeBeatReplayFrame.CONFIG_EXTENDED"/> frame (backlog 347).</summary>
         ConfigExtended,
+
+        /// <summary>The third word, on the <see cref="TypeBeatReplayFrame.CONFIG_THIRD"/> frame.</summary>
+        ConfigThird,
     }
 
     /// <summary>
@@ -74,13 +77,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     }
 
     /// <summary>
-    /// THE ERA BIT TABLE: every bit either CONFIG flags word carries, in one list, read by every site
+    /// THE ERA BIT TABLE: every bit the three CONFIG flags words carry, in one list, read by every site
     /// that moves an era between an engine, a frame and the .osr. Encoding and decoding
     /// (<see cref="TypeBeatReplayFrame.ToLegacy"/> / <see cref="TypeBeatReplayFrame.FromLegacy"/>),
     /// the recorder's header frames (<see cref="TypeBeatReplayRecorder.HeaderFramesFor"/>), playback
     /// (<see cref="ReplayEngineFeed.Apply"/> and <see cref="ReplayEngineFeed.ClearExtendedEras"/>),
     /// the Puppeteer transform's frame clone and the watch path's capture and restore of the live
-    /// second-word eras all walk this table, so a new era is ONE entry here (plus its frame field,
+    /// later words' eras all walk this table, so a new era is ONE entry here (plus its frame field,
     /// its factory parameter and its engine flag) and cannot be wired into some of them and not
     /// others. <c>ReplayEraBitsTest</c> walks the frame's fields and the engine's flags by
     /// reflection and fails on one that has no entry.
@@ -264,14 +267,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // word can carry (see TypeBeatReplayFrame).
             bit(EraWord.ConfigExtended, 1 << 16, nameof(TypeBeatReplayFrame.JapaneseAuthoredReadings), f => f.JapaneseAuthoredReadings, (f, v) => f.JapaneseAuthoredReadings = v,
                 e => e.JapaneseAuthoredReadings, (e, v) => e.JapaneseAuthoredReadings = v),
+
+            // Third word, bit 0: the third input era, one bit for its whole set of rules.
+            bit(EraWord.ConfigThird, 1 << 0, nameof(TypeBeatReplayFrame.InputEra3), f => f.InputEra3, (f, v) => f.InputEra3 = v,
+                e => e.InputEra3, (e, v) => e.InputEra3 = v),
         };
 
         private static readonly ReplayEraBit[] config_bits = ALL.Where(b => b.Word == EraWord.Config).ToArray();
 
         private static readonly ReplayEraBit[] extended_bits = ALL.Where(b => b.Word == EraWord.ConfigExtended).ToArray();
 
+        private static readonly ReplayEraBit[] third_bits = ALL.Where(b => b.Word == EraWord.ConfigThird).ToArray();
+
         /// <summary>The bits of one word, in bit order.</summary>
-        public static IReadOnlyList<ReplayEraBit> Of(EraWord word) => word == EraWord.Config ? config_bits : extended_bits;
+        public static IReadOnlyList<ReplayEraBit> Of(EraWord word) => word switch
+        {
+            EraWord.Config => config_bits,
+            EraWord.ConfigExtended => extended_bits,
+            _ => third_bits,
+        };
 
         /// <summary>The flags word <paramref name="frame"/>'s fields encode to.</summary>
         public static int Encode(TypeBeatReplayFrame frame, EraWord word)
@@ -294,7 +308,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 bit.Set(frame, (flags & bit.Mask) != 0);
         }
 
-        /// <summary>Carry every era field, both words, from <paramref name="source"/> to <paramref name="target"/>.</summary>
+        /// <summary>Carry every era field, all words, from <paramref name="source"/> to <paramref name="target"/>.</summary>
         public static void Copy(TypeBeatReplayFrame source, TypeBeatReplayFrame target)
         {
             foreach (var bit in ALL)

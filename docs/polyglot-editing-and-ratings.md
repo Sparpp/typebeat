@@ -4,7 +4,7 @@ Romanized subdivisions are authoritative on the romanized editing surface. A cut
 
 Japanese Polyglot uses the same character boundaries as the original-script editor. In `ha|na|re|ba|na|re`, the cuts inside each 離 stay on the romanized surface. The three boundaries in `離|れ|離|れ` keep their mapped times. Editing a hold preserves manual links between the two surfaces. Polyglot still plays held letters as taps.
 
-When only some words are linked to a Japanese caption, gameplay tries to recover the missing originals from the caption and the timed readings. If a stretch between known words cannot be aligned, it can share a single span. This leaves the saved map unchanged. A Japanese replay header (`0x07`) selects this alignment. Older recordings retain their previous cells and timing.
+When only some words are linked to a Japanese caption, gameplay tries to recover the missing originals from the caption and the timed readings. If a stretch between known words cannot be aligned, it can share a single span. This leaves the saved map unchanged. A Japanese replay header (`0x07`) selects this alignment. Older recordings retain their previous cells and timing. A reading is divided over its kanji between syllables only (今日 as きょ and う), and a word with too few syllables for its kanji is typed as a whole. The same header carries 1 for this; recordings with 0 there keep the older division (き and ょう).
 
 The import-time natural syllabification pass filters its **newly generated** cuts through the available original-script character boundaries. Existing authored subdivisions are retained. This pass never runs merely because a saved map is loaded.
 

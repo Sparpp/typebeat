@@ -169,12 +169,14 @@ namespace typebeat.Game.Rulesets.TypeBeat
             TypeBeatBeatmapEncoder.Encode(beatmap, storyboard, writer);
 
         /// <summary>
-        /// Three things in this format are cosmetic for online status. The intro beatdrop
+        /// Five things in this format are cosmetic for online status. The intro beatdrop
         /// (<c>beatdrop_ms</c>) only soundtracks the main-menu intro, the [Events] video offset only
-        /// syncs a decorative clip to the song, and the magic line's FORMAT VERSION says how to read
-        /// the file rather than what is in it; none of the three has any bearing on gameplay or
-        /// scoring. So a save that changes only those must not demote a ranked map to
-        /// LocallyModified: compare with all three normalised out. Everything else, the video's FILE
+        /// syncs a decorative clip to the song, the magic line's FORMAT VERSION says how to read
+        /// the file rather than what is in it, the [Editor] block is what the editor remembers, and
+        /// no typed character is timed by the BPM of the [TimingPoints] block. The server keeps the
+        /// rank for all five. So a save that changes only those,
+        /// or the line endings of the system it is saved on, must not demote a ranked map to
+        /// LocallyModified: compare with all of them normalised out. Everything else, the video's FILE
         /// included, still counts.
         /// </summary>
         public override bool NativeEncodingsEquivalentForStatus(string encodedA, string encodedB) =>
@@ -187,6 +189,28 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override string? GetSubmissionRefusal(IBeatmap beatmap)
             => LyricOriginals.SubmissionRefusal(beatmap) ?? WordObjectsSubmission.Refusal(beatmap);
+
+        public override (string Typed, string Original) GetLyrics(IBeatmap beatmap)
+        {
+            var lines = beatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).ToList();
+
+            return (string.Join('\n', lines.Select(l => l.RawText)),
+                LyricOriginals.HasOriginals(lines) ? string.Join('\n', lines.Select(originalOf)) : string.Empty);
+        }
+
+        /// <summary>
+        /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by
+        /// spaces. Empty when neither has one.
+        /// </summary>
+        private static string originalOf(LyricLine line)
+        {
+            string? original = string.IsNullOrWhiteSpace(line.Original) ? null : line.Original;
+
+            if (original == null && line.Units.Any(u => !string.IsNullOrWhiteSpace(u.Original)))
+                original = string.Join(' ', line.Units.Select(u => u.Original ?? u.Text));
+
+            return LyricOriginals.CollapseWhitespace(original);
+        }
 
         /// <summary>
         /// Drain counts gameplay only (backlog 423): the lyric span minus every instrumental stretch
@@ -206,7 +230,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         private static string normaliseForStatus(string encoded) =>
-            LyricOsuFormat.StripReviewEdits(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded)))))));
+            LyricOsuFormat.StripTimingPoints(LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n")))))))));
 
         /// <summary>Compose mode is type!beat's own lyric surface, not a circle composer.</summary>
         public override typebeat.Game.Screens.Edit.EditorScreen CreateEditorComposeScreen() => new LyricComposeScreen();
@@ -240,7 +264,17 @@ namespace typebeat.Game.Rulesets.TypeBeat
             new ResourcesSection(),
             new TypeBeatSetupSection(),
             // Beside the type!beat section, so the second row has two columns like the first (backlog 506).
-            new TypeBeatPaceSection(),
+            new FillFlowContainer
+            {
+                AutoSizeAxes = Axes.Y,
+                Direction = FillDirection.Vertical,
+                Spacing = new Vector2(25),
+                Children = new Drawable[]
+                {
+                    new TypeBeatPaceSection { RelativeSizeAxes = Axes.X },
+                    new CollaboratorsSection { RelativeSizeAxes = Axes.X },
+                },
+            },
         };
 
         /// <summary>
@@ -327,6 +361,18 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override HitResult GetDisplayResultFor(HitResult result)
             => result == TypeBeatResultMapping.UNFIXED_TYPO ? HitResult.Miss : result;
+
+        /// <summary>
+        /// A Japanese character typed under Polyglot adds its shortest romaji spelling to the combo, whatever spelling
+        /// was typed, while the score's maximum statistics count the keys that were pressed. Its map knows the full combo.
+        /// A map that names no language can be Japanese by its lyrics (<see cref="LyricOriginals.RomanisationLanguage"/>);
+        /// if it is not, both counts are the same. The smaller one also keeps scores from before every key was counted right.
+        /// </summary>
+        public override int GetMaximumAchievableCombo(ScoreInfo score, DifficultyAttributes? attributes)
+            => attributes?.MaxCombo > 0 && score.Mods.OfType<TypeBeatModPolyglot>().Any()
+                                        && score.BeatmapInfo?.Metadata.Language is BeatmapLanguage.Japanese or BeatmapLanguage.Unspecified or BeatmapLanguage.Other or BeatmapLanguage.Instrumental
+                ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
+                : base.GetMaximumAchievableCombo(score, attributes);
 
         public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {

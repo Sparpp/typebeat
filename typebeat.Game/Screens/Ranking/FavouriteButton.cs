@@ -29,6 +29,7 @@ namespace typebeat.Game.Screens.Ranking
         private LoadingLayer loading = null!;
 
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
+        private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -62,6 +63,13 @@ namespace typebeat.Game.Screens.Ranking
 
             current.BindValueChanged(_ => updateState(), true);
 
+            favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
+            favouriteChanges.BindCollectionChanged((_, _) =>
+            {
+                if (beatmapSet != null)
+                    current.Value = BeatmapSetFavouriteState.Of(beatmapSet, api.LocalUserState);
+            });
+
             localUser.BindTo(api.LocalUser);
             localUser.BindValueChanged(_ => updateUser(), true);
         }
@@ -74,7 +82,7 @@ namespace typebeat.Game.Screens.Ranking
             beatmapSetRequest.Success += beatmapSet =>
             {
                 this.beatmapSet = beatmapSet;
-                current.Value = new BeatmapSetFavouriteState(this.beatmapSet.HasFavourited, this.beatmapSet.FavouriteCount);
+                current.Value = BeatmapSetFavouriteState.Of(beatmapSet, api.LocalUserState);
 
                 loading.Hide();
                 Enabled.Value = true;
@@ -108,13 +116,9 @@ namespace typebeat.Game.Screens.Ranking
 
             favouriteRequest.Success += () =>
             {
-                bool favourited = actionType == BeatmapFavouriteAction.Favourite;
-
-                current.Value = new BeatmapSetFavouriteState(favourited, current.Value.FavouriteCount + (favourited ? 1 : -1));
-
                 Enabled.Value = true;
                 loading.Hide();
-                api.LocalUserState.UpdateFavouriteBeatmapSets();
+                api.LocalUserState.SetFavourite(beatmapSet.OnlineID, actionType == BeatmapFavouriteAction.Favourite);
             };
             favouriteRequest.Failure += e =>
             {

@@ -11,6 +11,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.IO;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Screens.Edit.Review;
 using typebeat.Game.Storyboards;
 using Decoder = typebeat.Game.Beatmaps.Formats.Decoder;
@@ -106,6 +107,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             return anchor.UnitIndex >= 0 ? line.Units[anchor.UnitIndex].StartTime : line.StartTime;
         }
 
+        public IReadOnlyList<VersionPreviewLine> LinesOf(string chart)
+            => TypeBeatEditorOperations.OrderedLines(decode<Beatmap>(chart).HitObjects).Select(h => previewOf(h.Line)).ToArray();
+
+        private static VersionPreviewLine previewOf(LyricLine line)
+        {
+            double[] marks = EditorTickTimes.Collect(new[] { line }).syllableBoundaries.Distinct().Order().ToArray();
+
+            return new VersionPreviewLine(line.StartTime, line.SingEndTime, line.EndTime,
+                line.Units.Select(u => new VersionPreviewWord(u.Text, u.StartTime, u.EndTime, marks.Where(t => t > u.StartTime && t < u.EndTime).ToArray(), spansOf(u), false))
+                    .Concat(line.BackingVocals.Select(b => new VersionPreviewWord(b.Text, b.StartTime, b.EndTime, Array.Empty<double>(), Array.Empty<VersionPreviewSpan>(), true))).ToArray());
+        }
+
+        private static VersionPreviewSpan[] spansOf(TimedUnit unit)
+            => unit.Pauses.Select(p => new VersionPreviewSpan(p.StartTime, p.EndTime, p.SplitChar, false))
+                   .Concat(HeldWord.UsableHolds(unit).Select(h => new VersionPreviewSpan(h.StartTime, h.EndTime, h.Char, true))).ToArray();
+
         /// <summary>What differs on each difficulty, or null for one there is no copy of.</summary>
         private static ReviewDifficultyChanges?[] find(IReadOnlyList<ReviewChangeDifficulty> difficulties, bool history, CancellationToken cancellationToken)
         {
@@ -166,7 +183,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
         {
             var lines = flags.Where(f => timesOneLine(f.Flag)).GroupBy(f => (f.Difficulty, f.Flag.LineIndex))
                              .Where(line => line.Count() > 1
-                                            && line.Select(f => f.Flag.UnitIndex).OfType<int>().Distinct().Count() * 2 > found[line.Key.Difficulty!.Value]!.UploadLines[line.Key.LineIndex!.Value].Units.Count)
+                                            && line.SelectMany(wordsTimedBy).OfType<int>().Distinct().Count() * 2 > found[line.Key.Difficulty!.Value]!.UploadLines[line.Key.LineIndex!.Value].Units.Count)
                              .OrderByDescending(line => line.Count()).ToArray();
 
             foreach (var line in lines.TakeWhile(_ => flags.Count > room))
@@ -177,6 +194,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 flags.RemoveAll(line.Contains);
             }
         }
+
+        /// <summary>The word a flag times, and the next one when it is about the edge they share.</summary>
+        private static IEnumerable<int?> wordsTimedBy((APIMapReviewFlag Flag, int? Difficulty) f)
+            => new[] { f.Flag.UnitIndex, f.Flag.Text != null ? f.Flag.UnitIndex + 1 : null };
 
         /// <summary>Whether a flag only says when one line, or part of a word, is sung.</summary>
         private static bool timesOneLine(APIMapReviewFlag flag)

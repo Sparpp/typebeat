@@ -123,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             // The two header frames, then one frame per effective input, in press order.
             AddAssert("frame sequence recorded", () =>
-                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001zxa b");
+                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001\u0002zxa b");
 
             assertCommonRecordingInvariants(syllableEra: true);
         }
@@ -162,7 +162,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
 
             AddAssert("frame sequence records the erase", () =>
-                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001zq\ba b");
+                string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001\u0002zq\ba b");
 
             AddAssert("config frame carries allow-wrong-input on", () => frames[0].IsConfig && frames[0].AllowWrongInput);
 
@@ -206,7 +206,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // EARLY FINISH: the map's only line is fully typed, so it seals now and the run ends
             // (see TestKeystrokesAreRecordedAndReproduceTheLiveRun for why the caret read is false).
             AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
-            AddAssert("frame sequence recorded", () => string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001za b");
+            AddAssert("frame sequence recorded", () => string.Concat(inputFrames.Select(f => f.Character)) == "\0\u0001\u0002za b");
 
             // The load-bearing difference, on a cell whose point target is nowhere near the press:
             // 'a' is timed at 75000 and is typed within a second of the line starting, yet it sits
@@ -263,7 +263,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("the final line sealed early and the run finished", () => playfield.Engine.IsFinished);
 
-            AddAssert("key frames and characters in event order", () => describe(frames.Skip(2)),
+            AddAssert("key frames and characters in event order", () => describe(frames.Skip(3)),
                 () => Is.EqualTo("+1 -1 +2 z -2 +3 a +4 _ -3 -4 +1 -1 +5 b -5"));
 
             AddAssert("each down frame is stamped with its character's time", () =>
@@ -290,13 +290,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 ((KeycapManualInputManager)InputManager).TextInput.CommitLateOnNextPress("z");
                 InputManager.Key(Key.Z);
             });
-            AddUntilStep("typed", () => inputFrames.Count == 3);
+            AddUntilStep("typed", () => inputFrames.Count == 4);
             AddStep("press A", () => InputManager.Key(Key.A));
             AddStep("press Space", () => InputManager.Key(Key.Space));
             AddStep("press B", () => InputManager.Key(Key.B));
 
             AddAssert("the run finished", () => playfield.Engine.IsFinished);
-            AddAssert("down, character, up", () => describe(frames.Skip(2)),
+            AddAssert("down, character, up", () => describe(frames.Skip(3)),
                 () => Is.EqualTo("+1 z -1 +2 a -2 +3 _ -3 +4 b -4"));
 
             assertCommonRecordingInvariants(syllableEra: true);
@@ -417,6 +417,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 && frames[1].InputEra2
                 && playfield.Engine.InputEra2
                 && frames.Count(f => f.IsConfigExtended) == 1);
+
+            // The THIRD flags word follows it at the same time, again under every stack. A replay written
+            // before it has no such frame, and plays by the rules InputEra3 replaced.
+            AddAssert("third config frame follows and records the third input era", () =>
+                frames[2].IsConfigThird
+                && frames[2].Time == frames[0].Time
+                && frames[2].InputEra3
+                && playfield.Engine.InputEra3
+                && frames.Count(f => f.IsConfigThird) == 1);
 
             // The recorded time IS the time the cell was judged at. Under the live rule that no
             // longer reads as "target + delta": 'z' OPENS its syllable, so since backlog 247 its

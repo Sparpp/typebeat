@@ -8,12 +8,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 {
     internal static class JapaneseCharacterReadings
     {
-        private static readonly JapaneseTextCache<(string Surface, string Reading), string[]> readings = new JapaneseTextCache<(string, string), string[]>(2048);
+        // Written small because they belong to the kana before them (きょ, ふぁ, くゎ).
+        private const string small_kana = "ぁぃぅぇぉゃゅょゎ";
 
-        internal static string[] Split(string surface, string reading)
-            => readings.GetOrAdd((surface, reading), static key => split(key.Surface, key.Reading));
+        private static readonly JapaneseTextCache<(string Surface, string Reading, bool LegacySyllables), string[]> readings = new JapaneseTextCache<(string, string, bool), string[]>(2048);
 
-        private static string[] split(string surface, string reading)
+        /// <summary>
+        /// The part of <paramref name="reading"/> each character of <paramref name="surface"/> is read as, or nothing when
+        /// it cannot be divided over them. A syllable stays with one character: 今日 is きょ and う, as "kyou" cannot type
+        /// き and then ょう.
+        /// </summary>
+        /// <param name="surface">The characters.</param>
+        /// <param name="reading">Their reading together, in hiragana.</param>
+        /// <param name="legacySyllables">Divide inside a syllable as well, the way recordings without
+        /// <see cref="Replays.TypeBeatReplayFrame.JapaneseWholeSyllables"/> were played.</param>
+        internal static string[] Split(string surface, string reading, bool legacySyllables = false)
+            => readings.GetOrAdd((surface, reading, legacySyllables), static key => split(key.Surface, key.Reading, key.LegacySyllables));
+
+        /// <summary>Whether <paramref name="kana"/> belongs to the syllable of the kana before it.</summary>
+        internal static bool IsSmall(char kana) => small_kana.Contains(kana);
+
+        private static string[] split(string surface, string reading, bool legacySyllables)
         {
             var memo = new Dictionary<(int, int), (double Cost, string[] Parts)>();
             return solve(0, 0).Parts;
@@ -26,6 +41,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     return cached;
                 var best = (Cost: double.PositiveInfinity, Parts: Array.Empty<string>());
                 int remaining = surface.Length - character;
+                // A small kana written in the lyric is a character of its own (the ゃ of じゃない).
+                if (!legacySyllables && character > 0 && kana < reading.Length && IsSmall(reading[kana])
+                    && (char.IsSurrogate(surface[character]) || JapaneseRomaji.Hiragana(surface[character].ToString())[0] != reading[kana]))
+                    return best;
                 for (int length = 1; length <= reading.Length - kana - remaining + 1; length++)
                 {
                     string part = reading.Substring(kana, length);

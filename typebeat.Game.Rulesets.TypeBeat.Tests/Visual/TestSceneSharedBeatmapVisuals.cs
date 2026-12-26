@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Graphics;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Formats;
@@ -80,6 +81,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("each saved video and sync matches", () => new[] { firstId, missingId, copiedId }.All(id =>
                 savedStoryboard(id).PrimaryVideo is { Path: "song.mp4", StartTime: -1250 }));
             AddAssert("storyboards are independent", () => !ReferenceEquals(reload(firstId).Storyboard, reload(missingId).Storyboard));
+        }
+
+        [Test]
+        public void ABlankDifficultyHasTheFreestyleColourOfTheSet()
+        {
+            var colour = new Colour4(32, 178, 170, 255);
+            Guid blankId = default;
+
+            AddStep("a blank difficulty after one with a colour", () =>
+            {
+                var coloured = reload(firstId);
+                manager.Save(coloured.BeatmapInfo, new TypeBeatBeatmap { BeatmapInfo = coloured.BeatmapInfo, FreestyleColour = colour }, storyboard: coloured.Storyboard);
+
+                coloured = reload(firstId);
+                blankId = manager.CreateNewDifficulty(coloured.BeatmapSetInfo, coloured, coloured.BeatmapInfo.Ruleset).BeatmapInfo.ID;
+            });
+
+            AddAssert("it has the colour", () => reload(blankId).Beatmap.FreestyleColour, () => Is.EqualTo(colour));
         }
 
         [Test]

@@ -84,6 +84,16 @@ namespace typebeat.Game.Screens.Edit.Setup
             }
         }
 
+        public override void CommitPendingText()
+        {
+            // Nothing can be typed before the content is in place.
+            if (!IsLoaded)
+                return;
+
+            foreach (var section in flow.Children.OfType<MetadataSection>())
+                section.CommitPendingText();
+        }
+
         public override void OnExiting(ScreenExitEvent e)
         {
             base.OnExiting(e);

@@ -3,6 +3,7 @@
 
 using osu.Framework.Graphics;
 using osu.Framework.Localisation;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Overlays.Profile.Sections.Historical;
 using typebeat.Game.Overlays.Profile.Sections.Ranks;
@@ -22,7 +23,7 @@ namespace typebeat.Game.Overlays.Profile.Sections
             {
                 new PlayHistorySubsection(User),
                 new PaginatedMostPlayedBeatmapContainer(User),
-                new PaginatedScoreContainer(ScoreType.Recent, User, UsersStrings.ShowExtraHistoricalRecentPlaysTitle),
+                new PaginatedScoreContainer(ScoreType.Recent, User, UserProfileOverlayStrings.RecentPlaysTitle),
                 new ReplaysSubsection(User)
             };
         }

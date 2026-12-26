@@ -58,6 +58,8 @@ namespace typebeat.Game.Screens.OnlinePlay
             Icon = FontAwesome.Solid.ExchangeAlt;
             AccentColour = colours.Lime1;
 
+            Vector2 shear = StraightEdges ? Vector2.Zero : OsuGame.SHEAR;
+
             Add(modsWedge = new InputBlockingContainer
             {
                 Y = -5f,
@@ -65,7 +67,7 @@ namespace typebeat.Game.Screens.OnlinePlay
                 // Upright beside the button the footer turns (see FooterButtonMods' bar).
                 Origin = Anchor.TopLeft,
                 Rotation = -90,
-                Shear = OsuGame.SHEAR,
+                Shear = shear,
                 CornerRadius = CORNER_RADIUS,
                 Size = new Vector2(FooterButtonMods.BAR_WIDTH, FooterButtonMods.BAR_HEIGHT),
                 Masking = true,
@@ -96,13 +98,14 @@ namespace typebeat.Game.Screens.OnlinePlay
                             {
                                 Anchor = Anchor.Centre,
                                 Origin = Anchor.Centre,
-                                Shear = -OsuGame.SHEAR,
+                                Shear = -shear,
                                 Scale = new Vector2(0.5f),
                                 Current = { BindTarget = FreeMods },
                                 ExpansionMode = ExpansionMode.AlwaysContracted,
                             },
                             overflowModCountDisplay = new FooterButtonMods.ModCountText
                             {
+                                StraightEdges = StraightEdges,
                                 Mods = { BindTarget = FreeMods },
                             },
                         }

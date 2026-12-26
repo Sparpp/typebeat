@@ -143,6 +143,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
             }
         }
 
+        /// <summary>
+        /// The room's scores from the highest on, for a play that has no score of its own among them.
+        /// </summary>
+        protected Task<ScoreInfo[]> FetchScoresFromHighest() => fetchScoresAround();
+
         protected override async Task<ScoreInfo[]> FetchNextPage(int direction)
         {
             Debug.Assert(direction == 1 || direction == -1);

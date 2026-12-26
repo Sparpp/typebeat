@@ -38,7 +38,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
     public sealed class TypingCell
     {
-        /// <summary>Display char as authored (normalized). For a freestyle cell this is the
+        /// <summary>Display char as authored (normalized, an escaped mark plain). For a freestyle cell this is the
         /// authoring marker (<see cref="Typeability.FREESTYLE_MARKER"/>), never a glyph the player
         /// has to produce; the display substitutes it (see <see cref="IsFreestyle"/>).</summary>
         public char Expected { get; }
@@ -150,9 +150,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         internal TypingCell(char expected, bool isTypeable, double targetTime)
         {
-            Expected = expected;
+            Expected = Typeability.ToPlain(expected);
             IsTypeable = isTypeable;
-            IsFreestyle = isTypeable && Typeability.IsFreestyle(expected);
+            IsFreestyle = isTypeable && Typeability.IsFreestyle(expected); // read before the '&' of an escape turns plain
             TargetTime = targetTime;
             State = CellState.Untyped;
         }
@@ -256,7 +256,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// The line exactly as it is shown and exactly as it must be typed: the concatenated cell
-        /// chars. Equal to <c>Source.RawText</c> under the Literate mod and to
+        /// chars. Equal to <c>Source.RawText</c> under the Literate mod (its escaped marks plain) and to
         /// <see cref="Typeability.ToDefaultStream"/> of it otherwise. Never re-derived anywhere
         /// else: the stage renders the same cells this is built from.
         /// </summary>
@@ -268,8 +268,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private bool japaneseInputEra3 = true;
         private bool japaneseAuthoredReadings = true;
         private bool legacyJapaneseAlignment;
+        private bool legacyJapaneseSyllables;
         internal JapaneseInputPlan? JapaneseInput => japanese ? japaneseInput ??= JapaneseInputPlan.Create(DisplayText, japaneseAuthoredLine, japaneseWordTiming, era3: japaneseInputEra3, characterTiming: japaneseCharacterTiming,
-                                                                    authoredReadings: japaneseAuthoredReadings, legacyAlignment: legacyJapaneseAlignment) : null;
+                                                                    authoredReadings: japaneseAuthoredReadings, legacyAlignment: legacyJapaneseAlignment, legacySyllables: legacyJapaneseSyllables, literate: rawCellIndices == null) : null;
 
         /// <summary>Select the romaji input plan's era (see <see cref="TypingEngine.JapaneseInputEra3"/>) on the same cells.</summary>
         internal void SetJapaneseInputEra3(bool enabled)
@@ -942,14 +943,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <param name="japaneseAuthoredReadings">The Japanese authored reading era (see
         /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>), which every Japanese timing era swap keeps.</param>
         /// <param name="legacyJapaneseAlignment">Preserve the caption gaps and duplicate cuts of older recordings.</param>
+        /// <param name="legacyJapaneseSyllables">Cut a reading inside a syllable, for older recordings (see
+        /// <see cref="JapaneseCharacterReadings.Split"/>). Every recording with the older alignment is one of them.</param>
         public static TypingLine ForMods(LyricLine line, bool literate, bool polyglot, string? language, bool alignSubdivisionTargets = false, bool japaneseWordTiming = true, bool japaneseCharacterTiming = false,
                                          bool legacyJapaneseSpaces = false, bool shorthand = false, bool spaceless = false, bool holdLeadIn = false, bool japaneseAuthoredReadings = true,
-                                         bool legacyJapaneseAlignment = false)
+                                         bool legacyJapaneseAlignment = false, bool legacyJapaneseSyllables = false)
         {
             if (!polyglot)
                 return FromLyricLine(line, literate, alignSubdivisionTargets, shorthand, spaceless, holdLeadIn);
 
-            var derived = PolyglotLine.Derive(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseSpaces, legacyJapaneseAlignment);
+            legacyJapaneseSyllables |= legacyJapaneseAlignment;
+            var derived = PolyglotLine.Derive(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseSpaces, legacyJapaneseAlignment, legacyJapaneseSyllables);
             var result = withTargetEra(build(derived.Line, literate, CellRules.Polyglot, derived.NaturalSplits, derived.RawCluster), alignSubdivisionTargets);
             result.japanese = JapaneseReading.IsJapanese(language);
             result.japaneseAuthoredLine = derived.InputLine;
@@ -957,9 +961,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             result.japaneseCharacterTiming = japaneseCharacterTiming;
             result.japaneseAuthoredReadings = japaneseAuthoredReadings;
             result.legacyJapaneseAlignment = legacyJapaneseAlignment;
+            result.legacyJapaneseSyllables = legacyJapaneseSyllables;
             if (result.japanese)
                 result.japaneseTimingFactory = (wordTiming, characterTiming) => ForMods(line, literate, true, language, japaneseWordTiming: wordTiming, japaneseCharacterTiming: characterTiming,
-                    legacyJapaneseSpaces: legacyJapaneseSpaces, japaneseAuthoredReadings: result.japaneseAuthoredReadings, legacyJapaneseAlignment: legacyJapaneseAlignment);
+                    legacyJapaneseSpaces: legacyJapaneseSpaces, japaneseAuthoredReadings: result.japaneseAuthoredReadings, legacyJapaneseAlignment: legacyJapaneseAlignment, legacyJapaneseSyllables: legacyJapaneseSyllables);
             result.configureJapaneseEndpoints();
             return result;
         }
@@ -1984,7 +1989,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 bool extends = i < cells.Count
                                && cellSyllable[i] >= 0
                                && cellSyllable[i] == cellSyllable[runStart]
-                               && Typeability.Fold(cells[i].Expected) == Typeability.Fold(cells[runStart].Expected);
+                               && sameChar(cells[i], cells[runStart]);
 
                 if (extends)
                     continue;
@@ -2020,8 +2025,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         private static bool subdividedRun(IReadOnlyList<TypingCell> cells, int[] cellSyllable, int start, int end)
         {
-            static bool sameChar(TypingCell a, TypingCell b) => Typeability.Fold(a.Expected) == Typeability.Fold(b.Expected);
-
             if (start > 0
                 && cellSyllable[start - 1] >= 0
                 && cellSyllable[start - 1] != cellSyllable[start]
@@ -2036,6 +2039,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                    && sameRunLength(cells, cellSyllable, end, 1) >= STRETCH_RUN_LENGTH;
         }
 
+        // A plain '&' and a freestyle slot expect the same char but are not the same key.
+        private static bool sameChar(TypingCell a, TypingCell b) => a.IsFreestyle == b.IsFreestyle && Typeability.Fold(a.Expected) == Typeability.Fold(b.Expected);
+
         /// <summary>
         /// How many cells of the same folded character run from <paramref name="index"/> in
         /// <paramref name="direction"/> while staying inside that cell's OWN group. Bounded by the
@@ -2045,12 +2051,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private static int sameRunLength(IReadOnlyList<TypingCell> cells, int[] cellSyllable, int index, int direction)
         {
             int group = cellSyllable[index];
-            char expected = Typeability.Fold(cells[index].Expected);
             int count = 0;
 
             for (int i = index; i >= 0 && i < cells.Count && cellSyllable[i] == group; i += direction)
             {
-                if (Typeability.Fold(cells[i].Expected) != expected)
+                if (!sameChar(cells[i], cells[index]))
                     break;
 
                 count++;

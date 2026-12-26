@@ -36,7 +36,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.StatusWip))]
         Wip,
 
-        [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.StatusGraveyard))]
+        [LocalisableDescription(typeof(SongSelectStrings), nameof(SongSelectStrings.Unranked))]
         Graveyard,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.StatusMine))]

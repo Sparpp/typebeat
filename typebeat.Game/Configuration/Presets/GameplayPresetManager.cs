@@ -10,6 +10,8 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Logging;
 using osu.Framework.Platform;
+using typebeat.Game.Extensions;
+using typebeat.Game.Utils;
 
 namespace typebeat.Game.Configuration.Presets
 {
@@ -128,6 +130,9 @@ namespace typebeat.Game.Configuration.Presets
         private readonly Dictionary<LiveGameplaySetting, object> heldBack = new Dictionary<LiveGameplaySetting, object>();
 
         private int applying;
+
+        // The stored presets could not be read, so what is written now would replace them.
+        private bool keepStoredFile;
 
         /// <param name="storage">Where <see cref="FILENAME"/> lives.</param>
         /// <param name="hasRunBefore">Whether this install has run before; decides the first selection (see the class doc).</param>
@@ -600,10 +605,23 @@ namespace typebeat.Game.Configuration.Presets
 
             try
             {
-                using (var stream = storage.GetStream(FILENAME))
-                using (var reader = new StreamReader(stream))
-                    text = reader.ReadToEnd();
+                // Another program (a virus scanner, a backup) can hold the file for a moment.
+                FileUtils.AttemptOperation(() =>
+                {
+                    using (var stream = storage.GetStream(FILENAME))
+                    using (var reader = new StreamReader(stream))
+                        text = reader.ReadToEnd();
+                }, attempts: 4);
+            }
+            catch (Exception e)
+            {
+                keepStoredFile = true;
+                Logger.Log($"Gameplay presets could not be read from {FILENAME}, which stays as it is; changes to presets are not saved until the next start. {e}");
+                return null;
+            }
 
+            try
+            {
                 return JsonConvert.DeserializeObject<StoredState>(text) ?? throw new JsonException("The file is empty.");
             }
             catch (Exception e)
@@ -612,9 +630,7 @@ namespace typebeat.Game.Configuration.Presets
 
                 try
                 {
-                    using (var stream = storage.CreateFileSafely(FILENAME + ".bad"))
-                    using (var writer = new StreamWriter(stream))
-                        writer.Write(text);
+                    storage.WriteAllTextSafely(FILENAME + ".bad", text);
                 }
                 catch
                 {
@@ -627,7 +643,7 @@ namespace typebeat.Game.Configuration.Presets
 
         private void write()
         {
-            if (!IsInitialised)
+            if (!IsInitialised || keepStoredFile)
                 return;
 
             var state = new StoredState
@@ -646,9 +662,7 @@ namespace typebeat.Game.Configuration.Presets
 
             try
             {
-                using (var stream = storage.CreateFileSafely(FILENAME))
-                using (var writer = new StreamWriter(stream))
-                    writer.Write(JsonConvert.SerializeObject(state, Formatting.Indented));
+                storage.WriteAllTextSafely(FILENAME, JsonConvert.SerializeObject(state, Formatting.Indented));
             }
             catch (Exception e)
             {

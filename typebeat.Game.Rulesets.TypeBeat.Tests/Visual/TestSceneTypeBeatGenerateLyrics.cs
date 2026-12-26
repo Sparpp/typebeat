@@ -2,7 +2,9 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using System.Threading;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Testing;
@@ -12,6 +14,7 @@ using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Setup;
@@ -48,6 +51,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             return map;
         }
 
+        public override void SetUpSteps()
+        {
+            base.SetUpSteps();
+
+            // It is loaded once, which takes longer than an until step waits when the machine is busy.
+            AddStep("load the dictionary", () => OriginalLyricGenerator.GenerateAsync(string.Empty, string.Empty, BeatmapLanguage.Japanese,
+                TypeBeatEditorOperations.OrderedLines(EditorBeatmap).Select(h => h.Line).ToArray(), CancellationToken.None).WaitSafely());
+        }
+
         [Test]
         public void ButtonFollowsTheLanguage()
         {
@@ -80,6 +92,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("undo generation", () => Editor.Undo());
             AddUntilStep("enabled again", () => button().Enabled.Value);
             AddAssert("originals removed by undo", () => !LyricOriginals.HasOriginals(EditorBeatmap));
+        }
+
+        /// <summary>A hidden setup tab gets no updates, so the originals used to wait for the mapper to open it again.</summary>
+        [Test]
+        public void GeneratedOriginalsLandWhileAnotherTabIsOpen()
+        {
+            showSetup();
+            AddUntilStep("ready", () => button().Enabled.Value);
+            AddStep("generate and go to compose", () =>
+            {
+                button().Action?.Invoke();
+                Editor.Mode.Value = EditorScreenMode.Compose;
+            });
+            AddUntilStep("the originals are in the map", () => TypeBeatEditorOperations.OrderedLines(EditorBeatmap)[0].Line.Original == "こんにちは 世界");
+            AddAssert("still on the compose tab", () => Editor.Mode.Value == EditorScreenMode.Compose);
         }
 
         private void showSetup()

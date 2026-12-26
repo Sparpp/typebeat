@@ -102,7 +102,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             {
                 AddInternal(loaded);
 
-                if (loaded.HasTeams)
+                if (loaded.TeamScores.Count == 2)
                 {
                     teamScoreDisplay.Alpha = 1;
                     teamScoreDisplay.Team1Score.BindTarget = leaderboardProvider.TeamScores.First().Value;

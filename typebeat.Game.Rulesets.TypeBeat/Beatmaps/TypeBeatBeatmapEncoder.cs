@@ -64,7 +64,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 beatDivisor: beatmap.BeatmapInfo.BeatDivisor,
                 source: metadata.Source,
                 languages: metadata.Languages.ToCanonicalList(),
-                reviewEdits: beatmap.ReviewEdits);
+                reviewEdits: beatmap.ReviewEdits,
+                bookmarks: beatmap.Bookmarks);
 
             writer.Write(osu);
         }

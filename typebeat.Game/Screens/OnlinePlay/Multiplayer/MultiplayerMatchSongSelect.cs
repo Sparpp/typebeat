@@ -308,17 +308,26 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
             [
                 new FooterButtonFreeMods(freeModSelect)
                 {
+                    StraightEdges = true,
                     FreeMods = { BindTarget = FreeMods },
                     Freestyle = { BindTarget = freestyle }
                 },
                 new FooterButtonFreestyle
                 {
+                    StraightEdges = true,
                     Freestyle = { BindTarget = freestyle }
                 }
             ]);
 
+            // The two that show the chosen mods beside them have nothing on that side.
+            foreach (var button in buttons)
+                button.Column = button is FooterButtonMods or FooterButtonFreeMods ? 1 : 0;
+
             return buttons;
         }
+
+        // More than fit below each other under the panels.
+        protected override int FooterButtonRowsInTwoColumns => RingWedges ? 0 : 3;
 
         protected override bool ShowsRingWedges => true;
 

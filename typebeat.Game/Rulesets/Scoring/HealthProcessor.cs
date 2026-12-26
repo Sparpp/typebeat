@@ -29,7 +29,7 @@ namespace typebeat.Game.Rulesets.Scoring
         /// <summary>
         /// Whether this ScoreProcessor has already triggered the failed state.
         /// </summary>
-        public bool HasFailed { get; private set; }
+        public bool HasFailed { get; protected set; }
 
         /// <summary>
         /// Immediately triggers a failure for this HealthProcessor.

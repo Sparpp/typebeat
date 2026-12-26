@@ -78,6 +78,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(HeldWord.UsableHolds(units[1]), Is.EqualTo(new[] { new WordHold(1, 1650, 1790) }));
         }
 
+        /// <summary>
+        /// A new hold in a short word starts as early as one may, so a start snapped a few milliseconds later cut into it, and
+        /// it was dropped from a word that had only grown.
+        /// </summary>
+        [Test]
+        public void TestAHoldThatStillFitsStays()
+        {
+            var map = create(new TimedUnit
+            {
+                Text = "mada", StartTime = 1244, EndTime = 1323,
+                Objects = new WordObjects { Holds = new[] { new WordHold(2, 1264, 1303) } },
+            });
+
+            Assert.That(HeldWord.UsableHolds(first(map).Line.Units[0]), Has.Count.EqualTo(1));
+
+            TypeBeatEditorOperations.QuantizeWords(map, first(map), new[] { 0 }, snap);
+            var unit = first(map).Line.Units[0];
+
+            Assert.That((unit.StartTime, unit.EndTime), Is.EqualTo((1250d, 1375d)));
+
+            var hold = HeldWord.UsableHolds(unit).Single();
+            Assert.That(hold.Char, Is.EqualTo(2));
+            Assert.That((hold.StartTime - 1250) / 125, Is.EqualTo((1264 - 1244) / 79d).Within(1e-6), "in the same place in the word");
+            Assert.That((hold.EndTime - 1250) / 125, Is.EqualTo((1303 - 1244) / 79d).Within(1e-6));
+        }
+
         private static double snap(double time) => Math.Round(time / grid) * grid;
 
         private static TypeBeatHitObject first(EditorBeatmap map) => map.HitObjects.OfType<TypeBeatHitObject>().Single();
