@@ -23,6 +23,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Only type the first letter of each word/syllable";
 
+        public override LocalisableString Remark => "Cruising through this map!";
+
         public override ModType Type => ModType.DifficultyReduction;
 
         // Legacy self-report; the real multiplier is in TypeBeatScoreMultiplierCalculator.

@@ -53,6 +53,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "The words are hidden until you type them";
 
+        public override LocalisableString Remark => "Can you remember it all?";
+
         public override ModType Type => ModType.DifficultyIncrease;
 
         // Legacy self-report only; the authoritative multiplier lives in the non-obsolete

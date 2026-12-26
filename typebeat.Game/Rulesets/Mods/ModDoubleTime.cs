@@ -18,7 +18,8 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Acronym => "DT";
         public override IconUsage? Icon => OsuIcon.ModDoubleTime;
         public override ModType Type => ModType.DifficultyIncrease;
-        public override LocalisableString Description => "Zoooooooooom...";
+        public override LocalisableString Description => "Speeds up the song";
+        public override LocalisableString Remark => "Zoooooooooom...";
         public override bool Ranked => SpeedChange.IsDefault;
 
         [SettingSource("Speed increase", "The actual increase to apply", 0, SettingControlType = typeof(MultiplierSettingsSlider))]

@@ -41,7 +41,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public override string Acronym => "FC";
 
-        public override LocalisableString Description => "Were you Rushing or were you Dragging?!";
+        public override LocalisableString Description => "The map forces you to stay on its current line";
+
+        public override LocalisableString Remark => "Were you rushing, or were you dragging?!";
 
         /// <summary>
         /// A conversion, not a difficulty knob: it neither simply helps nor simply hurts, it changes

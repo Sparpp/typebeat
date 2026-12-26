@@ -138,6 +138,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "The song follows you";
 
+        public override LocalisableString Remark => "The song follows... you?";
+
         public override IconUsage? Icon => OsuIcon.ModAutopilot;
 
         public override ModType Type => ModType.Fun;

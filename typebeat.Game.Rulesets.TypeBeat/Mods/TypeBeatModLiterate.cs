@@ -40,7 +40,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "LT";
 
-        public override LocalisableString Description => "Case and punctuation enabled";
+        public override LocalisableString Description => "Play with proper capitalization and punctuation";
+
+        public override LocalisableString Remark => "Very proper.";
 
         public override ModType Type => ModType.DifficultyIncrease;
 

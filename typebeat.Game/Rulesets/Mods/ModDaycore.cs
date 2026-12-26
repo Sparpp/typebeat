@@ -17,7 +17,8 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Acronym => "DC";
         public override IconUsage? Icon => OsuIcon.ModDaycore;
         public override ModType Type => ModType.DifficultyReduction;
-        public override LocalisableString Description => "Whoaaaaa...";
+        public override LocalisableString Description => "Slows down the song and lowers its pitch";
+        public override LocalisableString Remark => "Whoaaaaa...";
         public override bool Ranked => UsesDefaultConfiguration;
 
         [SettingSource("Speed decrease", "The actual decrease to apply", SettingControlType = typeof(MultiplierSettingsSlider))]
