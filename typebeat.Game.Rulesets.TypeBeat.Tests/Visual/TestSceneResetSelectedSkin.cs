@@ -28,8 +28,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestTheSkinInUseFollows()
         {
-            AddStep("select another skin", () => skins.CurrentSkinInfo.Value = skins.DefaultClassicSkin.SkinInfo);
-            AddAssert("stored", () => storedSkin, () => Is.EqualTo(SkinInfo.CLASSIC_SKIN.ToString()));
+            AddStep("select another skin", () => skins.CurrentSkinInfo.Value = skins.Query(s => s.ID == SkinInfo.TRIANGLES_SKIN)!);
+            AddAssert("stored", () => storedSkin, () => Is.EqualTo(SkinInfo.TRIANGLES_SKIN.ToString()));
 
             AddStep("reset the settings", () => Game.LocalConfig.ResetToDefaults());
             AddAssert("the default skin is in use", () => skins.CurrentSkin.Value.SkinInfo.ID, () => Is.EqualTo(SkinInfo.ARGON_SKIN));
