@@ -41,6 +41,11 @@ namespace typebeat.Game.Screens.Play.HUD
 
         public Action Action { get; set; }
 
+        /// <summary>
+        /// Runs instead of <see cref="Action"/> when the back key confirmed. Null leaves the back key on <see cref="Action"/>.
+        /// </summary>
+        public Action BackAction { get; set; }
+
         private OsuSpriteText text;
 
         private Bindable<bool> alwaysShow;
@@ -75,7 +80,7 @@ namespace typebeat.Game.Screens.Play.HUD
                     HoverLost = () => text.FadeOut(500, Easing.OutQuint),
                     IsPaused = { BindTarget = IsPaused },
                     ReplayLoaded = { BindTarget = ReplayLoaded },
-                    Action = () => Action(),
+                    Action = () => (button.ConfirmedByBack ? BackAction ?? Action : Action)(),
                 }
             };
 
@@ -156,6 +161,11 @@ namespace typebeat.Game.Screens.Play.HUD
             public readonly Bindable<bool> IsPaused = new Bindable<bool>();
 
             public readonly Bindable<bool> ReplayLoaded = new Bindable<bool>();
+
+            /// <summary>
+            /// Whether the press being confirmed is the back key, rather than the pause key or the pointer.
+            /// </summary>
+            public bool ConfirmedByBack { get; private set; }
 
             protected override bool AllowMultipleFires => true;
 
@@ -309,6 +319,8 @@ namespace typebeat.Game.Screens.Play.HUD
                     case GlobalAction.Back:
                         if (!pendingAnimation)
                         {
+                            ConfirmedByBack = true;
+
                             if (IsDangerousAction || alwaysRequireHold.Value)
                                 BeginConfirm();
                             else
@@ -323,6 +335,8 @@ namespace typebeat.Game.Screens.Play.HUD
 
                         if (!pendingAnimation)
                         {
+                            ConfirmedByBack = false;
+
                             if (IsDangerousAction || alwaysRequireHold.Value)
                                 BeginConfirm();
                             else
@@ -354,7 +368,11 @@ namespace typebeat.Game.Screens.Play.HUD
             protected override bool OnMouseDown(MouseDownEvent e)
             {
                 if (!pendingAnimation && e.CurrentState.Mouse.Buttons.Count() == 1)
+                {
+                    ConfirmedByBack = false;
                     BeginConfirm();
+                }
+
                 return true;
             }
 
