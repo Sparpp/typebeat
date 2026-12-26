@@ -124,6 +124,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var line = lineAt(beatmap, 0);
             TypeBeatEditorOperations.AddSyllableBoundary(beatmap, line, 0, 1400);
 
+            TypeBeatEditorOperations.SetUnitTiming(beatmap, line, 0, 1000, 1700);
+            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1400d }), "still inside the word");
+
             TypeBeatEditorOperations.SetUnitTiming(beatmap, line, 0, 1700, 1700);
             var unit = line.Line.Units[0];
             Assert.That(unit.EndTime - unit.StartTime, Is.EqualTo(5));
@@ -142,6 +145,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var beatmap = createBeatmap();
             var line = lineAt(beatmap, 1);
+            // The second word is the shorter one, so it is the one that sets the limit.
+            TypeBeatEditorOperations.SetUnitTiming(beatmap, line, 1, 4300, 4600);
             var starts = line.Line.Units.Select(u => u.StartTime).ToArray();
             var ends = line.Line.Units.Select(u => u.EndTime).ToArray();
 

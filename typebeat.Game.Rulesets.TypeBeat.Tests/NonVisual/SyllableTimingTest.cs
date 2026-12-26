@@ -12,8 +12,7 @@
 // per replay by the CONFIG frame's flags bit 2.
 //
 // The hand-computed deltas, tiers and sync figures in this fixture are CROSS-CHECKS, worked out
-// independently from the window constants (Line tier: Great [-250, 400], Ok [-600, 1000],
-// Meh [-1200, 2000]).
+// independently from the window constants (Great 150, Ok 300, Meh 600, early and late alike).
 
 using System;
 using System.Collections.Generic;
@@ -368,7 +367,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// perfect while the syllable is sung, and the first char is judged on its distance from
         /// the syllable's start, so pacing the syllable out beats bursting it late in the span.
         /// The keystream here is the one the pure-span pin below re-derives, so the two tests state
-        /// the era split as a diff: 'p' (a syllable's first char, 650 into its span) and 'd' are
+        /// the era split as a diff: 'p' (a syllable's first char, 250 into its span) and 'd' are
         /// what moved, and 'e' pressed at the very same instant as 'p' is what did not.
         /// </summary>
         [Test]
@@ -379,7 +378,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.IsTrue(engine.ProcessKey('o', 1000)); // first char of [1000, 1250], ON the start: delta 0, Great
             // TWO DIFFERENT CHARS of the "pen" syllable pressed at the same in-span time: 'p' OPENS
-            // the syllable, so it grades 650 from the start (Ok), while 'e' keeps span delta 0.
+            // the syllable, so it grades 250 from the start (Ok), while 'e' keeps span delta 0.
             Assert.IsTrue(engine.ProcessKey('p', 1500)); // first char of [1250, 2000]: delta 250 -> Ok
             Assert.IsTrue(engine.ProcessKey('e', 1500)); // non-first, in [1250, 2000]: delta 0, Great
             // Outside the span a non-first char still grades DISTANCE FROM THE EDGE:
@@ -419,7 +418,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.IsTrue(engine.ProcessKey('o', 1000)); // in [1000, 1250]: delta 0, Great
             // TWO DIFFERENT CHARS of the "pen" syllable pressed at the same in-span time: both
-            // delta 0, both Great, where the point rule would have graded p 650 late and e 400 late.
+            // delta 0, both Great, where the point rule would have graded p 250 late.
             Assert.IsTrue(engine.ProcessKey('p', 1500)); // in [1250, 2000]: delta 0, Great
             Assert.IsTrue(engine.ProcessKey('e', 1500)); // in [1250, 2000]: delta 0, Great
             // Outside the span the ladder grades DISTANCE FROM THE EDGE. Cross-checks:
@@ -581,7 +580,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         /// <summary>
         /// Flag OFF over the same line, for completeness: the gate is a GROUPING decision, so it
-        /// cannot have moved a single target time or judgement on the rule Release actually ships.
+        /// cannot have moved a single target time or judgement on the classic point rule.
         /// </summary>
         [Test]
         public void TheStylisedGateMovesNothingUnderClassicJudgement()
@@ -756,8 +755,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static int count(TypeBeatReplayAccount account, HitResult result)
             => account.Statistics.GetValueOrDefault(result);
 
-        /// <summary>"open door" with every syllable's first char BURST late into its span (o 240 in,
-        /// p 650 in, d 900 in), as a live client would record it, with bit 8 the parameter.</summary>
+        /// <summary>"open door" with every syllable's first char BURST late into its span (o 150 in,
+        /// p 250 in, d 250 in), as a live client would record it, with bit 8 the parameter.</summary>
         private static Replay burstReplay(bool firstCharTiming)
         {
             var replay = new Replay();
@@ -799,7 +798,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, count(stored, HitResult.Ok));
             Assert.AreEqual(1, stored.Accuracy, 1e-9);
 
-            Assert.AreEqual(7, count(live, HitResult.Great), "o at 240 in stays Great; p at 650 and d at 900 do not");
+            Assert.AreEqual(7, count(live, HitResult.Great), "o at 150 in stays Great; p and d at 250 in do not");
             Assert.AreEqual(2, count(live, HitResult.Ok));
             Assert.AreEqual(0, count(live, HitResult.Miss), "an off-time press is still a hit");
 
@@ -950,7 +949,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void SyllableInvariantsHoldOnRealMap(string fileName)
         {
             var lineObjects = realPipelineLineObjects(requireOsu(fileName));
-            var granularity = lineObjects[0].Granularity;
 
             foreach (bool literate in new[] { false, true })
             {
@@ -1032,7 +1030,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>
         /// Every press of a run judged Great, nothing missed, and every delta zero to within
         /// <paramref name="tolerance"/>. The delta claim is the strong half: "inside the Great
-        /// window" leaves 250 ms of room to rot in, "zero give or take the integral rounding of a
+        /// window" leaves 150 ms of room to rot in, "zero give or take the integral rounding of a
         /// fractional edge" does not.
         /// </summary>
         private static void assertPerfectRun(TypingEngine engine, int pressCount, double tolerance)
@@ -1090,12 +1088,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <para>"aviation" is sung over [1000, 4000] with boundaries at 1800 and 2600, and the
         /// syllabifier cuts the forced three groups a|via|tion at "avi" / "a" / "tion", so cell 4
         /// ('t', the first char of the last group) is timed at 2200 by the even spread while its
-        /// group is not sung until 2600: 400 ms EARLY, outside the 250 ms Great window and inside
-        /// the 600 ms Ok one. "seventeen" is sung over [4000, 11000] with boundaries at 4500, 5000
+        /// group is not sung until 2600: 400 ms EARLY, outside the 300 ms Ok window and inside
+        /// the 600 ms Meh one. "seventeen" is sung over [4000, 11000] with boundaries at 4500, 5000
         /// and 6000, a mapper holding the last syllable for five seconds, and the same
         /// disagreement runs the other way: cell 16 (the second 'e', last char of the "tee" group,
-        /// span [5000, 6000]) is timed at 6555.56, which is 555.56 ms LATE against the 400 ms
-        /// Great window.</para>
+        /// span [5000, 6000]) is timed at 6555.56, which is 555.56 ms LATE, inside the Meh
+        /// window only.</para>
         ///
         /// <para>Two more cells fall just outside their spans the same way and still judge Great
         /// (cell 5, 100 ms early, and cell 11, 55.56 ms early), which is the backlog 179 situation

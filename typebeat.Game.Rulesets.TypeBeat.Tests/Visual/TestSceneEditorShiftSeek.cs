@@ -93,8 +93,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("to the start", () => EditorClock.Seek(0));
             AddUntilStep("at the start", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(0));
 
-            AddStep("right", () => InputManager.Key(Key.Right));
+            // Measured on the clock itself: a press which seeked twice would still double itself on the next one.
+            AddStep("step once on the clock", () => EditorClock.SeekForward(true));
             AddStep("note how far", () => once = EditorClock.CurrentTimeAccurate);
+            AddAssert("one step goes somewhere", () => once, () => Is.GreaterThan(0));
+            AddStep("to the start", () => EditorClock.Seek(0));
+            AddUntilStep("at the start", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(0));
+
+            AddStep("right", () => InputManager.Key(Key.Right));
+            AddAssert("one step", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(once).Within(1));
             AddStep("right again", () => InputManager.Key(Key.Right));
 
             // The key and the action it is bound to both reach the editor; only one of them may seek.

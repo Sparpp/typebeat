@@ -115,6 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void OutOfRangeStrengthsClamp()
         {
             Assert.That(LyricLineDisplay.TimingTintColour(600, windows, minStrength: -1, maxStrength: 5), Is.EqualTo(towards(TypeBeatStyle.LateTint, 1)));
+            Assert.That(LyricLineDisplay.TimingTintColour(200, windows, minStrength: -1, maxStrength: 5), Is.EqualTo(LyricLineDisplay.TimingTintColour(200, windows, minStrength: 0, maxStrength: 1)));
         }
 
         [Test]

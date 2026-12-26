@@ -36,10 +36,8 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// Smoke test that the restored type!beat editor boots on a type!beat beatmap: the editor loads,
-    /// exposes the EditorBeatmap with the lyric hit objects, and mode switching between Compose
-    /// and Setup works without crashing (the compose surface is type!beat's own, not a circle
-    /// composer).
+    /// The type!beat compose screen in the editor, on a two-line map: selecting, editing, timing,
+    /// saving and test play.
     /// </summary>
     public partial class TestSceneTypeBeatEditor : EditorTestScene
     {
@@ -324,7 +322,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestSavePersistsTypeBeatFormat()
+        public void TestSaveLeavesNoUnsavedChanges()
         {
             AddStep("remove a line then save", () =>
             {
@@ -366,7 +364,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("record first start", () => firstStart = EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First().Line.StartTime);
 
             AddStep("shift +250ms", () => TypeBeatEditorOperations.ShiftAllTimes(EditorBeatmap, 250));
-            AddAssert("all lines moved +250", () =>
+            AddAssert("the first line moved +250", () =>
                 EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First().Line.StartTime == firstStart + 250);
             AddAssert("units moved too", () =>
                 EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().First().Line.Units[0].StartTime == firstStart + 250);
@@ -1222,7 +1220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("compose shown", () => Editor.ChildrenOfType<LyricComposeScreen>().Any());
             AddUntilStep("subdivide present", () => panelButton("subdivide (D)").DrawWidth > 0);
 
-            // A live line is active (playhead-follow) but no word is selected: the three word-edit
+            // A live line is active (playhead-follow) but no word is selected: the four word-edit
             // buttons are greyed AND refuse positional input, so a click at their centre is a no-op.
             AddStep("select line 1 and clear any word selection", () =>
             {
@@ -1597,12 +1595,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private bool labelExists(string text)
             => Editor.ChildrenOfType<TruncatingSpriteText>().Any(t => t.Text.ToString() == text);
 
-        /// <summary>
-        /// Testing a map from PARTWAY THROUGH must not charge the player for the part they skipped: the
-        /// accuracy the HUD reads on entry is 100%, not the 50% a prefix counted twice leaves (the
-        /// skipped cells pre-marked as hits by the editor player AND sealed as misses by the engine
-        /// behind them).
-        /// </summary>
         [TestCase(false)]
         [TestCase(true)]
         public void TestOriginalLyricsPreviewSelectsPolyglot(bool originalView)
@@ -1646,11 +1638,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 else
                     Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().QuantizeSelectedWords();
             });
-            AddAssert("both word edges lie on the grid", () =>
-            {
-                var unit = lineAt(0).Line.Units[0];
-                return unit.StartTime != 1050 && unit.EndTime != 2850;
-            });
+            // The default 1/4 subdivision of a 500 ms beat: a grid line every 125 ms.
+            AddAssert("both word edges lie on the grid", () => (lineAt(0).Line.Units[0].StartTime, lineAt(0).Line.Units[0].EndTime), () => Is.EqualTo((1000d, 2875d)));
         }
 
         [Test]
@@ -1681,6 +1670,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and the note gone", () => EditorBeatmap.ReviewEdits, () => Is.Null);
         }
 
+        /// <summary>
+        /// Testing a map from PARTWAY THROUGH must not charge the player for the part they skipped: the
+        /// accuracy the HUD reads on entry is 100%, not the 50% a prefix counted twice leaves (the
+        /// skipped cells pre-marked as hits by the editor player AND sealed as misses by the engine
+        /// behind them).
+        /// </summary>
         [Test]
         public void TestGameplayFromMidMapStartsWithFullAccuracy()
         {
@@ -1833,14 +1828,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("timeline present + sized", () => timeline.IsLoaded && timeline.DrawWidth > 0);
 
             double before = 0;
+            double rangeBefore = 0;
 
             AddStep("wheel-zoom over the strip", () =>
             {
                 before = EditorClock.CurrentTime;
+                rangeBefore = timeline.VisibleRange;
                 InputManager.MoveMouseTo(timeline);
                 InputManager.ScrollVerticalBy(3);
             });
 
+            AddUntilStep("the strip zoomed", () => timeline.VisibleRange < rangeBefore);
             AddAssert("zoom left the playhead put", () => Math.Abs(EditorClock.CurrentTime - before) < 1);
         }
 

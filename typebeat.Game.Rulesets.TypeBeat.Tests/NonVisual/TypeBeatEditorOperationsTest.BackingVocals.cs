@@ -241,6 +241,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh", "yeah" }));
             Assert.That(line.BackingVocals.All(w => w.StartTime >= 3500 && w.EndTime <= line.EndTime));
 
+            // Then left over line 0's: that line's window ends there now, so its word is held inside it.
+            TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, lineAt(editorBeatmap, 0), "hey");
+            TypeBeatEditorOperations.SetLineStart(editorBeatmap, lineAt(editorBeatmap, 1), 2000);
+
+            var previous = lineAt(editorBeatmap, 0).Line;
+            Assert.That(previous.BackingVocals.Select(w => (w.Text, w.StartTime, w.EndTime)), Is.EqualTo(new[] { ("hey", 1000d, 2000d) }));
+
             assertReloadStable(editorBeatmap);
         }
 
@@ -378,11 +385,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void ShiftingTheMapMovesTheBackingWordsWithIt()
         {
             var editorBeatmap = createBeatmapWithBacking();
-            var before = lineAt(editorBeatmap, 1).Line.BackingVocals.Select(w => w.StartTime).ToArray();
+            var before = lineAt(editorBeatmap, 1).Line.BackingVocals.Select(w => (w.StartTime, w.EndTime)).ToArray();
 
             TypeBeatEditorOperations.ShiftAllTimes(editorBeatmap, 100);
 
-            Assert.That(lineAt(editorBeatmap, 1).Line.BackingVocals.Select(w => w.StartTime), Is.EqualTo(before.Select(t => t + 100)));
+            Assert.That(lineAt(editorBeatmap, 1).Line.BackingVocals.Select(w => (w.StartTime, w.EndTime)), Is.EqualTo(before.Select(t => (t.StartTime + 100, t.EndTime + 100))));
 
             assertReloadStable(editorBeatmap);
         }
@@ -485,11 +492,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var editorBeatmap = createBeatmapWithBacking();
             var hitObject = lineAt(editorBeatmap, 1);
             TypeBeatEditorOperations.AddBackingVocal(editorBeatmap, hitObject, 5800, "hey");
+            var handler = new RulesetBeatmapChangeHandler(editorBeatmap, new TypeBeatRuleset());
 
             TypeBeatEditorOperations.RemoveBackingVocals(editorBeatmap, hitObject, new[] { 0, 2, 9 });
 
             Assert.That(hitObject.Line.BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "yeah" }));
             assertReloadStable(editorBeatmap);
+
+            handler.RestoreState(-1);
+            Assert.That(lineAt(editorBeatmap, 1).Line.BackingVocals.Select(w => w.Text), Is.EqualTo(new[] { "ooh", "yeah", "hey" }), "one undo");
         }
 
         [Test]
@@ -735,8 +746,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, null), Is.True);
             Assert.That(hitObject.Line.BackingVocals.Select(w => (w.Text, w.StartTime)), Is.EqualTo(new[] { ("ab", 3000d), ("cd", 3500d) }));
 
+            // The divider moved early, so the widest piece is the second one.
+            TypeBeatEditorOperations.SetBackingSubdivision(editorBeatmap, hitObject, 1, 3300);
+
             Assert.That(TypeBeatEditorOperations.SubdivideBackingVocal(editorBeatmap, hitObject, 0, null), Is.True);
-            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("a|b|cd"));
+            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("ab|c|d"));
         }
 
         [Test]
@@ -828,11 +842,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var editorBeatmap = beatmapWithHa(out var hitObject);
             TypeBeatEditorOperations.SetBackingVocalText(editorBeatmap, hitObject, "a|b|c");
-            TypeBeatEditorOperations.SetBackingSubdivision(editorBeatmap, hitObject, 1, 3100);
-            TypeBeatEditorOperations.SetBackingSubdivision(editorBeatmap, hitObject, 2, 3200);
+            TypeBeatEditorOperations.SetBackingSubdivision(editorBeatmap, hitObject, 2, 3900);
+            TypeBeatEditorOperations.SetBackingSubdivision(editorBeatmap, hitObject, 1, 3800);
 
             Assert.That(TypeBeatEditorOperations.UnsubdivideBackingVocal(editorBeatmap, hitObject, 2), Is.True);
-            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("ab|c"));
+            Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("a|bc"));
             Assert.That(TypeBeatEditorOperations.UnsubdivideBackingVocal(editorBeatmap, hitObject, 0), Is.True);
             Assert.That(TypeBeatEditorOperations.UnsubdivideBackingVocal(editorBeatmap, hitObject, 0), Is.False);
             Assert.That(TypeBeatEditorOperations.BackingVocalText(hitObject.Line), Is.EqualTo("abc"));

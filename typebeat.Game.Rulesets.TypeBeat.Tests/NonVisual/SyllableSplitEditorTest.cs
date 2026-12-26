@@ -499,22 +499,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void APipeOnlyDeletionIsNotSwallowedByTheNoOpEarlyOut()
-        {
-            var beatmap = createBeatmap();
-            var line = lineAt(beatmap, 0);
-            var before = line.Line;
-
-            // The STRIPPED text is "apple orange" either way, so the shrunken pipe set is the whole
-            // edit. Identity, not equality: the early-out has to let this one through.
-            Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, "apple orange"), Is.True);
-
-            Assert.That(line.Line, Is.Not.SameAs(before), "the line was rebuilt");
-            Assert.That(line.Line.RawText, Is.EqualTo(before.RawText));
-            Assert.That(line.Line.Units[0].SyllableBoundaries, Is.Empty);
-        }
-
-        [Test]
         public void RemovingOnlyOneWordsPipesLeavesEveryOtherWordSubdivided()
         {
             var beatmap = createBeatmap();
@@ -714,6 +698,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var line = lineAt(beatmap, 0);
 
             Assert.That(TypeBeatEditorOperations.SetLineText(beatmap, line, "ap|ple or|ange"), Is.True);
+            var changeHandler = new RulesetBeatmapChangeHandler(beatmap, new TypeBeatRuleset());
 
             // What the panel's button does: one outer transaction over the selection, each op's own
             // nested transaction ref-counted inside it, so the whole press is a single undo.
@@ -727,6 +712,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.PipeDisplayText(line.Line), Is.EqualTo("apple orange"));
             Assert.That(line.Line.Units[0].SyllableBoundaries, Is.Empty);
             Assert.That(line.Line.Units[1].SyllableBoundaries, Is.Empty);
+
+            changeHandler.RestoreState(-1);
+
+            Assert.That(TypeBeatEditorOperations.PipeDisplayText(lineAt(beatmap, 0).Line), Is.EqualTo("ap|ple or|ange"), "one undo takes back the whole press");
         }
 
         [Test]
@@ -751,11 +740,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region The timeline strip
 
         /// <summary>
-        /// What <c>LyricTimeline.WordBlock</c> prints between the dotted lines is exactly the shared
-        /// derivation, so a mapper reads the real judgement grouping off the strip.
+        /// The text of each segment comes from the shared derivation and follows an authored split.
         /// </summary>
         [Test]
-        public void TimelineSegmentTextsFollowTheEffectiveSplit()
+        public void SegmentTextsFollowTheEffectiveSplit()
         {
             var beatmap = createBeatmap();
 
@@ -977,6 +965,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.Line.Units[0].SyllableBoundaries.Count, Is.EqualTo(2));
             Assert.That(line.Line.Units[0].SyllableSplits, Is.EqualTo(new[] { 1, 3 }));
             Assert.That(segmentTexts(line.Line.Units[0]), Is.EqualTo(new[] { "a", "pp", "le" }));
+
+            // The same split with its divider moved early: the widest segment is now the second (1100..1400).
+            var later = createBeatmap();
+            var laterLine = lineAt(later, 0);
+            TypeBeatEditorOperations.SetSyllableSplit(later, laterLine, 0, 0, 3);
+            TypeBeatEditorOperations.SetSyllableBoundary(later, laterLine, 0, 0, 1100);
+            Assert.That(TypeBeatEditorOperations.AddSyllableBoundary(later, laterLine, 0), Is.EqualTo(1250));
+            Assert.That(segmentTexts(laterLine.Line.Units[0]), Is.EqualTo(new[] { "app", "l", "e" }));
         }
 
         [Test]

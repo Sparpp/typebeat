@@ -86,7 +86,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 settings.Metronome.Value = false;
                 source.ManualClock.IsRunning = true;
-                source.ManualClock.CurrentTime = nextOffset + nextLength * 4;
+                source.ManualClock.CurrentTime = nextOffset + nextLength * 4 + 0.001;
             });
             AddWaitStep("disabled frames", 2);
             AddAssert("disabled silent", () => beats.Count == 5);

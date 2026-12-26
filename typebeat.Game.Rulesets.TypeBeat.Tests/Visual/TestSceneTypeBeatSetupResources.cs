@@ -28,16 +28,9 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The setup tab's Resources section is where a map's audio file is swapped, and for type!beat
-    /// it was invisible in practice: the section was handed to <see cref="SetupScreen"/> with
-    /// <see cref="Drawable.RelativeSizeAxes"/> on X, so the screen's
-    /// <c>Width = SetupScreen.COLUMN_WIDTH</c> was read as 450 TIMES the column rather than 450
-    /// pixels. The section came out ~417000px wide and centred, which put its captions ~208000px
-    /// off the left edge and its values the same distance off the right, leaving a blank strip
-    /// where the audio picker should be. The controls exist; nobody can find them.
-    ///
-    /// These asserts pin the geometry rather than the property, so the section stays usable however
-    /// it is sized in future.
+    /// The setup tab's Resources section on a type!beat map: undo never takes back an audio swap, and
+    /// the video offset box retimes the map's video, refuses what it cannot read, reads empty as no
+    /// offset and is disabled when there is no video.
     /// </summary>
     public partial class TestSceneTypeBeatSetupResources : EditorTestScene
     {

@@ -86,9 +86,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(isWrong(10000, 10000), Is.False);
             guard.Reset();
             now += 60000;
-            Assert.That(isWrong(10010, 10000), Is.False);
+            // Further from both than the time passed: wrong to a guard which still remembers the time from before the pause.
+            Assert.That(isWrong(80000, 10000), Is.False);
             now += frame;
-            Assert.That(isWrong(10010 + frame, 10000 + frame), Is.False);
+            Assert.That(isWrong(80000 + frame, 10000 + frame), Is.False);
         }
     }
 }
