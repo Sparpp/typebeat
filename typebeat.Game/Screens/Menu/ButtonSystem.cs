@@ -32,10 +32,9 @@ namespace typebeat.Game.Screens.Menu
         private const float logo_scale = 0.75f;
 
         /// <summary>
-        /// How far the middle of the logo is below the top of the screen. With the lyrics in the middle of the screen, this leaves the same
-        /// space between the logo and the lyrics as between the lyrics and the cards, however high the screen is.
+        /// How far the middle of the logo is below the top of the screen.
         /// </summary>
-        private const float logo_y = 167;
+        private const float logo_y = 100;
 
         /// <summary>
         /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's hand of cards.
@@ -53,6 +52,7 @@ namespace typebeat.Game.Screens.Menu
             logo.Interactive = false;
             // It is behind the lyrics instead.
             logo.Visualiser = false;
+            logo.Wordmark = true;
             logo.ClearTransforms(targetMember: nameof(Position));
 
             if (State == ButtonSystemState.EnteringMode)

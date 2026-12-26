@@ -94,6 +94,30 @@ namespace typebeat.Game.Screens.Menu
             set => rippleContainer.FadeTo(value ? 1 : 0, transition_length, Easing.OutQuint);
         }
 
+        private bool wordmark;
+
+        /// <summary>
+        /// Whether the logo is only its two words, next to each other, instead of all of it.
+        /// </summary>
+        public bool Wordmark
+        {
+            set
+            {
+                wordmark = value;
+
+                LogoElements.FadeTo(value ? 0 : 1, transition_length, Easing.OutQuint);
+                wordmarkSprite.FadeTo(value ? 1 : 0, transition_length, Easing.OutQuint);
+            }
+        }
+
+        /// <summary>
+        /// The width of the words, for a logo at its own scale.
+        /// </summary>
+        private const float wordmark_width = 490;
+
+        private readonly Sprite wordmarkSprite;
+        private readonly Sprite wordmarkRipple;
+
         /// <summary>
         /// Whether there are bars around the logo which move with the music.
         /// </summary>
@@ -151,7 +175,14 @@ namespace typebeat.Game.Screens.Menu
                                             Origin = Anchor.Centre,
                                             Blending = BlendingParameters.Additive,
                                             Alpha = 0
-                                        }
+                                        },
+                                        wordmarkRipple = new Sprite
+                                        {
+                                            Anchor = Anchor.Centre,
+                                            Origin = Anchor.Centre,
+                                            Blending = BlendingParameters.Additive,
+                                            Alpha = 0
+                                        },
                                     }
                                 },
                                 logoAmplitudeContainer = new Container
@@ -229,6 +260,14 @@ namespace typebeat.Game.Screens.Menu
                                                         },
                                                     }
                                                 },
+                                                wordmarkSprite = new Sprite
+                                                {
+                                                    Anchor = Anchor.Centre,
+                                                    Origin = Anchor.Centre,
+                                                    // The logo is as large as it is with all of it, for what is placed by its size.
+                                                    BypassAutoSizeAxes = Axes.Both,
+                                                    Alpha = 0,
+                                                },
                                                 impactContainer = new CircularContainer
                                                 {
                                                     Anchor = Anchor.Centre,
@@ -292,6 +331,14 @@ namespace typebeat.Game.Screens.Menu
 
             logo.Texture = textures.Get(@"Menu/logo");
             ripple.Texture = textures.Get(@"Menu/logo");
+
+            var words = textures.Get(@"Menu/wordmark");
+
+            foreach (var sprite in new[] { wordmarkSprite, wordmarkRipple })
+            {
+                sprite.Texture = words;
+                sprite.Size = new Vector2(wordmark_width, words == null ? 0 : wordmark_width * words.Height / words.Width);
+            }
         }
 
         private int lastBeatIndex;
@@ -313,7 +360,11 @@ namespace typebeat.Game.Screens.Menu
                 .ScaleTo(1, beatLength * 2, Easing.OutQuint);
 
             ripple.ClearTransforms();
-            ripple
+            ripple.Alpha = 0;
+            wordmarkRipple.ClearTransforms();
+            wordmarkRipple.Alpha = 0;
+
+            (wordmark ? wordmarkRipple : ripple)
                 .ScaleTo(logoAmplitudeContainer.Scale)
                 .ScaleTo(logoAmplitudeContainer.Scale * (1 + 0.04f * amplitudeAdjust), beatLength, Easing.OutQuint)
                 .FadeTo(0.15f * amplitudeAdjust).FadeOut(beatLength, Easing.OutQuint);

@@ -302,6 +302,7 @@ namespace typebeat.Game.Screens
             logo.Triangles = true;
             logo.Ripple = true;
             logo.Visualiser = true;
+            logo.Wordmark = false;
         }
 
         private void applyArrivingDefaults(bool isResuming)
