@@ -165,7 +165,7 @@ namespace typebeat.Game.Screens.Menu
             var topLevel = new List<MainMenuTile>
             {
                 new MainMenuTile(ButtonSystemStrings.Settings, string.Empty, OsuIcon.Settings, new Color4(85, 85, 85, 255), _ => OnSettings?.Invoke(), Key.O, Key.S),
-                (playTile = new MainMenuTile(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.Logo, new Color4(102, 68, 204, 255), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
+                (playTile = new MainMenuTile(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.PlaySquare, new Color4(102, 68, 204, 255), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
             };
 
             // type!beat: Import snaps to the brand's deep lime (#8db12e: the accent itself is too

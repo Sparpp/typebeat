@@ -40,6 +40,7 @@ namespace typebeat.Game.Graphics
         public static IconUsage Notification => get(OsuIconMapping.Notification);
         public static IconUsage Online => get(OsuIconMapping.Online);
         public static IconUsage Play => get(OsuIconMapping.Play);
+        public static IconUsage PlaySquare => get(OsuIconMapping.PlaySquare);
         public static IconUsage Player => get(OsuIconMapping.Player);
         public static IconUsage PrevCircle => get(OsuIconMapping.PrevCircle);
         public static IconUsage Settings => get(OsuIconMapping.Settings);
@@ -143,6 +144,9 @@ namespace typebeat.Game.Graphics
 
             [Description(@"play")]
             Play,
+
+            [Description(@"play-square")]
+            PlaySquare,
 
             [Description(@"player")]
             Player,
