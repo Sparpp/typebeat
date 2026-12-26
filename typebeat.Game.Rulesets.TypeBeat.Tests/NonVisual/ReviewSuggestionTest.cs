@@ -260,6 +260,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(suggest(onLines(map, 0, 1, text), map), Is.Null);
         }
 
+        [TestCase("99999999999999999999999999999999999999999")]
+        [TestCase("36000001")]
+        public void TestTheLastLineIsNotMovedPastAnyMapsEnd(string ms)
+        {
+            var map = mapOf(words(1000, "we", "were"), words(4000, "so", "long"));
+
+            Assert.That(suggest(onLines(map, 1, 1, $"Move this line {ms} ms later"), map), Is.Null);
+        }
+
         [TestCase(1100)] // Into the word before it.
         [TestCase(1400)] // Where it is.
         [TestCase(double.NaN)]

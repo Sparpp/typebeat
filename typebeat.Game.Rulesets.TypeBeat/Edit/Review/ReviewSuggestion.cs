@@ -297,6 +297,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (move_lines.Match(text) is { Success: true } move)
             {
                 double ms = double.Parse(move.Groups["ms"].Value, CultureInfo.InvariantCulture);
+
+                // Nothing after the last line stops it, and a time too large to draw closes the editor.
+                if (ms > ReviewFlagDetail.MAX_TIME_MS)
+                    return false;
+
                 return shiftLines(flag.TargetMs - line.Line.StartTime ?? (move.Groups["way"].Value == "later" ? ms : -ms));
             }
 
