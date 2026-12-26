@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
 using typebeat.Game.Overlays;
@@ -111,6 +112,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
 
             restoreGame();
+        }
+
+        /// <summary>
+        /// The intro is what the menu goes back to when the game closes. The words of the menu stay where they are, while the logo of the classic menu goes to
+        /// the middle.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestLogoOnTheWayOut(bool classicMenu)
+        {
+            const float menu_y = 0.13f;
+
+            runIntro(classicMenu);
+
+            AddUntilStep("the flash goes off", () => flash() > 0);
+            AddStep("open a menu", () => stack!.Push(new Menu(!classicMenu, menu_y)));
+            AddUntilStep("logo in it", () => logo!.Y == menu_y && logo.Alpha == 1);
+            AddStep("close it", () => stack!.CurrentScreen.Exit());
+
+            if (classicMenu)
+                AddUntilStep("logo in the middle", () => logo!.Y == 0.5f && logo.LogoElements.Alpha == 1);
+            else
+            {
+                AddUntilStep("closing", () => game.Alpha < 0.9f);
+                AddAssert("logo still there", () => logo!.Y == menu_y && logo.Alpha == 1);
+                AddAssert("and still the words", () => logo!.Wordmark && logo.LogoElements.Alpha == 0);
+            }
+
+            restoreGame();
+        }
+
+        private partial class Menu : OsuScreen
+        {
+            private readonly bool wordmark;
+            private readonly float logoY;
+
+            public Menu(bool wordmark, float logoY)
+            {
+                this.wordmark = wordmark;
+                this.logoY = logoY;
+            }
+
+            protected override void LogoArriving(OsuLogo logo, bool resuming)
+            {
+                base.LogoArriving(logo, resuming);
+
+                logo.Wordmark = wordmark;
+                logo.Y = logoY;
+                logo.FadeIn();
+            }
         }
 
         private void runIntro(bool classicMenu)

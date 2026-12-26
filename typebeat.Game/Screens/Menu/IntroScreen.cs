@@ -44,6 +44,8 @@ namespace typebeat.Game.Screens.Menu
 
         protected IBindable<bool> MenuMusic { get; private set; }
 
+        private IBindable<bool> classicMenu;
+
         private WorkingBeatmap initialBeatmap;
 
         /// <summary>
@@ -107,6 +109,7 @@ namespace typebeat.Game.Screens.Menu
             // included): the "Interface voices" setting that gated them was removed in backlog 483,
             // and the game never plays a voice clip on start or quit.
             MenuMusic = config.GetBindable<bool>(OsuSetting.MenuMusic);
+            classicMenu = config.GetBindable<bool>(OsuSetting.ClassicMainMenu);
 
             // The editor's beatdrop demo reboots the game and parks a handoff naming the map it wants
             // heard (see IntroBeatdropDemo). Consuming it here reads and CLEARS it in one step, so the
@@ -408,6 +411,8 @@ namespace typebeat.Game.Screens.Menu
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)
         {
+            bool wordmark = logo.Wordmark;
+
             base.LogoArriving(logo, resuming);
 
             logo.Colour = Color4.White;
@@ -428,6 +433,18 @@ namespace typebeat.Game.Screens.Menu
                 logo.MoveTo(new Vector2(0.5f));
                 logo.ScaleTo(Vector2.One);
                 logo.Hide();
+            }
+            else if (!classicMenu.Value)
+            {
+                // The logo of the menu stays as it is, to go dark with everything else. Any other fades away where it is.
+                if (wordmark)
+                {
+                    logo.Interactive = false;
+                    logo.Visualiser = false;
+                    logo.Wordmark = true;
+                    logo.FinishTransitions();
+                    logo.FadeIn();
+                }
             }
             else
             {

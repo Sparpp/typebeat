@@ -101,6 +101,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public bool Wordmark
         {
+            get => wordmark;
             set
             {
                 wordmark = value;
