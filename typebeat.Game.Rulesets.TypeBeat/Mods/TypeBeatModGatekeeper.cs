@@ -53,7 +53,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Wrong keys are rejected";
 
-        public override LocalisableString Remark => "Nuh uh.";
+        public override LocalisableString Remark => "Nuh uh";
 
         public override bool Ranked => true;
 

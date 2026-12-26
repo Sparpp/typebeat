@@ -49,7 +49,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Twice as lenient accuracy window on each character";
 
-        public override LocalisableString Remark => "Ehh close enough.";
+        public override LocalisableString Remark => "Ehh close enough";
 
         // The real multiplier is defined in TypeBeatScoreMultiplierCalculator (the authoritative,
         // non-obsolete path osu now uses). This obsolete override is kept only so the mod also

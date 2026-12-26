@@ -18,7 +18,7 @@ namespace typebeat.Game.Rulesets.Mods
         public override IconUsage? Icon => OsuIcon.ModSuddenDeath;
         public override ModType Type => ModType.DifficultyIncrease;
         public override LocalisableString Description => "Miss and fail";
-        public override LocalisableString Remark => "Flow state or die.";
+        public override LocalisableString Remark => "Flow state or die";
         public override bool Ranked => true;
         public override bool ValidForFreestyleAsRequiredMod => true;
 

@@ -52,7 +52,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Type the letters of a word in any order";
 
-        public override LocalisableString Remark => "Close enuogh.";
+        public override LocalisableString Remark => "Close enuogh";
 
         /// <summary>
         /// CONVERSION, the category an INPUT MODEL swap belongs to, and the same reading

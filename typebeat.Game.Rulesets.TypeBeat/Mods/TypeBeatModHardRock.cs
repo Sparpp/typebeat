@@ -55,7 +55,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Accuracy judgments become per character instead of per syllable";
 
-        public override LocalisableString Remark => "Time to face the music.";
+        public override LocalisableString Remark => "Time to face the music";
 
         // The real multiplier is defined in TypeBeatScoreMultiplierCalculator (the authoritative,
         // non-obsolete path osu now uses), which is also where the provenance of the value is

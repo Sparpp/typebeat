@@ -42,7 +42,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Only a few characters around the caret stay lit";
 
-        public override LocalisableString Remark => "Reading past bedtime.";
+        public override LocalisableString Remark => "Reading past bedtime";
 
         public override bool Ranked => true;
 

@@ -53,7 +53,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "You don't have to press space between words";
 
-        public override LocalisableString Remark => "I don't feel like pressing space anymore..";
+        public override LocalisableString Remark => "I don't feel like pressing space anymore...";
 
         public override ModType Type => ModType.DifficultyReduction;
 
