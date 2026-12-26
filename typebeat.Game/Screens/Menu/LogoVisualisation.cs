@@ -197,7 +197,7 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Draw(renderer);
 
-                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 10);
+                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 15);
 
                 shader.Bind();
 
@@ -208,12 +208,14 @@ namespace typebeat.Game.Screens.Menu
 
                 for (int j = 0; j < VISUALISER_ROUNDS; j++)
                 {
-                    for (int i = 0; i < BARS_PER_VISUALISER; i++)
+                    for (int i = 0; i < BarsPerRound; i++)
                     {
-                        if (audioData[i] < amplitude_dead_zone)
+                        float amplitude = audioData[i % BARS_PER_VISUALISER];
+
+                        if (amplitude < amplitude_dead_zone)
                             continue;
 
-                        var bar = GetBar(i, j, audioData[i], out var barSize);
+                        var bar = GetBar(i, j, amplitude, out var barSize);
 
                         renderer.DrawQuad(
                             texture,
@@ -227,7 +229,7 @@ namespace typebeat.Game.Screens.Menu
                             null,
                             vertexBatch.AddAction,
                             // barSize by itself will make it smooth more in the X axis than in the Y axis, this reverts that.
-                            barSize is Vector2 smoothed ? Vector2.Divide(inflation, smoothed.Yx) : null);
+                            Vector2.Divide(inflation, barSize.Yx));
                     }
                 }
 
@@ -235,13 +237,18 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// Where a bar is, in the space of the visualiser.
+            /// The number of bars drawn for one rotation. Past <see cref="BARS_PER_VISUALISER"/> they start over.
+            /// </summary>
+            protected virtual int BarsPerRound => BARS_PER_VISUALISER;
+
+            /// <summary>
+            /// Where a bar is, in the space of the visualiser. The left side of the quad is where it starts and the right side its end.
             /// </summary>
             /// <param name="index">Which one of its round it is.</param>
             /// <param name="round">The round it is in.</param>
             /// <param name="amplitude">How loud it is.</param>
-            /// <param name="smoothedSize">The width and length of the bar, for its edges to be smoothed. Null to leave them hard.</param>
-            protected virtual Quad GetBar(int index, int round, float amplitude, out Vector2? smoothedSize)
+            /// <param name="barSize">The width and length of the bar.</param>
+            protected virtual Quad GetBar(int index, int round, float amplitude, out Vector2 barSize)
             {
                 // Assuming the logo is a circle, we don't need a second dimension.
                 float size = Size.X;
@@ -252,13 +259,11 @@ namespace typebeat.Game.Screens.Menu
                 // taking the cos and sin to the 0..1 range
                 var barPosition = new Vector2(rotationCos / 2 + 0.5f, rotationSin / 2 + 0.5f) * size;
 
-                var barSize = new Vector2(size * MathF.Sqrt(2 * (1 - MathF.Cos(float.DegreesToRadians(360f / BARS_PER_VISUALISER)))) / 2f, bar_length * amplitude);
+                barSize = new Vector2(size * MathF.Sqrt(2 * (1 - MathF.Cos(float.DegreesToRadians(360f / BARS_PER_VISUALISER)))) / 2f, bar_length * amplitude);
                 // The distance between the position and the sides of the bar.
                 var bottomOffset = new Vector2(-rotationSin * barSize.X / 2, rotationCos * barSize.X / 2);
                 // The distance between the bottom side of the bar and the top side.
                 var amplitudeOffset = new Vector2(rotationCos * barSize.Y, rotationSin * barSize.Y);
-
-                smoothedSize = barSize;
 
                 return new Quad(
                     barPosition - bottomOffset,
