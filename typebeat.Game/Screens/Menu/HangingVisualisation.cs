@@ -3,7 +3,9 @@
 
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Primitives;
+using typebeat.Game.Graphics;
 using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Menu
 {
@@ -32,6 +34,9 @@ namespace typebeat.Game.Screens.Menu
         {
             Size = new Vector2(MenuLyrics.WIDTH, bar_length);
         }
+
+        // White, as bright as the green of the bars around the logo.
+        protected override Color4 DefaultColour => OsuColour.Gray(0.89f);
 
         protected override DrawNode CreateDrawNode() => new HangingVisualisationDrawNode(this);
 

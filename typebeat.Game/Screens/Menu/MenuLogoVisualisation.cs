@@ -35,11 +35,11 @@ namespace typebeat.Game.Screens.Menu
             if (user.Value?.IsSupporter ?? false)
                 Colour = skin.Value.GetConfig<GlobalSkinColours, Color4>(GlobalSkinColours.MenuGlow)?.Value ?? Color4.White;
             else
-            {
-                // type!beat: the bars carry the brand lime (the cookie itself went charcoal).
-                // `Pink` holds the Caret accent; see the note in OsuColour.
-                Colour = colours.Pink;
-            }
+                Colour = DefaultColour;
         }
+
+        // type!beat: the bars carry the brand lime (the cookie itself went charcoal).
+        // `Pink` holds the Caret accent; see the note in OsuColour.
+        protected virtual Color4 DefaultColour => colours.Pink;
     }
 }
