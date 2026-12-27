@@ -10,7 +10,7 @@ namespace typebeat.Game.Beatmaps
     /// <param name="Text">The word, or the syllable, as the lyrics write it.</param>
     /// <param name="StartTime">When it starts being sung (ms).</param>
     /// <param name="EndTime">When it stops being sung (ms).</param>
-    /// <param name="ContinuesWord">Whether this is a later syllable of the word before it, rather than a word of its own.</param>
+    /// <param name="ContinuesWord">Whether there is no space before it, as it is a later syllable of its word or in a script without spaces.</param>
     /// <param name="Line">Which line of the lyrics it is in.</param>
     public readonly record struct SungWord(string Text, double StartTime, double EndTime, bool ContinuesWord = false, int Line = 0);
 }

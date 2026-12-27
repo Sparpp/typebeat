@@ -40,6 +40,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestLinesAreInTheirOwnScript()
+        {
+            var map = Map(
+                new[]
+                {
+                    new TimedUnit { Text = "kami", Original = "紙", StartTime = 1000, EndTime = 1400 },
+                    new TimedUnit { Text = "no", Original = "の", StartTime = 1400, EndTime = 1600 },
+                    // Without an original of its own.
+                    new TimedUnit { Text = "fune", StartTime = 1600, EndTime = 2000 },
+                    new TimedUnit { Text = "&&&", Original = "が", StartTime = 2000, EndTime = 2400 },
+                    new TimedUnit { Text = "goes", StartTime = 3000, EndTime = 3500 },
+                },
+                new[]
+                {
+                    new TimedUnit { Text = "cancion,", Original = "canción,", StartTime = 4000, EndTime = 5000, SyllableBoundaries = new[] { 4500.0 }, SyllableSplits = new[] { 3 } },
+                    new TimedUnit { Text = "si", StartTime = 5000, EndTime = 5500 },
+                },
+                new[] { new TimedUnit { Text = "boats", StartTime = 6000, EndTime = 6500 } });
+
+            WithOriginal(map, 0, "紙の小舟が goes!");
+
+            Assert.That(new TypeBeatRuleset().GetSungWords(map), Is.EqualTo(new[]
+            {
+                new SungWord("紙", 1000, 1400),
+                new SungWord("の", 1400, 1600, true),
+                new SungWord("小", 1600, 1800, true),
+                new SungWord("舟", 1800, 2000, true),
+                new SungWord("が", 2000, 2400, true),
+                new SungWord("goes!", 3000, 3500),
+                new SungWord("can", 4000, 4500, false, 1),
+                new SungWord("ción,", 4500, 5000, true, 1),
+                new SungWord("si", 5000, 5500, false, 1),
+                new SungWord("boats", 6000, 6500, false, 2),
+            }));
+        }
+
+        [Test]
         public void TestCharactersLandAsTheyAreSung()
         {
             var lines = MenuLyrics.LinesFrom(new[]
@@ -71,6 +108,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines.Select(l => (l.Text, l.StartTime, l.EndTime)), Is.EqualTo(new[] { ("paper", 1000.0, 1500.0), ("boats", 2000, 4000) }));
             Assert.That(lines[0].Backing, Is.Empty);
             Assert.That(lines[1].Backing.Select(w => (w.Text, w.StartTime, w.Anchor)), Is.EqualTo(new[] { ("ooh", 2000.0, (double?)null), ("ah", 3400, 0.9) }));
+        }
+
+        /// <summary>
+        /// Gives a line of <paramref name="beatmap"/> another spelling, in the script of the song.
+        /// </summary>
+        internal static TypeBeatBeatmap WithOriginal(TypeBeatBeatmap beatmap, int line, string original)
+        {
+            var hitObject = (TypeBeatHitObject)beatmap.HitObjects[line];
+
+            hitObject.Line = new LyricLine
+            {
+                RawText = hitObject.Line.RawText,
+                StartTime = hitObject.Line.StartTime,
+                EndTime = hitObject.Line.EndTime,
+                SingEndTime = hitObject.Line.SingEndTime,
+                Units = hitObject.Line.Units,
+                Original = original,
+            };
+
+            return beatmap;
         }
 
         /// <summary>

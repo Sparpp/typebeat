@@ -4,8 +4,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -13,6 +15,7 @@ using osu.Framework.Logging;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
+using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
 
@@ -20,7 +23,7 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
-    /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words.
+    /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words, and in the song's own script if the map has it.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -36,6 +39,11 @@ namespace typebeat.Game.Screens.Menu
         /// How far the middle of the letters is below the middle of a line, for the height of the line.
         /// </summary>
         private const float letter_drop = 0.11f;
+
+        /// <summary>
+        /// The same for a line of only East Asian characters, which reach higher.
+        /// </summary>
+        private const float east_asian_letter_drop = 0.03f;
 
         private const float backing_font_size = 27;
 
@@ -75,6 +83,9 @@ namespace typebeat.Game.Screens.Menu
         [Resolved]
         private BeatmapManager beatmaps { get; set; } = null!;
 
+        [Resolved]
+        private LyricFontManager? fonts { get; set; }
+
         /// <summary>
         /// The characters on screen.
         /// </summary>
@@ -91,6 +102,9 @@ namespace typebeat.Game.Screens.Menu
         private WorkingBeatmap source = null!;
 
         // Null until the source is loaded.
+        private Task<IReadOnlyList<Line>>? reading;
+
+        // Null until they are read.
         private IReadOnlyList<Line>? lines;
 
         private Container content = null!;
@@ -149,6 +163,7 @@ namespace typebeat.Game.Screens.Menu
             beatmap.BindValueChanged(b =>
             {
                 lines = null;
+                reading = null;
                 source = highestDifficulty(b.NewValue);
                 source.BeginAsyncLoad();
             }, true);
@@ -158,9 +173,16 @@ namespace typebeat.Game.Screens.Menu
         {
             base.Update();
 
-            if (lines == null && source.BeatmapLoaded)
+            if (reading == null && source.BeatmapLoaded)
             {
-                lines = readLines(source);
+                var toRead = source;
+                // Finding a font for another script can take long.
+                reading = Task.Run(() => readLines(toRead));
+            }
+
+            if (lines == null && reading?.IsCompletedSuccessfully == true)
+            {
+                lines = reading.GetResultSafely();
                 content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
             }
 
@@ -207,7 +229,7 @@ namespace typebeat.Game.Screens.Menu
             text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
 
             // What is seen of the line is in the middle, rather than the space it has.
-            content.Y = -font_size * letter_drop * scale;
+            content.Y = -font_size * scale * (wholeText.Text.ToString().All(c => c == ' ' || c >= '\u2E80') ? east_asian_letter_drop : letter_drop);
 
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
@@ -264,13 +286,17 @@ namespace typebeat.Game.Screens.Menu
             }) ?? playing;
         }
 
-        private static IReadOnlyList<Line> readLines(WorkingBeatmap working)
+        private IReadOnlyList<Line> readLines(WorkingBeatmap working)
         {
             try
             {
                 var ruleset = working.BeatmapInfo.Ruleset.CreateInstance();
 
-                return LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
+                var read = LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
+
+                fonts?.EnsureCoverage(read.SelectMany(l => l.Text.Concat(l.Backing.SelectMany(w => w.Text))));
+
+                return read;
             }
             catch (Exception e)
             {

@@ -407,7 +407,8 @@ namespace typebeat.Game.Rulesets
 
         /// <summary>
         /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics, a word split into
-        /// syllables as one entry per syllable. The main menu types them out (see <see cref="Screens.Menu.MenuLyrics"/>).
+        /// syllables as one entry per syllable, in the song's own script where the map has it. The main menu types them out
+        /// (see <see cref="Screens.Menu.MenuLyrics"/>).
         /// Empty for a ruleset with no lyrics.
         /// </summary>
         public virtual IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap) => Array.Empty<SungWord>();

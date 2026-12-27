@@ -1,0 +1,136 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+
+namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
+{
+    /// <summary>
+    /// The lyrics as they are sung: in the song's own script where the map has it, as the mapper wrote them otherwise.
+    /// </summary>
+    public static class SungLyrics
+    {
+        /// <summary>
+        /// The words of <paramref name="line"/>. A word with syllable boundaries comes as one entry per syllable, each from its boundary
+        /// to the next. A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) stands for no written lyric and is dropped.
+        /// </summary>
+        public static IReadOnlyList<SungWord> WordsOf(LyricLine line, int index)
+        {
+            var words = TypeBeatEditorOperations.WordSlots(line)
+                                                .SelectMany(slot => slot.UnitIndex is int i
+                                                    ? syllablesOf(line.Units[i], index)
+                                                    : new[] { new SungWord(shown(slot.Original), slot.StartTime, slot.EndTime, Line: index) })
+                                                .ToArray();
+
+            string original = LyricOriginals.CollapseWhitespace(shown(TypeBeatEditorOperations.OriginalCaption(line)));
+
+            return original.Length > 0 && words.Length > 0 ? inOriginal(original, words) : words;
+        }
+
+        private static string shown(string? text) => Typeability.ToPlain(string.Concat(PolyglotText.ToNfc(text).Where(c => !Typeability.IsFreestyle(c))));
+
+        private static IEnumerable<SungWord> syllablesOf(TimedUnit unit, int line)
+        {
+            string text = unit.Original ?? unit.Text;
+
+            // The syllables are cut in the typed text, so about as far into the original.
+            var cuts = SyllableSegments.SplitsFor(unit).Select(c => (int)Math.Round((double)c * text.Length / Math.Max(1, unit.Text.Length))).ToArray();
+            var texts = SyllableSegments.SegmentTexts(text, cuts);
+            bool continuesWord = false;
+
+            for (int i = 0; i < texts.Count; i++)
+            {
+                string syllable = shown(texts[i]);
+
+                if (syllable.Length == 0)
+                    continue;
+
+                double start = i == 0 ? unit.StartTime : unit.SyllableBoundaries[i - 1];
+                double end = i + 1 < texts.Count ? unit.SyllableBoundaries[i] : unit.EndTime;
+
+                yield return new SungWord(syllable, start, end, continuesWord, line);
+
+                continuesWord = true;
+            }
+        }
+
+        /// <summary>
+        /// The whole line as the song writes it. The original can say more than its words do, or be there without theirs, so a character
+        /// is sung with the one it matches among the <paramref name="words"/>, and those without a match take up the time in between.
+        /// </summary>
+        private static IReadOnlyList<SungWord> inOriginal(string original, IReadOnlyList<SungWord> words)
+        {
+            var sung = words.SelectMany((w, i) => w.Text.Where(c => !char.IsWhiteSpace(c)).Select(c => (Character: c, Word: i))).ToArray();
+            int[] places = Enumerable.Range(0, original.Length).Where(i => original[i] != ' ').ToArray();
+            int?[] matches = match(places.Select(i => original[i]).ToArray(), sung.Select(c => c.Character).ToArray());
+
+            var result = new List<SungWord>();
+            int? wordOfLast = null;
+
+            for (int i = 0; i < places.Length; i++)
+            {
+                bool startsWord = i == 0 || places[i] > places[i - 1] + 1;
+                char c = original[places[i]];
+                int? word = matches[i] is int m ? sung[m].Word : null;
+
+                if (!startsWord && (word == null ? !char.IsLetterOrDigit(c) : word == wordOfLast))
+                {
+                    result[^1] = result[^1] with { Text = result[^1].Text + c };
+                    continue;
+                }
+
+                if (word is int w)
+                    result.Add(new SungWord(c.ToString(), words[w].StartTime, words[w].EndTime, !startsWord, words[w].Line));
+                else
+                {
+                    int next = Array.FindIndex(matches, i, x => x != null);
+                    double from = result.Count > 0 ? result[^1].EndTime : words[0].StartTime;
+                    double to = Math.Max(from, next < 0 ? words[^1].EndTime : words[sung[matches[next]!.Value].Word].StartTime);
+
+                    result.Add(new SungWord(c.ToString(), from, from + (to - from) / ((next < 0 ? places.Length : next) - i), !startsWord, words[0].Line));
+                }
+
+                wordOfLast = word;
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Pairs up as many of the same characters as there can be with both in order: for each of <paramref name="text"/> the place of its
+        /// match in <paramref name="other"/>, or null.
+        /// </summary>
+        private static int?[] match(char[] text, char[] other)
+        {
+            // How many pairs there can be from here on in both.
+            int[,] pairs = new int[text.Length + 1, other.Length + 1];
+
+            for (int i = text.Length - 1; i >= 0; i--)
+            {
+                for (int j = other.Length - 1; j >= 0; j--)
+                    pairs[i, j] = same(i, j) ? pairs[i + 1, j + 1] + 1 : Math.Max(pairs[i + 1, j], pairs[i, j + 1]);
+            }
+
+            int?[] matches = new int?[text.Length];
+
+            for (int i = 0, j = 0; i < text.Length && j < other.Length;)
+            {
+                if (same(i, j))
+                    matches[i++] = j++;
+                else if (pairs[i + 1, j] >= pairs[i, j + 1])
+                    i++;
+                else
+                    j++;
+            }
+
+            return matches;
+
+            bool same(int i, int j) => Typeability.Fold(text[i]) == Typeability.Fold(other[j]);
+        }
+    }
+}
