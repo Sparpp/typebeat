@@ -26,6 +26,7 @@ namespace typebeat.Game.Screens.Menu
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, with the backing vocals popping up over them.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
+    /// Where there are none, in a song without lyrics or a longer break from the singing, a <see cref="MenuSpectrum"/> takes their place.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -76,6 +77,13 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private const double linger = 2000;
 
+        /// <summary>
+        /// The least time without a line for the spectrum to come up.
+        /// </summary>
+        private const double shortest_break = 3000;
+
+        private const double spectrum_fade = 300;
+
         [Resolved]
         private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
 
@@ -115,6 +123,7 @@ namespace typebeat.Game.Screens.Menu
         // Null until they are read.
         private IReadOnlyList<Line>? lines;
 
+        private MenuSpectrum spectrum = null!;
         private Container content = null!;
         private Container<Drawable> characters = null!;
         private Box caret = null!;
@@ -124,6 +133,8 @@ namespace typebeat.Game.Screens.Menu
 
         // The shown line, cut into its held letters, its freestyle characters and what is between them.
         private readonly List<Piece> pieces = new List<Piece>();
+
+        private bool spectrumShown;
 
         private Line? shownLine;
         private int shownCount;
@@ -138,30 +149,39 @@ namespace typebeat.Game.Screens.Menu
         {
             Size = new Vector2(WIDTH, font_size);
 
-            InternalChild = content = new Container
+            InternalChildren = new Drawable[]
             {
-                RelativeSizeAxes = Axes.Both,
-                Alpha = 0,
-                Children = new Drawable[]
+                spectrum = new MenuSpectrum
                 {
-                    characters = new Container<Drawable>
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                    Alpha = 0,
+                },
+                content = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Alpha = 0,
+                    Children = new Drawable[]
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                    },
-                    caret = new Box
-                    {
-                        Colour = OsuColour.Gray(brightness),
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.CentreLeft,
-                        Size = new Vector2(4, font_size),
-                    },
-                    backing = new Container<OsuSpriteText>
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = OsuColour.Gray(brightness),
-                    },
-                }
+                        characters = new Container<Drawable>
+                        {
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.Centre,
+                        },
+                        caret = new Box
+                        {
+                            Colour = OsuColour.Gray(brightness),
+                            Anchor = Anchor.Centre,
+                            Origin = Anchor.CentreLeft,
+                            Size = new Vector2(4, font_size),
+                        },
+                        backing = new Container<OsuSpriteText>
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = OsuColour.Gray(brightness),
+                        },
+                    }
+                },
             };
         }
 
@@ -268,6 +288,14 @@ namespace typebeat.Game.Screens.Menu
             if (now > line?.EndTime + linger)
                 line = null;
 
+            bool showSpectrum = line == null && lines != null && isLongBreak(lines, now);
+
+            if (showSpectrum != spectrumShown)
+            {
+                spectrumShown = showSpectrum;
+                spectrum.FadeTo(showSpectrum ? 1 : 0, spectrum_fade, Easing.OutQuint);
+            }
+
             int count = line?.Times.Count(t => t <= now) ?? 0;
             bool newLine = line != shownLine;
 
@@ -366,6 +394,17 @@ namespace typebeat.Game.Screens.Menu
 
             for (int i = 0; i < backing.Count; i++)
                 updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale, lineWidth * scale);
+        }
+
+        /// <summary>
+        /// Whether the time, at which no line is shown, is in a break worth bringing up the spectrum for, and not so close to the end of it that it is still there as the next line comes.
+        /// </summary>
+        private static bool isLongBreak(IReadOnlyList<Line> lines, double now)
+        {
+            double start = lines.LastOrDefault(l => l.StartTime <= now)?.EndTime + linger ?? 0;
+            double end = lines.FirstOrDefault(l => l.StartTime > now)?.StartTime ?? double.PositiveInfinity;
+
+            return end - start >= shortest_break && now < end - spectrum_fade;
         }
 
         /// <param name="drawable">The backing vocal.</param>

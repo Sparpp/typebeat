@@ -186,6 +186,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTheSpectrumIsThereWithoutLyrics()
+        {
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.Map(
+                    new[] { word("paper", 10000, 10500) },
+                    new[] { word("boats", 14000, 14500) },
+                    new[] { word("sail", 30000, 30500) }));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+            });
+
+            spectrumAt(5000, true);
+            spectrumAt(9900, false);
+            spectrumAt(10200, false);
+            spectrumAt(13000, false);
+            spectrumAt(16000, false);
+            spectrumAt(20000, true);
+            spectrumAt(30200, false);
+            spectrumAt(40000, true);
+            spectrumAt(30200, false);
+
+            AddStep("play a song without lyrics", () => Beatmap.Value = CreateWorkingBeatmap(new Beatmap()));
+            AddUntilStep("spectrum shown", () => buttons.ChildrenOfType<MenuSpectrum>().Single().Alpha, () => Is.EqualTo(1));
+
+            static TimedUnit word(string text, double start, double end) => new TimedUnit { Text = text, StartTime = start, EndTime = end };
+
+            void spectrumAt(double time, bool shown)
+            {
+                AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
+                AddWaitStep("wait", 5);
+                AddUntilStep(shown ? "spectrum shown" : "no spectrum", () => buttons.ChildrenOfType<MenuSpectrum>().Single().Alpha, () => Is.EqualTo(shown ? 1 : 0));
+            }
+        }
+
+        [Test]
         public void TestFreestyleCharactersChangeUntilTheyAreTyped()
         {
             char? letter = null;
@@ -326,7 +362,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
-        private RectangleF lyricsBounds() => screen.ToLocalSpace(buttons.ChildrenOfType<MenuLyrics>().Single().ScreenSpaceDrawQuad).AABBFloat;
+        /// <summary>
+        /// The space of the lyrics, and of the spectrum which takes their place.
+        /// </summary>
+        private RectangleF lyricsBounds() => RectangleF.Union(
+            screen.ToLocalSpace(buttons.ChildrenOfType<MenuLyrics>().Single().ScreenSpaceDrawQuad).AABBFloat,
+            screen.ToLocalSpace(buttons.ChildrenOfType<MenuSpectrum>().Single().ScreenSpaceDrawQuad).AABBFloat);
 
         private MainMenuTile[] inRow() => buttons.ChildrenOfType<MainMenuTile>().Where(t => t.InRow).ToArray();
 
