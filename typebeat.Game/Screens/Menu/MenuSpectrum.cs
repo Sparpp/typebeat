@@ -10,9 +10,9 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The visualiser of the logo unwrapped: its bars stand next to each other in a row and reach as far up as down. Around the logo they
-    /// spread apart as they go out, which tells one from the next. Here they are parallel, so they are thinner instead, with a gap between
-    /// them.
+    /// The visualiser of the logo unwrapped: its bars hang next to each other from a line in the middle, and stand on it the other way
+    /// round, so the two halves move in opposite directions. Around the logo they spread apart as they go out, which tells one from the
+    /// next. Here they are parallel, so they are thinner instead, with a gap between them.
     /// </summary>
     public partial class MenuSpectrum : LogoVisualisation
     {
@@ -49,6 +49,9 @@ namespace typebeat.Game.Screens.Menu
 
         private class SpectrumDrawNode : VisualisationDrawNode
         {
+            // Those that hang, then those that stand.
+            protected override int BarsPerRound => BARS_PER_VISUALISER * 2;
+
             protected override float BarOpacity => 0.6f;
 
             public SpectrumDrawNode(MenuSpectrum source)
@@ -60,17 +63,29 @@ namespace typebeat.Game.Screens.Menu
             {
                 const float space = width / BARS_PER_VISUALISER;
 
+                bool stands = index >= BARS_PER_VISUALISER;
                 int place = (index + round * (int)(BARS_PER_VISUALISER / VISUALISER_ROUNDS)) % BARS_PER_VISUALISER;
 
                 // Only the longest are noticeably shorter for it.
                 float length = reach * (1 - MathF.Exp(-bar_length * amplitude / reach));
 
-                barSize = new Vector2(space * bar_width, length * 2);
+                // The ends are smoothed over a pixel, so the halves go into each other by one for the line between them not to show.
+                float overlap = DrawInfo.MatrixInverse.ExtractScale().Y / 2;
+
+                barSize = new Vector2(space * bar_width, length + overlap);
 
                 float left = space * place + (space - barSize.X) / 2;
                 float right = left + barSize.X;
+                float start = reach - overlap;
+                float end = reach + length;
 
-                return new Quad(new Vector2(left, reach - length), new Vector2(left, reach + length), new Vector2(right, reach - length), new Vector2(right, reach + length));
+                if (stands)
+                {
+                    (left, right) = (width - left, width - right);
+                    (start, end) = (reach * 2 - start, reach * 2 - end);
+                }
+
+                return new Quad(new Vector2(left, start), new Vector2(left, end), new Vector2(right, start), new Vector2(right, end));
             }
         }
     }

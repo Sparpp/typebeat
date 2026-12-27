@@ -195,7 +195,7 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Draw(renderer);
 
-                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 10);
+                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 20);
 
                 shader.Bind();
 
@@ -206,9 +206,9 @@ namespace typebeat.Game.Screens.Menu
 
                 for (int j = 0; j < VISUALISER_ROUNDS; j++)
                 {
-                    for (int i = 0; i < BARS_PER_VISUALISER; i++)
+                    for (int i = 0; i < BarsPerRound; i++)
                     {
-                        float amplitude = audioData[i];
+                        float amplitude = audioData[i % BARS_PER_VISUALISER];
 
                         if (amplitude < amplitude_dead_zone)
                             continue;
@@ -233,6 +233,11 @@ namespace typebeat.Game.Screens.Menu
 
                 shader.Unbind();
             }
+
+            /// <summary>
+            /// The number of bars drawn for one rotation. Past <see cref="BARS_PER_VISUALISER"/> they start over.
+            /// </summary>
+            protected virtual int BarsPerRound => BARS_PER_VISUALISER;
 
             /// <summary>
             /// The opacity of a bar. The rounds are drawn over each other and add up, so it is brighter where more of them reach.
