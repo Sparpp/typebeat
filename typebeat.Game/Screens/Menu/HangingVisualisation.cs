@@ -8,10 +8,10 @@ using osuTK;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The visualiser of the logo unwrapped: its bars stand next to each other along the bottom. Around the logo they spread apart as they
-    /// go out, which tells one from the next. Here they are parallel, so they are thinner instead, with a gap between them.
+    /// The visualiser of the logo unwrapped: its bars hang next to each other from the top. Around the logo they spread apart as they go
+    /// out, which tells one from the next. Here they are parallel, so they are thinner instead, with a gap between them.
     /// </summary>
-    public partial class LyricsVisualisation : MenuLogoVisualisation
+    public partial class HangingVisualisation : MenuLogoVisualisation
     {
         /// <summary>
         /// The number of bars next to each other, for them to be about as close as around the logo.
@@ -28,15 +28,20 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private const float bar_length = 650;
 
-        protected override DrawNode CreateDrawNode() => new LyricsVisualisationDrawNode(this);
+        public HangingVisualisation()
+        {
+            Size = new Vector2(MenuLyrics.WIDTH, bar_length);
+        }
 
-        private class LyricsVisualisationDrawNode : VisualisationDrawNode
+        protected override DrawNode CreateDrawNode() => new HangingVisualisationDrawNode(this);
+
+        private class HangingVisualisationDrawNode : VisualisationDrawNode
         {
             protected override int BarsPerRound => bar_count;
 
             protected override float BarOpacity => 0.6f;
 
-            public LyricsVisualisationDrawNode(LyricsVisualisation source)
+            public HangingVisualisationDrawNode(HangingVisualisation source)
                 : base(source)
             {
             }
@@ -50,9 +55,8 @@ namespace typebeat.Game.Screens.Menu
 
                 float left = space * place + (space - barSize.X) / 2;
                 float right = left + barSize.X;
-                float top = Size.Y - barSize.Y;
 
-                return new Quad(new Vector2(left, Size.Y), new Vector2(left, top), new Vector2(right, Size.Y), new Vector2(right, top));
+                return new Quad(new Vector2(left, 0), new Vector2(left, barSize.Y), new Vector2(right, 0), new Vector2(right, barSize.Y));
             }
         }
     }

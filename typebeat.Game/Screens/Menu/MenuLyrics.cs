@@ -20,7 +20,6 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
-    /// They cover the bars of the visualiser behind them, which is all there is for a song without lyrics.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
@@ -32,11 +31,6 @@ namespace typebeat.Game.Screens.Menu
         private const float brightness = 1;
 
         private const float untyped_brightness = 0.75f;
-
-        /// <summary>
-        /// How far the visualiser starts below the middle of a line, for the height of the line.
-        /// </summary>
-        private const float visualiser_depth = 0.6f;
 
         private const float backing_font_size = 27;
 
@@ -97,7 +91,6 @@ namespace typebeat.Game.Screens.Menu
         private Container content = null!;
         private OsuSpriteText text = null!;
         private OsuSpriteText wholeText = null!;
-        private LyricsVisualisation visualisation = null!;
         private Box caret = null!;
         private Container<OsuSpriteText> backing = null!;
 
@@ -110,31 +103,27 @@ namespace typebeat.Game.Screens.Menu
         {
             Size = new Vector2(WIDTH, font_size);
 
-            InternalChildren = new Drawable[]
+            InternalChild = content = new Container
             {
-                visualisation = new LyricsVisualisation { RelativeSizeAxes = Axes.Both },
-                content = new Container
+                RelativeSizeAxes = Axes.Both,
+                Alpha = 0,
+                Children = new Drawable[]
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Alpha = 0,
-                    Children = new Drawable[]
+                    // Solid colours, as what is typed covers the same characters untyped.
+                    wholeText = createText(untyped_brightness),
+                    text = createText(brightness),
+                    caret = new Box
                     {
-                        // Solid colours, as they cover the visualiser, and what is typed covers the same characters untyped.
-                        wholeText = createText(untyped_brightness),
-                        text = createText(brightness),
-                        caret = new Box
-                        {
-                            Colour = OsuColour.Gray(brightness),
-                            Anchor = Anchor.Centre,
-                            Origin = Anchor.CentreLeft,
-                            Size = new Vector2(4, font_size),
-                        },
-                        backing = new Container<OsuSpriteText>
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            Colour = OsuColour.Gray(brightness),
-                        },
-                    }
+                        Colour = OsuColour.Gray(brightness),
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.CentreLeft,
+                        Size = new Vector2(4, font_size),
+                    },
+                    backing = new Container<OsuSpriteText>
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Colour = OsuColour.Gray(brightness),
+                    },
                 }
             };
         }
@@ -211,7 +200,6 @@ namespace typebeat.Game.Screens.Menu
 
             text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
             text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
-            visualisation.Y = (float)Interpolation.DampContinuously(visualisation.Y, font_size * (visualiser_depth * scale - 0.5f), 60, Time.Elapsed);
 
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;

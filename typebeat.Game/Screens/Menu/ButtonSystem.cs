@@ -65,7 +65,7 @@ namespace typebeat.Game.Screens.Menu
 
             logo.Action = null;
             logo.Interactive = false;
-            // It is behind the lyrics instead.
+            // It hangs from the top of the screen instead.
             logo.Visualiser = false;
             logo.Wordmark = true;
 
@@ -100,7 +100,12 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private Drawable logoSpace => toolbarIndependentContainer ?? (Drawable)this;
 
-        private float contentScale => Math.Clamp(DrawHeight / full_height, 0.1f, 1);
+        private float contentScale => ScaleFor(DrawHeight);
+
+        /// <summary>
+        /// The scale of what is in the menu on a screen as tall as <paramref name="height"/>.
+        /// </summary>
+        public static float ScaleFor(float height) => Math.Clamp(height / full_height, 0.1f, 1);
 
         private Vector2 logoPosition => new Vector2(DrawWidth / 2, Math.Max(logo_y * contentScale, Toolbar.HEIGHT + logo_clearance * contentScale));
 

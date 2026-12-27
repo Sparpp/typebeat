@@ -90,7 +90,8 @@ namespace typebeat.Game.Screens.Menu
         private bool exitConfirmedViaHoldOrClick;
 
         private ToolbarIndependentContainer toolbarIndependentContainer;
-        private MenuSky sky;
+        private Container backdrop;
+        private HangingVisualisation visualisation;
         private ParallaxContainer buttonsContainer;
         private Bindable<bool> classicMenu;
         private SongTicker songTicker;
@@ -128,7 +129,19 @@ namespace typebeat.Game.Screens.Menu
                 {
                     Children = new Drawable[]
                     {
-                        sky = new MenuSky(),
+                        backdrop = new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Children = new Drawable[]
+                            {
+                                new MenuSky(),
+                                visualisation = new HangingVisualisation
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                },
+                            }
+                        },
                         buttonsContainer = new ParallaxContainer
                         {
                             ParallaxAmount = 0.01f,
@@ -171,13 +184,13 @@ namespace typebeat.Game.Screens.Menu
                 last.SetOsuLogo(null);
 
                 createButtons();
-                sky.FadeTo(classicMenu.Value ? 0 : 1, 800, Easing.OutQuint);
+                backdrop.FadeTo(classicMenu.Value ? 0 : 1, 800, Easing.OutQuint);
                 Buttons.SetOsuLogo(logo);
                 Buttons.State = last.State;
             };
 
             createButtons();
-            sky.Alpha = classicMenu.Value ? 0 : 1;
+            backdrop.Alpha = classicMenu.Value ? 0 : 1;
 
             reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
 
@@ -234,6 +247,11 @@ namespace typebeat.Game.Screens.Menu
                 return;
 
             toolbarIndependentContainer.UpdatePlace();
+
+            // It hangs from the toolbar while that is there, which would hide most of it otherwise.
+            visualisation.Y = toolbarIndependentContainer.ToolbarBottom;
+            visualisation.Scale = new Vector2(ButtonSystem.ScaleFor(toolbarIndependentContainer.DrawHeight));
+
             Buttons.PlaceLogo();
         }
 
@@ -254,7 +272,7 @@ namespace typebeat.Game.Screens.Menu
             Buttons.FadeInFromZero(buttons_fade_in_duration);
 
             if (!classicMenu.Value)
-                sky.FadeInFromZero(buttons_fade_in_duration);
+                backdrop.FadeInFromZero(buttons_fade_in_duration);
 
             if (e.Last is IntroScreen && musicController.TrackLoaded)
             {
