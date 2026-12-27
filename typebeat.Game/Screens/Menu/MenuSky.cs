@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
@@ -29,7 +28,7 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The night sky behind the main menu. Its stars go round the lyrics in the middle, and space is bent there.
-    /// They go faster the more intense the music is, and the clouds brighten on its hardest hits.
+    /// They go faster the more intense the music is.
     /// </summary>
     public partial class MenuSky : CompositeDrawable
     {
@@ -48,31 +47,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private static readonly Vector2 middle = new Vector2(968, 637);
 
-        /// <summary>
-        /// How many times as fast the stars are where a song is the most intense.
-        /// </summary>
-        private const double max_speed = 3;
-
-        /// <summary>
-        /// How much brighter the clouds are on a hit.
-        /// </summary>
-        private const float flash_brightness = 0.6f;
-
-        [Resolved]
-        private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
-
-        [Resolved]
-        private IBeatSyncProvider beatSyncSource { get; set; } = null!;
-
-        // The song that is playing, read once the menu is on screen.
-        private WorkingBeatmap? song;
-        private Task<SongEnergy?>? reading;
-
-        private double lastSongTime;
-
         private Container content = null!;
-        private Sprite flash = null!;
-        private Stars stars = null!;
 
         [BackgroundDependencyLoader]
         private void load(OsuGameBase game, LargeTextureStore textures)
@@ -94,15 +69,7 @@ namespace typebeat.Game.Screens.Menu
                         RelativeSizeAxes = Axes.Both,
                         Texture = textures.Get(@"Menu/sky-clouds"),
                     },
-                    // The same once more, which leaves the black around the clouds as it is.
-                    flash = new Sprite
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Texture = textures.Get(@"Menu/sky-clouds"),
-                        Blending = BlendingParameters.Additive,
-                        Alpha = 0,
-                    },
-                    stars = new Stars(new MenuSkyStars(reader)) { Position = middle },
+                    new Stars(new MenuSkyStars(reader)) { Position = middle },
                 }
             };
         }
@@ -115,52 +82,27 @@ namespace typebeat.Game.Screens.Menu
             var reach = Vector2.ComponentMin(middle, picture_size - middle);
 
             content.Scale = new Vector2(Math.Max(menu_scale, Math.Max(DrawWidth / 2 / reach.X, DrawHeight / 2 / reach.Y)));
-
-            followSong();
-        }
-
-        private void followSong()
-        {
-            if (song != beatmap.Value)
-            {
-                song = beatmap.Value;
-                reading = null;
-            }
-
-            if (reading == null && song.TrackLoaded && song.Track.Length > 0)
-                reading = read(song);
-
-            var energy = reading?.IsCompletedSuccessfully == true ? reading.GetResultSafely() : null;
-            double now = beatSyncSource.Clock.CurrentTime;
-            bool playing = beatSyncSource.Clock.IsRunning && energy != null;
-
-            stars.Speed = Interpolation.DampContinuously(stars.Speed, 1 + (playing ? (max_speed - 1) * energy!.IntensityAt(now) : 0), 200, Time.Elapsed);
-
-            // Further than this it was not played but skipped.
-            if (playing && now < lastSongTime + 200 && energy!.Hits.Any(h => h.Time > lastSongTime && h.Time <= now))
-                flash.FadeTo(flash_brightness, 40).Then().FadeOut(500, Easing.OutQuad);
-
-            lastSongTime = now;
-        }
-
-        private static async Task<SongEnergy?> read(WorkingBeatmap song)
-        {
-            try
-            {
-                double length = song.Track.Length;
-                var waveform = song.Waveform;
-
-                return waveform == null ? null : new SongEnergy(await waveform.GetPointsAsync().ConfigureAwait(false), length);
-            }
-            catch (Exception e)
-            {
-                Logger.Log($@"The main menu could not read its song: {e.Message}");
-                return null;
-            }
         }
 
         private partial class Stars : Drawable
         {
+            /// <summary>
+            /// How many times as fast the stars are where a song is the most intense.
+            /// </summary>
+            private const double max_speed = 3;
+
+            [Resolved]
+            private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
+
+            [Resolved]
+            private IBeatSyncProvider beatSyncSource { get; set; } = null!;
+
+            // The song that is playing, read once the menu is on screen.
+            private WorkingBeatmap? song;
+            private Task<SongEnergy?>? reading;
+
+            private double speed = 1;
+
             private readonly MenuSkyStars stars;
             private readonly List<MenuSkyStars.Move> moves = new List<MenuSkyStars.Move>();
 
@@ -168,11 +110,6 @@ namespace typebeat.Game.Screens.Menu
             private Texture texture = null!;
 
             private double time;
-
-            /// <summary>
-            /// How many times as fast as usual they go.
-            /// </summary>
-            public double Speed { get; set; } = 1;
 
             public Stars(MenuSkyStars stars)
             {
@@ -193,9 +130,44 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Update();
 
-                time = (time + Time.Elapsed / 1000 * Speed) % MenuSkyStars.LOOP;
+                followSong();
+
+                time = (time + Time.Elapsed / 1000 * speed) % MenuSkyStars.LOOP;
                 stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves);
                 Invalidate(Invalidation.DrawNode);
+            }
+
+            private void followSong()
+            {
+                if (song != beatmap.Value)
+                {
+                    song = beatmap.Value;
+                    reading = null;
+                }
+
+                if (reading == null && song.TrackLoaded && song.Track.Length > 0)
+                    reading = read(song);
+
+                var energy = reading?.IsCompletedSuccessfully == true ? reading.GetResultSafely() : null;
+                double intensity = beatSyncSource.Clock.IsRunning ? energy?.IntensityAt(beatSyncSource.Clock.CurrentTime) ?? 0 : 0;
+
+                speed = Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * intensity, 200, Time.Elapsed);
+            }
+
+            private static async Task<SongEnergy?> read(WorkingBeatmap song)
+            {
+                try
+                {
+                    double length = song.Track.Length;
+                    var waveform = song.Waveform;
+
+                    return waveform == null ? null : new SongEnergy(await waveform.GetPointsAsync().ConfigureAwait(false), length);
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($@"The main menu could not read its song: {e.Message}");
+                    return null;
+                }
             }
 
             // The stars are all around it, so it is never off the screen.
