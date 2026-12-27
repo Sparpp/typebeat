@@ -31,7 +31,7 @@ namespace typebeat.Game.Screens.Menu
 
         private const float brightness = 1;
 
-        private const float untyped_brightness = 0.25f;
+        private const float untyped_brightness = 0.75f;
 
         /// <summary>
         /// How far the visualiser starts below the middle of a line, for the height of the line.
