@@ -22,7 +22,8 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// One button of the main menu (see <see cref="MainMenuTileRow"/>): its icon on its colour, with its name below it when pointed at.
+    /// One button of the main menu (see <see cref="MainMenuTileRow"/>): its icon in its colour in an outlined box the sky shows through,
+    /// with its name below it when pointed at.
     /// Clicked, or triggered by one of its keys, while it is in the row.
     /// </summary>
     public partial class MainMenuTile : Container
@@ -53,9 +54,11 @@ namespace typebeat.Game.Screens.Menu
         private const float corner_radius = 5;
 
         /// <summary>
-        /// The thickness of the light edge there is when pointed at.
+        /// The thickness of the outline.
         /// </summary>
         private const float edge_thickness = 1.5f;
+
+        private static readonly Color4 outline = Color4Extensions.FromHex(@"ced5d6").Opacity(0.75f);
 
         public readonly Key[] TriggerKeys;
 
@@ -67,6 +70,7 @@ namespace typebeat.Game.Screens.Menu
         private readonly Container face;
         private readonly Box leftEdge;
         private readonly Box rightEdge;
+        private readonly Box divider;
         private readonly SpriteIcon icon;
         private readonly OsuSpriteText name;
         private readonly Box flash;
@@ -101,6 +105,8 @@ namespace typebeat.Game.Screens.Menu
 
                 leftEdge.Width = left > 0 ? edge_thickness : 0;
                 rightEdge.Width = right > 0 ? edge_thickness : 0;
+
+                divider.Alpha = left > 0 ? 1 : 0;
             }
         }
 
@@ -136,13 +142,14 @@ namespace typebeat.Game.Screens.Menu
                         RelativeSizeAxes = Axes.Both,
                         Masking = true,
                         CornerRadius = corner_radius,
-                        BorderColour = Color4.White.Opacity(0.55f),
+                        BorderThickness = edge_thickness,
+                        BorderColour = outline,
                         Children = new Drawable[]
                         {
                             new Box
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = colour,
+                                Colour = Color4.Black.Opacity(0.55f),
                             },
                             face = new Container
                             {
@@ -156,8 +163,8 @@ namespace typebeat.Game.Screens.Menu
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.Centre,
                                         Size = new Vector2(36),
-                                        Shadow = true,
                                         Icon = symbol,
+                                        Colour = colour,
                                     },
                                 }
                             },
@@ -170,6 +177,17 @@ namespace typebeat.Game.Screens.Menu
                             },
                         }
                     }
+                },
+                // Not part of the body, for the tile next to this one to keep its side when this one rises.
+                divider = new Box
+                {
+                    Anchor = Anchor.TopLeft,
+                    Origin = Anchor.TopCentre,
+                    RelativeSizeAxes = Axes.Y,
+                    Width = 1,
+                    Colour = Color4.White.Opacity(0.38f),
+                    EdgeSmoothness = new Vector2(1, 0),
+                    Alpha = 0,
                 },
                 name = new OsuSpriteText
                 {
@@ -184,7 +202,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The light edge of a side at another tile, where the border is cut off. About as bright as the border, which is smoothed.
+        /// The light edge of a side at another tile, where the border is cut off, for when the tile rises.
         /// </summary>
         private static Box createEdge(Anchor side) => new Box
         {
@@ -192,7 +210,7 @@ namespace typebeat.Game.Screens.Menu
             Origin = side,
             RelativeSizeAxes = Axes.Y,
             Width = 0,
-            Colour = Color4.White.Opacity(0.3f),
+            Colour = Color4.White.Opacity(0.8f),
             Alpha = 0,
         };
 
@@ -248,7 +266,7 @@ namespace typebeat.Game.Screens.Menu
 
             body.MoveToY(-HOVER_LIFT, 200, Easing.OutQuint);
             icon.ScaleTo(1.2f, 200, Easing.Out);
-            shape.BorderThickness = edge_thickness;
+            shape.BorderColour = Color4.White;
             leftEdge.Alpha = rightEdge.Alpha = 1;
             name.FadeIn(200, Easing.OutQuint);
 
@@ -259,7 +277,7 @@ namespace typebeat.Game.Screens.Menu
         {
             body.MoveToY(0, 300, Easing.OutQuint);
             icon.ScaleTo(1, 200, Easing.Out);
-            shape.BorderThickness = 0;
+            shape.BorderColour = outline;
             leftEdge.Alpha = rightEdge.Alpha = 0;
             name.FadeOut(200, Easing.OutQuint);
         }

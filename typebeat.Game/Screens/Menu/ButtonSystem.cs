@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
 using osu.Framework.Audio.Sample;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
@@ -14,7 +15,6 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays.Toolbar;
 using osuTK;
-using osuTK.Graphics;
 using osuTK.Input;
 
 namespace typebeat.Game.Screens.Menu
@@ -169,26 +169,24 @@ namespace typebeat.Game.Screens.Menu
         {
             var topLevel = new List<MainMenuTile>
             {
-                new MainMenuTile(ButtonSystemStrings.Settings, string.Empty, OsuIcon.Settings, new Color4(85, 85, 85, 255), _ => OnSettings?.Invoke(), Key.O, Key.S),
-                (playTile = new MainMenuTile(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.PlaySquare, new Color4(102, 68, 204, 255), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
+                new MainMenuTile(ButtonSystemStrings.Settings, string.Empty, OsuIcon.Settings, Color4Extensions.FromHex(@"d5d9da"), _ => OnSettings?.Invoke(), Key.O, Key.S),
+                (playTile = new MainMenuTile(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.PlaySquare, Color4Extensions.FromHex(@"b9a4ff"), _ => State = ButtonSystemState.Play, Key.P, Key.M, Key.L)),
             };
 
-            // type!beat: Import snaps to the brand's deep lime (#8db12e: the accent itself is too
-            // light behind white text); Exit was osu-pink #ee3399, now the website's coral --bad.
             if (OsuGame?.AllowEditing != false)
-                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Import, @"button-default-select", OsuIcon.Import, new Color4(141, 177, 46, 255), _ => OnImportLyrics?.Invoke(), Key.I));
+                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Import, @"button-default-select", OsuIcon.Import, Color4Extensions.FromHex(@"d9f665"), _ => OnImportLyrics?.Invoke(), Key.I));
 
-            topLevel.Add(new MainMenuTile(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, new Color4(51, 153, 204, 255), _ => OnBrowse?.Invoke(), Key.B));
+            topLevel.Add(new MainMenuTile(ButtonSystemStrings.Browse, @"button-default-select", OsuIcon.Beatmap, Color4Extensions.FromHex(@"8fd0f5"), _ => OnBrowse?.Invoke(), Key.B));
 
             if (host.CanExit)
-                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, new Color4(255, 106, 90, 255), e => OnExit?.Invoke(e), Key.Q));
+                topLevel.Add(new MainMenuTile(ButtonSystemStrings.Exit, string.Empty, OsuIcon.CrossCircle, Color4Extensions.FromHex(@"ff9c90"), e => OnExit?.Invoke(e), Key.Q));
 
             row.AddRow(ButtonSystemState.TopLevel, topLevel, topLevel.Count);
 
-            backTile = new MainMenuTile(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, new Color4(51, 58, 94, 255), _ => State = ButtonSystemState.TopLevel);
-            soloTile = new MainMenuTile(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, new Color4(102, 68, 204, 255), _ => OnSolo?.Invoke(), Key.P);
+            backTile = new MainMenuTile(ButtonSystemStrings.Back, @"back-to-top", OsuIcon.PrevCircle, Color4Extensions.FromHex(@"d5d9da"), _ => State = ButtonSystemState.TopLevel);
+            soloTile = new MainMenuTile(ButtonSystemStrings.Solo, @"button-default-select", OsuIcon.Player, Color4Extensions.FromHex(@"b9a4ff"), _ => OnSolo?.Invoke(), Key.P);
             // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
-            var multiTile = new MainMenuTile(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), _ => OpenMultiplayer(), Key.M);
+            var multiTile = new MainMenuTile(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, Color4Extensions.FromHex(@"a18cf2"), _ => OpenMultiplayer(), Key.M);
 
             // From where the first row starts, which has solo come out where play was.
             row.AddRow(ButtonSystemState.Play, new[] { backTile, soloTile, multiTile }, topLevel.Count);
