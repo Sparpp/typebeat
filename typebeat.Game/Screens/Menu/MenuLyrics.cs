@@ -24,7 +24,7 @@ using typebeat.Game.Rulesets;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
+    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, with the backing vocals popping up over them.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
@@ -122,11 +122,15 @@ namespace typebeat.Game.Screens.Menu
 
         private IBindable<float>? caretSmoothing;
 
-        // The shown line, cut into its freestyle characters and what is between them.
+        // The shown line, cut into its held letters, its freestyle characters and what is between them.
         private readonly List<Piece> pieces = new List<Piece>();
 
         private Line? shownLine;
         private int shownCount;
+
+        // Where the caret is on its way to.
+        private float caretTarget;
+        private bool wasHolding;
         private double lastTyped;
 
         [BackgroundDependencyLoader]
@@ -181,30 +185,40 @@ namespace typebeat.Game.Screens.Menu
 
             for (int start = 0, end; start < text.Length; start = end)
             {
-                end = start + 1;
+                var hold = line!.Holds.FirstOrDefault(h => h.Start == start);
+                end = hold?.End ?? start + 1;
 
                 if (text[start] == SungWord.FREESTYLE)
                 {
                     instance ??= source.BeatmapInfo.Ruleset.CreateInstance();
 
                     if (instance.CreateFreestyleCharacter(source.Beatmap, rulesetConfigs.GetConfigFor(instance), font, start) is FreestyleCharacter freestyle)
-                        add(new Piece(start, end, freestyle, null));
+                        add(new Piece(start, end, freestyle, null, null, hold));
 
                     continue;
                 }
 
-                while (end < text.Length && text[end] != SungWord.FREESTYLE)
+                // Solid colours, as what is typed covers the same characters untyped.
+                if (hold != null)
+                {
+                    // Typed as far as the caret is through it.
+                    var letter = createText(text[start..end], brightness);
+                    add(new Piece(start, end, createText(text[start..end], untyped_brightness), letter, new Container { Height = font_size, Masking = true, Child = letter }, hold));
+                    continue;
+                }
+
+                while (end < text.Length && text[end] != SungWord.FREESTYLE && line.Holds.All(h => h.Start != end))
                     end++;
 
-                // Solid colours, as what is typed covers the same characters untyped.
-                add(new Piece(start, end, createText(text[start..end], untyped_brightness), createText(string.Empty, brightness)));
+                var typed = createText(string.Empty, brightness);
+                add(new Piece(start, end, createText(text[start..end], untyped_brightness), typed, typed, null));
             }
 
             void add(Piece piece)
             {
                 pieces.Add(piece);
 
-                foreach (var drawable in new[] { piece.Whole, piece.Typed }.OfType<Drawable>())
+                foreach (var drawable in new[] { piece.Whole, piece.Over }.OfType<Drawable>())
                 {
                     drawable.Anchor = drawable.Origin = Anchor.CentreLeft;
                     characters.Add(drawable);
@@ -288,22 +302,35 @@ namespace typebeat.Game.Screens.Menu
                 {
                     if (piece.Whole is FreestyleCharacter freestyle)
                         freestyle.Typed = count > piece.Start;
-                    else
+                    else if (piece.Hold == null)
                         piece.Typed!.Text = line!.Text[piece.Start..Math.Clamp(count, piece.Start, piece.End)];
                 }
             }
 
             float lineWidth = 0;
             float typedWidth = 0;
+            bool holding = false;
 
             foreach (var piece in pieces)
             {
                 piece.Whole.X = lineWidth;
 
-                if (piece.Typed != null)
-                    piece.Typed.X = lineWidth;
+                if (piece.Over != null)
+                    piece.Over.X = lineWidth;
 
-                if (count >= piece.End)
+                if (piece.Hold is Hold hold)
+                {
+                    float progress = count > piece.Start ? (float)Math.Clamp((now - hold.StartTime) / Math.Max(1, hold.EndTime - hold.StartTime), 0, 1) : 0;
+
+                    holding |= count > piece.Start && now < hold.EndTime;
+
+                    if (piece.Over != null)
+                        piece.Over.Width = piece.Whole.DrawWidth * progress;
+
+                    if (count > piece.Start)
+                        typedWidth = lineWidth + piece.Whole.DrawWidth * progress;
+                }
+                else if (count >= piece.End)
                     typedWidth = lineWidth + piece.Whole.DrawWidth;
                 else if (count > piece.Start)
                     typedWidth = lineWidth + piece.Typed!.DrawWidth;
@@ -322,6 +349,16 @@ namespace typebeat.Game.Screens.Menu
 
             // Centred between two characters, to not cover the next one.
             float caretX = (typedWidth - lineWidth / 2 - caret.Width / 2) * scale;
+
+            if (holding)
+            {
+                // Smoothing is for the way to the letter, as it would keep the caret behind all the way through it.
+                caret.X += wasHolding ? caretX - caretTarget : 0;
+                lastTyped = Time.Current;
+            }
+
+            wasHolding = holding;
+            caretTarget = caretX;
 
             // As in a play, where it does not travel from one line to the next either.
             caret.X = newLine || !(caretSmoothing?.Value > 0) ? caretX : (float)Interpolation.DampContinuously(caret.X, caretX, caretSmoothing.Value, Time.Elapsed);
@@ -401,7 +438,7 @@ namespace typebeat.Game.Screens.Menu
 
         /// <summary>
         /// The lines of a song and when each character lands. A word starts when it is sung, a word split into syllables one syllable
-        /// at a time, and is typed faster only where the next one comes sooner.
+        /// at a time, and is typed faster only where the next one comes sooner. Nothing lands while a letter is held.
         /// </summary>
         public static IReadOnlyList<Line> LinesFrom(IReadOnlyList<SungWord> words, IReadOnlyList<BackingWord> backing)
         {
@@ -420,6 +457,7 @@ namespace typebeat.Game.Screens.Menu
                 var sung = parts[i].Words;
                 string text = string.Empty;
                 var times = new List<double>();
+                var holds = new List<Hold>();
 
                 for (int j = 0; j < sung.Length; j++)
                 {
@@ -429,6 +467,19 @@ namespace typebeat.Game.Screens.Menu
                     string typed = next?.ContinuesWord == false ? word.Text + ' ' : word.Text;
                     double start = times.Count > 0 ? Math.Max(times[^1], word.StartTime) : word.StartTime;
                     double end = next?.StartTime ?? (i + 1 < parts.Length ? parts[i + 1].Start : double.PositiveInfinity);
+
+                    if (word.Held)
+                    {
+                        double heldUntil = Math.Max(start, Math.Min(word.EndTime, end));
+
+                        holds.Add(new Hold(times.Count, times.Count + word.Text.Length, start, heldUntil));
+                        text += typed;
+                        times.AddRange(Enumerable.Repeat(start, word.Text.Length));
+                        // The space after it.
+                        times.AddRange(Enumerable.Repeat(heldUntil, typed.Length - word.Text.Length));
+                        continue;
+                    }
+
                     double interval = Math.Clamp((end - start) / typed.Length, 0, key_interval);
 
                     text += typed;
@@ -437,7 +488,7 @@ namespace typebeat.Game.Screens.Menu
 
                 double lineEnd = sung.Select(w => w.EndTime).Concat(parts[i].Backing.Select(w => w.EndTime)).Max();
 
-                lines.Add(new Line(text, times, parts[i].Backing, parts[i].Start, lineEnd));
+                lines.Add(new Line(text, times, holds, parts[i].Backing, parts[i].Start, lineEnd));
             }
 
             return lines;
@@ -446,14 +497,23 @@ namespace typebeat.Game.Screens.Menu
         /// <param name="Start">The place of its first character in the line.</param>
         /// <param name="End">The place after its last one.</param>
         /// <param name="Whole">All of it, or a freestyle character.</param>
-        /// <param name="Typed">What is typed of it, over <paramref name="Whole"/>. Null for a freestyle character, which shows that itself.</param>
-        private record Piece(int Start, int End, Drawable Whole, OsuSpriteText? Typed);
+        /// <param name="Typed">What is typed of it. Null for a freestyle character, which shows that itself.</param>
+        /// <param name="Over">What lies over <paramref name="Whole"/>: <paramref name="Typed"/>, or what cuts it off at the caret in a held letter.</param>
+        /// <param name="Hold">The hold it is, if it is one.</param>
+        private record Piece(int Start, int End, Drawable Whole, OsuSpriteText? Typed, Drawable? Over, Hold? Hold);
+
+        /// <param name="Start">The place of the held letter in its line.</param>
+        /// <param name="End">The place after it.</param>
+        /// <param name="StartTime">When it lands and the caret starts through it (ms).</param>
+        /// <param name="EndTime">When the caret is through it (ms).</param>
+        public record Hold(int Start, int End, double StartTime, double EndTime);
 
         /// <param name="Text">The line once it is typed out, with <see cref="SungWord.FREESTYLE"/> for each freestyle character.</param>
         /// <param name="Times">When each character of <paramref name="Text"/> lands, on the song's clock (ms).</param>
+        /// <param name="Holds">Its held letters, in order.</param>
         /// <param name="Backing">The words sung in its background.</param>
         /// <param name="StartTime">When its first word starts being sung, in its background or not (ms).</param>
         /// <param name="EndTime">When its last word stops being sung (ms).</param>
-        public record Line(string Text, IReadOnlyList<double> Times, IReadOnlyList<BackingWord> Backing, double StartTime, double EndTime);
+        public record Line(string Text, IReadOnlyList<double> Times, IReadOnlyList<Hold> Holds, IReadOnlyList<BackingWord> Backing, double StartTime, double EndTime);
     }
 }

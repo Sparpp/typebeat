@@ -110,6 +110,62 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestHeldLettersAreOnTheirOwn()
+        {
+            var map = Map(
+                new[]
+                {
+                    held(new TimedUnit { Text = "take!", StartTime = 1000, EndTime = 2000 }, new WordHold(1, 1100, 1600)),
+                    held(new TimedUnit { Text = "me", StartTime = 2000, EndTime = 3000 }, new WordHold(1, 2200, 3000)),
+                    // Overlaps the one before it, so a play has none here.
+                    held(new TimedUnit { Text = "so", StartTime = 3000, EndTime = 4000 }, new WordHold(1, 2900, 3500)),
+                    held(new TimedUnit { Text = "&&", StartTime = 4000, EndTime = 5000 }, new WordHold(0, 4000, 4500)),
+                },
+                new[]
+                {
+                    held(new TimedUnit { Text = "ko", Original = "小", StartTime = 6000, EndTime = 7000 }, new WordHold(1, 6300, 6900)),
+                    held(new TimedUnit { Text = "no", Original = "nó", StartTime = 7000, EndTime = 8000 }, new WordHold(1, 7200, 7800)),
+                });
+
+            Assert.That(new TypeBeatRuleset().GetSungWords(map), Is.EqualTo(new[]
+            {
+                new SungWord("t", 1000, 1100),
+                new SungWord("a", 1100, 1600, true, 0, true),
+                new SungWord("ke!", 1600, 2000, true),
+                new SungWord("m", 2000, 2200),
+                new SungWord("e", 2200, 3000, true, 0, true),
+                new SungWord("so", 3000, 4000),
+                new SungWord(SungWord.FREESTYLE.ToString(), 4000, 4500, false, 0, true),
+                new SungWord(SungWord.FREESTYLE.ToString(), 4500, 5000, true),
+                // The letter before the held one is in the same character.
+                new SungWord("小", 6000, 6900, false, 1, true),
+                new SungWord("n", 7000, 7200, false, 1),
+                new SungWord("ó", 7200, 7800, true, 1, true),
+            }));
+
+            static TimedUnit held(TimedUnit unit, WordHold hold) => unit.WithObjects(new WordObjects { Holds = new[] { hold } });
+        }
+
+        [Test]
+        public void TestNothingLandsDuringAHold()
+        {
+            var line = MenuLyrics.LinesFrom(new[]
+            {
+                new SungWord("t", 1000, 1100),
+                new SungWord("a", 1100, 1600, true, 0, true),
+                new SungWord("ke", 1600, 2000, true),
+                new SungWord("m", 2000, 2020),
+                new SungWord("e", 2020, 3000, true, 0, true),
+                // Starts before the hold is over.
+                new SungWord("so", 2900, 4000),
+            }, Array.Empty<BackingWord>()).Single();
+
+            Assert.That(line.Text, Is.EqualTo("take me so"));
+            Assert.That(line.Times, Is.EqualTo(new[] { 1000.0, 1100, 1600, 1650, 1700, 2000, 2020, 2900, 2900, 2950 }));
+            Assert.That(line.Holds, Is.EqualTo(new[] { new MenuLyrics.Hold(1, 2, 1100, 1600), new MenuLyrics.Hold(6, 7, 2020, 2900) }));
+        }
+
+        [Test]
         public void TestCharactersLandAsTheyAreSung()
         {
             var lines = MenuLyrics.LinesFrom(new[]
