@@ -35,7 +35,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How far the middle of the logo is below the top of the screen.
         /// </summary>
-        private const float logo_y = 100;
+        private const float logo_y = 130;
 
         /// <summary>
         /// The least there is from the bottom of the toolbar to the middle of the logo, which does not make way for the toolbar.
