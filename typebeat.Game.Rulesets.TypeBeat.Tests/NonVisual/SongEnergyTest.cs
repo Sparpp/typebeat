@@ -24,10 +24,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestLoudPartIsMoreIntense()
+        public void TestHitsAreInTheIntensePart()
         {
             var energy = energyOf(drums);
 
+            Assert.That(energy.Hits, Is.Not.Empty);
+            Assert.That(energy.Hits.Select(h => h.Time), Is.All.GreaterThanOrEqualTo(29900));
+            Assert.That(energy.Hits.Select(h => h.Time % 500), Is.All.LessThanOrEqualTo(60));
             Assert.That(energy.IntensityAt(45000), Is.GreaterThan(energy.IntensityAt(15000)));
         }
 
@@ -37,23 +40,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var energy = energyOf(drums);
             var quieter = energyOf(time => scaled(drums(time), 0.05f));
 
+            Assert.That(quieter.Hits.Select(h => h.Time), Is.EqualTo(energy.Hits.Select(h => h.Time)));
             Assert.That(quieter.IntensityAt(45000), Is.EqualTo(energy.IntensityAt(45000)).Within(0.01));
         }
 
         [Test]
-        public void TestCalmSongIsNotIntense()
+        public void TestCalmSongHasNone()
         {
             // Notes of a piano: mostly in the middle, with neither bass nor treble to them.
             var energy = energyOf(time => new Waveform.Point { MidIntensity = 1 + (time % 1000 < 60 ? 3 : 0), HighIntensity = 0.05f });
 
+            Assert.That(energy.Hits, Is.Empty);
             Assert.That(Enumerable.Range(0, 60).Select(i => energy.IntensityAt(i * 1000)), Is.All.Zero);
         }
 
         [Test]
         public void TestSilenceAndNoSongAtAll()
         {
-            Assert.That(energyOf(_ => default).IntensityAt(30000), Is.Zero);
-            Assert.That(new SongEnergy(Array.Empty<Waveform.Point>(), 0).IntensityAt(0), Is.Zero);
+            Assert.That(energyOf(_ => default).Hits, Is.Empty);
+            Assert.That(new SongEnergy(Array.Empty<Waveform.Point>(), 0).Hits, Is.Empty);
         }
 
         private static SongEnergy energyOf(Func<int, Waveform.Point> soundAt) => new SongEnergy(Enumerable.Range(0, 60000).Select(soundAt).ToArray(), 60000);

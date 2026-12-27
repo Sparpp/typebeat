@@ -172,12 +172,14 @@ namespace typebeat.Game.Screens.Menu
 
                 createButtons();
                 sky.FadeTo(classicMenu.Value ? 0 : 1, 800, Easing.OutQuint);
+                sideFlashes.FadeTo(classicMenu.Value ? 1 : 0, 64);
                 Buttons.SetOsuLogo(logo);
                 Buttons.State = last.State;
             };
 
             createButtons();
             sky.Alpha = classicMenu.Value ? 0 : 1;
+            sideFlashes.Alpha = classicMenu.Value ? 1 : 0;
 
             reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
 
@@ -296,7 +298,8 @@ namespace typebeat.Game.Screens.Menu
 
                 this.FadeIn(FADE_IN_DURATION, Easing.OutQuint);
 
-                sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
+                if (classicMenu.Value)
+                    sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
             }
             else if (!classicMenu.Value && !returnedToOsuLogo)
                 Buttons.State = ButtonSystemState.TopLevel;
