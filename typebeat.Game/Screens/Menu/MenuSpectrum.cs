@@ -7,6 +7,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using osuTK;
 using osuTK.Graphics;
@@ -20,9 +21,14 @@ namespace typebeat.Game.Screens.Menu
     public partial class MenuSpectrum : CompositeDrawable
     {
         /// <summary>
+        /// The width of the row, which is that of the buttons below it.
+        /// </summary>
+        private const float width = MainMenuTile.WIDTH * 5;
+
+        /// <summary>
         /// Half the size of the ellipse the bars come near to the edge of in the loudest music. A little of it is where stars pass.
         /// </summary>
-        private const float ellipse_width = 515, ellipse_height = 100;
+        private const float ellipse_width = 315, ellipse_height = 100;
 
         private const int bar_count = 60;
 
@@ -42,6 +48,11 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private const double half_life = 60;
 
+        /// <summary>
+        /// The time in which a bar goes half of the way to where the music has it, in milliseconds.
+        /// </summary>
+        private const double smoothing = 25;
+
         [Resolved]
         private IBeatSyncProvider beatSyncSource { get; set; } = null!;
 
@@ -50,21 +61,26 @@ namespace typebeat.Game.Screens.Menu
         // The height each bar comes near to.
         private readonly float[] heights;
 
+        // Where the music has each bar.
+        private readonly float[] targets = new float[bar_count];
+
         // What part of the sound each bar takes in, from its own entry up to the next one's.
         private readonly int[] bands = Enumerable.Range(0, bar_count + 1).Select(i => (int)(1 + (Math.Exp(band_growth * i) - 1) / band_growth)).ToArray();
 
         public MenuSpectrum()
         {
-            Size = new Vector2(MenuLyrics.WIDTH, ellipse_height * 2);
+            Size = new Vector2(width, ellipse_height * 2);
 
-            const float space = MenuLyrics.WIDTH / bar_count;
+            const float space = width / bar_count;
 
             InternalChildren = bars = Enumerable.Range(0, bar_count).Select(i => new Box
             {
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
-                X = (i + 0.5f) * space - MenuLyrics.WIDTH / 2,
+                X = (i + 0.5f) * space - width / 2,
                 Width = space * bar_width,
+                // So thin that some would otherwise be a pixel wider than others.
+                EdgeSmoothness = Vector2.One,
                 Colour = Color4.White,
             }).ToArray();
 
@@ -89,7 +105,11 @@ namespace typebeat.Game.Screens.Menu
                 float middle = (bands[i] + bands[i + 1] - 1) / 2f;
                 float loudness = 1.9f * loudest * MathF.Pow(middle, 0.6f);
 
-                bars[i].Height = Math.Max(bars[i].Height * decay, heights[i] * (1 - MathF.Exp(-loudness)));
+                targets[i] = Math.Max(targets[i] * decay, heights[i] * (1 - MathF.Exp(-loudness)));
+
+                bars[i].Height = (float)Interpolation.DampContinuously(bars[i].Height, targets[i], smoothing, Time.Elapsed);
+                // The soft edges are still there without any height.
+                bars[i].Alpha = Math.Min(1, bars[i].Height);
             }
         }
     }
