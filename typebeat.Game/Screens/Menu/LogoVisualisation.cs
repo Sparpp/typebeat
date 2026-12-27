@@ -171,8 +171,6 @@ namespace typebeat.Game.Screens.Menu
 
             protected Vector2 Size { get; private set; }
 
-            private static readonly Color4 transparent_white = Color4.White.Opacity(0.2f);
-
             private readonly float[] audioData = new float[256];
 
             private IVertexBatch<TexturedVertex2D>? vertexBatch;
@@ -204,7 +202,7 @@ namespace typebeat.Game.Screens.Menu
                 Vector2 inflation = DrawInfo.MatrixInverse.ExtractScale().Xy;
 
                 ColourInfo colourInfo = DrawColourInfo.Colour;
-                colourInfo.ApplyChild(transparent_white);
+                colourInfo.ApplyChild(Color4.White.Opacity(BarOpacity));
 
                 for (int j = 0; j < VISUALISER_ROUNDS; j++)
                 {
@@ -240,6 +238,11 @@ namespace typebeat.Game.Screens.Menu
             /// The number of bars drawn for one rotation. Past <see cref="BARS_PER_VISUALISER"/> they start over.
             /// </summary>
             protected virtual int BarsPerRound => BARS_PER_VISUALISER;
+
+            /// <summary>
+            /// The opacity of a bar. The rounds are drawn over each other and add up, so it is brighter where more of them reach.
+            /// </summary>
+            protected virtual float BarOpacity => 0.2f;
 
             /// <summary>
             /// Where a bar is, in the space of the visualiser. The left side of the quad is where it starts and the right side its end.

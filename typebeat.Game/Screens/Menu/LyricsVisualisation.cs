@@ -34,6 +34,8 @@ namespace typebeat.Game.Screens.Menu
         {
             protected override int BarsPerRound => bar_count;
 
+            protected override float BarOpacity => 0.6f;
+
             public LyricsVisualisationDrawNode(LyricsVisualisation source)
                 : base(source)
             {
