@@ -28,7 +28,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private readonly List<(RectangleF Logo, RectangleF Lyrics, RectangleF Sky)> places = new List<(RectangleF, RectangleF, RectangleF)>();
 
-        private Drawable sky => Game.ChildrenOfType<MenuSky>().Single().ChildrenOfType<Sprite>().Single();
+        private Drawable sky => Game.ChildrenOfType<MenuSky>().Single().ChildrenOfType<Sprite>().First();
 
         private bool recording;
 
