@@ -422,7 +422,7 @@ namespace typebeat.Game.Screens.Select
                                     Origin = Anchor.TopCentre,
                                     Children = new Drawable[]
                                     {
-                                        new WingInteractionContainer(() => carousel.ScrollToSelection())
+                                        new WingInteractionContainer
                                         {
                                             RelativeSizeAxes = Axes.Both,
                                             Area = pos => rankingArea.ShowsSomethingAt(pos),
