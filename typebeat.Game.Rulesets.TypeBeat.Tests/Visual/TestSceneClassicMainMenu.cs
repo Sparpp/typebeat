@@ -38,19 +38,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openMenu();
             AddAssert("the current menu", () => buttons, () => Is.InstanceOf<ButtonSystem>());
             AddAssert("no picture", pictureShown, () => Is.False);
-            AddUntilStep("the night sky", () => sky.Parent!.Alpha == 1);
+            AddUntilStep("the night sky", () => sky.Alpha == 1);
 
             setClassic(true);
             AddUntilStep("the classic menu, as open", () => buttons is Classic.ButtonSystem && buttons.State == ButtonSystemState.TopLevel);
             AddUntilStep("logo with the buttons", () => logo.Interactive && logo.IsTracking);
             AddUntilStep("a picture", pictureShown);
-            AddUntilStep("no night sky", () => sky.Parent!.Alpha == 0);
+            AddUntilStep("no night sky", () => sky.Alpha == 0);
 
             setClassic(false);
             AddUntilStep("the current menu, as open", () => buttons is ButtonSystem && buttons.State == ButtonSystemState.TopLevel);
             AddUntilStep("logo to itself", () => !logo.Interactive && !logo.IsTracking);
             AddUntilStep("no picture", () => !pictureShown());
-            AddUntilStep("the night sky", () => sky.Parent!.Alpha == 1);
+            AddUntilStep("the night sky", () => sky.Alpha == 1);
         }
 
         [Test]

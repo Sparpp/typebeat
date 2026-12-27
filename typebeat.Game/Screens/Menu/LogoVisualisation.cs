@@ -43,12 +43,12 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// The number of bars in one rotation of the visualiser.
         /// </summary>
-        protected const int BARS_PER_VISUALISER = 200;
+        private const int bars_per_visualiser = 200;
 
         /// <summary>
         /// How many times we should stretch around the circumference (overlapping overselves).
         /// </summary>
-        protected const float VISUALISER_ROUNDS = 5;
+        private const float visualiser_rounds = 5;
 
         /// <summary>
         /// How much should each bar go down each millisecond (based on a full bar).
@@ -111,15 +111,15 @@ namespace typebeat.Game.Screens.Menu
             foreach (var source in amplitudeSources)
                 addAmplitudesFromSource(source);
 
-            for (int i = 0; i < BARS_PER_VISUALISER; i++)
+            for (int i = 0; i < bars_per_visualiser; i++)
             {
-                float targetAmplitude = temporalAmplitudes[(i + indexOffset) % BARS_PER_VISUALISER] * amplitude_scale;
+                float targetAmplitude = temporalAmplitudes[(i + indexOffset) % bars_per_visualiser] * amplitude_scale;
 
                 if (targetAmplitude > frequencyAmplitudes[i])
                     frequencyAmplitudes[i] = targetAmplitude;
             }
 
-            indexOffset = (indexOffset + index_change) % BARS_PER_VISUALISER;
+            indexOffset = (indexOffset + index_change) % bars_per_visualiser;
         }
 
         protected override void LoadComplete()
@@ -136,7 +136,7 @@ namespace typebeat.Game.Screens.Menu
 
             float decayFactor = (float)Time.Elapsed * decay_per_millisecond;
 
-            for (int i = 0; i < BARS_PER_VISUALISER; i++)
+            for (int i = 0; i < bars_per_visualiser; i++)
             {
                 //3% of extra bar length to make it a little faster when bar is almost at it's minimum
                 frequencyAmplitudes[i] -= decayFactor * (frequencyAmplitudes[i] + 0.03f);
@@ -162,14 +162,17 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
-        protected class VisualisationDrawNode : DrawNode
+        private class VisualisationDrawNode : DrawNode
         {
             protected new LogoVisualisation Source => (LogoVisualisation)base.Source;
 
             private IShader shader = null!;
             private Texture texture = null!;
 
-            protected Vector2 Size { get; private set; }
+            // Assuming the logo is a circle, we don't need a second dimension.
+            private float size;
+
+            private static readonly Color4 transparent_white = Color4.White.Opacity(0.2f);
 
             private readonly float[] audioData = new float[256];
 
@@ -186,7 +189,7 @@ namespace typebeat.Game.Screens.Menu
 
                 shader = Source.shader;
                 texture = Source.texture;
-                Size = Source.DrawSize;
+                size = Source.DrawSize.X;
 
                 Source.frequencyAmplitudes.AsSpan().CopyTo(audioData);
             }
@@ -195,34 +198,44 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Draw(renderer);
 
-                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 15);
+                vertexBatch ??= renderer.CreateQuadBatch<TexturedVertex2D>(100, 10);
 
                 shader.Bind();
 
                 Vector2 inflation = DrawInfo.MatrixInverse.ExtractScale().Xy;
 
                 ColourInfo colourInfo = DrawColourInfo.Colour;
-                colourInfo.ApplyChild(Color4.White.Opacity(BarOpacity));
+                colourInfo.ApplyChild(transparent_white);
 
-                for (int j = 0; j < VISUALISER_ROUNDS; j++)
+                for (int j = 0; j < visualiser_rounds; j++)
                 {
-                    for (int i = 0; i < BarsPerRound; i++)
+                    for (int i = 0; i < bars_per_visualiser; i++)
                     {
-                        float amplitude = audioData[i % BARS_PER_VISUALISER];
-
-                        if (amplitude < amplitude_dead_zone)
+                        if (audioData[i] < amplitude_dead_zone)
                             continue;
 
-                        var bar = GetBar(i, j, amplitude, out var barSize);
+                        float rotation = float.DegreesToRadians(i / (float)bars_per_visualiser * 360 + j * 360 / visualiser_rounds);
+                        float rotationCos = MathF.Cos(rotation);
+                        float rotationSin = MathF.Sin(rotation);
+                        // taking the cos and sin to the 0..1 range
+                        var barPosition = new Vector2(rotationCos / 2 + 0.5f, rotationSin / 2 + 0.5f) * size;
+
+                        var barSize = new Vector2(size * MathF.Sqrt(2 * (1 - MathF.Cos(float.DegreesToRadians(360f / bars_per_visualiser)))) / 2f, bar_length * audioData[i]);
+                        // The distance between the position and the sides of the bar.
+                        var bottomOffset = new Vector2(-rotationSin * barSize.X / 2, rotationCos * barSize.X / 2);
+                        // The distance between the bottom side of the bar and the top side.
+                        var amplitudeOffset = new Vector2(rotationCos * barSize.Y, rotationSin * barSize.Y);
+
+                        var rectangle = new Quad(
+                            Vector2Extensions.Transform(barPosition - bottomOffset, DrawInfo.Matrix),
+                            Vector2Extensions.Transform(barPosition - bottomOffset + amplitudeOffset, DrawInfo.Matrix),
+                            Vector2Extensions.Transform(barPosition + bottomOffset, DrawInfo.Matrix),
+                            Vector2Extensions.Transform(barPosition + bottomOffset + amplitudeOffset, DrawInfo.Matrix)
+                        );
 
                         renderer.DrawQuad(
                             texture,
-                            new Quad(
-                                Vector2Extensions.Transform(bar.TopLeft, DrawInfo.Matrix),
-                                Vector2Extensions.Transform(bar.TopRight, DrawInfo.Matrix),
-                                Vector2Extensions.Transform(bar.BottomLeft, DrawInfo.Matrix),
-                                Vector2Extensions.Transform(bar.BottomRight, DrawInfo.Matrix)
-                            ),
+                            rectangle,
                             colourInfo,
                             null,
                             vertexBatch.AddAction,
@@ -232,48 +245,6 @@ namespace typebeat.Game.Screens.Menu
                 }
 
                 shader.Unbind();
-            }
-
-            /// <summary>
-            /// The number of bars drawn for one rotation. Past <see cref="BARS_PER_VISUALISER"/> they start over.
-            /// </summary>
-            protected virtual int BarsPerRound => BARS_PER_VISUALISER;
-
-            /// <summary>
-            /// The opacity of a bar. The rounds are drawn over each other and add up, so it is brighter where more of them reach.
-            /// </summary>
-            protected virtual float BarOpacity => 0.2f;
-
-            /// <summary>
-            /// Where a bar is, in the space of the visualiser. The left side of the quad is where it starts and the right side its end.
-            /// </summary>
-            /// <param name="index">Which one of its round it is.</param>
-            /// <param name="round">The round it is in.</param>
-            /// <param name="amplitude">How loud it is.</param>
-            /// <param name="barSize">The width and length of the bar.</param>
-            protected virtual Quad GetBar(int index, int round, float amplitude, out Vector2 barSize)
-            {
-                // Assuming the logo is a circle, we don't need a second dimension.
-                float size = Size.X;
-
-                float rotation = float.DegreesToRadians(index / (float)BARS_PER_VISUALISER * 360 + round * 360 / VISUALISER_ROUNDS);
-                float rotationCos = MathF.Cos(rotation);
-                float rotationSin = MathF.Sin(rotation);
-                // taking the cos and sin to the 0..1 range
-                var barPosition = new Vector2(rotationCos / 2 + 0.5f, rotationSin / 2 + 0.5f) * size;
-
-                barSize = new Vector2(size * MathF.Sqrt(2 * (1 - MathF.Cos(float.DegreesToRadians(360f / BARS_PER_VISUALISER)))) / 2f, bar_length * amplitude);
-                // The distance between the position and the sides of the bar.
-                var bottomOffset = new Vector2(-rotationSin * barSize.X / 2, rotationCos * barSize.X / 2);
-                // The distance between the bottom side of the bar and the top side.
-                var amplitudeOffset = new Vector2(rotationCos * barSize.Y, rotationSin * barSize.Y);
-
-                return new Quad(
-                    barPosition - bottomOffset,
-                    barPosition - bottomOffset + amplitudeOffset,
-                    barPosition + bottomOffset,
-                    barPosition + bottomOffset + amplitudeOffset
-                );
             }
 
             protected override void Dispose(bool isDisposing)

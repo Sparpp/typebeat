@@ -21,11 +21,6 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public bool Enabled { get; set; } = true;
 
-        /// <summary>
-        /// How far down the toolbar reaches at the moment, in the space of what is in here.
-        /// </summary>
-        public float ToolbarBottom => -Y / Scale.Y;
-
         [Resolved]
         private OsuGame? game { get; set; }
 
