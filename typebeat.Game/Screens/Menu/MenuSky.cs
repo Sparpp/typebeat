@@ -4,7 +4,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
+using osu.Framework.Bindables;
+using osu.Framework.Extensions;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -14,13 +17,18 @@ using osu.Framework.Graphics.Rendering.Vertices;
 using osu.Framework.Graphics.Shaders;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
+using osu.Framework.Logging;
+using osu.Framework.Utils;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Audio;
+using typebeat.Game.Beatmaps;
 
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The night sky behind the main menu. Its stars go round the lyrics in the middle, and space is bent there.
+    /// They go faster the more intense the music is, and jump ahead on its hardest hits.
     /// </summary>
     public partial class MenuSky : CompositeDrawable
     {
@@ -78,6 +86,35 @@ namespace typebeat.Game.Screens.Menu
 
         private partial class Stars : Drawable
         {
+            /// <summary>
+            /// How many times as fast the stars are where a song is the most intense.
+            /// </summary>
+            private const double max_speed = 3;
+
+            /// <summary>
+            /// How many seconds a hit takes the stars ahead, for the weakest and the strongest ones.
+            /// </summary>
+            private const double min_jump = 1, max_jump = 2;
+
+            /// <summary>
+            /// The time in which half of a jump is done, in milliseconds.
+            /// </summary>
+            private const double jump_half_time = 80;
+
+            [Resolved]
+            private IBindable<WorkingBeatmap> beatmap { get; set; } = null!;
+
+            [Resolved]
+            private IBeatSyncProvider beatSyncSource { get; set; } = null!;
+
+            // The song that is playing, read once the menu is on screen.
+            private WorkingBeatmap? song;
+            private Task<SongEnergy?>? reading;
+
+            private double lastSongTime;
+            private double speed = 1;
+            private double jump;
+
             private readonly MenuSkyStars stars;
             private readonly List<MenuSkyStars.Move> moves = new List<MenuSkyStars.Move>();
 
@@ -105,9 +142,61 @@ namespace typebeat.Game.Screens.Menu
             {
                 base.Update();
 
-                time = Time.Current / 1000 % MenuSkyStars.LOOP;
+                followSong();
+
+                double jumpLeft = Interpolation.DampContinuously(jump, 0, jump_half_time, Time.Elapsed);
+
+                time = (time + Time.Elapsed / 1000 * speed + jump - jumpLeft) % MenuSkyStars.LOOP;
+                jump = jumpLeft;
+
                 stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves);
                 Invalidate(Invalidation.DrawNode);
+            }
+
+            private void followSong()
+            {
+                if (song != beatmap.Value)
+                {
+                    song = beatmap.Value;
+                    reading = null;
+                }
+
+                if (reading == null && song.TrackLoaded && song.Track.Length > 0)
+                    reading = read(song);
+
+                var energy = reading?.IsCompletedSuccessfully == true ? reading.GetResultSafely() : null;
+                double now = beatSyncSource.Clock.CurrentTime;
+                bool playing = beatSyncSource.Clock.IsRunning;
+
+                speed = Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * (playing ? energy?.IntensityAt(now) ?? 0 : 0), 200, Time.Elapsed);
+
+                // Further than this it was not played but skipped.
+                if (playing && energy != null && now > lastSongTime && now < lastSongTime + 200)
+                {
+                    foreach (var hit in energy.Hits)
+                    {
+                        if (hit.Time > lastSongTime && hit.Time <= now)
+                            jump += Math.Min(max_jump, min_jump * hit.Strength);
+                    }
+                }
+
+                lastSongTime = now;
+            }
+
+            private static async Task<SongEnergy?> read(WorkingBeatmap song)
+            {
+                try
+                {
+                    double length = song.Track.Length;
+                    var waveform = song.Waveform;
+
+                    return waveform == null ? null : new SongEnergy(await waveform.GetPointsAsync().ConfigureAwait(false), length);
+                }
+                catch (Exception e)
+                {
+                    Logger.Log($@"The main menu could not read its song: {e.Message}");
+                    return null;
+                }
             }
 
             // The stars are all around it, so it is never off the screen.
