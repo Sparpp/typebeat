@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.EnumExtensions;
 using osu.Framework.Graphics;
@@ -418,6 +419,13 @@ namespace typebeat.Game.Rulesets
         /// types out. Empty for a ruleset with no lyrics.
         /// </summary>
         public virtual IReadOnlyList<BackingWord> GetBackingWords(IBeatmap beatmap) => Array.Empty<BackingWord>();
+
+        /// <summary>
+        /// How smoothly the player set the typing caret to move, as the time it takes to close half the distance to its place (ms), where zero
+        /// puts it there at once. The caret of the main menu's lyrics moves the same. Null for a ruleset with no such setting.
+        /// </summary>
+        /// <param name="config">The settings of this ruleset.</param>
+        public virtual IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config) => null;
 
         /// <summary>
         /// The drain length of <paramref name="beatmap"/> in milliseconds: the time that is actually

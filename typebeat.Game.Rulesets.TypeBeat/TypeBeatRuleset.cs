@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework;
+using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
@@ -215,6 +216,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
                       .OrderBy(h => h.LineIndex)
                       .SelectMany(h => h.Line.BackingVocals.Select((w, i) => new BackingWord(w.Text, w.StartTime, w.EndTime, w.Anchor, LyricLineDisplay.BackingTilt(w, i), h.LineIndex)))
                       .ToArray();
+
+        public override IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config)
+            => (config as TypeBeatRulesetConfigManager)?.GetBindable<float>(TypeBeatRulesetSetting.CaretSmoothing);
 
         /// <summary>
         /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by

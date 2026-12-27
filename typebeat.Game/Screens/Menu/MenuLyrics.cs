@@ -18,6 +18,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
+using typebeat.Game.Rulesets;
 
 namespace typebeat.Game.Screens.Menu
 {
@@ -86,6 +87,12 @@ namespace typebeat.Game.Screens.Menu
         [Resolved]
         private LyricFontManager? fonts { get; set; }
 
+        [Resolved]
+        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
+
+        [Resolved]
+        private IRulesetConfigCache rulesetConfigs { get; set; } = null!;
+
         /// <summary>
         /// The characters on screen.
         /// </summary>
@@ -112,6 +119,8 @@ namespace typebeat.Game.Screens.Menu
         private OsuSpriteText wholeText = null!;
         private Box caret = null!;
         private Container<OsuSpriteText> backing = null!;
+
+        private IBindable<float>? caretSmoothing;
 
         private Line? shownLine;
         private int shownCount;
@@ -167,6 +176,12 @@ namespace typebeat.Game.Screens.Menu
                 source = highestDifficulty(b.NewValue);
                 source.BeginAsyncLoad();
             }, true);
+
+            ruleset.BindValueChanged(r =>
+            {
+                var instance = r.NewValue?.CreateInstance();
+                caretSmoothing = instance?.GetCaretSmoothing(rulesetConfigs.GetConfigFor(instance));
+            }, true);
         }
 
         protected override void Update()
@@ -193,8 +208,9 @@ namespace typebeat.Game.Screens.Menu
                 line = null;
 
             int count = line?.Times.Count(t => t <= now) ?? 0;
+            bool newLine = line != shownLine;
 
-            if (line != shownLine)
+            if (newLine)
             {
                 backing.Clear();
 
@@ -212,7 +228,7 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
-            if (line != shownLine || count != shownCount)
+            if (newLine || count != shownCount)
             {
                 shownLine = line;
                 shownCount = count;
@@ -232,7 +248,10 @@ namespace typebeat.Game.Screens.Menu
             content.Y = -font_size * scale * (wholeText.Text.ToString().All(c => c == ' ' || c >= '\u2E80') ? east_asian_letter_drop : letter_drop);
 
             // Centred between two characters, to not cover the next one.
-            caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
+            float caretX = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
+
+            // As in a play, where it does not travel from one line to the next either.
+            caret.X = newLine || !(caretSmoothing?.Value > 0) ? caretX : (float)Interpolation.DampContinuously(caret.X, caretX, caretSmoothing.Value, Time.Elapsed);
             caret.Alpha = !string.IsNullOrEmpty(line?.Text) && (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
 
             for (int i = 0; i < backing.Count; i++)
