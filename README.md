@@ -41,7 +41,7 @@ Runtime (the game):
 | `OSU_EXTERNAL_UPDATE_PROVIDER` | Any non-empty value says a package manager owns the install: the Velopack updater and the per-launch file association registration are skipped. Inherited from osu!lazer. |
 | `OSU_WEBSOCKET_SERVER` | `1` starts the local websocket server on the desktop client. Off otherwise. Inherited from osu!lazer. |
 | `OSU_WEBSOCKET_SERVER_PORT` | Port the websocket server listens on when `OSU_WEBSOCKET_SERVER=1`. Default `49727`; a value that is not a number is ignored. Inherited from osu!lazer. |
-| `OSU_EXTERNAL_UPDATE_STREAM` | Fixes the release stream (`Lazer` or `Tachyon`, case-insensitive) for an install managed through `OSU_EXTERNAL_UPDATE_PROVIDER`, instead of the player's setting. Inherited from osu!lazer. |
+| `OSU_EXTERNAL_UPDATE_STREAM` | Fixes the release stream (`Linear` or `Tactile`, case-insensitive) for an install managed through `OSU_EXTERNAL_UPDATE_PROVIDER`, instead of the player's setting. Inherited from osu!lazer. |
 | `OSU_DISABLE_ERROR_REPORTING` | `1` skips setting up the error reporter. Inherited from osu!lazer. |
 
 Tests (`typebeat.Game.Rulesets.TypeBeat.Tests`), for the real-map pins whose map files are not in this repo:

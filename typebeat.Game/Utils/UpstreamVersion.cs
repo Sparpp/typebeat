@@ -13,7 +13,7 @@ namespace typebeat.Game.Utils
     public static class UpstreamVersion
     {
         /// <summary>
-        /// The release tag, e.g. "2026.821.0-tachyon". Null if this build has no UPSTREAM file.
+        /// The release's version, e.g. "2026.821.0", without the stream osu! released it to. Null if this build has no UPSTREAM file.
         /// </summary>
         public static string? Release { get; } = read();
 
@@ -25,7 +25,7 @@ namespace typebeat.Game.Utils
                 return null;
 
             using var reader = new StreamReader(stream);
-            var match = Regex.Match(reader.ReadToEnd(), @"^release\s+(\S+)", RegexOptions.Multiline);
+            var match = Regex.Match(reader.ReadToEnd(), @"^release\s+([^\s-]+)", RegexOptions.Multiline);
 
             return match.Success ? match.Groups[1].Value : null;
         }
