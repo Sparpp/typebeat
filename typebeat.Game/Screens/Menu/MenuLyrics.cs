@@ -32,6 +32,11 @@ namespace typebeat.Game.Screens.Menu
 
         private const float untyped_brightness = 0.75f;
 
+        /// <summary>
+        /// How far the middle of the letters is below the middle of a line, for the height of the line.
+        /// </summary>
+        private const float letter_drop = 0.11f;
+
         private const float backing_font_size = 27;
 
         /// <summary>
@@ -200,6 +205,9 @@ namespace typebeat.Game.Screens.Menu
 
             text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
             text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
+
+            // What is seen of the line is in the middle, rather than the space it has.
+            content.Y = -font_size * letter_drop * scale;
 
             // Centred between two characters, to not cover the next one.
             caret.X = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
