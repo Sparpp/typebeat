@@ -29,7 +29,7 @@ namespace typebeat.Game.Screens.Menu
 
         private const float font_size = 64;
 
-        private const float brightness = 0.5f;
+        private const float brightness = 1;
 
         private const float untyped_brightness = 0.25f;
 
