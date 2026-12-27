@@ -9,45 +9,19 @@ using osu.Framework.Audio.Track;
 namespace typebeat.Game.Audio
 {
     /// <summary>
-    /// How intense a song is over its length, and when its hardest hits are. All of it is measured against the song itself, so neither how loud
-    /// the file is nor how busy the song is matters much. Calm songs have none of either.
+    /// How intense a song is over its length. It is measured against the song itself, so how loud the file is does not matter. Calm songs are not intense anywhere.
     /// </summary>
     public class SongEnergy
     {
-        /// <summary>
-        /// A hit. <paramref name="Strength"/> is 1 for the weakest ones that count, and more the harder it is.
-        /// </summary>
-        public readonly record struct Hit(double Time, double Strength);
-
         /// <summary>
         /// The time between two looks at the song, in milliseconds.
         /// </summary>
         private const int step = 20;
 
         /// <summary>
-        /// How far apart hits are at least, in steps.
-        /// </summary>
-        private const int hit_distance = 400 / step;
-
-        /// <summary>
-        /// The share of the song's own hits that are too weak to count.
-        /// </summary>
-        private const double weak_share = 0.75;
-
-        /// <summary>
-        /// How sharp a hit has to be in any song.
-        /// </summary>
-        private const double min_sharpness = 0.14;
-
-        /// <summary>
         /// A song is calm if neither its drums nor how full it sounds reach these.
         /// </summary>
         private const double calm_drums = 0.15, calm_fullness = 0.5;
-
-        /// <summary>
-        /// In order of time.
-        /// </summary>
-        public IReadOnlyList<Hit> Hits { get; } = Array.Empty<Hit>();
 
         private readonly double[] intensity = Array.Empty<double>();
 
@@ -93,18 +67,6 @@ namespace typebeat.Game.Audio
             double hardness = Math.Clamp((quantile(sharpness, 0.99) - 0.2) / 0.3, 0, 1);
             intensity = Enumerable.Range(0, count).Select(i => part[i] * Math.Max(hardness, Math.Clamp((fullness[i] - 0.3) / 0.3, 0, 1))).ToArray();
 
-            int[] hits = Enumerable.Range(0, count).Where(i => sharpness[i] > 0 && isPeak(sharpness, i)).ToArray();
-
-            if (hits.Length == 0)
-                return;
-
-            double weakest = Math.Max(min_sharpness, quantile(hits.Select(i => sharpness[i]).ToArray(), weak_share));
-
-            // Only in the louder parts. What comes after the hit decides, for the one that starts such a part to count.
-            Hits = hits.Where(i => sharpness[i] >= weakest && part[Math.Min(i + 1000 / step, count - 1)] >= 0.5)
-                       .Select(i => new Hit(i * step, sharpness[i] / weakest))
-                       .ToArray();
-
             double level(double sound) => Math.Log10(1 + 10 * sound / loudness);
         }
 
@@ -123,18 +85,6 @@ namespace typebeat.Game.Audio
         /// How much louder it is than just before.
         /// </summary>
         private static double rise(double[] levels, int i) => i < 3 ? 0 : Math.Max(0, levels[i] - Math.Max(levels[i - 2], levels[i - 3]));
-
-        private static bool isPeak(double[] values, int i)
-        {
-            for (int j = Math.Max(0, i - hit_distance); j <= Math.Min(values.Length - 1, i + hit_distance); j++)
-            {
-                // The first one of equal ones.
-                if (values[j] > values[i] || (values[j] == values[i] && j < i))
-                    return false;
-            }
-
-            return true;
-        }
 
         /// <summary>
         /// The averages of the <paramref name="width"/> values around each one.
