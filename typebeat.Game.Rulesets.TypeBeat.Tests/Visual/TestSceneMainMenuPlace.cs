@@ -26,7 +26,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     {
         private ButtonSystem buttons => Game.ChildrenOfType<ButtonSystem>().Single();
 
-        private readonly List<(RectangleF Logo, RectangleF Lyrics)> places = new List<(RectangleF, RectangleF)>();
+        private readonly List<(RectangleF Logo, RectangleF Lyrics, RectangleF Sky)> places = new List<(RectangleF, RectangleF, RectangleF)>();
+
+        private Drawable sky => Game.ChildrenOfType<MenuSky>().Single().ChildrenOfType<Sprite>().Single();
 
         private bool recording;
 
@@ -35,7 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             base.UpdateAfterChildren();
 
             if (recording)
-                places.Add((boundsOf(Game.ChildrenOfType<OsuLogo>().Single()), boundsOf(Game.ChildrenOfType<MenuLyrics>().Single())));
+                places.Add((boundsOf(Game.ChildrenOfType<OsuLogo>().Single()), boundsOf(Game.ChildrenOfType<MenuLyrics>().Single()), boundsOf(sky)));
         }
 
         [TestCase(1, 1)]
@@ -73,8 +75,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing moved", () => places.Max(p => new[]
             {
                 difference(p.Logo, places[0].Logo),
-                difference(p.Lyrics, places[0].Lyrics)
+                difference(p.Lyrics, places[0].Lyrics),
+                difference(p.Sky, places[0].Sky)
             }.Max()), () => Is.LessThan(0.1f));
+
+            AddAssert("the sky is all over the screen", () => boundsOf(sky).Inflate(0.1f).Contains(Game.DrawRectangle));
         }
 
         private RectangleF boundsOf(Drawable drawable) => Game.ToLocalSpace(drawable.ScreenSpaceDrawQuad).AABBFloat;

@@ -1,0 +1,522 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using osuTK;
+
+namespace typebeat.Game.Screens.Menu
+{
+    /// <summary>
+    /// The stars of the <see cref="MenuSky"/>: where each one is through the loop, and how space bends it there.
+    /// </summary>
+    /// <remarks>
+    /// Lengths are pixels of a 1920 wide menu, from the middle of the area the stars go round, with Y down.
+    /// Every star is an outline with straight edges, put in its place in a flat sky. The bend then moves each of its points on its own.
+    /// It pushes everything out of an ellipse about the lyrics, and turns it further the closer it is, so what comes near is drawn out into a streak.
+    /// </remarks>
+    public class MenuSkyStars
+    {
+        /// <summary>
+        /// How long the stars take to be back where they were, in seconds.
+        /// </summary>
+        public const double LOOP = 90;
+
+        /// <summary>
+        /// Half the size of the ellipse nothing comes into.
+        /// </summary>
+        private const float inner_width = 690, inner_height = 107;
+
+        private readonly List<Star> stars = new List<Star>();
+
+        /// <param name="source">The shapes and ways of the stars, in the format its first lines tell.</param>
+        public MenuSkyStars(TextReader source)
+        {
+            var shapes = new Dictionary<string, Vector2[]>();
+
+            while (source.ReadLine() is string line)
+            {
+                string[] parts = line.Split(' ');
+
+                switch (parts[0])
+                {
+                    case "shape":
+                        shapes.Add(parts[1], pairs(parts, 2).Select(p => new Vector2((float)p.First, (float)p.Second)).ToArray());
+                        break;
+
+                    case "star":
+                        stars.Add(new Star(parts[1], shapes[parts[1]], shapes[parts[2]], (float)number(parts[3]), number(parts[4]), number(parts[5]), pairs(parts, 6).ToArray()));
+                        break;
+                }
+            }
+
+            static double number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
+
+            static IEnumerable<(double First, double Second)> pairs(string[] parts, int from)
+            {
+                for (int i = from; i + 1 < parts.Length; i += 2)
+                    yield return (number(parts[i]), number(parts[i + 1]));
+            }
+        }
+
+        /// <summary>
+        /// Gets the stars that are in the sky.
+        /// </summary>
+        /// <param name="time">In seconds of the loop.</param>
+        /// <param name="pixel">The size of a pixel of the screen.</param>
+        /// <param name="moves">What each of them does around this time. Cleared first.</param>
+        public void GetMoves(double time, float pixel, List<Move> moves)
+        {
+            moves.Clear();
+
+            for (int i = 0; i < stars.Count; i++)
+            {
+                if (stars[i].GetMove(time, (double)i / stars.Count, pixel) is Move move)
+                    moves.Add(move);
+            }
+        }
+
+        /// <summary>
+        /// A star over a moment that is short enough for each of its points to go straight.
+        /// </summary>
+        /// <param name="From">When it starts, in seconds of the loop.</param>
+        /// <param name="To">When it ends, in seconds of the loop.</param>
+        /// <param name="Dim">Whether it is in the darker colour.</param>
+        /// <param name="Points">Its points.</param>
+        /// <param name="Quads">The places in <paramref name="Points"/> of the corners of the quads it is made of, four at a time in order around it.</param>
+        public record Move(double From, double To, bool Dim, MovePoint[] Points, int[] Quads);
+
+        /// <summary>
+        /// Where a point is at the start and at the end, and how opaque it is then.
+        /// </summary>
+        public readonly record struct MovePoint(Vector2 From, Vector2 To, float OpacityFrom, float OpacityTo);
+
+        /// <summary>
+        /// A point of an outline. The edge fades from <see cref="Inner"/>, where it is as opaque as <see cref="Opacity"/>, to nothing at <see cref="Outer"/>.
+        /// </summary>
+        private readonly record struct Point(Vector2 Position, Vector2 Inner, Vector2 Outer, float Opacity);
+
+        private class Star
+        {
+            /// <summary>
+            /// How often it is worked out where a star is, in times a second.
+            /// </summary>
+            private const int rate = 8;
+
+            // When it comes and goes, in seconds of the loop.
+            private readonly double from, to;
+
+            private readonly bool dim;
+
+            private readonly Vector2[] first, last;
+            private readonly (double Orbit, double Turns)[] way;
+
+            public Star(string name, Vector2[] first, Vector2[] last, float turn, double from, double to, (double Orbit, double Turns)[] way)
+            {
+                this.from = from;
+                this.to = to;
+                this.way = way;
+                dim = name == "grey";
+
+                // The closer it comes, the longer a streak it is, and the more points it takes for that to look curved.
+                int step = way.Min(w => w.Orbit) < 150 ? 1 : name is "white" or "grey" ? 3 : 2;
+
+                this.first = prepare(first);
+                this.last = prepare(last);
+
+                Vector2[] prepare(Vector2[] shape)
+                {
+                    var points = shape.Where((_, i) => i % step == 0).ToArray();
+
+                    // Larger where cutting corners made it smaller.
+                    float scale = MathF.Sqrt(areaOf(shape) / areaOf(points));
+                    float sin = scale * MathF.Sin(float.DegreesToRadians(turn)), cos = scale * MathF.Cos(float.DegreesToRadians(turn));
+
+                    return points.Select(p => new Vector2(cos * p.X - sin * p.Y, sin * p.X + cos * p.Y)).ToArray();
+                }
+            }
+
+            private static float areaOf(Vector2[] shape)
+            {
+                float area = 0;
+
+                for (int i = 0; i < shape.Length; i++)
+                    area += Vector2.PerpDot(shape[i], shape[(i + 1) % shape.Length]) / 2;
+
+                return area;
+            }
+
+            private Move? move;
+            private Point[]? moveEnd;
+            private float movePixel;
+            private int[]? insides;
+
+            /// <summary>
+            /// What the star does around a time, or null if it is not there.
+            /// </summary>
+            /// <param name="time">In seconds of the loop.</param>
+            /// <param name="turn">From 0 to 1, other for every star, for them not to be worked out all at once.</param>
+            /// <param name="pixel">The size of a pixel of the screen.</param>
+            public Move? GetMove(double time, double turn, float pixel)
+            {
+                if (time < from || time >= to)
+                    return null;
+
+                bool samePixel = Math.Abs(pixel - movePixel) < pixel * 0.01f;
+
+                if (move != null && samePixel && time >= move.From && time < move.To)
+                    return move;
+
+                double step = Math.Floor(time * rate - turn);
+                double start = Math.Max(from, (step + turn) / rate), end = Math.Min(to, (step + 1 + turn) / rate);
+
+                // Mostly it goes on from where it was.
+                var before = move != null && samePixel && start == move.To ? moveEnd! : pointsAt(start, pixel);
+                var after = pointsAt(end, pixel);
+
+                moveEnd = after;
+                movePixel = pixel;
+                return move = createMove(start, end, before, after);
+            }
+
+            private Move createMove(double start, double end, Point[] before, Point[] after)
+            {
+                int count = before.Length;
+                var points = new MovePoint[count * 2];
+
+                for (int i = 0; i < count; i++)
+                {
+                    points[i * 2] = new MovePoint(before[i].Inner, after[i].Inner, before[i].Opacity, after[i].Opacity);
+                    points[i * 2 + 1] = new MovePoint(before[i].Outer, after[i].Outer, 0, 0);
+                }
+
+                // The same ones do until one of them turns over.
+                if (insides == null || !areWithin(before, insides))
+                    insides = triangulate(before);
+
+                int[] quads = new int[insides.Length / 3 * 4 + count * 4];
+                int added = 0;
+
+                for (int i = 0; i < insides.Length; i += 3)
+                    addQuad(insides[i] * 2, insides[i + 1] * 2, insides[i + 2] * 2, insides[i + 2] * 2);
+
+                for (int i = 0; i < count; i++)
+                {
+                    int next = (i + 1) % count;
+                    addQuad(i * 2, i * 2 + 1, next * 2 + 1, next * 2);
+                }
+
+                return new Move(start, end, dim, points, quads);
+
+                void addQuad(int a, int b, int c, int d)
+                {
+                    quads[added++] = a;
+                    quads[added++] = b;
+                    quads[added++] = c;
+                    quads[added++] = d;
+                }
+            }
+
+            private Point[] pointsAt(double time, float pixel)
+            {
+                double progress = Math.Clamp((time - from) / (to - from), 0, 1);
+
+                float orbit = (float)along(progress, w => w.Orbit);
+                float angle = Orbits.AngleAt(orbit, along(progress, w => w.Turns));
+                var middle = flatAt(orbit, angle);
+
+                float change = (float)(progress * progress * (3 - 2 * progress));
+                var outline = new Vector2[first.Length];
+
+                for (int i = 0; i < outline.Length; i++)
+                    outline[i] = bend(middle + Vector2.Lerp(first[i], last[i], change), orbit);
+
+                return soften(outline, pixel);
+            }
+
+            /// <summary>
+            /// A smooth curve through what <see cref="way"/> has at even times.
+            /// </summary>
+            private double along(double progress, Func<(double Orbit, double Turns), double> value)
+            {
+                double place = progress * (way.Length - 1);
+                int i = Math.Min((int)place, way.Length - 2);
+                double t = place - i;
+
+                double a = value(way[i]), b = value(way[i + 1]);
+                double before = i > 0 ? value(way[i - 1]) : 3 * a - 3 * b + value(way[i + 2]);
+                double after = i + 2 < way.Length ? value(way[i + 2]) : 3 * b - 3 * a + value(way[i - 1]);
+
+                return a + t / 2 * (b - before + t * (2 * before - 5 * a + 4 * b - after + t * (3 * (a - b) + after - before)));
+            }
+        }
+
+        private static float flatWidth(float orbit) => inner_width + orbit - 0.93f * inner_width * MathF.Exp(-orbit / 110);
+
+        private static float flatHeight(float orbit) => inner_height + orbit - inner_height * MathF.Exp(-orbit / 90);
+
+        private static float twist(float orbit) => 3.2f * MathF.Exp(-orbit / 90);
+
+        /// <summary>
+        /// Where a place on an orbit is before the bend.
+        /// </summary>
+        private static Vector2 flatAt(float orbit, float angle) => new Vector2(flatWidth(orbit) * MathF.Cos(angle - twist(orbit)), flatHeight(orbit) * MathF.Sin(angle - twist(orbit)));
+
+        /// <summary>
+        /// Bends a point of the flat sky.
+        /// </summary>
+        /// <param name="flat">The point.</param>
+        /// <param name="near">An orbit about as far out as the point.</param>
+        private static Vector2 bend(Vector2 flat, float near)
+        {
+            // Finds the orbit it is on.
+            float orbit = near;
+
+            for (int i = 0; i < 12; i++)
+            {
+                float width = flatWidth(orbit), height = Math.Max(1e-3f, flatHeight(orbit));
+                float x = flat.X / width, y = flat.Y / height;
+                float growthX = (1 + 0.93f * inner_width / 110 * MathF.Exp(-orbit / 110)) / width, growthY = (1 + inner_height / 90 * MathF.Exp(-orbit / 90)) / height;
+
+                // The square root, for being close to a straight line.
+                float size = MathF.Sqrt(x * x + y * y);
+                float next = Math.Max(0, orbit + (size - 1) * size / Math.Max(1e-9f, x * x * growthX + y * y * growthY));
+                bool found = Math.Abs(next - orbit) < 1e-3f;
+
+                orbit = next;
+
+                if (found)
+                    break;
+            }
+
+            float angle = MathF.Atan2(flat.Y / Math.Max(1e-3f, flatHeight(orbit)), flat.X / flatWidth(orbit)) + twist(orbit);
+
+            return new Vector2((inner_width + orbit) * MathF.Cos(angle), (inner_height + orbit) * MathF.Sin(angle));
+        }
+
+        /// <summary>
+        /// Gives an outline an edge that fades over a pixel, half of it on either side. Where the outline is thinner than that it is less opaque instead.
+        /// </summary>
+        private static Point[] soften(Vector2[] outline, float pixel)
+        {
+            var points = new Point[outline.Length];
+
+            // The edge from each point to the next.
+            var lengths = new float[outline.Length];
+            var directions = new Vector2[outline.Length];
+
+            for (int i = 0; i < outline.Length; i++)
+            {
+                var along = outline[(i + 1) % outline.Length] - outline[i];
+
+                lengths[i] = along.Length;
+                directions[i] = lengths[i] > 1e-6f ? along / lengths[i] : Vector2.Zero;
+            }
+
+            for (int i = 0; i < outline.Length; i++)
+            {
+                var here = outline[i];
+                var toLast = outline[(i + outline.Length - 1) % outline.Length] - here;
+                var toNext = outline[(i + 1) % outline.Length] - here;
+
+                // Into the outline, whose points go round clockwise.
+                var inwards = perpendicular(directions[i]) + perpendicular(directions[(i + outline.Length - 1) % outline.Length]);
+                inwards = inwards.LengthSquared > 0 ? inwards.Normalized() : Vector2.Zero;
+
+                float thickness = thicknessAt(i, inwards);
+
+                // At a tip nothing is across.
+                if (Vector2.Dot(toLast, toNext) > 0)
+                    thickness = Math.Min(thickness, (toNext - toLast).Length / 2);
+
+                thickness /= pixel;
+
+                points[i] = new Point(here, here + inwards * (Math.Min(1, thickness) / 2 * pixel), here - inwards * (pixel / 2), Math.Min(1, 2 * thickness / (thickness + 1)));
+            }
+
+            return points;
+
+            // The size of the largest circle that touches a point from the inside and fits in the outline.
+            float thicknessAt(int point, Vector2 inwards)
+            {
+                var here = outline[point];
+                float size = float.MaxValue;
+
+                for (int i = 0; i < outline.Length; i++)
+                {
+                    var start = outline[i] - here;
+                    float depth = Vector2.Dot(start, inwards);
+
+                    if (depth > 1e-6f)
+                        size = Math.Min(size, start.LengthSquared / depth);
+
+                    if (i == point || (i + 1) % outline.Length == point)
+                        continue;
+
+                    // The edge to the next one, where the circle touches it between the two.
+                    var outwards = -perpendicular(directions[i]);
+                    float distance = Vector2.Dot(start, outwards), slant = 1 + Vector2.Dot(inwards, outwards);
+
+                    if (distance <= 0 || distance * 2 >= size * slant || slant < 1e-3f)
+                        continue;
+
+                    float radius = distance / slant;
+                    float touch = Vector2.Dot(inwards * radius - start, directions[i]);
+
+                    if (touch > 0 && touch < lengths[i])
+                        size = radius * 2;
+                }
+
+                return size;
+            }
+
+            static Vector2 perpendicular(Vector2 v) => new Vector2(-v.Y, v.X);
+        }
+
+        private static bool areWithin(Point[] outline, int[] triangles)
+        {
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                var a = outline[triangles[i]].Position;
+
+                if (Vector2.PerpDot(outline[triangles[i + 1]].Position - a, outline[triangles[i + 2]].Position - a) <= 0)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Splits an outline into triangles that lie within it.
+        /// </summary>
+        /// <returns>The places in <paramref name="outline"/> of the corners of each, three at a time.</returns>
+        private static int[] triangulate(Point[] outline)
+        {
+            int[] triangles = new int[(outline.Length - 2) * 3];
+            int added = 0;
+
+            // Cuts off one corner after another, the shortest cut first for the triangles not to become long.
+            var left = new List<int>(Enumerable.Range(0, outline.Length));
+
+            while (left.Count > 3)
+            {
+                int best = -1;
+                float shortest = float.MaxValue;
+
+                for (int i = 0; i < left.Count; i++)
+                {
+                    float cut = (at(i + 1) - at(i - 1)).LengthSquared;
+
+                    if (cut < shortest && canCut(i))
+                    {
+                        best = i;
+                        shortest = cut;
+                    }
+                }
+
+                // Only where the outline crosses itself.
+                if (best < 0)
+                    break;
+
+                add(best);
+                left.RemoveAt(best);
+            }
+
+            add(1);
+            return triangles[..added];
+
+            void add(int corner)
+            {
+                triangles[added++] = left[(corner + left.Count - 1) % left.Count];
+                triangles[added++] = left[corner];
+                triangles[added++] = left[(corner + 1) % left.Count];
+            }
+
+            Vector2 at(int i) => outline[left[(i + left.Count) % left.Count]].Position;
+
+            bool canCut(int corner)
+            {
+                Vector2 a = at(corner - 1), b = at(corner), c = at(corner + 1);
+
+                if (Vector2.PerpDot(b - a, c - b) <= 0)
+                    return false;
+
+                for (int i = corner + 2; i < corner + left.Count - 1; i++)
+                {
+                    var p = at(i % left.Count);
+
+                    if (Vector2.PerpDot(b - a, p - a) >= 0 && Vector2.PerpDot(c - b, p - b) >= 0 && Vector2.PerpDot(a - c, p - c) >= 0)
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Tells how far round an orbit a star is from how much of its length it has done, for it to go at an even speed.
+        /// </summary>
+        private static class Orbits
+        {
+            private const int furthest = 840;
+            private const int spacing = 10;
+            private const int steps = 256;
+
+            // For every orbit, the angle after each step of the way through the first quarter. The others mirror it.
+            private static readonly float[][] angles = Enumerable.Range(0, furthest / spacing + 1).Select(i => createAngles(i * spacing)).ToArray();
+
+            public static float AngleAt(float orbit, double turns)
+            {
+                double quarters = (turns - Math.Floor(turns)) * 4;
+                int quarter = Math.Min(3, (int)quarters);
+                float part = (float)(quarters - quarter);
+
+                float place = Math.Clamp(orbit / spacing, 0, angles.Length - 1.001f);
+                int i = (int)place;
+
+                return (quarter % 2 == 0 ? angleAt(part) : MathF.PI - angleAt(1 - part)) + quarter / 2 * MathF.PI;
+
+                float angleAt(float p)
+                {
+                    p *= steps;
+                    int j = Math.Min(steps - 1, (int)p);
+
+                    float inner = angles[i][j] + (angles[i][j + 1] - angles[i][j]) * (p - j);
+                    float outer = angles[i + 1][j] + (angles[i + 1][j + 1] - angles[i + 1][j]) * (p - j);
+                    return inner + (outer - inner) * (place - i);
+                }
+            }
+
+            private static float[] createAngles(float orbit)
+            {
+                const int parts = steps * 4;
+
+                double[] lengths = new double[parts + 1];
+
+                for (int i = 1; i <= parts; i++)
+                {
+                    double angle = (i - 0.5) / parts * Math.PI / 2;
+                    lengths[i] = lengths[i - 1] + Math.Sqrt(Math.Pow((inner_width + orbit) * Math.Sin(angle), 2) + Math.Pow((inner_height + orbit) * Math.Cos(angle), 2));
+                }
+
+                float[] result = new float[steps + 1];
+                int at = 0;
+
+                for (int i = 0; i <= steps; i++)
+                {
+                    double length = lengths[^1] * i / steps;
+
+                    while (at < parts - 1 && lengths[at + 1] < length)
+                        at++;
+
+                    result[i] = (float)((at + (length - lengths[at]) / (lengths[at + 1] - lengths[at])) / parts * Math.PI / 2);
+                }
+
+                return result;
+            }
+        }
+    }
+}
