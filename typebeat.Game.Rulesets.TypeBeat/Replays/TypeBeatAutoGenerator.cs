@@ -184,14 +184,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                                 for (int key = inputOffset; key < inputEnd; key++)
                                 {
                                     double time = start + (end - start) * (key - inputOffset) / Math.Max(1, inputEnd - inputOffset - 1);
-                                    lastTime = Math.Max(lastTime, time);
+                                    lastTime = Math.Max(Math.Max(lastTime, holdUntil), time);
                                     Frames.Add(c == i && key == 0 ? new AutoplayFrame(lastTime, input[key], lineIndex, i) : new TypeBeatReplayFrame(lastTime, input[key]));
                                 }
+                                if (line.Cells[c].HoldEnd is double holdEnd)
+                                    holdUntil = lastTime < holdEnd ? holdEnd : double.NegativeInfinity;
                                 inputOffset = inputEnd;
                             }
                             // A terminal n can be both complete and the prefix of nn. Confirm it
-                            // without adding a second romaji input or a scoring judgement.
-                            if (JapaneseRomaji.Matches(group.Reading, input, plan.Following(group)) == (JapaneseRomaji.Match.Complete | JapaneseRomaji.Match.Prefix))
+                            // without adding a second romaji input or a scoring judgement. A held one needs none.
+                            if (line.Cells[group.EndCellExclusive - 1].HoldEnd == null && JapaneseRomaji.Matches(group.Reading, input, plan.Following(group)) == (JapaneseRomaji.Match.Complete | JapaneseRomaji.Match.Prefix))
                                 Frames.Add(new TypeBeatReplayFrame(lastTime, ' '));
                             i = group.EndCellExclusive - 1;
                             continue;

@@ -26,11 +26,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             init => ticks = value;
         }
 
+        /// <summary>
+        /// The character of <see cref="TimedUnit.Original"/> that is held under Polyglot, as the mapper marked it, or
+        /// null: the hold is then a plain press there. The original can be written differently from the typed text, so
+        /// nothing guesses it. See <see cref="OriginalHolds"/>.
+        /// </summary>
+        public int? OriginalChar { get; init; }
+
+        /// <summary>
+        /// On a hold as Polyglot plays it (<see cref="OriginalHolds"/>): when the key that is held is due. The keys before it
+        /// that spell the same character are due from <see cref="StartTime"/>. Null on an authored hold; never stored or compared.
+        /// </summary>
+        internal double? KeyTime { get; init; }
+
         // Ticks compare by content, so a decoded hold equals the one that was saved.
         public bool Equals(WordHold other)
-            => Char == other.Char && StartTime.Equals(other.StartTime) && EndTime.Equals(other.EndTime) && Ticks.SequenceEqual(other.Ticks);
+            => Char == other.Char && StartTime.Equals(other.StartTime) && EndTime.Equals(other.EndTime) && OriginalChar == other.OriginalChar
+               && Ticks.SequenceEqual(other.Ticks);
 
-        public override int GetHashCode() => HashCode.Combine(Char, StartTime, EndTime, Ticks.Count);
+        public override int GetHashCode() => HashCode.Combine(Char, StartTime, EndTime, OriginalChar, Ticks.Count);
     }
 
     /// <summary>
@@ -85,6 +99,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                 ? this
                 : this with { Holds = Array.Empty<WordHold>() };
 
+        /// <summary>
+        /// These objects for another original: the marks index its characters, so a new one drops them. A word without an
+        /// original is played, and marked, in its typed text, which is then what to give here.
+        /// </summary>
+        public WordObjects ForOriginal(string? oldOriginal, string? newOriginal)
+            => string.Equals(oldOriginal, newOriginal, StringComparison.Ordinal) ? this : WithoutOriginalMarks();
+
+        /// <summary>These objects with no hold marked in the original.</summary>
+        public WordObjects WithoutOriginalMarks()
+            => Holds.All(h => h.OriginalChar == null) ? this : this with { Holds = Holds.Select(h => h with { OriginalChar = null }).ToArray() };
+
         public bool Equals(WordObjects? other)
             => other is not null && (ReferenceEquals(this, other) || Holds.SequenceEqual(other.Holds));
 
@@ -102,6 +127,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         {
             var units = beatmap.HitObjects.OfType<TypeBeatHitObject>().SelectMany(h => h.Line.Units).Where(u => !u.Objects.IsEmpty).ToList();
             int holds = units.Sum(u => u.Objects.Holds.Count - HeldWord.UsableHolds(u).Count);
+
+            if (units.Any(u => u.Objects.Holds.Any(h => h.OriginalChar != null)))
+            {
+                string? language = Mods.TypeBeatModPolyglot.LanguageFor(beatmap);
+                holds += beatmap.HitObjects.OfType<TypeBeatHitObject>().Sum(h => OriginalHolds.UnplayableMarks(h.Line, language));
+            }
 
             if (holds == 0)
                 return null;

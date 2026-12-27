@@ -192,7 +192,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var still = HeldWord.UsableHolds(after);
             foreach (var hold in HeldWord.UsableHolds(before))
             {
-                if (!still.Contains(hold) || GetBounds(before, hold.Char) is not { } oldBounds || GetBounds(after, hold.Char) is not { } bounds)
+                // Which character of the original a hold is marked on is no part of its shape.
+                if (!still.Any(h => h with { OriginalChar = hold.OriginalChar } == hold) || GetBounds(before, hold.Char) is not { } oldBounds || GetBounds(after, hold.Char) is not { } bounds)
                     return false;
                 if (Math.Max(0, bounds.Lower - hold.StartTime) > Math.Max(0, oldBounds.Lower - hold.StartTime)
                     || Math.Max(0, hold.EndTime - bounds.Upper) > Math.Max(0, hold.EndTime - oldBounds.Upper))

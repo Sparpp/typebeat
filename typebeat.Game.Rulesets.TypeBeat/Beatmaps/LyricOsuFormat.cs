@@ -38,8 +38,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     /// song writes it, in its own script, written straight after <c>"text"</c> and only when it
     /// differs from it. Display and authoring data only; a word with an EMPTY text and an original is
     /// one the romaniser could not spell. See <see cref="LyricOriginals"/>.</item>
-    /// <item><c>"holds":[{"char":1,"start_ms":2100,"end_ms":2400,"ticks":[2200]}]</c> (format v3), on a
-    /// word object, written only when set. See <see cref="WordObjects"/>.</item>
+    /// <item><c>"holds":[{"char":1,"start_ms":2100,"end_ms":2400,"original_char":3,"ticks":[2200]}]</c> (format v3), on a
+    /// word object, written only when set. <c>original_char</c> is there only when the mapper marked the hold in the
+    /// word's original as well. See <see cref="WordObjects"/>.</item>
     /// </list>
     /// </summary>
     public static class LyricOsuFormat
@@ -403,6 +404,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// text: turning one into a romanised word changes the cells, and that is a real edit.</para>
         /// </summary>
         public static string StripOriginals(string osu) => original_field.Replace(osu, string.Empty);
+
+        private static readonly System.Text.RegularExpressions.Regex original_hold_field =
+            new System.Text.RegularExpressions.Regex(@"(""end_ms"":[-+.\deE]+),""original_char"":-?\d+", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// Removes the character a hold is on in the original script (<see cref="WordHold.OriginalChar"/>), so
+        /// marking a map's holds there does not demote it. The hold itself, its times and its ticks stay compared.
+        /// The server's gameplay fingerprint strips the same key with the same pattern.
+        /// </summary>
+        public static string StripOriginalHolds(string osu) => original_hold_field.Replace(osu, "$1");
 
         private static readonly System.Text.RegularExpressions.Regex backing_field =
             new System.Text.RegularExpressions.Regex(@",""backing"":\[(?:[^\[\]""]|""(?:[^""\\]|\\.)*"")*\]", System.Text.RegularExpressions.RegexOptions.Compiled);

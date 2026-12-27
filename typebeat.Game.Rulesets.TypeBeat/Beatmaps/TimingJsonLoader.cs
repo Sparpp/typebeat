@@ -349,6 +349,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             {
                                 var hold = new WordHold(holdChar, holdStart, holdEnd);
 
+                                if (holdEl.TryGetProperty("original_char", out JsonElement oc) && tryGetInt(oc, out int originalChar))
+                                    hold = hold with { OriginalChar = originalChar };
+
                                 if (holdEl.TryGetProperty("ticks", out JsonElement ticksEl) && ticksEl.ValueKind == JsonValueKind.Array)
                                 {
                                     var ticks = new List<double>();

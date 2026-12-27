@@ -230,7 +230,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         private static string normaliseForStatus(string encoded) =>
-            LyricOsuFormat.StripTimingPoints(LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n")))))))));
+            LyricOsuFormat.StripTimingPoints(LyricOsuFormat.StripEditorSection(LyricOsuFormat.StripBacking(LyricOsuFormat.StripUnassignedOnlineIds(LyricOsuFormat.StripOriginalHolds(LyricOsuFormat.StripOriginals(LyricOsuFormat.StripFormatVersion(LyricOsuFormat.StripVideoOffset(LyricOsuFormat.StripBeatdrop(encoded.Replace("\r\n", "\n"))))))))));
 
         /// <summary>Compose mode is type!beat's own lyric surface, not a circle composer.</summary>
         public override typebeat.Game.Screens.Edit.EditorScreen CreateEditorComposeScreen() => new LyricComposeScreen();

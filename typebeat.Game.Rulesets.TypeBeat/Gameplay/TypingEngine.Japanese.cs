@@ -143,8 +143,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         public string JapanesePending => japanesePendingLine == activeLineIndex && japanesePendingCell == caretIndex
             ? japanesePending : string.Empty;
 
+        /// <summary>A held ん was just typed with one n: the second n (or apostrophe) of a player used to nn is not another letter.</summary>
+        private bool japaneseNasalTyped;
+
+        /// <summary>
+        /// The second n of a held ん, which its first n already typed (see <see cref="processJapaneseKey"/>), unless the lyric
+        /// asks for an n next.
+        /// </summary>
+        private bool swallowsSecondNasal(char c)
+        {
+            if (!japaneseNasalTyped)
+                return false;
+
+            japaneseNasalTyped = false;
+
+            if (c is not ('n' or 'N' or '\''))
+                return false;
+
+            if (activeLineIndex < 0 || activeLineIndex >= lines.Count || caretIndex >= lines[activeLineIndex].Cells.Count)
+                return true;
+
+            if (charMatches(c, lines[activeLineIndex].Cells[caretIndex].Expected))
+                return false;
+
+            var plan = lines[activeLineIndex].JapaneseInput;
+            var group = plan?.AtForInput(caretIndex);
+            return group == null || JapaneseRomaji.Matches(group.Reading, char.ToLowerInvariant(c).ToString(), plan!.Following(group), allowKana: JapaneseKanaInput) == JapaneseRomaji.Match.Invalid;
+        }
+
         private void clearJapanesePending()
         {
+            japaneseNasalTyped = false;
             japanesePending = string.Empty;
             japanesePendingTimes.Clear();
             japanesePendingKanaCount = 0;
@@ -269,8 +298,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             japanesePendingCell = caretIndex;
             japanesePendingTime = time;
             updateJapanesePendingProgress();
-            if (match == JapaneseRomaji.Match.Complete)
+            // The key of a held ん is down now, so it cannot wait to see whether a second n follows.
+            bool heldNasal = match == (JapaneseRomaji.Match.Complete | JapaneseRomaji.Match.Prefix) && line.Cells[group.EndCellExclusive - 1].HoldEnd != null;
+            if (match == JapaneseRomaji.Match.Complete || heldNasal)
                 commitJapanese(group, time);
+            japaneseNasalTyped = heldNasal;
             return true;
         }
 

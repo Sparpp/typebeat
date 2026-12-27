@@ -535,7 +535,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         /// <summary><paramref name="unit"/> with <paramref name="original"/> as its original, everything else kept.</summary>
         internal static TimedUnit WithOriginal(TimedUnit unit, string? original) => new TimedUnit
         {
-            Objects = unit.Objects,
+            Objects = unit.Objects.ForOriginal(unit.Original ?? unit.Text, original ?? unit.Text),
             Text = unit.Text,
             StartTime = unit.StartTime,
             EndTime = unit.EndTime,

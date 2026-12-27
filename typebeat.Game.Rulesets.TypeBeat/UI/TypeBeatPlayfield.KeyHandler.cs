@@ -352,13 +352,76 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 base.Dispose(isDisposing);
             }
 
-            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() => showComposition(text ?? string.Empty));
+            private void onImeComposition(string text, int selectionStart, int selectionLength) => Schedule(() =>
+            {
+                typeComposedHold(text ?? string.Empty, Math.Round(Time.Current));
+                showComposition(text ?? string.Empty);
+            });
 
             private void onTextCommitted(string text) => Schedule(() =>
             {
+                // Some of it may have been typed while it was still composed (see typeComposedHold).
+                string keys = new string(PolyglotText.InputCharacters(text).ToArray());
+                int typed = 0;
+
+                while (typed < imeTypedAhead.Length && typed < keys.Length && keys[typed] == imeTypedAhead[typed])
+                    typed++;
+
+                imeTypedAhead = string.Empty;
                 showComposition(string.Empty);
-                TypeCommittedText(text, Math.Round(Time.Current));
+                TypeCommittedText(typed > 0 ? keys[typed..] : text, Math.Round(Time.Current), imeCommitKey);
             });
+
+            /// <summary>What of the open composition has been typed already, as keys.</summary>
+            private string imeTypedAhead = string.Empty;
+
+            /// <summary>
+            /// A Korean input method keeps a block open until the next one is begun, long after the key of its vowel was let go
+            /// of. So when the last key of the composition is the one the lyric holds, and those before it are right as well, they
+            /// are typed as it goes down. The rest of the block is typed when it is committed, as ever.
+            /// </summary>
+            private void typeComposedHold(string composition, double time)
+            {
+                if (composition.Length == 0)
+                {
+                    imeTypedAhead = string.Empty;
+                    return;
+                }
+
+                string keys = new string(PolyglotText.InputCharacters(composition).ToArray());
+
+                if (keys.Length <= imeTypedAhead.Length || !keys.StartsWith(imeTypedAhead, StringComparison.Ordinal)
+                    || !PolyglotText.IsHangulSyllable(composition[^1]) || !engine.LineIsActive)
+                    return;
+
+                var cells = engine.Lines[engine.ActiveLineIndex].Cells;
+                int last = engine.CaretIndex + keys.Length - imeTypedAhead.Length - 1;
+
+                if (last >= cells.Count || cells[last].HoldEnd == null)
+                    return;
+
+                for (int i = 0; i < keys.Length - imeTypedAhead.Length; i++)
+                {
+                    if (cells[engine.CaretIndex + i].Expected != keys[imeTypedAhead.Length + i])
+                        return;
+                }
+
+                string ahead = keys[imeTypedAhead.Length..];
+                imeTypedAhead = keys;
+                TypeCommittedText(ahead, time, imeCommitKey);
+            }
+
+            /// <summary>The key whose press the input method just answered with text or a composition; null when none is known to be behind it.</summary>
+            private Key? imeCommitKey => !playfield.OnScreenKeys && pairingNow - imeLastPressed <= pairing_grace_ms ? imeLastKey : null;
+
+            /// <summary>In an IME play, the last key that went down, and when, on <see cref="pairingClock"/>.</summary>
+            private Key? imeLastKey;
+
+            /// <inheritdoc cref="imeLastKey"/>
+            private double imeLastPressed = double.NegativeInfinity;
+
+            /// <summary>When text with no press behind it last opened a hold: the key that goes down next is the one held.</summary>
+            private double imeHoldAheadOfItsKey = double.NegativeInfinity;
 
             /// <summary>Text of an IME play that ended no composition: what a key of the player's own layout commits, once when it is pressed and again and again while it is held.</summary>
             private void onImePlayTextInput(string text) => Schedule(() =>
@@ -366,7 +429,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 showComposition(string.Empty);
 
                 if (!isHeldKeyRepeating(text))
-                    TypeCommittedText(text, Math.Round(Time.Current));
+                    TypeCommittedText(text, Math.Round(Time.Current), playfield.OnScreenKeys ? null : imeKey);
             });
 
             /// <summary>In an IME play, the key whose press committed <see cref="imeKeyText"/>, the last text typed; null when no press is known to be behind it.</summary>
@@ -392,6 +455,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 imeKey = imeKeyAwaitingText = null;
                 imeKeyReleased = double.PositiveInfinity;
                 imeTextAheadOfItsKey = imeRepeatDropped = double.NegativeInfinity;
+                imeLastKey = null;
+                imeLastPressed = imeHoldAheadOfItsKey = double.NegativeInfinity;
+                imeTypedAhead = string.Empty;
             }
 
             /// <summary>
@@ -427,7 +493,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     imeRepeatDropped = double.NegativeInfinity;
                     imeKeyReleased = double.PositiveInfinity;
-                    TypeCommittedText(imeKeyText, time);
+                    TypeCommittedText(imeKeyText, time, key);
                 }
                 else if (imeKey == null && pairingNow - imeTextAheadOfItsKey <= pairing_grace_ms)
                 {
@@ -444,7 +510,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     compositionEnded = pairingNow;
 
                 imeComposition = text;
-                playfield.setImeComposition(imeComposition);
+                playfield.setImeComposition(imeTypedAhead.Length > 0 ? new string(PolyglotText.InputCharacters(text).Skip(imeTypedAhead.Length).ToArray()) : text);
             }
 
             /// <summary>
@@ -505,8 +571,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// ignored: the spacebar is a gesture and arrives through <see cref="OnKeyDown"/>, unless it
             /// ended a composition (<see cref="typeSpaceEndingComposition"/>). The
             /// rest goes through the same gates as Latin text (<see cref="typeCharacters"/>).
+            ///
+            /// <para><paramref name="key"/> is the physical key behind it, when one is known: its release ends a hold the text opens.</para>
             /// </summary>
-            internal void TypeCommittedText(string text, double time)
+            internal void TypeCommittedText(string text, double time, Key? key = null)
             {
                 // Nothing while paused (the ruleset input manager hands the key path nothing then either),
                 // and nothing while another control holds focus (a chat box has activated text input too).
@@ -521,7 +589,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 engine.Update(time, wpmClockRate(gameplayClock, editorPlayback));
 
-                typeCharacters(characters, time);
+                var holdBefore = engine.ActiveHold;
+                typeCharacters(characters, time, key);
+
+                if (heldKey is Key held && !isDown(held))
+                    // The key went up before its text arrived.
+                    releaseHold(time);
+                else if (key == null && !playfield.OnScreenKeys && engine.ActiveHold != null && engine.ActiveHold != holdBefore)
+                    imeHoldAheadOfItsKey = pairingNow;
 
                 if (text.EndsWith(' '))
                     typeSpaceEndingComposition(time);
@@ -1337,6 +1412,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (!e.Repeat && isModifier(e.Key))
                     textOfKey.Clear();
+
+                if (usesIme && !e.Repeat && !isModifier(e.Key))
+                {
+                    // The text of this very press came first, and opened the hold.
+                    if (heldKey == null && engine.ActiveHold != null && pairingNow - imeHoldAheadOfItsKey <= pairing_grace_ms)
+                        heldKey = e.Key;
+
+                    imeHoldAheadOfItsKey = double.NegativeInfinity;
+                    imeLastKey = e.Key;
+                    imeLastPressed = pairingNow;
+                }
 
                 // Another key going down ends a hold first, as its own recorded frame, and drops the held key's repeats,
                 // if it is one the play uses (TypeBeatKeyGate.EndsAHold).

@@ -69,9 +69,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly Container listArea;
         private readonly RoundedButton lyricViewButton;
         private readonly RoundedButton addOriginalButton;
+        private readonly RoundedButton fillHoldsButton;
         private readonly List<TypeBeatHitObject> displayed = new List<TypeBeatHitObject>();
         private BeatmapLanguage? lastCheckedLanguage;
         private int lastCheckedRevision = -1;
+        private int lastFillRevision = -1;
         private bool lastCheckedReadOnly;
         private readonly EditorLyricFontResolutionCache lyricFontResolution = new EditorLyricFontResolutionCache();
         private string? lyricFontFamily;
@@ -130,6 +132,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             row.CommitPendingText();
                         TypeBeatEditorOperations.AddOriginalScript(editorBeatmap);
                         state.ShowOriginalLyrics.Value = true;
+                    },
+                },
+                fillHoldsButton = new RoundedButton
+                {
+                    Anchor = Anchor.TopRight,
+                    Origin = Anchor.TopRight,
+                    Position = new Vector2(-344, 4),
+                    Width = 110,
+                    Height = 28,
+                    Text = "Fill in holds",
+                    TooltipText = "for Polyglot",
+                    Alpha = 0,
+                    Action = () =>
+                    {
+                        if (state.ReadOnly.Value || state.RefuseDuringTapPass())
+                            return;
+
+                        foreach (LineRow row in rows)
+                            row.CommitPendingText();
+                        TypeBeatEditorOperations.FillOriginalHolds(editorBeatmap);
                     },
                 },
                 lyricViewButton = new RoundedButton
@@ -218,6 +240,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 lastCheckedRevision = snapshot.Revision;
                 lastCheckedReadOnly = readOnly;
             }
+            bool fillsHolds = state.ShowOriginalLyrics.Value && !readOnly;
+            fillHoldsButton.Alpha = fillsHolds ? 1 : 0;
+
+            if (fillsHolds && lastFillRevision != snapshot.Revision)
+            {
+                fillHoldsButton.Enabled.Value = TypeBeatEditorOperations.CanFillOriginalHolds(editorBeatmap);
+                lastFillRevision = snapshot.Revision;
+            }
+
             string buttonText = state.ShowOriginalLyrics.Value ? "Lyrics: Original" : "Lyrics: Romanized";
 
             if (lyricViewButton.Text != buttonText)
@@ -755,7 +786,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 if (state.ShowOriginalLyrics.Value)
                 {
-                    if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: true))
+                    if (!TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, HitObject, textBox.Text, original: true,
+                            () => background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint)))
                         background.FlashColour(TypeBeatStyle.ErrorChar, 400, Easing.OutQuint);
                     textBox.Text = committedText();
                     textBox.SettledText = textBox.Text;
@@ -873,7 +905,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     // reaches the stored lyric or a gameplay cell.
                     string? language = TypeBeatEditorOperations.OriginalSubdivisionLanguage(editorBeatmap, line);
                     string romanized = TypeBeatEditorOperations.PipeDisplayText(line, language);
-                    string? original = TypeBeatEditorOperations.OriginalPipeDisplayText(line, language);
+                    string? original = TypeBeatEditorOperations.OriginalPipeDisplayText(line, language, withHolds: false);
                     bool originalView = showOriginal && original != null;
                     // The backing vocals ride after the lyric in brackets in the romanised view (backlog
                     // 445), where they are also edited; a line without any shows no brackets at all.
@@ -888,7 +920,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     restText = RestTextOf(restSource);
                     restGaps = RestGapsOf(restSource);
                     textBox.SetRestGaps(restGaps);
-                    textBox.HeldChars = originalView ? Array.Empty<bool[]>() : line.Units.Select(u => charMask(u, HeldWord.UsableHolds(u).Select(h => h.Char))).ToArray();
+                    textBox.HeldChars = showOriginal ? TypeBeatEditorOperations.OriginalHeldChars(line) : line.Units.Select(u => charMask(u, HeldWord.UsableHolds(u).Select(h => h.Char))).ToArray();
 
                     builtLine = line;
                     builtShowOriginal = showOriginal;

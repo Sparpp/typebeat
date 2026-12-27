@@ -858,9 +858,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 static string script(string?[] originals, LyricLine[] lines)
                     => string.Concat(originals.Zip(lines, (original, line) => original ?? line.RawText).SelectMany(s => s.Where(c => !char.IsWhiteSpace(c))));
 
-                // The editor keeps and drops links with the letters and cuts they are at.
+                // The editor keeps and drops links with the letters and cuts they are at, and a hold's mark with the hold.
                 static bool linkedAlike(TimedUnit a, TimedUnit b)
-                    => a.Text != b.Text || !PausedWord.Cuts(a, a.StartTime, a.EndTime).SequenceEqual(PausedWord.Cuts(b, b.StartTime, b.EndTime)) || a.OriginalSplits.SequenceEqual(b.OriginalSplits);
+                    => a.Text != b.Text || !PausedWord.Cuts(a, a.StartTime, a.EndTime).SequenceEqual(PausedWord.Cuts(b, b.StartTime, b.EndTime)) || a.OriginalSplits.SequenceEqual(b.OriginalSplits)
+                       && b.Objects.Holds.All(h => a.Objects.Holds.Where(o => o.Char == h.Char).Select(o => o.OriginalChar).FirstOrDefault() == h.OriginalChar);
             }
 
             /// <summary>
