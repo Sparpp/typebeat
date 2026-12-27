@@ -10,6 +10,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
@@ -33,6 +34,7 @@ using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Edit.Setup;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Storyboards;
@@ -207,6 +209,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
                       .OrderBy(h => h.LineIndex)
                       .SelectMany(h => SungLyrics.WordsOf(h.Line, h.LineIndex))
                       .ToArray();
+
+        public override FreestyleCharacter CreateFreestyleCharacter(IBeatmap beatmap, IRulesetConfigManager? config, FontUsage font, int position)
+            => new MenuFreestyleCharacter(FreestyleColourKey.Resolve(beatmap.FreestyleColour), config as TypeBeatRulesetConfigManager, font, position);
 
         /// <summary>
         /// The backing vocals of the lyric lines, each leaning as it does in a play.

@@ -11,6 +11,7 @@ using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Logging;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
@@ -24,7 +25,7 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, with the backing vocals popping up over them.
-    /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words, and in the song's own script if the map has it.
+    /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
     {
@@ -94,9 +95,9 @@ namespace typebeat.Game.Screens.Menu
         private IRulesetConfigCache rulesetConfigs { get; set; } = null!;
 
         /// <summary>
-        /// The characters on screen.
+        /// What is typed so far, with <see cref="SungWord.FREESTYLE"/> for each freestyle character.
         /// </summary>
-        public string TypedText => text.Text.ToString();
+        public string TypedText => shownLine?.Text[..shownCount] ?? string.Empty;
 
         /// <summary>
         /// The backing vocals on screen.
@@ -115,12 +116,14 @@ namespace typebeat.Game.Screens.Menu
         private IReadOnlyList<Line>? lines;
 
         private Container content = null!;
-        private OsuSpriteText text = null!;
-        private OsuSpriteText wholeText = null!;
+        private Container<Drawable> characters = null!;
         private Box caret = null!;
         private Container<OsuSpriteText> backing = null!;
 
         private IBindable<float>? caretSmoothing;
+
+        // The shown line, cut into its freestyle characters and what is between them.
+        private readonly List<Piece> pieces = new List<Piece>();
 
         private Line? shownLine;
         private int shownCount;
@@ -137,9 +140,11 @@ namespace typebeat.Game.Screens.Menu
                 Alpha = 0,
                 Children = new Drawable[]
                 {
-                    // Solid colours, as what is typed covers the same characters untyped.
-                    wholeText = createText(untyped_brightness),
-                    text = createText(brightness),
+                    characters = new Container<Drawable>
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                    },
                     caret = new Box
                     {
                         Colour = OsuColour.Gray(brightness),
@@ -156,14 +161,56 @@ namespace typebeat.Game.Screens.Menu
             };
         }
 
-        private static OsuSpriteText createText(float brightness) => new OsuSpriteText
+        private static FontUsage font => OsuFont.GetFont(size: font_size, weight: FontWeight.Bold);
+
+        private static OsuSpriteText createText(string text, float brightness) => new OsuSpriteText
         {
             Shadow = false,
             Colour = OsuColour.Gray(brightness),
-            Anchor = Anchor.Centre,
-            Origin = Anchor.CentreLeft,
-            Font = OsuFont.GetFont(size: font_size, weight: FontWeight.Bold),
+            Text = text,
+            Font = font,
         };
+
+        private void showLine(Line? line)
+        {
+            pieces.Clear();
+            characters.Clear();
+
+            string text = line?.Text ?? string.Empty;
+            Ruleset? instance = null;
+
+            for (int start = 0, end; start < text.Length; start = end)
+            {
+                end = start + 1;
+
+                if (text[start] == SungWord.FREESTYLE)
+                {
+                    instance ??= source.BeatmapInfo.Ruleset.CreateInstance();
+
+                    if (instance.CreateFreestyleCharacter(source.Beatmap, rulesetConfigs.GetConfigFor(instance), font, start) is FreestyleCharacter freestyle)
+                        add(new Piece(start, end, freestyle, null));
+
+                    continue;
+                }
+
+                while (end < text.Length && text[end] != SungWord.FREESTYLE)
+                    end++;
+
+                // Solid colours, as what is typed covers the same characters untyped.
+                add(new Piece(start, end, createText(text[start..end], untyped_brightness), createText(string.Empty, brightness)));
+            }
+
+            void add(Piece piece)
+            {
+                pieces.Add(piece);
+
+                foreach (var drawable in new[] { piece.Whole, piece.Typed }.OfType<Drawable>())
+                {
+                    drawable.Anchor = drawable.Origin = Anchor.CentreLeft;
+                    characters.Add(drawable);
+                }
+            }
+        }
 
         protected override void LoadComplete()
         {
@@ -234,28 +281,54 @@ namespace typebeat.Game.Screens.Menu
                 shownCount = count;
                 lastTyped = Time.Current;
 
-                text.Text = line?.Text[..count] ?? string.Empty;
-                wholeText.Text = line?.Text ?? string.Empty;
+                if (newLine)
+                    showLine(line);
+
+                foreach (var piece in pieces)
+                {
+                    if (piece.Whole is FreestyleCharacter freestyle)
+                        freestyle.Typed = count > piece.Start;
+                    else
+                        piece.Typed!.Text = line!.Text[piece.Start..Math.Clamp(count, piece.Start, piece.End)];
+                }
+            }
+
+            float lineWidth = 0;
+            float typedWidth = 0;
+
+            foreach (var piece in pieces)
+            {
+                piece.Whole.X = lineWidth;
+
+                if (piece.Typed != null)
+                    piece.Typed.X = lineWidth;
+
+                if (count >= piece.End)
+                    typedWidth = lineWidth + piece.Whole.DrawWidth;
+                else if (count > piece.Start)
+                    typedWidth = lineWidth + piece.Typed!.DrawWidth;
+
+                lineWidth += piece.Whole.DrawWidth;
             }
 
             // The whole line is in the middle from its first character on, so what is typed stays where it is as more comes.
-            float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, wholeText.DrawWidth));
+            float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, lineWidth));
 
-            text.Scale = wholeText.Scale = caret.Scale = new Vector2(scale);
-            text.X = wholeText.X = -wholeText.DrawWidth * scale / 2;
+            characters.Size = new Vector2(lineWidth, font_size);
+            characters.Scale = caret.Scale = new Vector2(scale);
 
             // What is seen of the line is in the middle, rather than the space it has.
-            content.Y = -font_size * scale * (wholeText.Text.ToString().All(c => c == ' ' || c >= '\u2E80') ? east_asian_letter_drop : letter_drop);
+            content.Y = -font_size * scale * (line?.Text.All(c => c == ' ' || (c >= '\u2E80' && c != SungWord.FREESTYLE)) != false ? east_asian_letter_drop : letter_drop);
 
             // Centred between two characters, to not cover the next one.
-            float caretX = text.X + ((count > 0 ? text.DrawWidth : 0) - caret.Width / 2) * scale;
+            float caretX = (typedWidth - lineWidth / 2 - caret.Width / 2) * scale;
 
             // As in a play, where it does not travel from one line to the next either.
             caret.X = newLine || !(caretSmoothing?.Value > 0) ? caretX : (float)Interpolation.DampContinuously(caret.X, caretX, caretSmoothing.Value, Time.Elapsed);
             caret.Alpha = !string.IsNullOrEmpty(line?.Text) && (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
 
             for (int i = 0; i < backing.Count; i++)
-                updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale);
+                updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale, lineWidth * scale);
         }
 
         /// <param name="drawable">The backing vocal.</param>
@@ -263,12 +336,13 @@ namespace typebeat.Game.Screens.Menu
         /// <param name="share">Where it is over the line if the mapper did not place it, from 0 at the line's start to 1 at its end.</param>
         /// <param name="now">The song's time.</param>
         /// <param name="lineScale">The scale of the line below it.</param>
-        private void updateBacking(OsuSpriteText drawable, BackingWord word, float share, double now, float lineScale)
+        /// <param name="lineWidth">The width of the line below it.</param>
+        private void updateBacking(OsuSpriteText drawable, BackingWord word, float share, double now, float lineScale, float lineWidth)
         {
             double progress = Math.Clamp((now - word.StartTime) / backing_pop_duration, 0, 1);
             float popped = (float)Interpolation.ValueAt(progress, 0d, 1d, 0d, 1d, Easing.OutBack);
 
-            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * WIDTH : (share - 0.5f) * wholeText.DrawWidth * lineScale;
+            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * WIDTH : (share - 0.5f) * lineWidth;
             float furthest = Math.Max(0, (WIDTH - drawable.DrawWidth) / 2);
 
             drawable.Position = new Vector2(Math.Clamp(x, -furthest, furthest), -font_size * lineScale / 2 - backing_gap + backing_rise * (1 - popped));
@@ -313,7 +387,7 @@ namespace typebeat.Game.Screens.Menu
 
                 var read = LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
 
-                fonts?.EnsureCoverage(read.SelectMany(l => l.Text.Concat(l.Backing.SelectMany(w => w.Text))));
+                fonts?.EnsureCoverage(read.SelectMany(l => l.Text.Where(c => c != SungWord.FREESTYLE).Concat(l.Backing.SelectMany(w => w.Text))));
 
                 return read;
             }
@@ -369,7 +443,13 @@ namespace typebeat.Game.Screens.Menu
             return lines;
         }
 
-        /// <param name="Text">The line once it is typed out.</param>
+        /// <param name="Start">The place of its first character in the line.</param>
+        /// <param name="End">The place after its last one.</param>
+        /// <param name="Whole">All of it, or a freestyle character.</param>
+        /// <param name="Typed">What is typed of it, over <paramref name="Whole"/>. Null for a freestyle character, which shows that itself.</param>
+        private record Piece(int Start, int End, Drawable Whole, OsuSpriteText? Typed);
+
+        /// <param name="Text">The line once it is typed out, with <see cref="SungWord.FREESTYLE"/> for each freestyle character.</param>
         /// <param name="Times">When each character of <paramref name="Text"/> lands, on the song's clock (ms).</param>
         /// <param name="Backing">The words sung in its background.</param>
         /// <param name="StartTime">When its first word starts being sung, in its background or not (ms).</param>

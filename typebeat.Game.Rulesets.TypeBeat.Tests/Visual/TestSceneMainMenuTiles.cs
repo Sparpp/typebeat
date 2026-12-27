@@ -17,6 +17,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
+using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;
 using osuTK;
@@ -182,6 +183,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
                 AddUntilStep($"typed \"{text}\"", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo(text));
             }
+        }
+
+        [Test]
+        public void TestFreestyleCharactersChangeUntilTheyAreTyped()
+        {
+            char? letter = null;
+            float place = 0;
+
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.Map(new[]
+                {
+                    new TimedUnit { Text = "la", StartTime = 10000, EndTime = 10500 },
+                    new TimedUnit { Text = "&&", StartTime = 11000, EndTime = 11500 },
+                    new TimedUnit { Text = "la", StartTime = 12000, EndTime = 12500 },
+                }));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+            });
+
+            AddStep("seek to the first word", () => MusicController.CurrentTrack.Seek(10900));
+            AddUntilStep("two freestyle characters", () => characters().Length, () => Is.EqualTo(2));
+            AddUntilStep("with a letter", () => (letter = characters()[0].Letter) != null);
+            AddStep("note the place", () => place = characters()[0].X);
+            AddUntilStep("which changes", () => characters()[0].Letter, () => Is.Not.EqualTo(letter));
+
+            AddStep("seek past them", () => MusicController.CurrentTrack.Seek(11900));
+            AddUntilStep("typed", () => characters().All(c => c.Typed && c.Letter is char l && char.IsAsciiLetterLower(l)));
+            AddStep("note the letter", () => letter = characters()[0].Letter);
+            AddRepeatStep("which stays", () => Assert.That((characters()[0].Letter, characters()[0].X), Is.EqualTo((letter, place))), 20);
+
+            MenuFreestyleCharacter[] characters() => buttons.ChildrenOfType<MenuFreestyleCharacter>().ToArray();
         }
 
         [Test]

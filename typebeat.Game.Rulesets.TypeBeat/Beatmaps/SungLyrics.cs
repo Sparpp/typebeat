@@ -17,22 +17,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     {
         /// <summary>
         /// The words of <paramref name="line"/>. A word with syllable boundaries comes as one entry per syllable, each from its boundary
-        /// to the next. A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) stands for no written lyric and is dropped.
+        /// to the next. A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) comes as <see cref="SungWord.FREESTYLE"/>.
         /// </summary>
         public static IReadOnlyList<SungWord> WordsOf(LyricLine line, int index)
         {
             var words = TypeBeatEditorOperations.WordSlots(line)
                                                 .SelectMany(slot => slot.UnitIndex is int i
                                                     ? syllablesOf(line.Units[i], index)
-                                                    : new[] { new SungWord(shown(slot.Original), slot.StartTime, slot.EndTime, Line: index) })
+                                                    : new[] { new SungWord(shown(slot.Original, false), slot.StartTime, slot.EndTime, Line: index) })
                                                 .ToArray();
 
-            string original = LyricOriginals.CollapseWhitespace(shown(TypeBeatEditorOperations.OriginalCaption(line)));
+            string original = LyricOriginals.CollapseWhitespace(shown(TypeBeatEditorOperations.OriginalCaption(line), true));
 
             return original.Length > 0 && words.Length > 0 ? inOriginal(original, words) : words;
         }
 
-        private static string shown(string? text) => Typeability.ToPlain(string.Concat(PolyglotText.ToNfc(text).Where(c => !Typeability.IsFreestyle(c))));
+        /// <param name="text">What is stored.</param>
+        /// <param name="freestyle">Whether its freestyle marks are any, rather than the ampersands of the song's own spelling, which are dropped.</param>
+        private static string shown(string? text, bool freestyle)
+            => string.Concat(PolyglotText.ToNfc(text)
+                                         .Where(c => freestyle || !Typeability.IsFreestyle(c))
+                                         .Select(c => Typeability.IsFreestyle(c) ? SungWord.FREESTYLE : Typeability.ToPlain(c)));
 
         private static IEnumerable<SungWord> syllablesOf(TimedUnit unit, int line)
         {
@@ -45,7 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
             for (int i = 0; i < texts.Count; i++)
             {
-                string syllable = shown(texts[i]);
+                string syllable = shown(texts[i], unit.Text.Any(Typeability.IsFreestyle));
 
                 if (syllable.Length == 0)
                     continue;
@@ -68,6 +73,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             var sung = words.SelectMany((w, i) => w.Text.Where(c => !char.IsWhiteSpace(c)).Select(c => (Character: c, Word: i))).ToArray();
             int[] places = Enumerable.Range(0, original.Length).Where(i => original[i] != ' ').ToArray();
             int?[] matches = match(places.Select(i => original[i]).ToArray(), sung.Select(c => c.Character).ToArray());
+
+            // A mark no word has is an ampersand of the song's own spelling.
+            int[] ampersands = places.Where((p, i) => original[p] == SungWord.FREESTYLE && matches[i] == null).ToArray();
+
+            if (ampersands.Length > 0)
+            {
+                string rest = LyricOriginals.CollapseWhitespace(string.Concat(original.Where((_, i) => !ampersands.Contains(i))));
+                return rest.Length > 0 ? inOriginal(rest, words) : words;
+            }
 
             var result = new List<SungWord>();
             int? wordOfLast = null;

@@ -32,8 +32,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(sung, Is.EqualTo(new[]
             {
-                new SungWord("Pa", 1000, 1200),
+                new SungWord($"Pa{SungWord.FREESTYLE}", 1000, 1200),
                 new SungWord("per,", 1200, 1600, true),
+                new SungWord(new string(SungWord.FREESTYLE, 3), 1600, 1700),
                 new SungWord("&", 1700, 1800),
                 new SungWord("boats", 2000, 2500, false, 1),
             }));
@@ -73,6 +74,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 new SungWord("ción,", 4500, 5000, true, 1),
                 new SungWord("si", 5000, 5500, false, 1),
                 new SungWord("boats", 6000, 6500, false, 2),
+            }));
+        }
+
+        [Test]
+        public void TestFreestyleCharactersInTheirOwnScript()
+        {
+            var map = Map(
+                new[]
+                {
+                    new TimedUnit { Text = "si", Original = "sí", StartTime = 1000, EndTime = 1400 },
+                    new TimedUnit { Text = "&&", StartTime = 1400, EndTime = 1600 },
+                },
+                // The song's own ampersand.
+                new[]
+                {
+                    new TimedUnit { Text = "senor", StartTime = 2000, EndTime = 2400 },
+                    new TimedUnit { Text = "senora", StartTime = 2600, EndTime = 3000 },
+                },
+                // Freestyle for the player only.
+                new[] { new TimedUnit { Text = "&&&&", StartTime = 4000, EndTime = 5000 } });
+
+            WithOriginal(map, 1, "senor & senora");
+            WithOriginal(map, 2, "小舟");
+
+            Assert.That(new TypeBeatRuleset().GetSungWords(map), Is.EqualTo(new[]
+            {
+                new SungWord("sí", 1000, 1400),
+                new SungWord(new string(SungWord.FREESTYLE, 2), 1400, 1600),
+                new SungWord("senor", 2000, 2400, false, 1),
+                new SungWord("senora", 2600, 3000, false, 1),
+                new SungWord("小", 4000, 4500, false, 2),
+                new SungWord("舟", 4500, 5000, true, 2),
             }));
         }
 

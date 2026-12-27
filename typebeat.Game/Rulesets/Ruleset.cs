@@ -33,6 +33,7 @@ using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Edit.Setup;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
@@ -413,6 +414,16 @@ namespace typebeat.Game.Rulesets
         /// Empty for a ruleset with no lyrics.
         /// </summary>
         public virtual IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap) => Array.Empty<SungWord>();
+
+        /// <summary>
+        /// A freestyle character (<see cref="SungWord.FREESTYLE"/>) of <paramref name="beatmap"/> for the main menu's lyrics, looking as in a play.
+        /// Null for a ruleset without them.
+        /// </summary>
+        /// <param name="beatmap">The map it is of.</param>
+        /// <param name="config">The settings of this ruleset.</param>
+        /// <param name="font">The font of the lyrics.</param>
+        /// <param name="position">Where it is in its line.</param>
+        public virtual FreestyleCharacter? CreateFreestyleCharacter(IBeatmap beatmap, IRulesetConfigManager? config, FontUsage font, int position) => null;
 
         /// <summary>
         /// Every word sung in the background of <paramref name="beatmap"/>, line by line. The main menu pops them up over the lyrics it
