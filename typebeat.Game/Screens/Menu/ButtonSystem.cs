@@ -43,9 +43,9 @@ namespace typebeat.Game.Screens.Menu
         private const float logo_clearance = 52;
 
         /// <summary>
-        /// How far the middle of the buttons is below the middle of the screen, which the lyrics are in.
+        /// How far the top of the logo's letters is above the middle of the logo.
         /// </summary>
-        private const float row_y = 176;
+        private const float logo_ascent = 27;
 
         /// <summary>
         /// Assign the <see cref="OsuLogo"/> which sits above this ButtonSystem's buttons.
@@ -282,7 +282,10 @@ namespace typebeat.Game.Screens.Menu
             base.Update();
 
             row.Scale = lyrics.Scale = new Vector2(contentScale);
-            row.Y = row_y * contentScale;
+
+            // As far from the bottom of the screen as the logo's letters are from the top. What moves with the mouse is a little larger for it.
+            float edge = logoPosition.Y - logo_ascent * contentScale;
+            row.Y = (DrawHeight / 2 - edge) / (Parent?.Scale.Y ?? 1) - MainMenuTile.HEIGHT / 2 * contentScale;
 
             PlaceLogo();
         }
