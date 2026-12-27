@@ -38,7 +38,7 @@ namespace typebeat.Game.Overlays.BeatmapSet
         /// Lazer's osu! ring, as the set's difficulty buttons draw (see <see cref="DifficultyIcon.CreateRulesetGlyph"/>): the
         /// ruleset's own icon is a fixed-size solid circle that this tab's icon container cannot scale, so it sat off-centre.
         /// </remarks>
-        protected override Drawable CreateRulesetIcon(RulesetInfo ruleset) => new SpriteIcon { Icon = OsuIcon.RulesetOsu };
+        protected override Drawable CreateRulesetIcon(RulesetInfo ruleset) => new SpriteIcon { Icon = OsuIcon.RulesetTb };
 
         [BackgroundDependencyLoader]
         private void load()

@@ -43,12 +43,12 @@ namespace typebeat.Game.Beatmaps.Drawables
 
         /// <remarks>
         /// The glyph's square is inset about a tenth of the icon's size on each side and its corners are rounded by about a
-        /// tenth too (measured from the <c>RulesetOsu</c> texture), so a background corner of their sum is concentric with them.
+        /// tenth too (measured from the <c>RulesetTb</c> texture), so a background corner of their sum is concentric with them.
         /// </remarks>
         private const float square_corner_radius_ratio = 0.2f;
 
         /// <remarks>
-        /// The glyph's square spans rows 8 to 77 of the 90px <c>RulesetOsu</c> texture (its bottom edge is drawn thicker than its
+        /// The glyph's square spans rows 8 to 77 of the 90px <c>RulesetTb</c> texture (its bottom edge is drawn thicker than its
         /// top), so it sits 2px of 90 above the texture's centre. On the square background that shows as a thicker coloured border
         /// below than above, so the glyph is moved down by that fraction. Columns 9 to 79 of 89 are already centred, and the "t"
         /// is centred within the glyph's square horizontally and inside its outline vertically.
@@ -170,7 +170,7 @@ namespace typebeat.Game.Beatmaps.Drawables
         public static Drawable CreateRulesetGlyph(IRulesetInfo ruleset, IRulesetStore rulesets)
         {
             if (ruleset.OnlineID >= 0 && rulesets.GetRuleset(ruleset.OnlineID) != null)
-                return new SpriteIcon { Icon = OsuIcon.RulesetOsu };
+                return new SpriteIcon { Icon = OsuIcon.RulesetTb };
 
             return new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
         }

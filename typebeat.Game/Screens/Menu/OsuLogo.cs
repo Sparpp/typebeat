@@ -337,7 +337,7 @@ namespace typebeat.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load(TextureStore textures, AudioManager audio)
         {
-            sampleClick = audio.Samples.Get(@"Menu/osu-logo-select");
+            sampleClick = audio.Samples.Get(@"Menu/tb-logo-select");
 
             logo.Texture = textures.Get(@"Menu/logo");
             ripple.Texture = textures.Get(@"Menu/logo");

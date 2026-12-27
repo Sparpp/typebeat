@@ -144,7 +144,7 @@ namespace typebeat.Game.Screens.Menu.Legacy
             });
 
             sampleBackToLogo = audio.Samples.Get(@"Menu/back-to-logo");
-            sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
+            sampleLogoSwoosh = audio.Samples.Get(@"Menu/tb-logo-swoosh");
         }
 
         protected override bool Wake()

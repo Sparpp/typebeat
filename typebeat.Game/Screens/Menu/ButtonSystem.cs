@@ -185,7 +185,7 @@ namespace typebeat.Game.Screens.Menu
             // From where the first row starts, which has solo come out where play was.
             row.AddRow(ButtonSystemState.Play, new[] { backTile, soloTile, multiTile }, topLevel.Count);
 
-            sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
+            sampleLogoSwoosh = audio.Samples.Get(@"Menu/tb-logo-swoosh");
         }
 
         protected override bool Wake()
