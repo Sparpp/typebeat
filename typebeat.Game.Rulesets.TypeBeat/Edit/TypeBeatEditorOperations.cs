@@ -1006,14 +1006,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (rawUserText.IndexOf(HoldTickMarkers.HOLD_MARKER) < 0)
             {
                 if (sourceText == OriginalCaption(hitObject.Line))
-                    return SetLineOriginal(editorBeatmap, hitObject, rawUserText);
+                    return SetLineOriginal(editorBeatmap, hitObject, rawUserText, readHolds: false);
 
                 if (JapaneseReading.IsJapanese(language))
                 {
                     var linked = Import.OriginalLyricGenerator.MatchWords(Import.JapaneseImport.AsRead(hitObject.Line), sourceText, typebeat.Game.Beatmaps.BeatmapLanguage.Japanese);
                     if (linked.Any(o => o != null)
                         && string.Concat(linked.Select((o, i) => o ?? hitObject.Line.Units[i].Text)) == string.Concat(sourceText.Split(' ')))
-                        return SetLineOriginal(editorBeatmap, hitObject, rawUserText);
+                        return SetLineOriginal(editorBeatmap, hitObject, rawUserText, readHolds: false);
                 }
             }
 
@@ -1293,6 +1293,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     originals: tokens.Length != line.Units.Count ? (line.Original, replacedPending(line.UnromanisedWords, units, carriedFrom)) : null);
 
             candidate = normalizeOriginalSubdivisions(editorBeatmap, candidate);
+
+            if (finish == null)
+                candidate = keepOriginalHolds(line, candidate);
+
             editorBeatmap.BeginChange();
             setLine(editorBeatmap, hitObject, candidate);
             // The sung end follows the last word only when this commit moved it: a word typed on
@@ -2638,10 +2642,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // Holds follow the half their character lands in; a hold straddling the boundary is dropped. The
             // second word's first letter is held from the word's start, wherever its hold started before.
-            var firstHolds = unit.Objects.Holds.Where(h => h.Char < cut && h.EndTime <= boundary).ToArray();
+            // A mark in the original follows when its character went to the same half.
+            int? markCut = linkedOriginal == null || linkedOriginal == unit.Text ? cut : linkedOriginal == unit.Original ? originalCut : null;
+            var firstHolds = unit.Objects.Holds.Where(h => h.Char < cut && h.EndTime <= boundary)
+                                 .Select(h => h with { OriginalChar = h.OriginalChar < markCut ? h.OriginalChar : null }).ToArray();
             var secondHolds = unit.Objects.Holds.Where(h => h.Char >= cut && h.StartTime >= boundary)
-                                  .Select(h => (h.Char == cut ? HoldPlacement.Respanned(h, boundary, h.EndTime) : h) with { Char = h.Char - cut }).ToArray();
-
+                                  .Select(h => (h.Char == cut ? HoldPlacement.Respanned(h, boundary, h.EndTime) : h) with
+                                  {
+                                      Char = h.Char - cut, OriginalChar = h.OriginalChar >= markCut ? h.OriginalChar - markCut : null,
+                                  }).ToArray();
 
             var units = line.Units.ToList();
 
@@ -4602,7 +4611,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             TimedUnit withRests(IReadOnlyList<WordPause> pauses) => new TimedUnit
             {
-                Objects = holdsTravel ? LyricTimingClipboard.ObjectsOf(span, lineStart) : target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
+                Objects = holdsTravel ? LyricTimingClipboard.ObjectsOf(span, lineStart).ForOriginal(span.Original ?? span.Text, target.Original ?? target.Text) : target.Objects.Retimed(target.StartTime, target.EndTime, start, end),
                 Text = target.Text,
                 Original = target.Original, OriginalSplits = target.OriginalSplits,
                 StartTime = start,
@@ -4989,7 +4998,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Boundaries = span.Boundaries?.Select(fit).ToList(),
                 Splits = span.Splits,
                 Rests = span.Rests?.Select(r => new LyricTimingClipboard.RestSpan { Start = fit(r.Start), End = fit(r.End), SplitChar = r.SplitChar }).ToList(),
-                Holds = span.Holds?.Select(h => new LyricTimingClipboard.HoldSpan { Char = h.Char, Start = fit(h.Start), End = fit(h.End), Ticks = h.Ticks?.Select(fit).ToList() }).ToList(),
+                Holds = span.Holds?.Select(h => new LyricTimingClipboard.HoldSpan { Char = h.Char, Start = fit(h.Start), End = fit(h.End), Ticks = h.Ticks?.Select(fit).ToList(), OriginalChar = h.OriginalChar }).ToList(),
             }).ToList();
         }
 

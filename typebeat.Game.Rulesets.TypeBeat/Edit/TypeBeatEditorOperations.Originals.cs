@@ -134,7 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// the word's typed text, which the lower row then shows for the mapper to keep or overwrite;
         /// an original it cannot spell leaves the typed text alone. Emptying the original of an
         /// unromanised word removes that word altogether, since nothing of it would be left. Returns
-        /// false when nothing changed. Single undo step.
+        /// false when nothing changed. Single undo step. A '=' after a character marks it as held (see <see cref="OriginalWordText"/>).
         /// </summary>
         public static bool SetWordOriginal(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, int slot, string original, bool proposeRomanisation = true)
         {
@@ -144,8 +144,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (slot < 0 || slot >= slots.Count)
                 return false;
 
-            var (collapsed, originalPipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, LyricEscapes.Parse(original)));
+            var (unmarked, held) = readOriginalHolds(LyricEscapes.Parse(original), out _);
+            var (collapsed, originalPipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, unmarked));
             var target = slots[slot];
+            collapsed = sameEquals(collapsed, target.Original);
             var entries = entriesOf(line);
 
             LyricOriginals.RomanisedWord? proposal = null;
@@ -171,7 +173,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     : applyOriginalPipes(changed, newOriginal, originalPipes, OriginalSubdivisionLanguage(editorBeatmap, line)
                         ?? LyricOriginals.DetectLanguage(new[] { newOriginal }));
 
-                if (sameOriginalWord(unit, changed) || (unit.Text == changed.Text && !HoldPlacement.PreservesHolds(unit, changed)))
+                bool reshaped = unit.Text == changed.Text && !HoldPlacement.PreservesHolds(unit, changed);
+                bool refused = false;
+                string? played = Mods.TypeBeatModPolyglot.LanguageFor(editorBeatmap);
+                changed = withOriginalHolds(changed, heldPlaces(collapsed, held), played, ref refused);
+                changed = withPlayableMarks(line, line.Units.Select((u, i) => i == unitIndex ? changed : u).ToArray(), played, out _)[unitIndex];
+
+                if (reshaped || sameOriginalWord(unit, changed))
                     return false;
 
                 entries[slot] = (changed, null);
@@ -209,11 +217,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Sets the line's own ORIGINAL (the caption over it), or clears it with an empty string, in
         /// which case the caption falls back to the words' originals. Returns false when nothing
         /// changed. Single undo step.
+        ///
+        /// <para>A '=' after a character marks it as the one held there (<see cref="WordHold.OriginalChar"/>), and a hold without one
+        /// loses its mark, unless <paramref name="readHolds"/> is false.</para>
         /// </summary>
-        public static bool SetLineOriginal(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string original)
+        /// <param name="editorBeatmap">The beatmap being edited.</param>
+        /// <param name="hitObject">The line whose original is committed.</param>
+        /// <param name="original">The original as the mapper typed it.</param>
+        /// <param name="holdMarksRefused">Called when a '=' could not be honoured: its word has no hold for it, or it is on a
+        /// character that cannot be held.</param>
+        /// <param name="readHolds">Whether the text says where the holds are.</param>
+        public static bool SetLineOriginal(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject, string original, System.Action? holdMarksRefused = null, bool readHolds = true)
         {
             var line = hitObject.Line;
-            var (collapsed, pipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, LyricEscapes.Parse(original)));
+            var (unmarked, held) = readOriginalHolds(LyricEscapes.Parse(original), out bool refused);
+            var (collapsed, pipes) = originalMarkers(NormalizeOriginalInput(editorBeatmap, line, unmarked));
+            collapsed = sameEquals(collapsed, OriginalCaption(line));
             string? value = collapsed.Length == 0 || collapsed == line.RawText ? null : collapsed;
             var units = line.Units.ToArray();
             if (value != null)
@@ -241,6 +260,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (units.Where((u, i) => !HoldPlacement.PreservesHolds(line.Units[i], u)).Any())
                 return false;
+
+            // A caption that is not its words shows none of their marks, so it says nothing about them.
+            if (readHolds && (held.Count > 0 || alignedWords(line, OriginalCaption(line) ?? line.RawText) != null))
+            {
+                string? played = Mods.TypeBeatModPolyglot.LanguageFor(editorBeatmap);
+                var words = alignedWords(rebuild(line, units: units, originals: (value, line.UnromanisedWords)), collapsed);
+                int[] places = heldPlaces(collapsed, held);
+                int taken = 0;
+
+                for (int i = 0; i < units.Length; i++)
+                {
+                    int start = words?.Where(w => w.Unit == i).Select(w => w.Start).DefaultIfEmpty(-1).First() ?? -1;
+                    int[] own = start < 0 ? System.Array.Empty<int>()
+                        : places.Where(p => p >= start && p < start + (units[i].Original ?? units[i].Text).Length).Select(p => p - start).ToArray();
+                    taken += own.Length;
+                    units[i] = withOriginalHolds(units[i], own, played, ref refused);
+                }
+
+                refused |= taken < places.Length;
+                units = withPlayableMarks(rebuild(line, originals: (value, line.UnromanisedWords)), units, played, out bool unplayable).ToArray();
+                refused |= unplayable;
+            }
+
+            if (refused)
+                holdMarksRefused?.Invoke();
 
             if (value == line.Original && units.Where((u, i) => !sameOriginalWord(u, line.Units[i])).Any() == false)
                 return false;

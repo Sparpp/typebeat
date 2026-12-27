@@ -1626,12 +1626,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     double trailing = word.Cells - segments.Sum(s => s.Text.Length);
                     double extraDemand = Math.Max(0, word.DemandCells - word.Cells);
                     double segTotalLen = Math.Max(1.0, segments.Sum(s => s.Text.Length));
+                    int segFirst = 0;
 
                     for (int j = 0; j < segments.Count; j++)
                     {
                         var segment = segments[j];
                         double segCells = segment.Text.Length + (j == segments.Count - 1 ? trailing : 0);
                         double segDemand = segCells + extraDemand * (segment.Text.Length / segTotalLen);
+                        int segLast = segFirst + segment.Text.Length;
+                        HoldSpan[]? holds = word.Holds?.Where(h => h.RawChar >= segFirst && h.RawChar < segLast).Select(h => h with { RawChar = h.RawChar - segFirst }).ToArray();
                         // Each Japanese kana is one timing window in gameplay (first key anchored,
                         // subsequent keys free in the kana span), and coalesced non-Japanese words
                         // are single words. Leaving groups null avoids turning every individual
@@ -1640,7 +1643,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             segCells, word.LineIndex, segment.Text,
                             null, word.Z, word.Scored,
                             demandCells: segDemand, noveltyRank: word.NoveltyRank,
+                            holds: holds is { Length: > 0 } ? holds : null,
                             priorRepeats: word.PriorRepeats, isJapaneseKana: segment.IsJapaneseKana));
+                        segFirst = segLast;
                     }
                 }
 

@@ -240,7 +240,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             SyllableBoundaries = timing.SyllableBoundaries,
             SyllableSplits = timing.SyllableSplits,
             Pauses = timing.Pauses,
-            Objects = timing.Objects,
+            Objects = timing.Objects.ForOriginal(timing.Original ?? timing.Text, word.Original ?? word.Text),
         };
 
         #endregion

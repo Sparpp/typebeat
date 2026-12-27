@@ -16,6 +16,7 @@ using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -55,6 +56,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             if (koreanMap)
                 return createKoreanBeatmap(beatmap);
+
+            if (heldWord is var (heldText, heldOriginal))
+                return createHeldBeatmap(beatmap, heldText, heldOriginal);
 
             var line = new LyricLine
             {
@@ -252,6 +256,121 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("release R", () => InputManager.ReleaseKey(Key.R));
         }
 
+        /// <summary>A marked hold ends when its key goes up, whichever of the key and its text comes first.</summary>
+        [TestCase("with its key")]
+        [TestCase("late")]
+        [TestCase("early")]
+        public void TestLettingGoOfAHeldLetterEndsItsHold(string arrives)
+        {
+            AddStep("a map with a held и", () => heldWord = ("ia", "иа"));
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
+
+            AddStep($"press B, text {arrives}", () =>
+            {
+                os.CommitOnNextPress(null);
+
+                if (arrives == "early")
+                    os.Text("и");
+                else
+                    InputManager.PressKey(Key.B);
+
+                if (arrives == "with its key")
+                    os.Text("и");
+            });
+            AddWaitStep("let an update pass", 1);
+            AddStep("the other half", () =>
+            {
+                if (arrives == "early")
+                    InputManager.PressKey(Key.B);
+                else if (arrives == "late")
+                    os.Text("и");
+            });
+            AddWaitStep("let an update pass", 5);
+            AddAssert("typed", () => typed, () => Is.EqualTo("и"));
+            AddAssert("held", () => engine.ActiveHold != null);
+
+            AddStep("let go", () => InputManager.ReleaseKey(Key.B));
+            AddUntilStep("no longer held", () => engine.ActiveHold == null);
+        }
+
+        [Test]
+        public void TestTheNextLetterEndsAHeldOne()
+        {
+            AddStep("a map with a held и", () => heldWord = ("ia", "иа"));
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+
+            pressWithText("и", Key.B);
+            AddUntilStep("held", () => engine.ActiveHold != null);
+            pressWithText("а", Key.F);
+            AddUntilStep("no longer held", () => engine.ActiveHold == null);
+            AddAssert("both typed", () => typed, () => Is.EqualTo("иа"));
+            AddStep("let go", () =>
+            {
+                InputManager.ReleaseKey(Key.B);
+                InputManager.ReleaseKey(Key.F);
+            });
+        }
+
+        /// <summary>The block of a held vowel is still being composed while the key is down, and is typed once.</summary>
+        [Test]
+        public void TestAHeldKoreanVowelIsHeldWhileItsBlockIsComposed()
+        {
+            AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("간다ㄱㅏㄴㄷ"));
+            AddStep("a map with a held 가", () => heldWord = ("ganda", "간다"));
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+
+            compose("ㄱ", Key.R);
+            AddAssert("nothing typed yet", () => typed, () => Is.Empty);
+            release(Key.R);
+            compose("가", Key.K);
+            AddUntilStep("typed as the vowel goes down", () => typed, () => Is.EqualTo("ㄱㅏ"));
+            AddAssert("held", () => engine.ActiveHold != null);
+            AddAssert("not shown a second time", () => shownComposition, () => Is.Empty);
+
+            release(Key.K);
+            AddUntilStep("no longer held", () => engine.ActiveHold == null);
+
+            compose("간", Key.S);
+            AddAssert("the rest is still composed", () => typed, () => Is.EqualTo("ㄱㅏ"));
+            release(Key.S);
+            AddStep("the next block commits it", () =>
+            {
+                os.TriggerImeResult("간");
+                os.TriggerImeComposition("ㄷ", 1, 0);
+            });
+            AddUntilStep("the rest of the block is typed", () => typed, () => Is.EqualTo("ㄱㅏㄴ"));
+            AddStep("the last block", () =>
+            {
+                os.TriggerImeComposition("다", 1, 0);
+                os.TriggerImeResult("다");
+            });
+            AddUntilStep("all typed once", () => typed, () => Is.EqualTo("ㄱㅏㄴㄷㅏ"));
+
+            void compose(string text, Key key) => AddStep($"press {key}, composing {text}", () =>
+            {
+                os.CommitOnNextPress(null);
+                InputManager.PressKey(key);
+                os.TriggerImeComposition(text, text.Length, 0);
+            });
+
+            void release(Key key)
+            {
+                AddWaitStep("let an update pass", 3);
+                AddStep($"release {key}", () => InputManager.ReleaseKey(key));
+                AddWaitStep("let an update pass", 3);
+            }
+        }
+
+        private void pressWithText(string text, Key key) => AddStep($"press {key} for {text}", () =>
+        {
+            os.CommitOnNextPress(text);
+            InputManager.PressKey(key);
+        });
+
         private double retryProgress => Player.ChildrenOfType<HotkeyRetryOverlay>().Single().Progress.Value;
 
         private readonly TestLayout layout = new TestLayout();
@@ -381,7 +500,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private string shownComposition => playfield.ChildrenOfType<LyricStage>().Single().ImeComposition;
 
-        private string typed => string.Concat(keystrokes.Select(f => f.Character));
+        private string typed => string.Concat(keystrokes.Select(f => f.Character).Where(c => !char.IsControl(c)));
 
         /// <summary>
         /// The finished-line gate the Latin path has always had, on the IME path (G2-007): a commit on
@@ -423,6 +542,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>Whether the next load uses <see cref="createKoreanBeatmap"/> rather than the default map.</summary>
         private bool koreanMap;
+
+        /// <summary>The word of the map the next load uses, typed and original, or null for another map: its first vowel is held.</summary>
+        private (string Text, string Original)? heldWord;
         private BeatmapLanguage language;
 
         public override void SetUpSteps()
@@ -431,6 +553,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 finishedLineMap = false;
                 koreanMap = false;
+                heldWord = null;
                 layout.LeftOfTheOne = null;
                 language = BeatmapLanguage.Unspecified;
             });
@@ -478,6 +601,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     new TimedUnit { Text = "ga", StartTime = 0, EndTime = 150000, Original = "가" },
                     new TimedUnit { Text = "na", StartTime = 150000, EndTime = 300000, Original = "나" },
                 },
+            };
+
+            beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = 0, LineIndex = 0, Line = line, Granularity = TimingGranularity.Word });
+            return beatmap;
+        }
+
+        /// <summary>One word with a window long enough to type it out, its first character held for most of it.</summary>
+        private static IBeatmap createHeldBeatmap(Beatmap beatmap, string text, string original)
+        {
+            var unit = new TimedUnit { Text = text, StartTime = 0, EndTime = 300000, Original = original, Source = TimingSource.Explicit };
+            var hold = TypeBeatEditorOperations.DefaultHold(unit, text.ToList().FindIndex(c => c is 'a' or 'i'), 0)!.Value with { OriginalChar = 0 };
+
+            var line = new LyricLine
+            {
+                RawText = text,
+                StartTime = 0,
+                EndTime = 600000,
+                SingEndTime = 300000,
+                Units = new[] { unit.WithObjects(new WordObjects { Holds = new[] { hold } }) },
             };
 
             beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = 0, LineIndex = 0, Line = line, Granularity = TimingGranularity.Word });

@@ -80,6 +80,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
         }
 
+        /// <summary>
+        /// The plan with each held ん typed on its own. It is otherwise read together with the kana after it, and would only
+        /// be typed, and its hold begun, once that one is.
+        /// </summary>
+        internal JapaneseInputPlan SplitAtHolds(Func<int, bool> held)
+        {
+            for (int cell = 0; cell < cells.Length; cell++)
+            {
+                if (cells[cell] is not Group group || group.EndCellExclusive <= cell + 1 || !held(cell))
+                    continue;
+
+                string reading = string.Concat(Enumerable.Range(group.StartCell, cell + 1 - group.StartCell).Select(CharacterReadingAt));
+
+                if (!reading.EndsWith('ん') || reading.Length >= group.Reading.Length || !group.Reading.StartsWith(reading, StringComparison.Ordinal))
+                    continue;
+
+                for (int i = group.StartCell; i < group.EndCellExclusive; i++)
+                {
+                    cells[i] = i <= cell ? group with { EndCellExclusive = cell + 1, Reading = reading }
+                        : group with { StartCell = cell + 1, Reading = group.Reading[reading.Length..] };
+                }
+            }
+
+            return this;
+        }
+
         internal string? CharacterReadingAt(int cell) => cell >= 0 && cell < characterReadings.Length ? characterReadings[cell] : null;
 
         internal Group? At(int cell) => cell >= 0 && cell < cells.Length ? cells[cell] : null;

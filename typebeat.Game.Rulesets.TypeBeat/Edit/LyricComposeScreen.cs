@@ -417,7 +417,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 foreach (var unit in line.Units)
                 {
-                    string holds = string.Join(',', unit.Objects.Holds.Select(h => $"{h.Char} {h.StartTime} {h.EndTime} {string.Join(' ', h.Ticks)}"));
+                    string holds = string.Join(',', unit.Objects.Holds.Select(h => $"{h.Char} {h.StartTime} {h.EndTime} {h.OriginalChar} {string.Join(' ', h.Ticks)}"));
 
                     markers.Add(new MapMarker(unit.StartTime, unit.EndTime, $"U|{unit.Text}|{string.Join(',', unit.SyllableBoundaries)}|{string.Join(',', unit.SyllableSplits)}"
                                                  + $"|{string.Join(',', unit.Pauses)}|{holds}|{unit.Original}|{string.Join(',', unit.OriginalSplits)}"));

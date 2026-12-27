@@ -65,7 +65,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             double[] times = japaneseCommitInputTimes is { Length: > 0 } ? japaneseCommitInputTimes : new[] { time };
             var candidate = times.Select((t, i) =>
             {
-                double delta = i == 0 || t < cell.TargetTime ? t - cell.TargetTime : Math.Max(0, t - end);
+                double delta = japaneseInputDelta(line, cell, cellIndex, t, first: i == 0, end);
                 return new JapaneseInputJudgement(awardedRetypeTier(cell, delta, false), delta);
             }).ToArray();
 

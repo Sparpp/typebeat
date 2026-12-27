@@ -1147,7 +1147,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 {
                     // The first key anchors the character's start. Subsequent keys may land
                     // anywhere in its sung span, with the normal tolerance at either edge.
-                    double delta = i == 0 || times[i] < cell.TargetTime ? times[i] - cell.TargetTime : Math.Max(0, times[i] - end);
+                    double delta = japaneseInputDelta(line, cell, cellIndex, times[i], first: i == 0, end);
                     var tier = EraRules.AwardedTier(WindowsFor(cell).Classify(delta), cell.HeldWrongBeforeJudged, CorrectionCredit);
                     inputs[i] = new JapaneseInputJudgement(tier, delta);
                     counts[tier]++;
@@ -1179,9 +1179,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             advanceCaretToFrontier();
             raise(CharJudged, new CharJudgement(activeLineIndex, cellIndex, cell.JudgedTier!.Value, cell.JudgedDelta!.Value, combo, Inputs: cell.InputJudgements, Upgraded: upgraded,
                 MeasuresOffset: !cell.HeldWrongBeforeJudged)); // a character's first key has the character's start to hit
+            openHoldIfHeld(activeLineIndex, cellIndex, finish); // with the character's last key, the one that is down
             rollForwardIfFinishedEarly(finish);
             if (JapaneseInputEra2)
                 protectJapaneseCompletion();
             return true;
-        }    }
+        }
+
+        /// <summary>
+        /// How far off one key of a Japanese character is. The first has the character's start to hit, and is on time in
+        /// the release slack of a hold it follows; the others have until the character's <paramref name="end"/>.
+        /// </summary>
+        private double japaneseInputDelta(TypingLine line, TypingCell cell, int cellIndex, double time, bool first, double end)
+        {
+            if (first && inHandoffWindow(line, cellIndex, time))
+                return 0;
+
+            return first || time < cell.TargetTime ? time - cell.TargetTime : Math.Max(0, time - end);
+        }
+    }
 }

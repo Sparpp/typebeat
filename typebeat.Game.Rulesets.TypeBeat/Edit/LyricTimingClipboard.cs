@@ -155,6 +155,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             [JsonProperty("ticks", NullValueHandling = NullValueHandling.Ignore)]
             public List<double>? Ticks;
+
+            /// <summary><see cref="WordHold.OriginalChar"/>: an index into <see cref="UnitSpan.Original"/>, so it goes only where that goes.</summary>
+            [JsonProperty("original_char", NullValueHandling = NullValueHandling.Ignore)]
+            public int? OriginalChar;
         }
 
         /// <summary>A word's holds, as offsets from <paramref name="origin"/>, in copied form; null when it has none.</summary>
@@ -167,9 +171,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Start = h.StartTime - origin,
                     End = h.EndTime - origin,
                     Ticks = h.Ticks.Count == 0 ? null : h.Ticks.Select(t => t - origin).ToList(),
+                    OriginalChar = h.OriginalChar,
                 }).ToList();
 
-        /// <summary>The word objects a pasted <paramref name="span"/> brings, its holds placed relative to <paramref name="origin"/>.</summary>
+        /// <summary>
+        /// The word objects a pasted <paramref name="span"/> brings, its holds placed relative to <paramref name="origin"/>.
+        /// They are marked in the original as copied: a paste onto a word that keeps its own original has to ask
+        /// <see cref="WordObjects.ForOriginal"/>.
+        /// </summary>
         public static WordObjects ObjectsOf(UnitSpan span, double origin)
         {
             if (span.Holds == null || span.Holds.Count == 0)
@@ -180,6 +189,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Holds = span.Holds.Select(h => new WordHold(h.Char, origin + h.Start, origin + h.End)
                 {
                     Ticks = h.Ticks?.Select(t => origin + t).ToArray() ?? Array.Empty<double>(),
+                    OriginalChar = h.OriginalChar,
                 }).ToArray(),
             };
         }

@@ -69,6 +69,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (Spaceless && c == ' ')
                 return false;
 
+            if (swallowsSecondNasal(c))
+                return true;
+
             stopWaitingOnTheHold(time);
 
             var press = new KeyPress(c, time);

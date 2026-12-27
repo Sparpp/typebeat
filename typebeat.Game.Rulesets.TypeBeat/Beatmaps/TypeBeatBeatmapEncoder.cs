@@ -236,6 +236,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                             json.WriteNumber("start_ms", hold.StartTime);
                             json.WriteNumber("end_ms", hold.EndTime);
 
+                            // Straight after the end, where LyricOsuFormat.StripOriginalHolds looks for it.
+                            if (hold.OriginalChar is int originalChar)
+                                json.WriteNumber("original_char", originalChar);
+
                             if (hold.Ticks.Count > 0)
                             {
                                 json.WriteStartArray("ticks");

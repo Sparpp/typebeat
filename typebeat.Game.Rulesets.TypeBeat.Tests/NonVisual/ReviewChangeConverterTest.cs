@@ -914,6 +914,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestAHoldMarkedInTheOriginalScriptIsFlagged()
+        {
+            var up = new[] { words(1000, "we", "were"), withOriginal(lineFrom(3000, withWordOriginal(word("la", 3000, 3300), "la"), withWordOriginal(word("cancion", 3400, 4900), "canción")), "la canción") };
+            string held = edited(up, (editor, lines) => TypeBeatEditorOperations.AddHold(editor, lines[1], 1, 1, 0));
+            string marked = edited(up, (editor, lines) =>
+            {
+                TypeBeatEditorOperations.AddHold(editor, lines[1], 1, 1, 0);
+                TypeBeatEditorOperations.SetLineOriginal(editor, lines[1], "la ca=nción");
+            });
+
+            Assert.That(signatures(convert(held, marked)), Is.EqualTo(new[] { "lines 1 other Original script should read \"la ca=nción\"" }));
+            Assert.That(signatures(convert(marked, held)), Is.EqualTo(new[] { "lines 1 other Original script should read \"la canción\"" }));
+            Assert.That(convert(marked, marked).Flags, Is.Empty);
+        }
+
+        [Test]
         public void TestTheOriginalScriptAddedToAMapIsOneFlag()
         {
             var up = new[] { words(1000, "ni", "hon"), words(3000, "yo", "ru"), words(5000, "end"), words(7000, "oh") };

@@ -70,12 +70,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// A held cell's span, which its release is graded on. Under <see cref="TypingEngine.HoldLeadIn"/>
         /// (backlog 494, every live run) the cell's own <see cref="TargetTime"/> is this start, and the letters
         /// leading into it are re-spread to meet it; without that era the hold does not move it. Null on other
-        /// cells and under Polyglot.
+        /// cells, and under Polyglot on a hold the mapper did not mark in the original (<see cref="OriginalHolds"/>).
         /// </summary>
         public double? HoldStart { get; internal set; }
 
         /// <inheritdoc cref="HoldStart"/>
         public double? HoldEnd { get; internal set; }
+
+        /// <summary>On a held cell of several keys (Japanese), when the last one, the key that is held, is due. Null on other cells.</summary>
+        internal double? HoldKeyTime { get; set; }
 
         /// <summary>
         /// The held cell this one follows (the next typeable cell of its word). Its target is never before the
@@ -270,7 +273,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private bool legacyJapaneseAlignment;
         private bool legacyJapaneseSyllables;
         internal JapaneseInputPlan? JapaneseInput => japanese ? japaneseInput ??= JapaneseInputPlan.Create(DisplayText, japaneseAuthoredLine, japaneseWordTiming, era3: japaneseInputEra3, characterTiming: japaneseCharacterTiming,
-                                                                    authoredReadings: japaneseAuthoredReadings, legacyAlignment: legacyJapaneseAlignment, legacySyllables: legacyJapaneseSyllables, literate: rawCellIndices == null) : null;
+                                                                    authoredReadings: japaneseAuthoredReadings, legacyAlignment: legacyJapaneseAlignment, legacySyllables: legacyJapaneseSyllables, literate: rawCellIndices == null).SplitAtHolds(i => Cells[i].HoldEnd != null) : null;
 
         /// <summary>Select the romaji input plan's era (see <see cref="TypingEngine.JapaneseInputEra3"/>) on the same cells.</summary>
         internal void SetJapaneseInputEra3(bool enabled)
@@ -560,6 +563,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             var timing = enabled ? wordJapaneseTiming ??= japaneseTimingFactory!(true, false)
                                  : legacyJapaneseTiming ??= japaneseTimingFactory!(false, false);
             timing.SetAlignedSubdivisionTargets(alignedSubdivisionTargets);
+            timing.SetHoldLeadIn(holdLeadIn);
             if (timing.DisplayText != DisplayText)
                 throw new InvalidOperationException("Japanese timing eras must have the same display cells.");
 
@@ -573,6 +577,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             Array.Copy(timing.cellWord, cellWord, cellWord.Length);
             for (int i = 0; i < Cells.Count; i++)
                 Cells[i].TargetTime = timing.Cells[i].TargetTime;
+            takeHoldsFrom(timing);
             SealGraceMs = timing.SealGraceMs;
             alignedTimingFactory = timing.alignedTimingFactory;
             alignedTargets = timing.alignedTargets;
@@ -588,6 +593,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 return;
             var timing = japaneseTimingFactory!(japaneseWordTiming, enabled);
             timing.SetAlignedSubdivisionTargets(alignedSubdivisionTargets);
+            timing.SetHoldLeadIn(holdLeadIn);
             japaneseCharacterTiming = enabled;
             japaneseInput = null;
             Source = timing.Source;
@@ -609,7 +615,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 Cells[i].EndTargetTime = timing.Cells[i].EndTargetTime;
                 Cells[i].MinimumRomajiInputs = timing.Cells[i].MinimumRomajiInputs;
             }
+            takeHoldsFrom(timing);
             rebuildSungPoints();
+        }
+
+        /// <summary>The holds of the same cells in another Japanese timing era, with the targets that lead into them.</summary>
+        private void takeHoldsFrom(TypingLine timing)
+        {
+            legacyLeadInTargets = timing.legacyLeadInTargets;
+            alignedLeadInTargets = timing.alignedLeadInTargets;
+
+            for (int i = 0; i < Cells.Count; i++)
+            {
+                Cells[i].HoldStart = timing.Cells[i].HoldStart;
+                Cells[i].HoldEnd = timing.Cells[i].HoldEnd;
+                Cells[i].HoldKeyTime = timing.Cells[i].HoldKeyTime;
+                Cells[i].HoldTickTimes = timing.Cells[i].HoldTickTimes;
+                Cells[i].HandsOffFrom = timing.Cells[i].HandsOffFrom;
+            }
         }
 
         private void configureJapaneseEndpoints()
@@ -645,8 +668,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
         }
 
-        /// <summary>The end of a Japanese character's sung span, including authored rests.</summary>
+        /// <summary>
+        /// The end of a Japanese character's sung span, including authored rests. On a held character it is when the key
+        /// that is held is due: the ones before it lead there.
+        /// </summary>
         internal double JapaneseCharacterEnd(int cell)
+        {
+            if (Cells[cell].HoldEnd is double held)
+                return Math.Max(Cells[cell].TargetTime, Cells[cell].HoldKeyTime ?? held);
+
+            return JapaneseSungEnd(cell);
+        }
+
+        /// <summary><see cref="JapaneseCharacterEnd"/>, whether or not the character is held.</summary>
+        internal double JapaneseSungEnd(int cell)
         {
             double end = Source.Units.LastOrDefault()?.EndTime ?? Source.SingEndTime;
             int raw = rawCellIndices?[cell] ?? cell;
@@ -659,6 +694,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     int ordinal = unit.Text.Take(local).Count(Typeability.IsPolyglotTypeCell);
                     double[] targets = CellTargetsFor(unit, unit.Text.Count(Typeability.IsPolyglotTypeCell), Typeability.IsPolyglotTypeCell);
                     end = ordinal + 1 < targets.Length ? targets[ordinal + 1] : unit.EndTime;
+                    // A hold moves the letters round it, so the next one's own target is asked.
+                    if (!unit.Objects.IsEmpty && nextLetterIn(unit, offset, cell) is int next)
+                        end = Cells[next].TargetTime;
                     foreach (var pause in unit.Pauses)
                         if (pause.SplitChar > local && unit.Text.Take(pause.SplitChar).Count(Typeability.IsPolyglotTypeCell) == ordinal + 1)
                             end = pause.StartTime;
@@ -667,6 +705,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 offset += unit.Text.Length + 1;
             }
             return Math.Max(Cells[cell].TargetTime, end);
+        }
+
+        /// <summary>The first cell after <paramref name="cell"/> that is a letter of the same word, which starts at <paramref name="offset"/> in the raw text.</summary>
+        private int? nextLetterIn(TimedUnit unit, int offset, int cell)
+        {
+            for (int i = cell + 1; i < Cells.Count; i++)
+            {
+                int local = (rawCellIndices?[i] ?? i) - offset;
+
+                if (local >= unit.Text.Length)
+                    return null;
+
+                if (local >= 0 && Typeability.IsPolyglotTypeCell(unit.Text[local]))
+                    return i;
+            }
+
+            return null;
         }
 
         /// <summary>Switch timing eras without replacing cells referenced by the renderer or engine.</summary>
@@ -920,7 +975,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// are cells (<see cref="Typeability.IsPolyglotCell"/>), any script's punctuation is a
         /// Literate cell, and the default stream drops every other character. On a line with no
         /// original anywhere the cells are the romanised ones, byte for byte.
-        /// Word objects are ignored here: holds are plain presses.
+        /// A hold is played only where the mapper marked it in the original (<see cref="OriginalHolds"/>); any
+        /// other is a plain press.
         /// </summary>
         /// <param name="line">The authored line.</param>
         /// <param name="literate">The Literate mod: case and punctuation of whichever text is played.</param>
@@ -938,8 +994,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <param name="spaceless">The Spaceless mod; incompatible with Polyglot, and ignored under it
         /// exactly as <paramref name="shorthand"/> is (the engine does the same, see
         /// <see cref="TypingEngine.Spaceless"/>), so a stack claiming both still cuts one cell list.</param>
-        /// <param name="holdLeadIn">The hold lead-in era (see <see cref="FromLyricLine"/>). Inert under
-        /// Polyglot, which plays no hold.</param>
+        /// <param name="holdLeadIn">The hold lead-in era (see <see cref="FromLyricLine"/>).</param>
         /// <param name="japaneseAuthoredReadings">The Japanese authored reading era (see
         /// <see cref="TypingEngine.JapaneseAuthoredReadings"/>), which every Japanese timing era swap keeps.</param>
         /// <param name="legacyJapaneseAlignment">Preserve the caption gaps and duplicate cuts of older recordings.</param>
@@ -954,7 +1009,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             legacyJapaneseSyllables |= legacyJapaneseAlignment;
             var derived = PolyglotLine.Derive(line, language, japaneseWordTiming, japaneseCharacterTiming, legacyJapaneseSpaces, legacyJapaneseAlignment, legacyJapaneseSyllables);
-            var result = withTargetEra(build(derived.Line, literate, CellRules.Polyglot, derived.NaturalSplits, derived.RawCluster), alignSubdivisionTargets);
+            var result = withTargetEra(build(derived.Line, literate, CellRules.Polyglot, derived.NaturalSplits, derived.RawCluster, wordObjects: true), alignSubdivisionTargets, holdLeadIn);
             result.japanese = JapaneseReading.IsJapanese(language);
             result.japaneseAuthoredLine = derived.InputLine;
             result.japaneseWordTiming = japaneseWordTiming;
@@ -1019,7 +1074,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             // The same targets under the HOLD LEAD-IN era (backlog 494, see leadIntoHolds), walked beside the
             // ones above through the same passes; only on a line whose words carry a hold, and only for word
-            // objects (Polyglot plays none).
+            // objects.
             double?[]? leadInTargets = wordObjects && units.Any(u => u.Objects.Holds.Count > 0) ? new double?[n] : null;
 
             // First pass: walk the raw text token by token (spaces delimit tokens; token m maps to Units[m]).
@@ -1232,6 +1287,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 {
                     cells[i].HoldStart = hold.StartTime;
                     cells[i].HoldEnd = hold.EndTime;
+                    cells[i].HoldKeyTime = hold.KeyTime;
                     cells[i].HoldTickTimes = HoldTicks.UsableTicks(hold);
                 }
 
@@ -2293,6 +2349,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         internal static double[] CellTargetsFor(TimedUnit unit, int typeableCount, Func<char, bool>? isCell = null)
             => tokenCellTargets(unit.Text, unit.StartTime, unit.EndTime, unit, typeableCount, isCell, alignSubdivisions: true);
+
+        /// <summary>
+        /// When a word's letters are due as typed, with the ones that lead into each of its holds spread to meet it
+        /// (<see cref="leadIntoHolds"/>). One per letter, in the current, subdivision-aligned era.
+        /// </summary>
+        internal static double[] HeldCellTargetsFor(TimedUnit unit)
+        {
+            int count = unit.Text.Count(Typeability.IsCell);
+
+            return leadIntoHolds(CellTargetsFor(unit, count, Typeability.IsCell),
+                tokenCellSegments(unit.Text, unit.StartTime, unit.EndTime, unit, count, Typeability.IsCell, alignSubdivisions: true),
+                unit.Text, HeldWord.UsableHolds(unit), Typeability.IsCell);
+        }
 
         /// <summary>The target of character <paramref name="charIndex"/> as the word alone spreads it in the current, subdivision-aligned era every live play uses.</summary>
         internal static double HoldFreeCellTarget(TimedUnit unit, int charIndex, Func<char, bool> isCell)

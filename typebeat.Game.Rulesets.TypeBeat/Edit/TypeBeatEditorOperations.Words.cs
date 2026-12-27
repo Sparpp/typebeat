@@ -264,10 +264,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 Pauses = unit.Pauses.Select(p => p with { SplitChar = moved[Math.Clamp(p.SplitChar, 0, unit.Text.Length)] }).ToArray(),
             };
 
-            var holds = HeldWord.UsableHolds(unit).Select(h => h with { Char = moved[h.Char] });
+            // The word is played as it is typed from now on, so that is where a mark goes too.
+            var holds = HeldWord.UsableHolds(unit).Select(h => h with { Char = moved[h.Char], OriginalChar = h.OriginalChar == null ? null : moved[h.Char] });
 
             if (perSyllable)
-                holds = holds.GroupBy(h => h.Char).Select(g => new WordHold(g.Key, HeldWord.LetterDueAt(freestyle, g.Key), g.Max(h => h.EndTime)));
+                holds = holds.GroupBy(h => h.Char).Select(g => new WordHold(g.Key, HeldWord.LetterDueAt(freestyle, g.Key), g.Max(h => h.EndTime)) { OriginalChar = g.Any(h => h.OriginalChar != null) ? g.Key : null });
 
             return freestyle.WithObjects(unit.Objects with { Holds = holds.ToArray() });
         }
@@ -305,7 +306,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 Objects = new WordObjects
                 {
-                    Holds = left.Objects.Holds.Concat(right.Objects.Holds.Select(h => h with { Char = h.Char + cut })).ToArray(),
+                    Holds = left.Objects.Holds.Concat(right.Objects.Holds.Select(h => h with { Char = h.Char + cut, OriginalChar = h.OriginalChar + (left.Original ?? left.Text).Length })).ToArray(),
                 },
                 Text = left.Text + right.Text,
                 Original = left.Original == null && right.Original == null ? null : (left.Original ?? left.Text) + (right.Original ?? right.Text),

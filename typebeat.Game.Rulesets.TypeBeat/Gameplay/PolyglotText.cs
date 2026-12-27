@@ -71,6 +71,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             return initials[initial] + medial_keys[medial] + final_keys[final];
         }
 
+        /// <summary>Which of <see cref="HangulKeys"/> is the last of the vowel, the one a hold on the block is on.</summary>
+        internal static int LastVowelKey(char syllable)
+            => IsHangulSyllable(syllable) ? medial_keys[(syllable - hangul_base) % (vowel_count * final_count) / final_count].Length : 0;
+
         /// <summary>
         /// Recomposes a run of hangul KEYS typed for ONE syllable block into what the block looks like
         /// so far: "ㅇ" alone, "아" once the vowel lands, "안" with the final. A run that does not

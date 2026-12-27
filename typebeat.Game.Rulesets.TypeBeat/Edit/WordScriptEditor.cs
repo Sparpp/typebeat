@@ -192,7 +192,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 int column = i;
 
                 var unit = slots[i].UnitIndex is int index ? hitObject.Line.Units[index] : null;
-                columns.Add(new ScriptColumn(LyricEscapes.Escape(unit?.Original == null ? slots[i].Original ?? string.Empty : OriginalLyricSubdivisions.PipeText(unit, language, true)), "original",
+                columns.Add(new ScriptColumn(unit?.Original == null ? LyricEscapes.Escape(slots[i].Original ?? string.Empty) : TypeBeatEditorOperations.OriginalWordText(unit, language), "original",
                     LyricEscapes.Escape(unit == null ? slots[i].Text : OriginalLyricSubdivisions.PipeText(unit, language, false)), slots[i].Unromanised,
                     upper => setOriginal(column, upper),
                     lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slotOf[column], lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
@@ -236,7 +236,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private static string signatureOf(LyricLine line)
             => string.Join('\u0001', new[] { line.Original ?? string.Empty }
                 .Concat(TypeBeatEditorOperations.WordSlots(line).Select(s => $"{s.Original != null}:{s.Original}\u0002{s.Text}\u0002{s.Unromanised}"))
-                .Concat(line.Units.Select(u => $"{string.Join(',', u.SyllableBoundaries)}:{string.Join(',', u.SyllableSplits)}:{string.Join(',', u.Pauses)}")));
+                .Concat(line.Units.Select(u => $"{string.Join(',', u.SyllableBoundaries)}:{string.Join(',', u.SyllableSplits)}:{string.Join(',', u.Pauses)}:{string.Join(',', u.Objects.Holds.Select(h => h.OriginalChar))}")));
 
         /// <summary>One column: an upper (original) box and, for a word, a lower (romanised) box.</summary>
         private partial class ScriptColumn : FillFlowContainer

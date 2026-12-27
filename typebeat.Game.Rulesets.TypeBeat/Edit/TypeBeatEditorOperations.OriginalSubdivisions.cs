@@ -46,32 +46,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             beatmap.EndChange();
         }
 
-        /// <summary>The original caption with markers mapped from the linked words, retaining its whitespace. An escaped mark shows as its escape.</summary>
-        public static string? OriginalPipeDisplayText(LyricLine line, string? language = null)
+        /// <summary>
+        /// The original caption with markers mapped from the linked words, retaining its whitespace. An escaped mark shows as its escape.
+        /// With <paramref name="withHolds"/>, a character marked as held is followed by a '='.
+        /// </summary>
+        public static string? OriginalPipeDisplayText(LyricLine line, string? language = null, bool withHolds = true)
         {
             string? caption = OriginalCaption(line);
             if (caption == null)
                 return null;
             language ??= LyricOriginals.DetectLanguage(new[] { caption });
-            var insertions = new List<int>();
-            int cursor = 0;
-            foreach (var slot in WordSlots(line))
+            var cuts = new HashSet<int>();
+            var held = new HashSet<int>();
+            foreach (var (index, start) in alignedWords(line, caption) ?? new List<(int, int)>())
             {
-                string text = slot.Original ?? slot.Text;
-                int start = caption.IndexOf(text, cursor, StringComparison.Ordinal);
-                if (start < 0 || caption[cursor..start].Any(c => !char.IsWhiteSpace(c)))
-                    return LyricEscapes.Escape(caption);
-                if (slot.UnitIndex is int index && slot.Original != null)
+                var unit = line.Units[index];
+                if (unit.Original != null)
                 {
-                    var projected = OriginalLyricSubdivisions.Project(line.Units[index], language);
-                    insertions.AddRange(Gameplay.PausedWord.Cuts(projected, projected.StartTime, projected.EndTime, Typeability.IsPolyglotTypeCell).Select(c => start + c));
+                    var projected = OriginalLyricSubdivisions.Project(unit, language);
+                    cuts.UnionWith(Gameplay.PausedWord.Cuts(projected, projected.StartTime, projected.EndTime, Typeability.IsPolyglotTypeCell).Select(c => start + c));
                 }
-                cursor = start + text.Length;
+                if (withHolds)
+                    held.UnionWith(markedCharacters(unit).Select(c => start + c));
             }
-            var result = new StringBuilder(caption);
-            foreach (int position in insertions.Distinct().OrderByDescending(c => c))
-                result.Insert(position, Typeability.SPLIT_MARKER);
-            return LyricEscapes.Escape(result.ToString());
+            return markedOriginal(caption, cuts, held);
         }
 
         private static TimedUnit applyOriginalPipes(TimedUnit unit, string original, IReadOnlyList<int> pipes, string? language)
@@ -171,7 +169,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             => left.Text == right.Text && left.Original == right.Original
                && left.SyllableBoundaries.SequenceEqual(right.SyllableBoundaries)
                && left.SyllableSplits.SequenceEqual(right.SyllableSplits) && left.Pauses.SequenceEqual(right.Pauses)
-               && left.OriginalSplits.SequenceEqual(right.OriginalSplits);
+               && left.OriginalSplits.SequenceEqual(right.OriginalSplits)
+               && left.Objects.Holds.Select(h => (h.Char, h.OriginalChar)).SequenceEqual(right.Objects.Holds.Select(h => (h.Char, h.OriginalChar)));
 
         private static string updatedOriginalCaption(LyricLine line, List<(TimedUnit? Unit, UnromanisedWord? Pending)> entries, string caption)
         {

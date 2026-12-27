@@ -13,6 +13,7 @@ using osu.Framework.Utils;
 using osuTK;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
@@ -178,6 +179,52 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("romanized view", () => editState().ShowOriginalLyrics.Value = false);
             AddUntilStep("rest view back", () => row().TextBox.Text == rest_form && row().VisibleRestMarkers.Count() == 2);
         }
+
+        [Test]
+        public void TestHoldsAreFilledInAndEditedInTheOriginalView()
+        {
+            AddStep("a held word with an original", () =>
+            {
+                TypeBeatEditorOperations.SetLineText(EditorBeatmap, line(), "sora ni");
+                TypeBeatEditorOperations.SetLineOriginal(EditorBeatmap, line(), "空 に");
+                TypeBeatEditorOperations.AddHold(EditorBeatmap, line(), 0, 3, 0);
+            });
+            AddAssert("no button in the romanized view", () => fillButton().Alpha, () => Is.Zero);
+
+            AddStep("original view", () => editState().ShowOriginalLyrics.Value = true);
+            AddUntilStep("the button can be pressed", () => fillButton().Alpha == 1 && fillButton().Enabled.Value);
+            AddStep("press it", () => fillButton().TriggerClick());
+            AddUntilStep("marked", () => line().Line.Units[0].Objects.Holds.Single().OriginalChar == 0);
+            AddUntilStep("nothing left to fill", () => !fillButton().Enabled.Value);
+            AddUntilStep("at rest without the sign", () => row().TextBox.Text == "空 に");
+
+            edit("空= に", "空 に");
+            AddUntilStep("no longer marked", () => line().Line.Units[0].Objects.Holds.Single().OriginalChar == null);
+            edit("空 に", "空= に");
+            AddUntilStep("marked by hand", () => line().Line.Units[0].Objects.Holds.Single().OriginalChar == 0);
+            edit("空= に", "空= に=");
+            AddUntilStep("a word without a hold takes none", () => line().Line.Units[1].Objects.Holds.Count == 0);
+            AddUntilStep("and the box shows it", () => row().TextBox.Text == "空 に");
+            AddAssert("the lyric is what it was", () => line().Line.Original, () => Is.EqualTo("空 に"));
+
+            AddStep("romanized view", () => editState().ShowOriginalLyrics.Value = false);
+            AddUntilStep("the button is gone", () => fillButton().Alpha == 0);
+
+            void edit(string shown, string typed)
+            {
+                AddStep("click into the box", () =>
+                {
+                    InputManager.MoveMouseTo(row().TextBox);
+                    InputManager.Click(MouseButton.Left);
+                });
+                AddUntilStep($"it shows {shown}", () => row().TextBox.HasFocus && row().TextBox.Text == shown);
+                AddStep($"type {typed}", () => row().TextBox.Text = typed);
+                AddStep("commit", () => InputManager.Key(Key.Enter));
+                AddUntilStep("box blurred", () => !row().TextBox.HasFocus);
+            }
+        }
+
+        private RoundedButton fillButton() => Editor.ChildrenOfType<LineListPanel>().Single().ChildrenOfType<RoundedButton>().Single(b => b.Text.ToString() == "Fill in holds");
 
         /// <summary>Each visible mark's apex (its top-centre) is on the left edge of its gap's character, in screen space.</summary>
         private bool marksSitInGaps(int[] gaps)
