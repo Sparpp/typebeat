@@ -251,11 +251,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private bool resizeHandleAt(Vector2 screenSpacePos)
         {
-            foreach (var block in blocks)
-            {
-                if (block.ResizesAt(screenSpacePos))
-                    return true;
-            }
+            if (wordEdgeAt(screenSpacePos))
+                return true;
 
             foreach (var region in holdRegions)
             {
@@ -270,6 +267,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             return backingResizeHandleAt(screenSpacePos);
+        }
+
+        private bool wordEdgeAt(Vector2 screenSpacePos)
+        {
+            foreach (var block in blocks)
+            {
+                if (block.ResizesAt(screenSpacePos))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>
