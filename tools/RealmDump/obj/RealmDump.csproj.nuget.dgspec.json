@@ -1,0 +1,107 @@
+{
+  "format": 1,
+  "restore": {
+    "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {}
+  },
+  "projects": {
+    "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
+        "projectName": "RealmDump",
+        "projectPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
+        "packagesPath": "C:\\Users\\yinzh\\.nuget\\packages\\",
+        "outputPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\obj\\",
+        "projectStyle": "PackageReference",
+        "configFilePaths": [
+          "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\NuGet.Config",
+          "C:\\Users\\yinzh\\AppData\\Roaming\\NuGet\\NuGet.Config"
+        ],
+        "originalTargetFrameworks": [
+          "net8.0"
+        ],
+        "sources": {
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net8.0": {
+            "framework": "net8.0",
+            "targetAlias": "net8.0",
+            "projectReferences": {}
+          }
+        },
+        "warningProperties": {
+          "warnAsError": [
+            "NU1605"
+          ]
+        },
+        "restoreAuditProperties": {
+          "enableAudit": "true",
+          "auditLevel": "low",
+          "auditMode": "direct",
+          "suppressedAdvisories": {
+            "https://github.com/advisories/GHSA-j9gm-c75j-xc9q": null,
+            "https://github.com/advisories/GHSA-jjfr-hcj7-qf5w": null,
+            "https://github.com/advisories/GHSA-j3p4-wp97-rph4": null,
+            "https://github.com/advisories/GHSA-wmxv-xphr-5c9g": null,
+            "https://github.com/advisories/GHSA-v76p-62qx-wwq2": null,
+            "https://github.com/advisories/GHSA-gwg2-r3hj-4w44": null
+          }
+        },
+        "SdkAnalysisLevel": "10.0.400"
+      },
+      "frameworks": {
+        "net8.0": {
+          "framework": "net8.0",
+          "targetAlias": "net8.0",
+          "dependencies": {
+            "Microsoft.CodeAnalysis.BannedApiAnalyzers": {
+              "suppressParent": "All",
+              "target": "Package",
+              "version": "[3.3.4, )"
+            },
+            "Realm": {
+              "target": "Package",
+              "version": "[20.1.0, )"
+            }
+          },
+          "imports": [
+            "net461",
+            "net462",
+            "net47",
+            "net471",
+            "net472",
+            "net48",
+            "net481"
+          ],
+          "assetTargetFallback": true,
+          "warn": true,
+          "downloadDependencies": [
+            {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Host.win-x64",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            },
+            {
+              "name": "Microsoft.WindowsDesktop.App.Ref",
+              "version": "[8.0.34, 8.0.34]"
+            }
+          ],
+          "frameworkReferences": {
+            "Microsoft.NETCore.App": {
+              "privateAssets": "all"
+            }
+          },
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json"
+        }
+      }
+    }
+  }
+}

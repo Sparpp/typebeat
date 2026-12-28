@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<Project ToolsVersion="14.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ImportGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
+    <Import Project="$(NuGetPackageRoot)polysharp\1.10.0\buildTransitive\PolySharp.targets" Condition="Exists('$(NuGetPackageRoot)polysharp\1.10.0\buildTransitive\PolySharp.targets')" />
+    <Import Project="$(NuGetPackageRoot)sqlite\3.53.4\buildTransitive\net9.0\SQLite.targets" Condition="Exists('$(NuGetPackageRoot)sqlite\3.53.4\buildTransitive\net9.0\SQLite.targets')" />
+    <Import Project="$(NuGetPackageRoot)sentry\6.11.0\buildTransitive\Sentry.targets" Condition="Exists('$(NuGetPackageRoot)sentry\6.11.0\buildTransitive\Sentry.targets')" />
+    <Import Project="$(NuGetPackageRoot)microsoft.extensions.options\10.0.13\buildTransitive\net8.0\Microsoft.Extensions.Options.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.extensions.options\10.0.13\buildTransitive\net8.0\Microsoft.Extensions.Options.targets')" />
+    <Import Project="$(NuGetPackageRoot)microsoft.extensions.logging.abstractions\10.0.13\buildTransitive\net8.0\Microsoft.Extensions.Logging.Abstractions.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.extensions.logging.abstractions\10.0.13\buildTransitive\net8.0\Microsoft.Extensions.Logging.Abstractions.targets')" />
+    <Import Project="$(NuGetPackageRoot)microsoft.codeanalysis.bannedapianalyzers\3.3.4\buildTransitive\Microsoft.CodeAnalysis.BannedApiAnalyzers.targets" Condition="Exists('$(NuGetPackageRoot)microsoft.codeanalysis.bannedapianalyzers\3.3.4\buildTransitive\Microsoft.CodeAnalysis.BannedApiAnalyzers.targets')" />
+    <Import Project="$(NuGetPackageRoot)humanizer.core\3.0.10\buildTransitive\Humanizer.Core.targets" Condition="Exists('$(NuGetPackageRoot)humanizer.core\3.0.10\buildTransitive\Humanizer.Core.targets')" />
+  </ImportGroup>
+</Project>
