@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Collections;
@@ -86,6 +87,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             base.TearDownSteps();
             AddStep("stop grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
+        }
+
+        [Test]
+        public void TestLeavingRightAfterASelectionStillSwitchesToIt()
+        {
+            BeatmapInfo target = null!;
+
+            AddUntilStep("the selected map is the game's", () => Beatmap.Value.BeatmapInfo, () => Is.EqualTo(carousel.CurrentBeatmap));
+            AddStep("select another mapset and leave at once", () =>
+            {
+                carousel.NextRandom();
+                target = carousel.CurrentBeatmap!;
+                songSelect.Exit();
+            });
+            AddAssert("that one is the game's", () => Beatmap.Value.BeatmapInfo, () => Is.EqualTo(target));
         }
 
         [Test]

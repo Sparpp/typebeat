@@ -218,6 +218,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("song select is left", () => songSelect.IsCurrentScreen(), () => Is.False);
         }
 
+        /// <summary>
+        /// The game switches to a clicked map a moment after the click, and leaving sooner does not lose it.
+        /// </summary>
+        [Test]
+        public void TestBackRightAfterAClickStillSwitchesToTheMapset()
+        {
+            Guid target = Guid.Empty;
+
+            AddUntilStep("the selected mapset is the game's", () => Beatmap.Value.BeatmapSetInfo.ID, () => Is.EqualTo(selectedSet));
+            AddStep("click another mapset and press back at once", () =>
+            {
+                var card = nearestMapset();
+                target = setOf(card);
+                click(card);
+                InputManager.Key(Key.Escape);
+            });
+            AddUntilStep("song select is left", () => songSelect.IsCurrentScreen(), () => Is.False);
+            AddAssert("the clicked mapset is the game's", () => Beatmap.Value.BeatmapSetInfo.ID, () => Is.EqualTo(target));
+        }
+
         [Test]
         public void TestRightClickMenuOfADifficultyHasItsMapsetToo()
         {
