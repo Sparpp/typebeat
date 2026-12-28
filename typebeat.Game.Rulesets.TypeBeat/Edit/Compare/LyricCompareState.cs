@@ -52,6 +52,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Compare
         /// <summary>The comparison, or null when there is none.</summary>
         public LyricComparison? Current { get; private set; }
 
+        /// <summary>The comparison of the words to type, also while <see cref="Current"/> is one of the backing vocals.</summary>
+        public LyricComparison? Typed { get; private set; }
+
         /// <summary>Changes whenever <see cref="Current"/> does.</summary>
         public int Revision { get; private set; }
 
@@ -100,7 +103,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Compare
                 return;
 
             comparedAt = at;
-            Current = new LyricComparison(snapshot.Lines.Select(line => line.Line).ToArray(), otherLines, BackingVocals.Value, state.ShowOriginalLyrics.Value);
+
+            var openLines = snapshot.Lines.Select(line => line.Line).ToArray();
+
+            Current = new LyricComparison(openLines, otherLines, BackingVocals.Value, state.ShowOriginalLyrics.Value);
+            Typed = BackingVocals.Value ? new LyricComparison(openLines, otherLines) : Current;
             Revision++;
         }
 
@@ -118,7 +125,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Compare
             Other = other;
             otherLines = lines;
             comparedAt = null;
-            Current = null;
+            Current = Typed = null;
             Revision++;
 
             review.Compare(other, lines);

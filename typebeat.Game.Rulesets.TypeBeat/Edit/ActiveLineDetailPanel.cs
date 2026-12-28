@@ -22,6 +22,7 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Compare;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
@@ -117,10 +118,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
+        [Resolved(canBeNull: true)]
+        private LyricCompareState? compare { get; set; }
+
         private FreestyleTextFlow header = null!;
         private IBindable<Colour4?> freestyleColour = null!;
         private OsuSpriteText originalHeader = null!;
         private OsuSpriteText pace = null!;
+        private OsuSpriteText otherPace = null!;
         private WordScriptEditor wordScript = null!;
 
         /// <summary>Commits the word box being typed in, which keeps its focus.</summary>
@@ -237,10 +242,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                         Colour = TypeBeatStyle.TypedChar,
                                         Alpha = 0,
                                     },
-                                    pace = new OsuSpriteText
+                                    new FillFlowContainer
                                     {
-                                        Font = TypeBeatStyle.Mono(13),
-                                        Colour = TypeBeatStyle.UntypedChar,
+                                        AutoSizeAxes = Axes.Both,
+                                        Direction = FillDirection.Horizontal,
+                                        Spacing = new Vector2(12, 0),
+                                        Children = new Drawable[]
+                                        {
+                                            pace = new OsuSpriteText { Font = TypeBeatStyle.Mono(13) },
+                                            otherPace = new OsuSpriteText
+                                            {
+                                                Font = TypeBeatStyle.Mono(13),
+                                                Colour = TypeBeatStyle.ComparedOther,
+                                            },
+                                        },
                                     },
                                 },
                             }),
@@ -532,7 +547,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 header.Text = editorBeatmap.HitObjects.Count == 0
                     ? "no lyrics yet, press \"add line\" above (or double-click the timeline) to write the first line"
                     : "no line selected";
-                pace.Text = string.Empty;
+                pace.Text = otherPace.Text = string.Empty;
                 return;
             }
 
@@ -544,7 +559,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 header.Alpha = 1;
                 originalHeader.Alpha = 0;
                 header.Text = "tap timing: timing another section";
-                pace.Text = string.Empty;
+                pace.Text = otherPace.Text = string.Empty;
                 return;
             }
 
@@ -558,28 +573,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             else
                 originalHeader.Text = $"line {line.LineIndex + 1}: {LyricEscapes.Escape(original)}";
 
-            pace.Text = paceOf(line);
+            (pace.Text, otherPace.Text) = pacesOf(line);
+            pace.Colour = measuredComparison == null ? TypeBeatStyle.UntypedChar : TypeBeatStyle.ComparedOpen;
         }
 
         private LyricLine? measuredLine;
         private bool measuredLiterate;
-        private string measuredPace = string.Empty;
+        private LyricComparison? measuredComparison;
+        private (string, string) measuredPaces = (string.Empty, string.Empty);
 
         /// <summary>
-        /// The line's WPM as the map's Average WPM would count it alone: its characters over the time it is sung, each
-        /// rest inside it counting for at most a second. Empty for a line that asks for no typing speed. An edit replaces
-        /// the line's record, so it is only measured again once that changes.
+        /// The line's WPM, and in a comparison that of the other difficulty over the same words. Lines that the two break up
+        /// differently are measured together. An edit replaces the line's record, so it is only measured again once that or
+        /// the comparison changes.
         /// </summary>
-        private string paceOf(TypeBeatHitObject line)
+        private (string Open, string Other) pacesOf(TypeBeatHitObject line)
         {
-            if (ReferenceEquals(measuredLine, line.Line) && measuredLiterate == line.Literate)
-                return measuredPace;
+            var comparison = compare?.Typed;
+
+            if (ReferenceEquals(measuredLine, line.Line) && measuredLiterate == line.Literate && measuredComparison == comparison)
+                return measuredPaces;
 
             measuredLine = line.Line;
             measuredLiterate = line.Literate;
+            measuredComparison = comparison;
 
-            double wpm = LyricPaceStatistics.Compute(new[] { line.Line }, line.Literate).AverageWpm;
-            return measuredPace = wpm > 0 ? $"{wpm:0} WPM" : string.Empty;
+            return measuredPaces = comparison?.LinesWith(line.Line) is ComparedLines lines
+                ? (paceOf(linesOf(comparison.Open, lines.Open), line.Literate), paceOf(linesOf(comparison.Other, lines.Other), line.Literate))
+                : (paceOf(new[] { line.Line }, line.Literate), string.Empty);
+        }
+
+        private static IEnumerable<LyricLine> linesOf(ComparedSide side, IReadOnlyList<int> lines) => lines.Select(i => side.Lines[i]);
+
+        /// <summary>
+        /// The WPM of <paramref name="lines"/> as the map's Average WPM would count them alone: their characters over the time
+        /// they are sung, each rest counting for at most a second. Empty when they ask for no typing speed.
+        /// </summary>
+        private static string paceOf(IEnumerable<LyricLine> lines, bool literate)
+        {
+            double wpm = LyricPaceStatistics.Compute(lines, literate).AverageWpm;
+            return wpm > 0 ? $"{wpm:0} WPM" : string.Empty;
         }
 
         /// <summary>Which line actions apply right now (see <see cref="AvailableLineActions"/>).</summary>
