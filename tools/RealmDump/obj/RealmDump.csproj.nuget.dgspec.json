@@ -1,20 +1,20 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {}
+    "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {}
   },
   "projects": {
-    "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {
+    "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
+        "projectUniqueName": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
         "projectName": "RealmDump",
-        "projectPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
+        "projectPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\RealmDump\\RealmDump.csproj",
         "packagesPath": "C:\\Users\\yinzh\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\tools\\RealmDump\\obj\\",
+        "outputPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\RealmDump\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
-          "C:\\Users\\yinzh\\Downloads\\typebeat-main\\typebeat-main\\NuGet.Config",
+          "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\NuGet.Config",
           "C:\\Users\\yinzh\\AppData\\Roaming\\NuGet\\NuGet.Config"
         ],
         "originalTargetFrameworks": [
@@ -48,7 +48,7 @@
             "https://github.com/advisories/GHSA-gwg2-r3hj-4w44": null
           }
         },
-        "SdkAnalysisLevel": "10.0.400"
+        "SdkAnalysisLevel": "11.0.100"
       },
       "frameworks": {
         "net8.0": {
@@ -99,7 +99,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.405/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json"
         }
       }
     }

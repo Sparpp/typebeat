@@ -31,7 +31,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
     /// layout or IME produces is the character judged (see the playfield's key handler), matched in
     /// NFC and case-insensitively unless Literate is on (<see cref="Gameplay.PolyglotText"/>).
     /// Japanese maps instead process romaji internally, accepting IME spelling variants and
-    /// displaying furigana over kanji. No per-character IME submission is required.</item>
+    /// displaying furigana over kanji. Chinese maps display Hanzi and accept the chart's
+    /// spaced pinyin. Neither language requires per-character IME submission.</item>
     /// <item>RANKED at 1.0x for every language except Chinese and Korean. Those two retain local-only
     /// scores and replays, without score submission, online boards or ranked pp.</item>
     /// <item>AVAILABLE only on a map that records originals (<see cref="IsAvailableFor"/>).</item>
@@ -68,6 +69,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 #pragma warning disable CS0672 // Member overrides obsolete member
         public override double ScoreMultiplier => 1.0;
 #pragma warning restore CS0672
+
+        // Chinese PG always uses the chart's saved pinyin for new plays. Only legacy recordings
+        // can contain committed Hanzi, which need the original-script cells for playback.
+        private bool legacyHanziReplay;
+
+        internal bool UsesPinyin(IBeatmap map) => map.BeatmapInfo.Metadata.Language == BeatmapLanguage.Chinese
+                                                && !legacyHanziReplay;
+
+        internal static bool HasHanziInput(Replay replay)
+            => replay.Frames.OfType<TypeBeatReplayFrame>().Any(f => f.Character is '〇' or >= '\u3400' and <= '\u4dbf'
+                or >= '\u4e00' and <= '\u9fff' or >= '\uf900' and <= '\ufaff');
 
         public override bool Ranked => true;
 
@@ -169,6 +181,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public void ApplyToStoredReplay(Replay replay)
         {
+            legacyHanziReplay = HasHanziInput(replay);
             LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
             LegacyJapaneseReadings = LegacyJapaneseReadingsFor(replay);
             LegacyJapaneseAlignment = LegacyJapaneseAlignmentFor(replay);
@@ -192,10 +205,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public void ApplyToBeatmap(IBeatmap beatmap)
         {
             string? language = LanguageFor(beatmap);
+            // The normal letter cells already contain the mapper's pronunciation, spaces and timing.
+            bool useOriginalCells = !UsesPinyin(beatmap);
 
             foreach (var line in beatmap.HitObjects.OfType<TypeBeatHitObject>())
             {
-                line.Polyglot = true;
+                line.Polyglot = useOriginalCells;
                 line.PolyglotLanguage = language;
                 line.LegacyJapaneseSpaces = LegacyJapaneseSpaces;
                 line.LegacyJapaneseReadings = LegacyJapaneseReadings;

@@ -105,6 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 new TypeBeatModFlashlight(),
                 new TypeBeatModLiterate(),
                 new TypeBeatModRecite(),
+                new TypeBeatModTypewriter(),
             },
             ModType.Conversion => new Mod[]
             {

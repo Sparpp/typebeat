@@ -315,9 +315,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // font may not cover. Every character they can show (the cells and the originals, a hangul
             // block drawn over its keys included) gets a system face registered as a fallback when no
             // loaded font can draw it, so a missing glyph never renders as a blank cell.
-            if (engine.Polyglot)
+            // Never reveal a hidden lyric through the caption.
+            bool showMandarin = drawableRuleset?.ShowMandarinCaptions == true
+                                && !drawableRuleset.HideUpcomingText && drawableRuleset.FlashlightVisibleRadius == 0;
+            if (engine.Polyglot || showMandarin)
             {
                 fontManager?.EnsureCoverage(lines.SelectMany(PolyglotCharacters));
+                if (showMandarin)
+                    fontManager?.EnsureCoverage(lines.SelectMany(l => l.Source.Original ?? string.Empty));
             }
 
             // BACKING VOCALS (backlog 445) are shown as the file wrote them, in whatever script that is, so
@@ -339,6 +344,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             {
                 var d = new LyricLineDisplay(lines[i], engine, FontSize, lyricFont, paceBands[i], freestyleColour)
                 {
+                    MandarinCaption = showMandarin ? MandarinCaptionFor(lines[i].Source) : null,
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     Alpha = 0f,
@@ -1050,6 +1056,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             if (any)
                 displays[index]!.FinishHoldTransforms();
+        }
+
+        internal static string? MandarinCaptionFor(LyricLine line)
+        {
+            // Never rebuild a supplied caption from the typing stream, even after a mapper correction.
+            if (line.Original != null)
+                return Typeability.ToPlain(line.Original);
+
+            if (line.Units.All(u => string.IsNullOrEmpty(u.Original)))
+                return null;
+
+            var caption = new System.Text.StringBuilder();
+            bool previousLatin = false;
+            foreach (var unit in line.Units)
+            {
+                string part = unit.Original ?? unit.Text;
+                if (part.Length == 0)
+                    continue;
+
+                if (previousLatin && char.IsAsciiLetterOrDigit(part[0]))
+                    caption.Append(' ');
+                caption.Append(part);
+                previousLatin = char.IsAsciiLetterOrDigit(part[^1]);
+            }
+
+            return Typeability.ToPlain(caption.ToString());
         }
 
         /// <summary>Every character <paramref name="line"/> can show under Polyglot, an escaped mark as the mark itself.</summary>

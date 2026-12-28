@@ -122,6 +122,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         private Box selectionBox = null!;
         private OsuSpriteText[] cells = Array.Empty<OsuSpriteText>();
 
+        internal string? MandarinCaption { get; init; }
+        private OsuSpriteText? mandarinLabel;
+        private const float mandarin_scale = 0.52f;
         private readonly List<FuriganaRun> furigana = new List<FuriganaRun>();
         private float[] advances = Array.Empty<float>();
 
@@ -654,6 +657,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 furigana.Add(new FuriganaRun(group, ruby, progress));
                 content.Add(ruby);
                 content.Add(progress);
+            }
+
+            // A single caption keeps authored spacing independent of the pinyin word gaps.
+            if (!string.IsNullOrEmpty(MandarinCaption))
+            {
+                content.Add(mandarinLabel = new OsuSpriteText
+                {
+                    Text = MandarinCaption,
+                    Font = TypeBeatStyle.Lyric(requestedFontSize * mandarin_scale, fontFamily),
+                    Origin = Anchor.BottomCentre,
+                    Colour = textColours.Untyped,
+                    ShadowColour = TypeBeatStyle.TextShadow,
+                    ShadowOffset = TypeBeatStyle.TEXT_SHADOW_OFFSET,
+                    Depth = -1,
+                });
             }
 
             // The backing vocals (backlog 445): above the line, out of the layout box.
@@ -1329,6 +1347,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     bar.Size = new Vector2(holdGaps[i], thickness);
                     bar.TickSize = new Vector2(HOLD_TICK_WIDTH, HOLD_TICK_HEIGHT) * SizeRatio;
                 }
+            }
+
+            if (mandarinLabel != null)
+            {
+                mandarinLabel.Position = new Vector2(cellX[n] * 0.5f, -2 * SizeRatio);
+                mandarinLabel.Scale = new Vector2(mandarinLabel.DrawWidth > 0 ? Math.Min(1f, cellX[n] / mandarinLabel.DrawWidth) : 1f);
             }
 
             foreach (var run in furigana)
@@ -2126,6 +2150,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return;
 
             textColours = colours;
+            if (mandarinLabel != null)
+                mandarinLabel.Colour = colours.Untyped;
 
             for (int i = 0; i < cells.Length; i++)
                 RefreshCell(i);

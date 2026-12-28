@@ -215,6 +215,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             for (int i = 0; i < lineObjects.Count; i++)
                 lineObjects[i].LineIndex = i;
 
+            // A local rescore can reuse a playable built for the other Chinese input stream.
+            if (playable.BeatmapInfo.Metadata.Language == BeatmapLanguage.Chinese && mods.Any(m => m is TypeBeatModPolyglot))
+            {
+                bool originalCells = TypeBeatModPolyglot.HasHanziInput(replay);
+                foreach (var line in lineObjects)
+                {
+                    if (line.Polyglot == originalCells)
+                        continue;
+
+                    line.Polyglot = originalCells;
+                    line.ApplyDefaults(playable.ControlPointInfo, playable.Difficulty);
+                }
+            }
+
             alignJapaneseSpaceEra(playable, lineObjects, mods, replay);
 
             // THE FRAME AXIS comes first, before an engine exists and before a frame is fed
@@ -454,7 +468,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             bool literate = mods.Any(m => m is TypeBeatModLiterate);
 
             // POLYGLOT (backlog 331) is identified by the mod in the score, like Literate: no era bit.
-            bool polyglot = mods.Any(m => m is TypeBeatModPolyglot);
+            bool polyglot = mods.Any(m => m is TypeBeatModPolyglot)
+                             && (playable.BeatmapInfo.Metadata.Language != BeatmapLanguage.Chinese || lineObjects.Any(h => h.Polyglot));
 
             // The Japanese SPACE era (backlog 415) is read off the stamp the nested objects were built
             // from, exactly as the live factory reads it (see alignJapaneseSpaceEra in Score).

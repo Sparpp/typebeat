@@ -1293,6 +1293,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             lineList.ScrollToActive();
         }
 
+        internal void QuantizeAll()
+        {
+            if (MenuCanEdit)
+                detailPanel.QuantizeLines(TypeBeatEditorOperations.OrderedLines(EditorBeatmap));
+        }
+
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             // Record-then-commit: no stamping hotkey may mutate the beatmap mid-pass. The overlay
@@ -1303,6 +1309,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A map under review: only replaying, which does not edit it.
             if (state.ReadOnly.Value && e.Key != Key.R)
                 return base.OnKeyDown(e);
+
+            if (e.Key == Key.Q && e.ControlPressed && e.ShiftPressed && !e.AltPressed && !e.SuperPressed
+                && !e.Repeat && GetContainingInputManager()?.FocusedDrawable is not TextBox)
+            {
+                QuantizeAll();
+                return true;
+            }
 
             if (e.Repeat || e.ControlPressed || e.AltPressed || e.SuperPressed)
                 return base.OnKeyDown(e);

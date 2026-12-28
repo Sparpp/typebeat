@@ -60,6 +60,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public bool HideUpcomingText { get; set; }
 
+        internal bool ShowMandarinCaptions => Mods?.OfType<TypeBeatModPolyglot>().Any(m => m.UsesPinyin(Beatmap)) == true;
+
         public override bool AllowGameplayOffsetShortcuts
         {
             get
@@ -327,7 +329,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // POLYGLOT (backlog 331) changes the cell list exactly as Literate does, so it is read here for
             // the same reason; the language is asked of the same function the mod stamps the hit
             // objects with, so the engine and the nested scoring objects cut the same cells.
-            bool polyglot = Mods?.Any(m => m is TypeBeatModPolyglot) == true;
+            bool polyglot = Mods?.Any(m => m is TypeBeatModPolyglot) == true && !ShowMandarinCaptions;
             string? polyglotLanguage = polyglot ? TypeBeatModPolyglot.LanguageFor(Beatmap) : null;
 
             // The Japanese SPACE era (backlog 415) changes the cell list too, and is read off the

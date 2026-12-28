@@ -101,6 +101,89 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
+        [Test]
+        public void MandarinUsesSpacedKeysAndContinuousCaption()
+        {
+            var lyric = line(unit("mo", 1000, 1500, "莫"), unit("ming", 1500, 2200, "名"),
+                             unit("qi", 2200, 2700, "其"), unit("miao", 2700, 3500, "妙"));
+            var map = beatmapOf(false, lyric);
+            map.Metadata.Language = BeatmapLanguage.Chinese;
+            var mod = new TypeBeatModPolyglot();
+            Assert.That(mod.UsesPinyin(map), Is.True, "no setting or preset required");
+            mod = (TypeBeatModPolyglot)mod.DeepClone();
+            Assert.That(mod.UsesPinyin(map), Is.True);
+            Assert.That(mod.IsLocalOnlyFor(map.BeatmapInfo), Is.True);
+            mod.ApplyToBeatmap(map);
+            var hit = map.HitObjects.Single();
+            Assert.That(hit.Polyglot, Is.False, "scoring objects use the stored Latin cells");
+            var engine = new TypingEngine(lyricMap(lyric), polyglot: hit.Polyglot);
+            var target = engine.Lines.Single();
+            Assert.That(LyricStage.MandarinCaptionFor(target.Source), Is.EqualTo("莫名其妙"));
+            const string keys = "mo ming qi miao";
+            Assert.That(target.DisplayText, Is.EqualTo(keys));
+            for (int i = 0; i < keys.Length; i++)
+            {
+                double time = target.Cells[i].TargetTime;
+                engine.Update(time);
+                Assert.That(engine.ProcessKey(keys[i], time), Is.True);
+            }
+            Assert.That(engine.IsLineComplete, Is.True);
+            var run = throughLegacy(perfectRun(target.Cells), map);
+            var score = TypeBeatReplayScorer.Score(map, new Mod[] { mod }, run, TypoRule.Deferred, ComboRestoreRule.OnFix);
+            Assert.That(score.Statistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(keys.Length));
+            Assert.That(score.Rank, Is.EqualTo(ScoreRank.X));
+
+            map.Metadata.Language = BeatmapLanguage.Japanese;
+            Assert.That(mod.UsesPinyin(map), Is.False);
+            map.Metadata.Language = BeatmapLanguage.Unspecified;
+            Assert.That(mod.UsesPinyin(map), Is.False);
+        }
+
+        [Test]
+        public void LegacyHanziReplayAndNewPinyinReplayCanShareAPlayable()
+        {
+            var lyric = line(unit("mo", 1000, 1500, "莫"), unit("ming", 1500, 2200, "名"));
+            var map = beatmapOf(false, lyric);
+            map.Metadata.Language = BeatmapLanguage.Chinese;
+            var pg = new TypeBeatModPolyglot();
+            var old = perfectRun(polyglot(lyric, language: "chinese").Cells);
+            var current = perfectRun(TypingLine.FromLyricLine(lyric).Cells);
+            pg.ApplyToStoredReplay(old);
+            Assert.That(pg.UsesPinyin(map), Is.False);
+            pg.ApplyToStoredReplay(current);
+            Assert.That(pg.UsesPinyin(map), Is.True);
+            pg.ApplyToBeatmap(map);
+
+            foreach (var replay in new[] { old, current })
+            {
+                var result = TypeBeatReplayScorer.Score(map, new Mod[] { pg }, replay, TypoRule.Deferred, ComboRestoreRule.OnFix);
+                Assert.That(result.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(map.HitObjects.Single().Polyglot, Is.EqualTo(replay == old));
+            }
+        }
+
+        [TestCase("莫名其妙")]
+        [TestCase("莫名 其妙")]
+        [TestCase("莫名， 其妙！")]
+        public void PinyinGapsNeverOverwriteAnAuthoredCaption(string original)
+        {
+            var lyric = new LyricLine
+            {
+                RawText = "mo ming qi miao", Original = original, StartTime = 0, EndTime = 4000, SingEndTime = 3500,
+                Units = LrcParser.InterpolateUnits("mo ming qi miao", 1000, 3500),
+            };
+            Assert.That(LyricStage.MandarinCaptionFor(lyric), Is.EqualTo(original));
+        }
+
+        [Test]
+        public void PinyinHonoursManualSpellingAndMixedLatinWords()
+        {
+            var lyric = line(unit("yin", 1000, 1500, "银"), unit("xing", 1500, 2100, "行"),
+                             unit("Hello", 2100, 2500), unit("there", 2500, 3300));
+            Assert.That(LyricStage.MandarinCaptionFor(lyric), Is.EqualTo("银行Hello there"));
+            Assert.That(TypingLine.FromLyricLine(lyric).DisplayText, Is.EqualTo("yin xing hello there"));
+        }
+
         #region Flattening
 
         [Test]

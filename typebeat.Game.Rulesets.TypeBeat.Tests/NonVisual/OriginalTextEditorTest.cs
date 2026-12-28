@@ -64,6 +64,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             => OriginalTextFormatTest.Decode(OriginalTextFormatTest.Encode(editorBeatmap)).HitObjects.OfType<TypeBeatHitObject>().OrderBy(h => h.LineIndex).ElementAt(index).Line;
 
         [Test]
+        public void MandarinProposalAndManualCorrectionKeepTiming()
+        {
+            var map = createBeatmap(BeatmapLanguage.Chinese);
+            var hit = lineAt(map, 0);
+            Assert.That(TypeBeatEditorOperations.SetLineText(map, hit, "银行"), Is.True);
+            Assert.That(hit.Line.RawText, Is.EqualTo("yin hang"));
+            Assert.That(TypeBeatEditorOperations.SetWordText(map, hit, 1, "xing"), Is.True);
+            var saved = reloaded(map, 0);
+            Assert.That(saved.RawText, Is.EqualTo("yin xing"));
+            Assert.That(saved.Units.Select(u => u.Original), Is.EqualTo(new[] { "银", "行" }));
+            Assert.That(saved.Units.Select(u => u.StartTime), Is.EqualTo(new[] { 1000d, 1900d }));
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(map, hit, 1, "音樂"), Is.True);
+            Assert.That(hit.Line.Units[1].Text, Is.EqualTo("yinyue"));
+        }
+
+        [Test]
         public void TypingCyrillicIntoTheLineBoxProposesTheRomanisation()
         {
             var editorBeatmap = createBeatmap();
@@ -192,18 +208,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(line.Line.Units[0].Original, Is.EqualTo("гамма"));
 
             // An original the romaniser cannot spell leaves the typed text alone.
-            Assert.That(TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, line, 1, "德尔塔"), Is.True);
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, line, 1, "㐂"), Is.True);
             Assert.That(line.Line.Units[1].Text, Is.EqualTo("delta"));
-            Assert.That(line.Line.Units[1].Original, Is.EqualTo("德尔塔"));
+            Assert.That(line.Line.Units[1].Original, Is.EqualTo("㐂"));
 
             // Emptying the lower row of a word with an original makes it unromanised again.
             Assert.That(TypeBeatEditorOperations.SetWordText(editorBeatmap, line, 1, string.Empty), Is.True);
             Assert.That(line.Line.RawText, Is.EqualTo("gammah"));
-            Assert.That(line.Line.UnromanisedWords.Single().Original, Is.EqualTo("德尔塔"));
+            Assert.That(line.Line.UnromanisedWords.Single().Original, Is.EqualTo("㐂"));
 
             // The line's own original is a caption of its own.
-            Assert.That(TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, line, "гамма  德尔塔"), Is.True);
-            Assert.That(line.Line.Original, Is.EqualTo("гамма 德尔塔"));
+            Assert.That(TypeBeatEditorOperations.SetLineOriginal(editorBeatmap, line, "гамма  㐂"), Is.True);
+            Assert.That(line.Line.Original, Is.EqualTo("гамма 㐂"));
         }
 
         /// <summary>Every other edit carries the originals along: a retime, a shift, a split and a merge.</summary>

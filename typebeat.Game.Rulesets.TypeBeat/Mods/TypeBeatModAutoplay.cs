@@ -66,7 +66,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
                     alignSubdivisionTargets: true,
                     earlyFinish: true,
                     holdLeadIn: true,
-                    inputEra3: true).Generate(),
+                    inputEra3: true,
+                    typewriter: mods.Any(m => m is TypeBeatModTypewriter)).Generate(),
                 new ModCreatedUser { Username = "typebot" });
     }
 }
