@@ -1076,6 +1076,9 @@ namespace typebeat.Game.Screens.Select
 
         public override bool OnExiting(ScreenExitEvent e)
         {
+            // A map selected just before leaving is still switched to.
+            performDebounceSelection();
+
             this.FadeOut(fade_duration, Easing.OutQuint);
             onLeavingScreen();
 
