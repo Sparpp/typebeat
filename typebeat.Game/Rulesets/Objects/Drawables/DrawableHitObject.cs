@@ -59,6 +59,16 @@ namespace typebeat.Game.Rulesets.Objects.Drawables
         /// </summary>
         public readonly Bindable<Color4> AccentColour = new Bindable<Color4>(Color4.Gray);
 
+        /// <summary>
+        /// The sound that plays this object's hit samples, or <c>null</c> while it has none.
+        /// </summary>
+        /// <remarks>
+        /// Created by <see cref="LoadSamples"/> the first time the object has samples to play, rather than
+        /// up front for every object: a type!beat map builds one drawable per typed character, none of which
+        /// carries a sample (keyboard sounds are played by the ruleset itself), and an always-present sound
+        /// added three drawables to each of them (the sound, its audio container and that container's content).
+        /// </remarks>
+        [CanBeNull]
         protected PausableSkinnableSound Samples { get; private set; }
 
         private bool samplesLoaded;
@@ -194,12 +204,6 @@ namespace typebeat.Game.Rulesets.Objects.Drawables
         private void load(IGameplaySettings gameplaySettings, ISkinSource skinSource)
         {
             comboColourBrightness.BindTo(gameplaySettings.ComboColourNormalisationAmount);
-
-            // Explicit non-virtual function call in case a DrawableHitObject overrides AddInternal.
-            base.AddInternal(Samples = new PausableSkinnableSound
-            {
-                MinimumSampleVolume = MINIMUM_SAMPLE_VOLUME
-            });
 
             CurrentSkin = skinSource;
             CurrentSkin.SourceChanged += skinSourceChanged;
@@ -387,7 +391,20 @@ namespace typebeat.Game.Rulesets.Objects.Drawables
             if (samples.Length <= 0)
                 return;
 
+            ensureSamples();
             Samples.Samples = samples.Cast<ISampleInfo>().ToArray();
+        }
+
+        private void ensureSamples()
+        {
+            if (Samples != null)
+                return;
+
+            // Explicit non-virtual function call in case a DrawableHitObject overrides AddInternal.
+            base.AddInternal(Samples = new PausableSkinnableSound
+            {
+                MinimumSampleVolume = MINIMUM_SAMPLE_VOLUME
+            });
         }
 
         private void onNewResult(DrawableHitObject drawableHitObject, JudgementResult result) => OnNewResult?.Invoke(drawableHitObject, result);
@@ -595,11 +612,11 @@ namespace typebeat.Game.Rulesets.Objects.Drawables
         /// </remarks>
         public virtual void PlaySamples()
         {
-            if (Samples != null)
-            {
-                Samples.Play();
-                gameplayState?.ApplySamples(Samples.Samples);
-            }
+            Samples?.Play();
+
+            // Reported even when there is no sound, exactly as an empty sound used to report itself:
+            // storyboard HitSound triggers read this, and an empty list is what they have always seen here.
+            gameplayState?.ApplySamples(Samples?.Samples ?? Array.Empty<ISampleInfo>());
         }
 
         /// <summary>
