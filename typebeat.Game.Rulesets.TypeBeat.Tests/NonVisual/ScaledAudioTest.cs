@@ -8,6 +8,7 @@ using ManagedBass;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using osu.Framework.IO.Stores;
 using typebeat.Game.Audio;
 using typebeat.Game.Audio.Effects;
@@ -94,7 +95,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void UndecodableAudioIsReportedRatherThanGuessedAt()
         {
             // A map whose audio cannot be read must fall back to playing the file as imported (see
-            // WorkingBeatmapCache.getGainedTrack), so this has to be null rather than a silent tone.
+            // ScaledAudio.OpenOrAsImported), so this has to be null rather than a silent tone.
             Assert.That(ScaledAudio.Open(new MemoryStream(new byte[512]), 2), Is.Null);
             Assert.That(ScaledAudio.Open(new MemoryStream(Array.Empty<byte>()), 2), Is.Null);
         }
@@ -209,6 +210,80 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void AGainedRequestReturnsBeforeTheFileIsEvenRead()
+        {
+            // The track store asks on the thread that asked for the track, which for a committed song
+            // change is the update thread. The read and the prescan of a 4-minute mp3 cost milliseconds
+            // there, so they have to happen elsewhere, with the stream handed out first.
+            using var gate = new ManualResetEventSlim();
+            var store = new ScaledAudioStore(new FakeFileStore(tone(), contents => new GatedStream(contents, gate)));
+
+            var request = Task.Run(() => store.GetStream(ScaledAudioStore.Key("audio.wav", 2)));
+
+            Assert.That(request.Wait(TimeSpan.FromSeconds(10)), Is.True, "the request returned while the file could not be read");
+
+            using var stream = request.GetResultSafely();
+            var deferred = stream as DeferredStream;
+
+            Assert.That(deferred, Is.Not.Null);
+            Assert.That(deferred!.IsOpened, Is.False, "and nothing was opened: the read is still held");
+
+            gate.Set();
+
+            Assert.That(peakOf(readAll(stream)), Is.EqualTo(source_amplitude * 2).Within(0.02), "the first reader waits for the open and gets the scaled audio");
+        }
+
+        [Test]
+        public void AGainedRequestForAudioThatDoesNotDecodePlaysTheFileAsImported()
+        {
+            // A decode can only fail once the track has been handed out, so the fallback is the stream's:
+            // the file's own bytes, played at its own level, rather than a track that does not load.
+            byte[] undecodable = new byte[512];
+            for (int i = 0; i < undecodable.Length; i++)
+                undecodable[i] = (byte)(i * 7);
+
+            var store = new ScaledAudioStore(new FakeFileStore(undecodable));
+
+            using var stream = store.GetStream(ScaledAudioStore.Key("audio.wav", 2));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(readAll(stream), Is.EqualTo(undecodable));
+                Assert.That(new ScaledAudioStore(new FakeFileStore(Array.Empty<byte>())).GetStream(ScaledAudioStore.Key("audio.wav", 2)), Is.Null,
+                    "an empty file still answers null at once, as a missing one does, so the map plays the file as it is");
+            });
+        }
+
+        [Test]
+        public void TheFileIsReadIntoAnArrayOfItsOwnSize()
+        {
+            // Copying through a growing buffer allocated every doubling on the way up plus a final copy,
+            // about 3.7 times the file (21.5 MB for a 5.8 MB mp3), all of it large-object heap.
+            byte[] file = tone(12);
+
+            ScaledAudio.Open(new MemoryStream(tone()), 1)?.Dispose(); // warm up the code path and BASS
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            var stream = ScaledAudio.Open(new MemoryStream(file), 1.5);
+            long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            stream?.Dispose();
+
+            Assert.That(stream, Is.Not.Null);
+            Assert.That(allocated, Is.LessThan(file.Length * 1.25 + 64 * 1024), $"{allocated} bytes allocated to open a {file.Length}-byte file");
+        }
+
+        [Test]
+        public void ASourceThatCannotSeekIsStillReadInFull()
+        {
+            using var seekable = ScaledAudio.Open(new MemoryStream(tone()), 1);
+            using var streamed = ScaledAudio.Open(new NonSeekableStream(tone()), 1);
+
+            Assert.That(streamed, Is.Not.Null);
+            Assert.That(readAll(streamed), Is.EqualTo(readAll(seekable)));
+        }
+
+        [Test]
         public void TheKeyRoundTripsAGainTheBarCanAskFor()
         {
             // The bar works in hundredths and the format keeps every digit of them, so the key has to as
@@ -295,11 +370,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             }
         }
 
-        /// <summary>One second of a 440 Hz tone as a 16-bit PCM WAV, at a known amplitude.</summary>
-        private static byte[] tone()
+        /// <summary><paramref name="seconds"/> of a 440 Hz tone as a mono 16-bit PCM WAV, at a known amplitude.</summary>
+        private static byte[] tone(int seconds = 1)
         {
             const int rate = 44100;
-            int frames = rate;
+            int frames = rate * seconds;
             var pcm = new byte[frames * 2];
 
             for (int i = 0; i < frames; i++)
@@ -336,12 +411,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private class FakeFileStore : IResourceStore<byte[]>
         {
             private readonly byte[] contents;
+            private readonly Func<byte[], Stream> open;
 
             public readonly List<string> Requested = new List<string>();
 
-            public FakeFileStore(byte[] contents)
+            public FakeFileStore(byte[] contents, Func<byte[], Stream>? open = null)
             {
                 this.contents = contents;
+                this.open = open ?? (c => new MemoryStream(c, writable: false));
             }
 
             public byte[] Get(string name) => name == "audio.wav" ? contents : null!;
@@ -351,7 +428,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             public Stream GetStream(string name)
             {
                 Requested.Add(name);
-                return name == "audio.wav" ? new MemoryStream(contents, writable: false) : null!;
+                return name == "audio.wav" ? open(contents) : null!;
             }
 
             public IEnumerable<string> GetAvailableResources() => new[] { "audio.wav" };
@@ -359,6 +436,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             public void Dispose()
             {
             }
+        }
+
+        /// <summary>A stored file whose bytes cannot be read until the test opens the gate (its length can).</summary>
+        private class GatedStream : MemoryStream
+        {
+            private readonly ManualResetEventSlim gate;
+
+            public GatedStream(byte[] contents, ManualResetEventSlim gate)
+                : base(contents, writable: false)
+            {
+                this.gate = gate;
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return base.Read(buffer, offset, count);
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return base.Read(buffer);
+            }
+        }
+
+        /// <summary>A source that only reads forwards, as a network or pipe stream would.</summary>
+        private class NonSeekableStream : MemoryStream
+        {
+            public NonSeekableStream(byte[] contents)
+                : base(contents, writable: false)
+            {
+            }
+
+            public override bool CanSeek => false;
+
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
         }
     }
 }

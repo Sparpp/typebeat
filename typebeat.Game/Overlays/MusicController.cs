@@ -521,7 +521,14 @@ namespace typebeat.Game.Overlays
             var lastTrack = CurrentTrack;
 
             lastTrack.Completed -= onTrackCompleted;
-            lastTrack.VolumeTo(0, track_fade_out_time, Easing.Out).Expire();
+
+            // A superseded track that never finished loading was never heard (it cannot start before it
+            // loads, and it fades in from silence), so it has nothing to fade: let it go now rather than
+            // keeping it alive behind a fade.
+            if (!lastTrack.TrackLoaded)
+                RemoveInternal(lastTrack, true);
+            else
+                lastTrack.VolumeTo(0, track_fade_out_time, Easing.Out).Expire();
 
             CurrentTrack = queuedTrack;
 

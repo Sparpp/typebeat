@@ -24,6 +24,11 @@ namespace typebeat.Game.Audio
     /// music through it) would not reach them. So every map's music comes from one store, and since
     /// <c>ITrackStore.Get</c> takes nothing but a name, the gain travels in the name. The store itself
     /// is STATELESS: it caches no audio, holds no track, and a request decodes nothing by itself.</para>
+    ///
+    /// <para>A gained request returns AT ONCE, with the file still to be read: the read and the
+    /// prescan run on a pool thread behind a <see cref="DeferredStream"/>, and if the audio turns out
+    /// not to decode, the stream plays the file as imported (see
+    /// <see cref="ScaledAudio.OpenOrAsImported"/>). Only a file that is missing or empty answers null.</para>
     /// </summary>
     internal sealed class ScaledAudioStore : IResourceStore<byte[]>
     {
@@ -56,13 +61,25 @@ namespace typebeat.Game.Audio
             if (!tryParse(name, out string path, out double gain))
                 return null;
 
-            using (var source = files.GetStream(path))
-            {
-                if (source == null)
-                    return null;
+            var source = files.GetStream(path);
 
-                return ScaledAudio.Open(source, gain);
+            if (source == null)
+                return null;
+
+            // An empty file is the caller's cue to fall back, as a missing one is: answered here because
+            // it costs nothing to ask, unlike everything after it.
+            if (source.CanSeek && source.Length == 0)
+            {
+                source.Dispose();
+                return null;
             }
+
+            // EVERYTHING ELSE RUNS IN THE BACKGROUND. This is called on the thread that asked for the
+            // track, which for a committed song change is the update thread, where reading and
+            // prescanning a 4-minute mp3 cost about 10 ms before the read was presized and still costs a
+            // few. The framework's audio thread is the first to read the stream, when it builds the
+            // track, and it waits for whatever of the open is still left (see DeferredStream).
+            return new DeferredStream(() => ScaledAudio.OpenOrAsImported(source, gain, path));
         }
 
         /// <summary>
