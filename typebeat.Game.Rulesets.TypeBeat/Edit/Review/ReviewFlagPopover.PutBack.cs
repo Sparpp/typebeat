@@ -41,9 +41,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>Set while the reviewed version is loading.</summary>
         private CancellationTokenSource? puttingBack;
 
-        /// <summary>Unlike answering, this goes for a review of an earlier version too.</summary>
+        /// <summary>Unlike answering, this goes for a review of an earlier version too. It is an edit, so not while two difficulties are compared.</summary>
         private bool canPutBack(APIMapReviewFlag flag)
-            => review.Session is EditorReviewSession session && session.IsOwner && session.Selected != null && !session.Locked.Value && flag.LineIndex != null;
+            => review.Session is EditorReviewSession session && session.IsOwner && session.Selected != null && !session.Locked.Value && flag.LineIndex != null
+               && review.ComparedDifficulty == null;
 
         private void showPutBack(APIMapReviewFlag flag)
         {

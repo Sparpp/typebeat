@@ -194,6 +194,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             backingBlockLayer = new Container { RelativeSizeAxes = Axes.Both },
                             suggestedBackingLayer = new Container { RelativeSizeAxes = Axes.Both },
                             backingScrollbar = new BackingTrackScrollbar()),
+                        // Two compared difficulties, in place of the layers around them (LyricTimeline.Compare.cs).
+                        openRow = new CompareRow(this, other: false),
+                        otherRow = new CompareRow(this, other: true),
                         new TimingGrid(() => (windowStart, windowStart + windowLength)),
                         mainHandleTrack = mainTrack(handleLayer = new Container { RelativeSizeAxes = Axes.Both }),
                         boundaryLayer = new Container { RelativeSizeAxes = Axes.Both },
@@ -208,12 +211,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         // ghost lines, and while a review is being placed, every press on the strip
                         // (LyricTimeline.Review.cs).
                         reviewLayer = new ReviewLayer(this),
+                        compareLayer = new CompareLayer(this),
                     },
                 },
                 // Never drawn: measures how wide each line renders in gameplay (LyricTimeline.BackingBounds.cs).
                 lineWidthProbe = new LineWidthProbe(),
                 // Unmasked so the resize cursor is never clipped at the strip edges.
                 resizeCursor = new ResizeCursorContainer { State = { Value = Visibility.Hidden } },
+            };
+
+            editingLayers = new Drawable[]
+            {
+                bandLayer, backingTrackShade, mainTrackShade, mainBlockTrack, backingBlockLane, mainHandleTrack, boundaryLayer, backingAnchorLane, ghostLayer, reviewLayer
             };
         }
 
@@ -403,7 +412,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // follow, so the view lands on the asked-for time whichever way it was tracking before.
             if (pendingViewSnap is double snapTo)
             {
-                following = false;
+                // Except from change to change of a comparison while the song plays, which goes there too.
+                following = comparing && editorClock.IsRunning;
                 viewStart = snapTo - windowLength / 2;
                 pendingViewSnap = null;
             }
@@ -412,6 +422,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 viewStart = editorClock.CurrentTime - windowLength / 2;
 
             windowStart = viewStart;
+
+            PlacePlayhead(playhead, editorClock.PlayheadTime, PLAYHEAD_ALPHA, windowStart, windowLength, positionOf);
+            PlacePlayhead(phantomPlayhead, editorClock.CurrentTime, editorClock.IsListening ? PHANTOM_PLAYHEAD_ALPHA : 0, windowStart, windowLength, positionOf);
+
+            if (updateComparison())
+                return;
 
             var ordered = EditorLineSnapshot.For(editorBeatmap).Lines;
 
@@ -449,9 +465,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A live tap-timing pass has committed nothing yet; its taps show as ghosts on top.
             ghostLayer.UpdateGhosts(state.TapSession?.Taps, positionOf);
             ghostLayer.UpdateHold(state.TapHoldStart, editorClock.CurrentTime, positionOf);
-
-            PlacePlayhead(playhead, editorClock.PlayheadTime, PLAYHEAD_ALPHA, windowStart, windowLength, positionOf);
-            PlacePlayhead(phantomPlayhead, editorClock.CurrentTime, editorClock.IsListening ? PHANTOM_PLAYHEAD_ALPHA : 0, windowStart, windowLength, positionOf);
 
             reviewLayer.UpdateLayout(ordered);
         }
@@ -713,7 +726,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             // With the backing track selected and more than one of them, the wheel scrolls through
             // its tracks instead (backlog 460).
-            if (scrollBackingTracks(e))
+            if (!comparing && scrollBackingTracks(e))
                 return true;
 
             // Zoom the strip's OWN window around the cursor. This never touches the shared waveform
@@ -1205,11 +1218,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     float loX = parent.PositionOf(runs[i].StartTime) - blockX;
                     float hiX = parent.PositionOf(runs[i].EndTime) - blockX;
 
-                    var text = segmentLabels[i];
-                    text.Text = runs[i].Text;
-                    text.X = (loX + hiX) / 2;
-                    text.MaxWidth = Math.Max(1, hiX - loX - 6);
-                    text.Alpha = hiX - loX < 16 ? 0 : 1;
+                    segmentLabels[i].Text = runs[i].Text;
+                    PlaceLabel(segmentLabels[i], loX, hiX);
                 }
 
                 bool activeLine = state.ActiveLine.Value == hitObject;
@@ -1217,8 +1227,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 body.Colour = ColourOf(unit, selected);
 
-                // Other lines' blocks stay visible but recede so the active line reads at a glance.
-                Alpha = activeLine ? 1f : 0.55f;
+                Alpha = AlphaOf(activeLine);
 
                 // Gameplay-style sweep: fill mirrors the sung position.
                 double now = editorClock.CurrentTime;
@@ -1226,9 +1235,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 progress.Width = fill;
             }
 
+            /// <summary>The colour of a word with nothing to say about it.</summary>
+            internal static readonly Colour4 PLAIN = TypeBeatStyle.UntypedChar.Darken(0.2f);
+
             internal static Colour4 ColourOf(TimedUnit unit, bool selected) => selected
                 ? TypeBeatStyle.Caret
-                : unit.Source == TimingSource.Explicit ? TypeBeatStyle.SungAccent.Darken(0.4f) : TypeBeatStyle.UntypedChar.Darken(0.2f);
+                : unit.Source == TimingSource.Explicit ? TypeBeatStyle.SungAccent.Darken(0.4f) : PLAIN;
+
+            /// <summary>Other lines' blocks stay visible but recede so the active line reads at a glance.</summary>
+            internal static float AlphaOf(bool active) => active ? 1 : 0.55f;
+
+            /// <summary>Centres a word's letters over the stretch of its block they are sung in, hidden once that is too narrow to read.</summary>
+            internal static void PlaceLabel(TruncatingSpriteText text, float left, float right)
+            {
+                text.X = (left + right) / 2;
+                text.MaxWidth = Math.Max(1, right - left - 6);
+                text.Alpha = right - left < 16 ? 0 : 1;
+            }
 
             /// <summary>Grows/shrinks the per-segment label pool to <paramref name="count"/>.</summary>
             private void ensureLabels(int count)
@@ -1252,13 +1275,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             /// <summary>Which part of the block a local X hits: window-style edge zones.</summary>
-            private Grab grabAt(float localX)
+            private Grab grabAt(float localX) => GrabAt(localX, DrawWidth);
+
+            internal static Grab GrabAt(float localX, float width)
             {
-                float zone = Math.Min(edge_px, DrawWidth * 0.4f);
+                float zone = Math.Min(edge_px, width * 0.4f);
 
                 if (localX <= zone)
                     return Grab.ResizeStart;
-                if (localX >= DrawWidth - zone)
+                if (localX >= width - zone)
                     return Grab.ResizeEnd;
 
                 return Grab.Move;
@@ -1636,6 +1661,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private partial class SyllableHandle : CompositeDrawable
         {
+            /// <summary>How wide around its line it takes a press.</summary>
+            internal const float GRAB_WIDTH = 16;
+
             /// <summary>How long the promotion preview takes to fade up (and back down) once a real sweep exists.</summary>
             private const double promotion_fade_ms = 120;
 
@@ -1685,7 +1713,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 // Match the word block's height so the dotted line reads as splitting the block, with
                 // a wide invisible grab zone (like BoundaryHandle) around a thin dotted visual.
                 Height = 0.55f;
-                Width = 16;
+                Width = GRAB_WIDTH;
 
                 InternalChildren = new Drawable[]
                 {

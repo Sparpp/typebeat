@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     repeatFrames.Clear();
 
                     foreach (var place in review.Repeats)
-                        repeatFrames.Add(new RepeatFrame(place, place == review.Session?.Repeats?.Current));
+                        repeatFrames.Add(new RepeatFrame(place, place == review.Session?.Repeats?.Current) { Height = MAIN_TRACK_HEIGHT * 0.55f });
                 }
 
                 for (int i = 0; i < repeatFrames.Count; i++)
@@ -64,7 +64,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             /// <summary>The frame round a word the player is asked about: brighter on the one gone to, and grey and empty once it was left out.</summary>
-            private partial class RepeatFrame : Container
+            internal partial class RepeatFrame : Container
             {
                 private static readonly Color4 frame_colour = new Color4(234, 110, 20, 255);
                 private static readonly Color4 current_colour = new Color4(255, 150, 30, 255);
@@ -81,7 +81,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     Anchor = Origin = Anchor.CentreLeft;
                     RelativeSizeAxes = Axes.Y;
-                    Height = MAIN_TRACK_HEIGHT * 0.55f;
                     Masking = true;
                     CornerRadius = 4;
                     BorderThickness = current ? 3.5f : 2.5f;

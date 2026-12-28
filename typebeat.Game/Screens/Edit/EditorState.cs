@@ -27,5 +27,10 @@ namespace typebeat.Game.Screens.Edit
         /// The editor clipboard content.
         /// </summary>
         public string ClipboardContent { get; set; } = string.Empty;
+
+        /// <summary>
+        /// The comparison with another difficulty, or null when there is none.
+        /// </summary>
+        public EditorComparison.State? Comparison { get; set; }
     }
 }

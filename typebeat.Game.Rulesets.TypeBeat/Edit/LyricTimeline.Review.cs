@@ -94,17 +94,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // flags stand on it, in the room the backing lane leaves above them.
             private const float pin_y = 0.5f - MAIN_TRACK_HEIGHT * 0.55f / 2;
 
-            // A flag icon, and the room between flags stacked on one spot.
-            private const float flag_size = 14;
-            private const float stack_spacing = 2;
-
-            // How far into the icon's square the flag's pole is drawn: the icon is moved left by this, so the pole
-            // stands on the spot.
-            private const float flag_pole_inset = flag_size * 0.06f;
-
-            // How far left of its pole a flag still takes a press.
-            private const float pole_grab = 4;
-
             private const float ghost_width = 2;
             private const float ghost_alpha = 0.4f;
             private const float drag_ghost_alpha = 0.8f;
@@ -205,27 +194,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// <summary>Where a popover on <paramref name="near"/> hangs from: straight above it, at <see cref="popoverDrop"/>.</summary>
             private Vector2 above(Drawable near) => new Vector2(ToLocalSpace(near.ScreenSpaceDrawQuad.Centre).X, popoverDrop());
 
-            /// <summary>
-            /// How far below the strip's top a popover hangs from, opening upward from there. Nothing when the room above the
-            /// strip holds it. When it does not (the rows above the strip are only so tall), as far down as it has to, into the
-            /// strip's band above the word blocks, but never past the blocks' top: a popover that did not fit above its point
-            /// would be put over it, blocks and all.
-            /// </summary>
-            private float popoverDrop()
-            {
-                if (PopoverAnchor.Popover is not ReviewFlagPopover popover || popover.FindClosestParent<PopoverContainer>() is not PopoverContainer container
-                    || container.DrawHeight <= 0 || DrawHeight <= 0)
-                    return 0;
-
-                var area = container.ScreenSpaceDrawQuad.AABBFloat;
-                var layer = ScreenSpaceDrawQuad.AABBFloat;
-
-                // In screen space: the popover's full height as the container measures it, the room above the strip.
-                float needed = popover.FullHeight * area.Height / container.DrawHeight + 1;
-                float shortBy = needed - (layer.Top - area.Top);
-
-                return Math.Clamp(shortBy * DrawHeight / layer.Height, 0, WordBlocksTop);
-            }
+            private float popoverDrop() => strip.popoverDrop(PopoverAnchor, WordBlocksTop);
 
             /// <summary>Whether the map is under review: every press on the strip is the layer's.</summary>
             private bool placing => state.ReadOnly.Value;
@@ -1121,155 +1090,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             private readonly record struct Pick(PickKind What, TypeBeatHitObject? HitObject, int UnitIndex, int BoundaryIndex, ReviewFlagPart Part);
 
-            /// <summary>Where a flag on a word stands.</summary>
-            private static PinPlace placeOf(APIMapReviewFlag flag, ResolvedAnchor anchor)
-                // Subdivision and other flags are about the word, not a moment in it, so they stand on the
-                // word's centre wherever they point. Only too early and too late stand on a time.
-                => ReviewFlags.KindOf(flag) is ReviewFlagKind.Subdivisions or ReviewFlagKind.Other
-                    ? PinPlace.WordCentre
-                    : ReviewFlags.PartOf(flag) switch
-                    {
-                        ReviewFlagPart.Start => PinPlace.WordStart,
-                        ReviewFlagPart.End => PinPlace.WordEnd,
-                        // A boundary flag whose word has no subdivisions left points at the whole word.
-                        ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
-                        _ => PinPlace.WordWhole,
-                    };
-
-            /// <summary>The time of a place in <paramref name="ordered"/>, or null when that is gone.</summary>
-            private static double? timeOf(PinPlace place, int lineIndex, int unitIndex, int boundaryIndex, IReadOnlyList<TypeBeatHitObject> ordered)
-            {
-                if (lineIndex < 0 || lineIndex >= ordered.Count)
-                    return null;
-
-                var line = ordered[lineIndex].Line;
-
-                if (place == PinPlace.LineStart)
-                    return line.StartTime;
-
-                if (unitIndex < 0 || unitIndex >= line.Units.Count)
-                    return null;
-
-                var unit = line.Units[unitIndex];
-
-                switch (place)
-                {
-                    case PinPlace.WordCentre:
-                        return (unit.StartTime + unit.EndTime) / 2;
-
-                    case PinPlace.WordEnd:
-                        return unit.EndTime;
-
-                    case PinPlace.Boundary:
-                        return boundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[boundaryIndex] : null;
-
-                    // A start, or a whole word, which stands on its start.
-                    default:
-                        return unit.StartTime;
-                }
-            }
-
-            private enum PinPlace
-            {
-                WordWhole,
-                WordCentre,
-                WordStart,
-                WordEnd,
-                Boundary,
-                LineStart,
-            }
-
             /// <summary>A spot a dragged flag may be dropped on: a part of its word, and the time it is at.</summary>
             private readonly record struct Spot(ReviewFlagPart Part, int BoundaryIndex, double Time);
 
             /// <summary>
-            /// One flag on the strip: the icon font's flag in the kind's colour, solid for must fix and outlined for a
-            /// suggestion, standing on the top of the word blocks with its pole on its spot. Flags on one spot stack
-            /// upwards, each higher one taller. It takes the press ahead of the block beneath, and keeps the resize cursor
-            /// of a nearby edge from lingering over it.
+            /// A flag that can be dragged along its word. It keeps the resize cursor of a nearby edge from lingering over it.
             /// </summary>
-            /// <remarks>
-            /// Twice the icon wide, with the icon in the right half, so its centre is on its spot.
-            /// </remarks>
-            private partial class Pin : ReviewFlagMarker
+            private partial class Pin : FlagPin
             {
                 private readonly ReviewLayer layer;
-
-                private readonly Container flag;
-                private readonly SpriteIcon icon;
-                private readonly Circle dot;
-
-                public PinPlace Place { get; private set; }
-                public int LineIndex { get; private set; }
-                public int UnitIndex { get; private set; }
-                public int BoundaryIndex { get; private set; }
-
-                /// <summary>How many flags stand below this one on its spot.</summary>
-                public int Stack { get; private set; }
 
                 /// <summary>While the flag is being dragged, the time of the spot it is over; it is drawn there.</summary>
                 public double? DragTime;
 
                 public Pin(ReviewLayer layer)
-                    : base(false)
+                    : base(layer.strip)
                 {
                     this.layer = layer;
 
-                    Size = new Vector2(flag_size * 2, flag_size);
-                    Anchor = Anchor.TopLeft;
-                    Origin = Anchor.BottomCentre;
-                    RelativePositionAxes = Axes.Y;
                     Y = pin_y;
-                    Alpha = 0;
-
-                    InternalChild = flag = new Container
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopLeft,
-                        X = -flag_pole_inset,
-                        Size = new Vector2(flag_size),
-                        Children = new Drawable[]
-                        {
-                            icon = new SpriteIcon
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Icon = FontAwesome.Solid.Flag,
-                            },
-                            dot = new Circle
-                            {
-                                Anchor = Anchor.TopRight,
-                                Origin = Anchor.Centre,
-                                Size = new Vector2(5),
-                                Colour = Colour4.White,
-                                Alpha = 0,
-                            },
-                        },
-                    };
-                }
-
-                public void Set(APIMapReviewFlag flag, PinPlace place, int lineIndex, int unitIndex, int boundaryIndex)
-                {
-                    Set(flag);
-
-                    Place = place;
-                    LineIndex = lineIndex;
-                    UnitIndex = unitIndex;
-                    BoundaryIndex = boundaryIndex;
-                    DragTime = null;
-                }
-
-                public void SetStack(int stack)
-                {
-                    Stack = stack;
-                    Height = flag_size + stack * (flag_size + stack_spacing);
-                }
-
-                protected override void ShowLook(Colour4 colour, bool filled, bool answered, bool later)
-                {
-                    icon.Icon = filled ? FontAwesome.Solid.Flag : FontAwesome.Regular.Flag;
-                    icon.Colour = colour;
-                    flag.Alpha = answered ? RESOLVED_ALPHA : 1;
-                    dot.Alpha = later ? 1 : 0;
                 }
 
                 /// <summary>Whether the flag stands on <paramref name="part"/> of its word.</summary>
@@ -1295,24 +1134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 }
 
                 /// <summary>Where the pin belongs in <paramref name="ordered"/> now, or null when that is gone.</summary>
-                public double? TimeIn(IReadOnlyList<TypeBeatHitObject> ordered) => timeOf(Place, LineIndex, UnitIndex, BoundaryIndex, ordered);
-
-                /// <summary>
-                /// The icon, and a little left of its pole. A flag high on a stack takes only its own icon, at its top: the
-                /// flags beneath it take their own presses.
-                /// </summary>
-                public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-                {
-                    var local = ToLocalSpace(screenSpacePos);
-
-                    if (local.X < DrawWidth / 2 - pole_grab || local.X > DrawWidth + 1 || local.Y < -1)
-                        return false;
-
-                    return local.Y <= flag_size + 1;
-                }
-
-                // Only the icon grows, so a tall flag high on a stack does not jump upwards.
-                protected override Drawable Grown => flag;
+                public double? TimeIn(IReadOnlyList<TypeBeatHitObject> ordered) => LineIndex >= 0 && LineIndex < ordered.Count ? TimeOn(ordered[LineIndex].Line) : null;
 
                 protected override bool OnMouseMove(MouseMoveEvent e)
                 {
@@ -1326,6 +1148,193 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 protected override void OnDragEnd(DragEndEvent e) => layer.endMove(this);
             }
+        }
+
+        /// <summary>
+        /// How far below the strip's top a popover hangs from, opening upward from there. Nothing when the room above the
+        /// strip holds it. When it does not (the rows above the strip are only so tall), as far down as it has to, into the
+        /// strip's band above the word blocks, but never past <paramref name="blocksTop"/>: a popover that did not fit above its
+        /// point would be put over it, blocks and all.
+        /// </summary>
+        private float popoverDrop(ReviewPopoverAnchor anchor, float blocksTop)
+        {
+            if (anchor.Popover is not ReviewFlagPopover popover || popover.FindClosestParent<PopoverContainer>() is not PopoverContainer container
+                || container.DrawHeight <= 0 || DrawHeight <= 0)
+                return 0;
+
+            var area = container.ScreenSpaceDrawQuad.AABBFloat;
+            var strip = ScreenSpaceDrawQuad.AABBFloat;
+
+            // In screen space: the popover's full height as the container measures it, the room above the strip.
+            float needed = popover.FullHeight * area.Height / container.DrawHeight + 1;
+            float shortBy = needed - (strip.Top - area.Top);
+
+            return Math.Clamp(shortBy * DrawHeight / strip.Height, 0, blocksTop);
+        }
+
+        /// <summary>Where a flag on a word stands.</summary>
+        private static PinPlace placeOf(APIMapReviewFlag flag, ResolvedAnchor anchor)
+            // Subdivision and other flags are about the word, not a moment in it, so they stand on the
+            // word's centre wherever they point. Only too early and too late stand on a time.
+            => ReviewFlags.KindOf(flag) is ReviewFlagKind.Subdivisions or ReviewFlagKind.Other
+                ? PinPlace.WordCentre
+                : ReviewFlags.PartOf(flag) switch
+                {
+                    ReviewFlagPart.Start => PinPlace.WordStart,
+                    ReviewFlagPart.End => PinPlace.WordEnd,
+                    // A boundary flag whose word has no subdivisions left points at the whole word.
+                    ReviewFlagPart.Boundary when anchor.BoundaryIndex >= 0 => PinPlace.Boundary,
+                    _ => PinPlace.WordWhole,
+                };
+
+        private enum PinPlace
+        {
+            WordWhole,
+            WordCentre,
+            WordStart,
+            WordEnd,
+            Boundary,
+            LineStart,
+        }
+
+        /// <summary>
+        /// One flag on the strip: the icon font's flag in the kind's colour, solid for must fix and outlined for a
+        /// suggestion, standing on the top of the word blocks with its pole on its spot. Flags on one spot stack
+        /// upwards, each higher one taller. It takes the press ahead of the block beneath.
+        /// </summary>
+        /// <remarks>
+        /// Twice the icon wide, with the icon in the right half, so its centre is on its spot.
+        /// </remarks>
+        private partial class FlagPin : ReviewFlagMarker
+        {
+            // A flag icon, and the room between flags stacked on one spot.
+            private const float flag_size = 14;
+            private const float stack_spacing = 2;
+
+            // How far into the icon's square the flag's pole is drawn: the icon is moved left by this, so the pole
+            // stands on the spot.
+            private const float flag_pole_inset = flag_size * 0.06f;
+
+            // How far left of its pole a flag still takes a press.
+            private const float pole_grab = 4;
+
+            private readonly LyricTimeline strip;
+            private readonly Container flag;
+            private readonly SpriteIcon icon;
+            private readonly Circle dot;
+
+            public PinPlace Place { get; private set; }
+            public int LineIndex { get; private set; }
+            public int UnitIndex { get; private set; }
+            public int BoundaryIndex { get; private set; }
+
+            /// <summary>How many flags stand below this one on its spot.</summary>
+            public int Stack { get; private set; }
+
+            public FlagPin(LyricTimeline strip)
+                : base(false)
+            {
+                this.strip = strip;
+
+                Size = new Vector2(flag_size * 2, flag_size);
+                Anchor = Anchor.TopLeft;
+                Origin = Anchor.BottomCentre;
+                RelativePositionAxes = Axes.Y;
+                Alpha = 0;
+
+                InternalChild = flag = new Container
+                {
+                    Anchor = Anchor.TopCentre,
+                    Origin = Anchor.TopLeft,
+                    X = -flag_pole_inset,
+                    Size = new Vector2(flag_size),
+                    Children = new Drawable[]
+                    {
+                        icon = new SpriteIcon
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Icon = FontAwesome.Solid.Flag,
+                        },
+                        dot = new Circle
+                        {
+                            Anchor = Anchor.TopRight,
+                            Origin = Anchor.Centre,
+                            Size = new Vector2(5),
+                            Colour = Colour4.White,
+                            Alpha = 0,
+                        },
+                    },
+                };
+            }
+
+            public void Set(APIMapReviewFlag flag, PinPlace place, int lineIndex, int unitIndex, int boundaryIndex)
+            {
+                Set(flag);
+
+                Place = place;
+                LineIndex = lineIndex;
+                UnitIndex = unitIndex;
+                BoundaryIndex = boundaryIndex;
+            }
+
+            public void SetStack(int stack)
+            {
+                Stack = stack;
+                Height = flag_size + stack * (flag_size + stack_spacing);
+            }
+
+            protected override void ShowLook(Colour4 colour, bool filled, bool answered, bool later)
+            {
+                icon.Icon = filled ? FontAwesome.Solid.Flag : FontAwesome.Regular.Flag;
+                icon.Colour = colour;
+                flag.Alpha = answered ? RESOLVED_ALPHA : 1;
+                dot.Alpha = later ? 1 : 0;
+            }
+
+            /// <summary>The time it stands on, with its line as it is now, or null when that is gone.</summary>
+            public double? TimeOn(LyricLine line)
+            {
+                if (Place == PinPlace.LineStart)
+                    return line.StartTime;
+
+                if (UnitIndex < 0 || UnitIndex >= line.Units.Count)
+                    return null;
+
+                var unit = line.Units[UnitIndex];
+
+                switch (Place)
+                {
+                    case PinPlace.WordCentre:
+                        return (unit.StartTime + unit.EndTime) / 2;
+
+                    case PinPlace.WordEnd:
+                        return unit.EndTime;
+
+                    case PinPlace.Boundary:
+                        return BoundaryIndex < unit.SyllableBoundaries.Count ? unit.SyllableBoundaries[BoundaryIndex] : null;
+
+                    // A start, or a whole word, which stands on its start.
+                    default:
+                        return unit.StartTime;
+                }
+            }
+
+            /// <summary>
+            /// The icon, and a little left of its pole. A flag high on a stack takes only its own icon, at its top: the
+            /// flags beneath it take their own presses.
+            /// </summary>
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+            {
+                var local = ToLocalSpace(screenSpacePos);
+
+                if (local.X < DrawWidth / 2 - pole_grab || local.X > DrawWidth + 1 || local.Y < -1)
+                    return false;
+
+                return local.Y <= flag_size + 1;
+            }
+
+            // Only the icon grows, so a tall flag high on a stack does not jump upwards.
+            protected override Drawable Grown => flag;
         }
     }
 }

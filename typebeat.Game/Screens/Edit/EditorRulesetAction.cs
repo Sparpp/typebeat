@@ -29,7 +29,8 @@ namespace typebeat.Game.Screens.Edit
 
         /// <summary>
         /// Hides the slot whatever the ruleset has published, without touching what it published, so the
-        /// action comes back as it was once this clears. The editor holds it while it is locked for a review.
+        /// action comes back as it was once this clears. The editor holds it while it is locked for a review or
+        /// compares two difficulties.
         /// </summary>
         public readonly Bindable<bool> Suppressed = new Bindable<bool>();
 

@@ -24,6 +24,7 @@ using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Compare;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
@@ -85,8 +86,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         [Cached]
         private readonly LyricReviewState review = new LyricReviewState();
 
+        /// <summary>The comparison with another difficulty, as this screen's panels draw it (exposed for tests).</summary>
+        [Cached]
+        internal readonly LyricCompareState CompareState = new LyricCompareState();
+
         /// <summary>The review banner across the top of the lyric area (exposed for tests).</summary>
         public ReviewBanner ReviewBanner { get; private set; } = null!;
+
+        /// <summary>The bar of a comparison, under the review banner (exposed for tests).</summary>
+        internal CompareBar CompareBar { get; private set; } = null!;
 
         /// <summary>The line list (exposed for tests).</summary>
         public LineListPanel LineList => lineList;
@@ -192,21 +200,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (configCache?.GetConfigFor(new TypeBeatRuleset()) is TypeBeatRulesetConfigManager config)
                 dependencies.CacheAs(config);
 
-            // Originals and backing words are shown in their own script, which the game's fonts may lack (as in LyricStage).
-            fontManager?.EnsureCoverage(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line).SelectMany(l =>
-                Typeability.ToPlain(l.Original ?? string.Empty).Concat(l.Units.SelectMany(u => Typeability.ToPlain(u.Original ?? string.Empty)))
-                                            .Concat(l.UnromanisedWords.SelectMany(w => Typeability.ToPlain(w.Original)))
-                                            .Concat(l.BackingVocals.SelectMany(w => w.Text))));
+            fontManager?.EnsureCoverage(EditorBeatmap.HitObjects.OfType<TypeBeatHitObject>().SelectMany(h => ScriptCharactersOf(h.Line)));
 
             state.SnapToCaret.BindTo(timingSettings.SnapToCaret);
 
-            // While someone else's map is reviewed, nothing here may change it. Bound before anything loads, so every
-            // panel starts out locked, and before the load-time normalisation below, which must not run then.
-            if (reviewSession != null)
-            {
-                reviewLocked = reviewSession.Locked.GetBoundCopy();
-                reviewLocked.BindValueChanged(e => state.ReadOnly.Value = e.NewValue, true);
-            }
+            // While someone else's map is reviewed, or two difficulties are compared, nothing here may change the map. Bound
+            // before anything loads, so every panel starts out locked.
+            state.Comparing.BindValueChanged(_ => updateReadOnly());
+            reviewLocked = reviewSession?.Locked.GetBoundCopy();
+            reviewLocked?.BindValueChanged(_ => updateReadOnly());
+            updateReadOnly();
 
             // Word starts and syllable boundaries share the same editor metronome click; only the
             // volume tells them apart (see tick_volume / syllable_tick_volume above). Ships in
@@ -214,6 +217,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             tickSample = audio.Samples.Get(TickSampleName);
             syllableTickSample = audio.Samples.Get(TickSampleName);
         }
+
+        private void updateReadOnly() => state.ReadOnly.Value = reviewLocked?.Value == true || state.Comparing.Value;
+
+        /// <summary>
+        /// The characters of <paramref name="line"/> that are shown in its own script, which the game's fonts may lack (as in
+        /// LyricStage): its originals and its backing words.
+        /// </summary>
+        internal static IEnumerable<char> ScriptCharactersOf(LyricLine line)
+            => Typeability.ToPlain(line.Original ?? string.Empty).Concat(line.Units.SelectMany(u => Typeability.ToPlain(u.Original ?? string.Empty)))
+                          .Concat(line.UnromanisedWords.SelectMany(w => Typeability.ToPlain(w.Original)))
+                          .Concat(line.BackingVocals.SelectMany(w => w.Text));
 
         protected override Drawable CreateTimelineContent() => new Container
         {
@@ -242,7 +256,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // someone else's map, and one that makes the copy differ from the upload being reviewed. It is not run when
             // placing stops either: the change would leave the map unsaved, which blocks placing again in this session,
             // so a map first opened under review is normalised the next time the editor opens it.
-            if (!state.ReadOnly.Value)
+            if (reviewLocked?.Value != true)
                 TypeBeatEditorOperations.NormalizeOriginalSubdivisions(EditorBeatmap);
 
             // The last line has no following line to wall it, so the operations cap it at the song's
@@ -299,6 +313,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (copyFlagsKey(e))
                 return true;
 
+            // Nothing is selected while two difficulties are compared, and the editor above undoes nothing then.
+            if (state.Comparing.Value)
+                return false;
+
             // Select All applies to word blocks on the active line. Let a focused line textbox
             // keep the platform action so Ctrl/Command+A still selects its lyric text.
             if (e.Action == PlatformAction.SelectAll && !e.Repeat)
@@ -352,10 +370,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
         }
 
-        /// <summary>Opens the line list's find and replace, unless a tap pass holds the keyboard.</summary>
+        /// <summary>Opens the line list's find and replace, unless a tap pass holds the keyboard or a comparison has the list.</summary>
         private bool openSearch()
         {
-            if (!tapOverlay.IsLoaded || tapOverlay.Active)
+            if (!tapOverlay.IsLoaded || tapOverlay.Active || state.Comparing.Value)
                 return false;
 
             lineListSidebar.Expanded.Value = true;
@@ -950,6 +968,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             {
                 // First, so the flags are resolved against this frame's lines before any panel draws them.
                 review,
+                CompareState,
                 createComposeGrid(),
                 // Recording surface for the "Time" button; hidden (and inert) until a pass starts.
                 tapOverlay = new TapTimingOverlay(),
@@ -964,6 +983,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 new Dimension(GridSizeMode.Absolute, boundaries_band_height),
                 new Dimension(GridSizeMode.Absolute, 6),
                 // The review banner, taking no room unless a review is being placed or viewed.
+                new Dimension(GridSizeMode.AutoSize),
+                // The bar of a comparison, taking none unless there is one.
                 new Dimension(GridSizeMode.AutoSize),
                 new Dimension(),
             },
@@ -985,6 +1006,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 new Drawable[]
                 {
                     ReviewBanner = new ReviewBanner(),
+                },
+                new Drawable[]
+                {
+                    CompareBar = new CompareBar(),
                 },
                 new Drawable[]
                 {
@@ -1120,8 +1145,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private void updateActiveLine()
         {
-            // Copy is meaningful whenever any line exists to take timings from.
-            CanCopy.Value = state.ActiveLine.Value != null || state.MultiSelectedLines.Count > 0;
+            // Copy is meaningful whenever any line exists to take timings from, and shown to be what is worked on.
+            CanCopy.Value = !state.Comparing.Value && (state.ActiveLine.Value != null || state.MultiSelectedLines.Count > 0);
             updateFlagClipboardAvailability();
 
             if (state.InteractionPinned)
@@ -1238,7 +1263,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private void presentRepeat()
         {
-            if (review.Session?.TakeRepeatToShow(EditorBeatmap.BeatmapInfo.OnlineID) is not APIMapReviewFlag place)
+            var place = review.Session?.TakeRepeatToShow(EditorBeatmap.BeatmapInfo.OnlineID);
+
+            // Two compared difficulties are both on show, and nothing is selected then.
+            if (CompareState.Active)
+            {
+                if (CompareState.Other != null)
+                    place ??= review.Session?.TakeRepeatToShow(CompareState.Other.OnlineID);
+
+                if (place?.WordStartMs is double start)
+                    CompareState.ShowWord(start);
+
+                return;
+            }
+
+            if (place == null)
                 return;
 
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
@@ -1353,14 +1392,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                                                        && state.SelectedUnitIndex.Value < 0 && state.SelectedBackingIndex.Value < 0))
                 return false;
 
-            state.SelectedLine.Value = null;
-            state.ClearMultiLineSelection();
-
-            if (state.BackingTrackSelected)
-                state.SelectBackingTrack();
-            else
-                state.ClearUnitSelection();
-
+            state.DropSelection();
             return true;
         }
 

@@ -1968,6 +1968,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public BeatmapSetInfo ReviewBeatmapSet => Beatmap.BeatmapSet!;
 
+            public BeatmapInfo? ReviewComparedBeatmap { get; set; }
+
             public bool HasUnsavedChanges { get; set; }
 
             public void CommitPendingText()

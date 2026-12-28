@@ -305,6 +305,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             private readonly (double Start, double End) before;
             private readonly (double Start, double End) after;
             private readonly OsuSpriteText? duration;
+            private double shownDuration = -1;
             private readonly List<(Drawable Dot, double? Before, double? After)> ticks = new List<(Drawable, double?, double?)>();
 
             public SuggestedSpan(WordPause? before, WordPause? after)
@@ -370,7 +371,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (duration == null)
                     return;
 
-                duration.Text = $"{end - start:0} ms";
+                if (shownDuration != end - start)
+                {
+                    shownDuration = end - start;
+                    duration.Text = $"{shownDuration:0} ms";
+                }
+
                 duration.Alpha = Width < duration.DrawWidth ? 0 : active ? 0.75f : 0.4f;
 
                 foreach (var (dot, from, to) in ticks)

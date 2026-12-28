@@ -137,6 +137,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestADifficultyComparedWithTheOpenOneIsNotGoneTo()
+        {
+            placeOnTwoDifficulties();
+            AddStep("compare with the other difficulty", () => host.ReviewComparedBeatmap = hard.Beatmap);
+            ask(at(here, 1), at(there, 2));
+
+            AddStep("go to the place there", () => reviews.GoToRepeatsOn(there));
+            AddAssert("shown as it is", () => host.SwitchesToFlags.Count == 0 && reviews.TakeRepeatToShow(there)?.LineIndex == 2);
+
+            AddStep("flag both", () => reviews.FlagRepeats());
+            AddAssert("three unsent", () => reviews.UnsentCount, () => Is.EqualTo(3));
+            AddAssert("undo takes both back at once", () => reviews.UndoDraftChange() && reviews.UnsentCount == 1);
+        }
+
+        [Test]
         public void TestOnTheReviewCopyWithRoomForTwo()
         {
             AddStep("have a review of 297 flags", () => server.List.Reviews.Add(ReviewTestSetup.CreateReview(600, DummyAPIAccess.DUMMY_USER_ID,

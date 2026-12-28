@@ -122,6 +122,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public static Color4 LateTint { get; } = new Color4((byte)77, (byte)139, (byte)255, (byte)255); // #4d8bff
 
+        /// <summary>The open difficulty, where the editor shows two compared.</summary>
+        public static Color4 ComparedOpen { get; } = new Color4((byte)229, (byte)80, (byte)95, (byte)255); // #e5505f
+
+        /// <summary>The difficulty the open one is compared with.</summary>
+        public static Color4 ComparedOther { get; } = LateTint;
+
         /// <summary>
         /// The RETYPE SELECTION wash (backlog 182): the block a Ctrl+A paints behind the characters
         /// it has offered to erase and retype. The caret's own yellow at 22% alpha, so the highlight

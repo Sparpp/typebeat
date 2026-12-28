@@ -25,10 +25,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         public readonly BindableBool ShowOriginalLyrics = new BindableBool();
 
         /// <summary>
-        /// True while someone else's map is being reviewed: every surface refuses its edits, while selecting,
-        /// seeking, zooming and playback carry on. The compose screen keeps it in step with the review session's lock.
+        /// True while someone else's map is being reviewed, or two difficulties are compared: every surface refuses its edits,
+        /// while selecting, seeking, zooming and playback carry on. The compose screen keeps it in step with the review
+        /// session's lock and <see cref="Comparing"/>.
         /// </summary>
         public readonly BindableBool ReadOnly = new BindableBool();
+
+        /// <summary>
+        /// True while the open difficulty is shown next to another one of its set (View > Compare). <see cref="ReadOnly"/> is on
+        /// then too, and nothing can be selected.
+        /// </summary>
+        public readonly BindableBool Comparing = new BindableBool();
 
         /// <summary>
         /// All multi-selected lines (Ctrl/Shift+click in the line list). Contains
@@ -126,6 +133,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             if (MultiSelectedLines.Count > 0)
                 ClearMultiLineSelection();
+        }
+
+        /// <summary>Selects nothing: no lines, and no words on either track. The track that was worked on stays the one that is.</summary>
+        public void DropSelection()
+        {
+            SelectedLine.Value = null;
+            ClearMultiLineSelection();
+
+            if (BackingTrackSelected)
+                SelectBackingTrack();
+            else
+                ClearUnitSelection();
         }
 
         /// <summary>

@@ -50,17 +50,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         /// <param name="video">The video file its Video line names, or null for none.</param>
         public static string Chart(long beatmapId, string difficultyName, string firstWord, string secondWord = @"world", string audio = AUDIO, string? video = null)
         {
-            var beatmap = new Beatmap();
-            beatmap.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
-            beatmap.BeatmapInfo.DifficultyName = difficultyName;
-            beatmap.BeatmapInfo.OnlineID = (int)beatmapId;
-            beatmap.BeatmapInfo.BeatmapSet = new BeatmapSetInfo { OnlineID = (int)SET_ID };
-            beatmap.Metadata.Artist = @"Synth Rider";
-            beatmap.Metadata.Title = @"Neon Nights";
-            beatmap.Metadata.Author.Username = @"mapper";
-            beatmap.Metadata.AudioFile = audio;
-            beatmap.Metadata.BackgroundFile = BACKGROUND;
-
             var line = new LyricLine
             {
                 RawText = $@"{firstWord} {secondWord}",
@@ -74,13 +63,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
                 },
             };
 
-            beatmap.HitObjects.Add(new TypeBeatHitObject
+            return Chart(beatmapId, difficultyName, new[] { line }, audio, video);
+        }
+
+        /// <summary>
+        /// A lyric chart of the test set with <paramref name="lines"/>.
+        /// </summary>
+        public static string Chart(long beatmapId, string difficultyName, IReadOnlyList<LyricLine> lines, string audio = AUDIO, string? video = null)
+        {
+            var beatmap = new Beatmap();
+            beatmap.BeatmapInfo.Ruleset = new TypeBeatRuleset().RulesetInfo;
+            beatmap.BeatmapInfo.DifficultyName = difficultyName;
+            beatmap.BeatmapInfo.OnlineID = (int)beatmapId;
+            beatmap.BeatmapInfo.BeatmapSet = new BeatmapSetInfo { OnlineID = (int)SET_ID };
+            beatmap.Metadata.Artist = @"Synth Rider";
+            beatmap.Metadata.Title = @"Neon Nights";
+            beatmap.Metadata.Author.Username = @"mapper";
+            beatmap.Metadata.AudioFile = audio;
+            beatmap.Metadata.BackgroundFile = BACKGROUND;
+
+            beatmap.HitObjects.AddRange(lines.Select((line, i) => new TypeBeatHitObject
             {
                 StartTime = line.StartTime,
-                LineIndex = 0,
+                LineIndex = i,
                 Line = line,
                 Granularity = TimingGranularity.Word,
-            });
+            }));
 
             Storyboard? storyboard = null;
 
@@ -134,13 +142,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         /// Imports the test set into the game's own storage, as a player who downloaded the upload has it.
         /// </summary>
         public static void ImportOwnCopy(Storage storage, RealmAccess database, string normal, string hard, int seconds = 1)
+            => ImportSet(storage, database, Media(seconds).Concat(new[] { (NORMAL_FILE, Bytes(normal)), (HARD_FILE, Bytes(hard)) }), (@"Normal", NORMAL_ID), (@"Hard", HARD_ID));
+
+        /// <summary>
+        /// The files every version of the test set carries besides its charts.
+        /// </summary>
+        public static IEnumerable<(string Name, byte[] Content)> Media(int seconds = 1) => new[]
+        {
+            (AUDIO, ToneWav(seconds)),
+            (BACKGROUND, Png()),
+        };
+
+        /// <summary>
+        /// Imports <paramref name="files"/> as the test set, its <paramref name="difficulties"/> having the online ids a download gives them.
+        /// </summary>
+        public static void ImportSet(Storage storage, RealmAccess database, IEnumerable<(string Name, byte[] Content)> files, params (string Name, long Id)[] difficulties)
         {
             string directory = Path.Combine(Path.GetTempPath(), "typebeat-review-own-copy-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(directory);
 
             try
             {
-                string package = Package(Path.Combine(directory, @"own.osz"), Media(seconds).Concat(new[] { (NORMAL_FILE, Bytes(normal)), (HARD_FILE, Bytes(hard)) }));
+                string package = Package(Path.Combine(directory, @"own.osz"), files);
 
                 // An importer of its own on the game's storage and realm: the beatmap manager's would also look the map up
                 // online, which a test must not.
@@ -156,7 +179,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
 
                     foreach (var beatmap in set.Beatmaps)
                     {
-                        beatmap.OnlineID = (int)(beatmap.DifficultyName == @"Hard" ? HARD_ID : NORMAL_ID);
+                        beatmap.OnlineID = (int)difficulties.Single(d => d.Name == beatmap.DifficultyName).Id;
                         beatmap.OnlineMD5Hash = beatmap.MD5Hash;
                     }
                 });
@@ -166,15 +189,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
                 try { Directory.Delete(directory, true); } catch { }
             }
         }
-
-        /// <summary>
-        /// The files every version of the test set carries besides its charts.
-        /// </summary>
-        public static IEnumerable<(string Name, byte[] Content)> Media(int seconds = 1) => new[]
-        {
-            (AUDIO, ToneWav(seconds)),
-            (BACKGROUND, Png()),
-        };
 
         public static APIMapReviewList Listing(int versionNo, params (long Id, string Chart)[] beatmaps) => new APIMapReviewList
         {

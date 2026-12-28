@@ -20,8 +20,9 @@ namespace typebeat.Game.Screens.Edit.Review
     /// </summary>
     /// <remarks>
     /// <para>Each difficulty has its own history, as the map's own Undo does: a step is kept with the difficulty its flags are
-    /// on (for a flag naming no difficulty, the one open when it was made), so Undo only ever steps
-    /// flags the player can see, and switching back to a difficulty finds its history as it was left. The histories belong to
+    /// on (for a flag naming no difficulty, the one open when it was made), so Undo only steps flags the player can see, and
+    /// switching back to a difficulty finds its history as it was left. The exception is a flag placed on the difficulty the
+    /// open one is compared with, whose step is the open one's too. The histories belong to
     /// the session, so they outlast a difficulty switch and stopping and starting placing. All of them are cleared once the
     /// review is sent, when the unsent flags are discarded (a newer upload, another player) and when a conversion rewrites
     /// them.</para>

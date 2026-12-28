@@ -23,6 +23,7 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Compare;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -68,6 +69,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         private readonly OsuScrollContainer scroll;
         private readonly Container listArea;
+
+        /// <summary>The lines of two compared difficulties, shown in place of the rows (test support).</summary>
+        internal CompareLineList? CompareList { get; private set; }
+
+        private bool comparing;
+
         private readonly RoundedButton lyricViewButton;
         private readonly RoundedButton addOriginalButton;
         private readonly RoundedButton fillHoldsButton;
@@ -189,8 +196,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         [BackgroundDependencyLoader]
-        private void load(IRulesetConfigCache? configCache)
+        private void load(IRulesetConfigCache? configCache, LyricCompareState? compare)
         {
+            if (compare != null)
+                listArea.Add(CompareList = new CompareLineList { RelativeSizeAxes = Axes.Both, Alpha = 0, FlagClicked = openFlag });
+
             TypeBeatRulesetConfigManager? config;
 
             try
@@ -215,6 +225,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var language = editorBeatmap.BeatmapInfo.Metadata.Language;
 
             updateLyricFont();
+            updateComparison();
 
             bool readOnly = state.ReadOnly.Value;
 
@@ -317,19 +328,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             lastListHeight = listHeight;
 
             // An open flag stays pinned to its marker as the list scrolls or its row is rebuilt.
-            if (PopoverAnchor.IsOpen && PopoverAnchor.Target is { IsNew: false } target)
-            {
-                var children = rows.Children;
+            if (PopoverAnchor.IsOpen && PopoverAnchor.Target is { IsNew: false } target && markerFor(target.Key) is ReviewFlagMarker marker)
+                PopoverAnchor.MoveNextTo(marker);
+        }
 
-                for (int i = 0; i < children.Count; i++)
-                {
-                    if (children[i].MarkerFor(target.Key) is ReviewFlagMarker marker)
-                    {
-                        PopoverAnchor.MoveNextTo(marker);
-                        break;
-                    }
-                }
+        private ReviewFlagMarker? markerFor(long key)
+        {
+            if (comparing)
+                return CompareList?.MarkerFor(key);
+
+            var children = rows.Children;
+
+            for (int i = 0; i < children.Count; i++)
+            {
+                if (children[i].MarkerFor(key) is ReviewFlagMarker marker)
+                    return marker;
             }
+
+            return null;
+        }
+
+        /// <summary>Two compared difficulties take the place of the rows, and there is nothing to find in those then.</summary>
+        private void updateComparison()
+        {
+            if (CompareList == null)
+                return;
+
+            CompareList.LyricFontFamily = lyricFontFamily;
+
+            if (comparing == state.Comparing.Value)
+                return;
+
+            comparing = state.Comparing.Value;
+
+            scroll.Alpha = Search.Alpha = comparing ? 0 : 1;
+            CompareList.Alpha = comparing ? 1 : 0;
+
+            PopoverAnchor.Close();
+
+            if (comparing)
+                Search.Close();
+            else
+                ScrollToActive();
         }
 
         private void openFlag(ReviewFlagMarker marker) => PopoverAnchor.Open(ReviewFlagTarget.ForFlag(marker.Key), marker);
@@ -1154,9 +1194,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 public IEnumerable<Drawable> VisibleRestMarkers => restMarkers.Where(m => m.Alpha > 0);
 
-                private static readonly Color4 match_colour = new Color4(234, 92, 0, 110);
-                private static readonly Color4 current_match_colour = new Color4(190, 120, 0, 255);
-
                 private readonly List<Box> matchBoxes = new List<Box>();
                 private IReadOnlyList<(int Start, int Length)> searchMatches = Array.Empty<(int, int)>();
                 private int currentSearchMatch = -1;
@@ -1190,7 +1227,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         var box = matchBoxes[i];
 
                         box.Alpha = i < searchMatches.Count && placeBehind(box, searchMatches[i].Start, searchMatches[i].Length) ? 1 : 0;
-                        box.Colour = i == currentSearchMatch ? current_match_colour : match_colour;
+                        box.Colour = i == currentSearchMatch ? CURRENT_MATCH_COLOUR : MATCH_COLOUR;
                     }
                 }
 
