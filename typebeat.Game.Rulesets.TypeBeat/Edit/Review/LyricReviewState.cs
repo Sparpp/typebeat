@@ -1,7 +1,9 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -14,9 +16,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 {
     /// <summary>
     /// The compose screen's view of the editor's review session: the shown flags resolved against the lines as they
-    /// are now, for the line list, the banner and the flag popover. It sits ahead of the panels in the screen, so the
-    /// index is current by the time they read it each frame, and it does nothing on a frame where neither the flags
-    /// nor the lines changed.
+    /// are now, for the line list, the banner and the flag popover, and the places here of the question it asks. It sits
+    /// ahead of the panels in the screen, so both are current by the time they read them each frame, and it does nothing
+    /// on a frame where neither the flags, the lines nor the question changed.
     /// </summary>
     public partial class LyricReviewState : Component
     {
@@ -34,6 +36,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
         /// <summary>The shown flags, resolved. Read it again after each frame; see <see cref="ReviewFlagIndex"/>.</summary>
         public ReviewFlagIndex Index { get; } = new ReviewFlagIndex();
+
+        /// <summary>
+        /// The places the player is asked about (see <see cref="EditorReviewSession.Repeats"/>) that are on this difficulty, in order.
+        /// </summary>
+        public IReadOnlyList<ReviewRepeatPlace> Repeats { get; private set; } = Array.Empty<ReviewRepeatPlace>();
+
+        /// <summary>Changes whenever <see cref="Repeats"/>, or anything in it, may have.</summary>
+        public int RepeatsRevision { get; private set; } = -1;
 
         /// <summary>
         /// The flag's mark the pointer came onto last, which may have left it since. Null once it was pressed, which opens or moves the flag.
@@ -92,7 +102,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         /// <summary>
-        /// Brings <see cref="Index"/> up to date. Free when nothing changed since the last call.
+        /// Brings <see cref="Index"/> and <see cref="Repeats"/> up to date. Free when nothing changed since the last call.
         /// </summary>
         public void Refresh()
         {
@@ -101,6 +111,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             var snapshot = EditorLineSnapshot.For(editorBeatmap);
             Index.Update(session.VisibleFlags, session.Revision, snapshot.Lines, snapshot.Revision);
+
+            if (RepeatsRevision != session.RepeatsRevision)
+                refreshRepeats(session);
+        }
+
+        // On its own, as what it captures is created where it is declared, on every frame.
+        private void refreshRepeats(EditorReviewSession session)
+        {
+            RepeatsRevision = session.RepeatsRevision;
+            Repeats = session.Repeats?.Places.Where(p => p.Flag.BeatmapId == editorBeatmap.BeatmapInfo.OnlineID).ToArray() ?? Array.Empty<ReviewRepeatPlace>();
         }
 
         /// <summary>

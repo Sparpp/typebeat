@@ -7,10 +7,13 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using NUnit.Framework;
 using osu.Framework.Extensions;
+using osu.Framework.Platform;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -128,11 +131,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         }
 
         /// <summary>
+        /// Imports the test set into the game's own storage, as a player who downloaded the upload has it.
+        /// </summary>
+        public static void ImportOwnCopy(Storage storage, RealmAccess database, string normal, string hard, int seconds = 1)
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "typebeat-review-own-copy-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+
+            try
+            {
+                string package = Package(Path.Combine(directory, @"own.osz"), Media(seconds).Concat(new[] { (NORMAL_FILE, Bytes(normal)), (HARD_FILE, Bytes(hard)) }));
+
+                // An importer of its own on the game's storage and realm: the beatmap manager's would also look the map up
+                // online, which a test must not.
+                var imported = new BeatmapImporter(storage, database).Import(new ImportTask(package)).GetResultSafely();
+
+                Assert.That(imported, Is.Not.Null, "the reviewer's own copy did not import");
+
+                // As a downloaded map has them, whatever the import's online lookup made of them.
+                database.Write(r =>
+                {
+                    var set = r.Find<BeatmapSetInfo>(imported!.ID)!;
+                    set.OnlineID = (int)SET_ID;
+
+                    foreach (var beatmap in set.Beatmaps)
+                    {
+                        beatmap.OnlineID = (int)(beatmap.DifficultyName == @"Hard" ? HARD_ID : NORMAL_ID);
+                        beatmap.OnlineMD5Hash = beatmap.MD5Hash;
+                    }
+                });
+            }
+            finally
+            {
+                try { Directory.Delete(directory, true); } catch { }
+            }
+        }
+
+        /// <summary>
         /// The files every version of the test set carries besides its charts.
         /// </summary>
-        public static IEnumerable<(string Name, byte[] Content)> Media() => new[]
+        public static IEnumerable<(string Name, byte[] Content)> Media(int seconds = 1) => new[]
         {
-            (AUDIO, ToneWav()),
+            (AUDIO, ToneWav(seconds)),
             (BACKGROUND, Png()),
         };
 
@@ -146,12 +186,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests
         };
 
         /// <summary>
-        /// One second of a 440 Hz tone, 16 kHz mono PCM.
+        /// <paramref name="seconds"/> of a 440 Hz tone, 16 kHz mono PCM.
         /// </summary>
-        public static byte[] ToneWav()
+        public static byte[] ToneWav(int seconds = 1)
         {
             const int rate = 16000;
-            int frames = rate;
+            int frames = rate * seconds;
             var pcm = new byte[frames * 2];
 
             for (int i = 0; i < frames; i++)

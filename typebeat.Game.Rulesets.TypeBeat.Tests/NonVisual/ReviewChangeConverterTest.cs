@@ -1872,7 +1872,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         private static string[] signatures(ReviewChangeResult result) => result.Flags.Select(signature).ToArray();
 
         /// <summary>A flag in one line: scope, place, part, kind, then its detail.</summary>
-        private static string signature(APIMapReviewFlag flag)
+        internal static string signature(APIMapReviewFlag flag)
         {
             var parts = new List<string> { flag.Scope };
 

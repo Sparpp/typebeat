@@ -18,6 +18,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.OSD;
 using typebeat.Game.Rulesets;
@@ -1127,6 +1128,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
 
             presentRequestedLine();
+            presentRepeat();
 
             var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
 
@@ -1228,6 +1230,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             state.SelectLine(requested);
             editorClock.SeekSmoothlyTo(requested.Line.StartTime);
+        }
+
+        /// <summary>
+        /// Goes to the place the player stepped to in the question about the same mistake elsewhere (see <see cref="ReviewRepeatCard"/>),
+        /// as going to a search match does, but to the word's start.
+        /// </summary>
+        private void presentRepeat()
+        {
+            if (review.Session?.TakeRepeatToShow(EditorBeatmap.BeatmapInfo.OnlineID) is not APIMapReviewFlag place)
+                return;
+
+            var ordered = EditorLineSnapshot.For(EditorBeatmap).Lines;
+
+            if (place.LineIndex is not int line || line < 0 || line >= ordered.Count)
+                return;
+
+            double time = place.WordStartMs ?? ordered[line].Line.StartTime;
+
+            state.SelectLine(ordered[line]);
+            editorClock.SeekSmoothlyTo(time);
+            state.RequestViewSnap(time);
+            lineList.ScrollToActive();
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)

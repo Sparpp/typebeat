@@ -183,7 +183,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 new GridContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding(8),
+                    Padding = new MarginPadding(padding),
                     RowDimensions = new[]
                     {
                         // Sandwich: LINE-level actions on top, then the readouts, then the
@@ -255,7 +255,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             {
                                 RelativeSizeAxes = Axes.Both,
                                 Padding = new MarginPadding { Vertical = 6 },
-                                Child = strip = new LyricTimeline(),
+                                Children = new Drawable[]
+                                {
+                                    strip = new LyricTimeline(),
+                                    // In the middle of the blocks beside the list: the list's toggle, which the rows step around, is higher up.
+                                    inset(RepeatCard = new ReviewRepeatCard { X = -(LineListSidebar.TOGGLE_GUTTER + padding) / 2 }),
+                                },
                             },
                         },
                         new Drawable[]
@@ -293,11 +298,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             };
         }
 
+        private const float padding = 8;
+
         /// <summary>The song times the word blocks show right of <see cref="ControlsInset"/>.</summary>
         public (double From, double To) TimesInView
             => (strip.TimeAt(Math.Clamp(strip.ToLocalSpace(ToScreenSpace(new Vector2(ControlsInset, 0))).X, 0, strip.DrawWidth)), strip.TimeAt(strip.DrawWidth));
 
         private LyricTimeline strip = null!;
+
+        /// <summary>The question about the same mistake elsewhere, under the word blocks (test support).</summary>
+        public ReviewRepeatCard RepeatCard { get; private set; } = null!;
 
         private readonly List<Container> insetRows = new List<Container>();
         private float controlsInset;

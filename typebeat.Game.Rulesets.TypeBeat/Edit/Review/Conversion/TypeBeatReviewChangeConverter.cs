@@ -108,6 +108,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
             return anchor.UnitIndex >= 0 ? line.Units[anchor.UnitIndex].StartTime : line.StartTime;
         }
 
+        public ReviewRepeats? FindRepeats(APIMapReviewFlag flag, IReadOnlyList<ReviewChangeDifficulty> difficulties, IReadOnlyList<APIMapReviewFlag> said, CancellationToken cancellationToken = default)
+            => ReviewRepeatFinder.Find(flag, difficulties, said, cancellationToken);
+
         public IReadOnlyList<VersionPreviewLine> LinesOf(string chart)
             => HitObjectsOf(chart).Select(h => PreviewOf(h.Line)).ToArray();
 

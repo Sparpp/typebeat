@@ -629,14 +629,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return;
                 }
 
-                if (session.AddDraft(flag) == 0)
+                long key = session.AddDraft(flag);
+
+                if (key == 0)
                 {
                     showMessage("Start a review to place flags.");
                     return;
                 }
+
+                session.LookForRepeats(key);
             }
             else
+            {
+                bool same = review.Find(Target.Key) is APIMapReviewFlag before && saysTheSame(before, flag);
+
                 session.UpdateDraft(Target.Key, flag);
+
+                if (!same)
+                    session.LookForRepeats(Target.Key);
+            }
 
             typedIsSettled = true;
             this.HidePopover();

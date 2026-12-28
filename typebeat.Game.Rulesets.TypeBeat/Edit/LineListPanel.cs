@@ -28,6 +28,7 @@ using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Review;
 using osuTK;
 using osuTK.Graphics;
 
@@ -836,11 +837,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// immutable, so an edit replaces it), and the width and alpha its layout follows.
             /// </summary>
             private readonly record struct RowInputs(
-                int Index, LyricLine? Line, bool ShowOriginal, bool ReadOnly, int ReviewRevision, bool DeferGlyphs, bool SyllableMarkers,
+                int Index, LyricLine? Line, bool ShowOriginal, bool ReadOnly, int ReviewRevision, int RepeatsRevision, bool DeferGlyphs, bool SyllableMarkers,
                 bool Active, bool MultiSelected, bool Focused, string Text, string? FontFamily, float Width, float Alpha);
 
             private RowInputs currentInputs() => new RowInputs(
-                HitObject.LineIndex, HitObject.Line, state.ShowOriginalLyrics.Value, state.ReadOnly.Value, review?.Index.Revision ?? -1, DeferGlyphs,
+                HitObject.LineIndex, HitObject.Line, state.ShowOriginalLyrics.Value, state.ReadOnly.Value, review?.Index.Revision ?? -1, review?.RepeatsRevision ?? -1, DeferGlyphs,
                 syllableMarkers.Value, state.ActiveLine.Value == HitObject, state.MultiSelectedLines.Contains(HitObject), textBox.HasFocus, textBox.Text,
                 lyricFontFamily, DrawWidth, Alpha);
 
@@ -924,7 +925,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     builtLine = line;
                     builtShowOriginal = showOriginal;
+                    builtRepeatsRevision = -1;
                 }
+
+                if (review != null && review.RepeatsRevision != builtRepeatsRevision)
+                    markRepeats(review);
 
                 bool modeChanged = renderedOriginalView != showOriginal;
                 renderedOriginalView = showOriginal;
@@ -1028,6 +1033,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (e.ShiftPressed)
                 {
                     state.SelectLineRange(TypeBeatEditorOperations.OrderedLines(editorBeatmap), HitObject);
+                    return true;
+                }
+
+                // A word the player is asked about is left out, or put back in.
+                if (textBox.RepeatAt(e.ScreenSpaceMousePosition) is ReviewRepeatPlace place)
+                {
+                    review?.Session?.ToggleRepeat(place);
                     return true;
                 }
 
@@ -1173,28 +1185,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 private void updateMatchBoxes()
                 {
-                    var flow = TextFlow;
-                    var characters = flow.Children;
-                    bool shown = !HasFocus && characters.Count == Text.Length;
-
                     for (int i = 0; i < matchBoxes.Count; i++)
                     {
                         var box = matchBoxes[i];
 
-                        if (!shown || i >= searchMatches.Count || searchMatches[i].Start + searchMatches[i].Length > characters.Count)
-                        {
-                            box.Alpha = 0;
-                            continue;
-                        }
-
-                        var first = characters[searchMatches[i].Start];
-                        var last = characters[searchMatches[i].Start + searchMatches[i].Length - 1];
-
-                        box.Position = new Vector2(flow.DrawPosition.X + first.DrawPosition.X, flow.DrawPosition.Y);
-                        box.Size = new Vector2(last.DrawPosition.X + last.DrawWidth - first.DrawPosition.X, flow.DrawHeight);
+                        box.Alpha = i < searchMatches.Count && placeBehind(box, searchMatches[i].Start, searchMatches[i].Length) ? 1 : 0;
                         box.Colour = i == currentSearchMatch ? current_match_colour : match_colour;
-                        box.Alpha = 1;
                     }
+                }
+
+                /// <summary>
+                /// Lays <paramref name="drawable"/> behind <paramref name="length"/> characters of the rest text from <paramref name="start"/> on.
+                /// False while the box does not show them.
+                /// </summary>
+                private bool placeBehind(Drawable drawable, int start, int length)
+                {
+                    var flow = TextFlow;
+                    var characters = flow.Children;
+
+                    if (HasFocus || characters.Count != Text.Length || length <= 0 || start + length > characters.Count)
+                        return false;
+
+                    var first = characters[start];
+                    var last = characters[start + length - 1];
+
+                    drawable.Position = new Vector2(flow.DrawPosition.X + first.DrawPosition.X, flow.DrawPosition.Y);
+                    drawable.Size = new Vector2(last.DrawPosition.X + last.DrawWidth - first.DrawPosition.X, flow.DrawHeight);
+                    return true;
                 }
 
                 public Drawable CharacterDrawable(int index) => TextFlow.Children[index];
@@ -1220,6 +1237,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                     if (matchBoxes.Count > 0)
                         updateMatchBoxes();
+
+                    updateRepeatMarks();
 
                     // Colour held letters and their hold marks ('=' and its tick stars).
                     // The masks are re-read only when the text changes.

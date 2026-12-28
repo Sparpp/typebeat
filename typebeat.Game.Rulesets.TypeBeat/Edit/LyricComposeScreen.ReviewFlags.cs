@@ -69,7 +69,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// Paste flags: the copied flags as new unsent flags on the active line, the first copied word's onto its first
         /// selected word and the rest after it in order, as one step of Undo. A flag whose word or subdivision the line
         /// does not have is left out, as is what the popover's paste would not carry (<see cref="ReviewFlagClipboard.PlacedFlag.PlaceOn"/>);
-        /// past the review's room for flags the rest are left out too, and the editor says the limit is reached.
+        /// past the review's room for flags the rest are left out too, and the editor says the limit is reached. One flag on its own
+        /// is looked for in the rest of the mapset, as one placed by hand is.
         /// </summary>
         internal void PasteFlags()
         {
@@ -101,8 +102,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return;
             }
 
-            if (session.AddDrafts(pasted).Count < pasted.Count)
+            var added = session.AddDrafts(pasted);
+
+            if (added.Count < pasted.Count)
                 refuse(EditorReviewStrings.ReviewFull.ToString());
+            else if (added.Count == 1)
+                session.LookForRepeats(added[0]);
         }
 
         /// <summary>
