@@ -202,6 +202,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestThePaceOfBoth()
+        {
+            string open = string.Empty;
+            string other = string.Empty;
+
+            AddStep("go to the first line", () => EditorClock.Seek(1100));
+            AddUntilStep("the pace of the open one", () => paces().Length, () => Is.EqualTo(1));
+            AddStep("note it", () => open = paces().Single());
+
+            compareWith(NORMAL_ID);
+            // The other one has freestyle characters there, which ask for no typing speed.
+            AddUntilStep("that and a lower one", () => paces() is [var first, var second] && first == open && int.Parse(second.Split(' ')[0]) < int.Parse(first.Split(' ')[0]));
+            AddStep("note that too", () => other = paces()[1]);
+
+            clickSwitch("Backing vocals");
+            AddUntilStep("the backing vocals are compared", () => words(false), () => Is.EqualTo("ooh aah"));
+            AddAssert("still the pace of the typed words", paces, () => Is.EqualTo(new[] { open, other }));
+
+            AddStep("switch to the other difficulty", () => Editor.SwitchToDifficulty(difficulty(NORMAL_ID)));
+            AddUntilStep("which is up", names, () => Is.EqualTo(new[] { "Normal", "Hard" }));
+            AddStep("go to the first line", () => EditorClock.Seek(1100));
+            AddUntilStep("the other way round", paces, () => Is.EqualTo(new[] { other, open }));
+
+            clickButton("Close");
+            AddUntilStep("its own is left", paces, () => Is.EqualTo(new[] { other }));
+        }
+
+        [Test]
         public void TestNothingCanBeEditedUntilItIsClosed()
         {
             compareWith(NORMAL_ID);
@@ -448,6 +476,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private IEnumerable<CompareMenuItem> compareItems() => flatten(Editor.ChildrenOfType<EditorMenuBar>().Single().Items).OfType<CompareMenuItem>();
 
         private static IEnumerable<MenuItem> flatten(IEnumerable<MenuItem> items) => items.SelectMany(i => flatten(i.Items).Prepend(i));
+
+        /// <summary>The WPM shown over the strip, from left to right.</summary>
+        private string[] paces() => Editor.ChildrenOfType<ActiveLineDetailPanel>().Single().ChildrenOfType<OsuSpriteText>()
+                                          .Where(text => text.Text.ToString().EndsWith(" WPM", StringComparison.Ordinal)).OrderBy(text => text.ScreenSpaceDrawQuad.TopLeft.X).Select(text => text.Text.ToString()).ToArray();
 
         private LyricTimeline strip() => Editor.ChildrenOfType<LyricTimeline>().Single();
 

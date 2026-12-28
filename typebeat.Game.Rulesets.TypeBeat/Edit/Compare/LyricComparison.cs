@@ -171,6 +171,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Compare
             static bool isChanged(ComparedWord word) => word.Change != WordChange.None;
         }
 
+        /// <summary>The lines that belong together with <paramref name="line"/> of the open difficulty, itself among them, or null when it has no such line.</summary>
+        public ComparedLines? LinesWith(LyricLine line)
+        {
+            for (int i = 0; i < Open.Lines.Count; i++)
+            {
+                if (ReferenceEquals(Open.Lines[i], line))
+                    return Lines.FirstOrDefault(lines => lines.Open.Contains(i));
+            }
+
+            return null;
+        }
+
         /// <summary>Whether a word lights up, given whether the freestyle swaps are hidden.</summary>
         public static bool IsLit(WordChange change, bool hideFreestyle) => change == WordChange.Other || (change == WordChange.Freestyle && !hideFreestyle);
 
