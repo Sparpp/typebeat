@@ -242,7 +242,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 AutoSizeAxes = Axes.Y,
                 Width = width,
                 Spacing = new Vector2(8),
-                Children = IsEditor ? createEditor(shown) : createViewer(),
+                Children = createDifficultyName(shown).Concat(IsEditor ? createEditor(shown) : createViewer()).ToArray(),
             };
 
             if (IsEditor)
@@ -275,6 +275,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 if (Target.IsNew)
                     PasteButton.Alpha = copiedFlag != null ? 1 : 0;
             }, true);
+        }
+
+        /// <summary>
+        /// Whether the flag is on the difficulty the open one is compared with.
+        /// </summary>
+        private bool onComparedDifficulty => Target.IsNew ? Target.Difficulty != null : review.ComparedIndex.TryGetAnchor(Target.Key, out _);
+
+        /// <summary>
+        /// Which of two compared difficulties the flag is on, in that one's colour.
+        /// </summary>
+        private IEnumerable<Drawable> createDifficultyName(APIMapReviewFlag? shown)
+        {
+            if (review.ComparedDifficulty == null || (Target.Anchor ?? shown) is not APIMapReviewFlag flag || MapReviewWire.NamesNoDifficulty(flag.Scope))
+                yield break;
+
+            bool compared = onComparedDifficulty;
+
+            yield return new TruncatingSpriteText
+            {
+                RelativeSizeAxes = Axes.X,
+                Text = EditorComparison.NameOf(compared ? review.ComparedDifficulty : editorBeatmap.BeatmapInfo),
+                Font = OsuFont.GetFont(size: 13, weight: FontWeight.SemiBold),
+                Colour = compared ? TypeBeatStyle.ComparedOther : TypeBeatStyle.ComparedOpen,
+            };
         }
 
         #region Editing a new, unsent or own sent flag
@@ -629,7 +653,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return;
                 }
 
-                long key = session.AddDraft(flag);
+                long key = session.AddDraft(flag, Target.Difficulty);
 
                 if (key == 0)
                 {
@@ -662,7 +686,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>Fills in what was typed for a flag on this spot before, when its popover was closed without adding it.</summary>
         private void fillInTyped(APIMapReviewFlag place)
         {
-            if (review.TypedFor(place) is not LyricReviewState.TypedFlag typed)
+            if (review.TypedFor(place, Target.Difficulty) is not LyricReviewState.TypedFlag typed)
                 return;
 
             bool draggedAgain = Target.DraggedTime != null;
@@ -692,7 +716,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             var typed = detailTexts.Where(t => !string.IsNullOrWhiteSpace(t.Value) && t.Value != startingTexts.GetValueOrDefault(t.Key)).ToDictionary(t => t.Key, t => t.Value);
 
-            review.KeepTyped(anchor!, typedIsSettled || typed.Count == 0 ? null : new LyricReviewState.TypedFlag(Kind.Value, Severity.Value, WholeSet.Value, hasDraggedTime, typed));
+            review.KeepTyped(anchor!, typedIsSettled || typed.Count == 0 ? null : new LyricReviewState.TypedFlag(Kind.Value, Severity.Value, WholeSet.Value, hasDraggedTime, typed),
+                Target.Difficulty);
         }
 
         private void withdrawEdited()
@@ -887,21 +912,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private string currentSplit(APIMapReviewFlag place, long key)
         {
             string word = place.WordText ?? string.Empty;
-            var lines = EditorLineSnapshot.For(editorBeatmap).Lines;
+            var index = onComparedDifficulty ? review.ComparedIndex : review.Index;
 
             int lineIndex = place.LineIndex ?? -1;
             int unitIndex = place.UnitIndex ?? -1;
 
-            if (key != 0 && review.Index.TryGetAnchor(key, out var resolved) && resolved.IsPlaced && resolved.UnitIndex >= 0)
+            if (key != 0 && index.TryGetAnchor(key, out var resolved) && resolved.IsPlaced && resolved.UnitIndex >= 0)
             {
                 lineIndex = resolved.LineIndex;
                 unitIndex = resolved.UnitIndex;
             }
 
-            if (lineIndex < 0 || lineIndex >= lines.Count || unitIndex < 0 || unitIndex >= lines[lineIndex].Line.Units.Count)
+            if (lineIndex < 0 || unitIndex < 0)
                 return word;
 
-            var unit = lines[lineIndex].Line.Units[unitIndex];
+            var line = onComparedDifficulty ? review.ComparedLines.ElementAtOrDefault(lineIndex) : EditorLineSnapshot.For(editorBeatmap).Lines.ElementAtOrDefault(lineIndex)?.Line;
+
+            if (line == null || unitIndex >= line.Units.Count)
+                return word;
+
+            var unit = line.Units[unitIndex];
 
             if (unit.Text != word)
                 return word;
@@ -1022,7 +1052,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 return;
 
             suggestionRevision = review.Index.Revision;
-            suggestion = review.Find(Target.Key) is APIMapReviewFlag flag && review.Index.TryGetAnchor(Target.Key, out var place)
+            suggestion = review.ComparedDifficulty == null && review.Find(Target.Key) is APIMapReviewFlag flag && review.Index.TryGetAnchor(Target.Key, out var place)
                 ? ReviewSuggestion.PreviewOf(flag, place, editorBeatmap)
                 : null;
             PreviewButton.Alpha = suggestion != null && versionPreview != null ? 1 : 0;

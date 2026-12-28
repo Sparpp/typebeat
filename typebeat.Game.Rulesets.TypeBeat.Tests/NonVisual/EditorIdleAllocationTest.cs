@@ -14,6 +14,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit;
+using typebeat.Game.Rulesets.TypeBeat.Edit.Compare;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
@@ -372,6 +373,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     return perFrame.Sum() <= max_bytes_per_frame;
                 });
             }
+        }
+
+        /// <summary>Two compared difficulties, in the strip's rows, the line list and the bar, allocate nothing while neither changes.</summary>
+        [Test]
+        public void TestIdleFramesOfAComparisonDoNotAllocate()
+        {
+            LyricTimeline strip = null!;
+            Drawable[] surfaces = Array.Empty<Drawable>();
+
+            AddUntilStep("compose loaded", () => Editor.ChildrenOfType<LyricComposeScreen>().SingleOrDefault()?.IsLoaded == true);
+            AddStep("stop the clock among the lines", () =>
+            {
+                EditorClock.Stop();
+                EditorClock.Seek(10000);
+            });
+            // Every difficulty of a test map is the map itself.
+            AddStep("compare", () => Editor.Comparison.Other.Value = new BeatmapInfo { Ruleset = new TypeBeatRuleset().RulesetInfo, DifficultyName = "Other" });
+            AddUntilStep("both are shown", () =>
+            {
+                strip = Editor.ChildrenOfType<LyricTimeline>().Single();
+                surfaces = new Drawable[]
+                {
+                    Editor.ChildrenOfType<LyricCompareState>().Single(), Editor.ChildrenOfType<CompareBar>().Single(), strip, Editor.ChildrenOfType<LineListPanel>().Single(),
+                };
+
+                return strip.ComparedWords(false).Count > 5 && strip.ComparedWords(true).Count > 5 && Editor.ChildrenOfType<CompareLineList.DrawableLine>().Count() > 5;
+            });
+            AddWaitStep("settle", 10);
+
+            AddAssert("idle frames allocate nothing", () =>
+            {
+                foreach (var surface in surfaces)
+                    surface.UpdateSubTree();
+
+                long[] perFrame = surfaces.Select(surface =>
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+
+                    for (int i = 0; i < frames; i++)
+                        surface.UpdateSubTree();
+
+                    return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+                }).ToArray();
+
+                TestContext.Progress.WriteLine($"idle allocation while comparing: state {perFrame[0]}, bar {perFrame[1]}, strip {perFrame[2]}, list {perFrame[3]} bytes per frame");
+                return perFrame.Sum() <= max_bytes_per_frame;
+            });
         }
 
         /// <summary>The word boxes of the active line, which has an original, allocate nothing while it stays as it is.</summary>

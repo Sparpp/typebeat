@@ -312,7 +312,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             /// flag that is not the player's own sent one, or no longer open, or while another write is under way). The map's
             /// owner can do neither, so they get no menu.
             /// </summary>
-            private MenuItem[]? flagMenu(long key)
+            internal MenuItem[]? FlagMenu(long key)
             {
                 if (review?.Find(key) is not APIMapReviewFlag flag)
                     return null;
@@ -339,14 +339,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 if (clipboard != null && review?.Find(key) is APIMapReviewFlag flag)
                     clipboard.Content.Value = ReviewFlagClipboard.Serialize(flag);
             }
+        }
 
-            private partial class Pin : IHasContextMenu
-            {
-                public MenuItem[]? ContextMenuItems => layer.flagMenu(Key);
+        private partial class FlagPin : IHasContextMenu
+        {
+            public MenuItem[]? ContextMenuItems => strip.reviewLayer.FlagMenu(Key);
 
-                // The marker takes every press so nothing beneath it acts on one; the right press opens its menu instead.
-                protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e) && base.OnMouseDown(e);
-            }
+            // The marker takes every press so nothing beneath it acts on one; the right press opens its menu instead.
+            protected override bool OnMouseDown(MouseDownEvent e) => ownsPress(e) && base.OnMouseDown(e);
         }
     }
 }

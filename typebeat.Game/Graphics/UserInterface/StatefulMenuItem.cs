@@ -19,6 +19,11 @@ namespace typebeat.Game.Graphics.UserInterface
         public readonly Bindable<object> State = new Bindable<object>();
 
         /// <summary>
+        /// Whether clicking this item closes the menu. By default the menu stays open, to show the new state.
+        /// </summary>
+        public virtual bool ClosesMenu => false;
+
+        /// <summary>
         /// Creates a new <see cref="StatefulMenuItem"/>.
         /// </summary>
         /// <param name="text">The text to display.</param>

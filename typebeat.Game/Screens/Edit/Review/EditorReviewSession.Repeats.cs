@@ -139,7 +139,8 @@ namespace typebeat.Game.Screens.Edit.Review
             if (host == null || switchingToRepeat)
                 return;
 
-            if (place.Flag.BeatmapId != CurrentBeatmapOnlineId)
+            // A difficulty that is compared with the open one is on show as it is.
+            if (place.Flag.BeatmapId != CurrentBeatmapOnlineId && place.Flag.BeatmapId != host.ReviewComparedBeatmap?.OnlineID)
             {
                 if (difficultyWithId(host, place.Flag.BeatmapId) is not BeatmapInfo difficulty)
                     return;
@@ -188,7 +189,8 @@ namespace typebeat.Game.Screens.Edit.Review
         }
 
         /// <summary>
-        /// Flags every place that is not left out, as far as there is room. Undo takes them back a difficulty at a time, each on that difficulty.
+        /// Flags every place that is not left out, as far as there is room. Undo takes them back a difficulty at a time, each on that
+        /// difficulty, but those on a difficulty compared with the open one together with the open one's.
         /// </summary>
         public void FlagRepeats()
         {
@@ -197,11 +199,12 @@ namespace typebeat.Game.Screens.Edit.Review
 
             var flags = question.Places.Where(p => !p.LeftOut).Select(p => p.Flag).ToArray();
             int room = DraftRoom;
+            long? compared = host?.ReviewComparedBeatmap?.OnlineID;
 
             leftOutPlaces.AddRange(question.Places.Where(p => p.LeftOut).Select(p => p.Flag));
             closeRepeats();
 
-            foreach (var difficulty in flags.Take(room).GroupBy(f => f.BeatmapId!.Value))
+            foreach (var difficulty in flags.Take(room).GroupBy(f => f.BeatmapId == compared ? CurrentBeatmapOnlineId : f.BeatmapId!.Value))
                 recordDraftStep(difficulty.Select(keepDraft).ToArray(), difficulty.Key);
 
             saveDrafts();

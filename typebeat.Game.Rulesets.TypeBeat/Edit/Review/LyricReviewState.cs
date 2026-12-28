@@ -7,8 +7,10 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Review;
 
@@ -37,13 +39,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>The shown flags, resolved. Read it again after each frame; see <see cref="ReviewFlagIndex"/>.</summary>
         public ReviewFlagIndex Index { get; } = new ReviewFlagIndex();
 
+        /// <summary>The difficulty the open one is compared with, whose flags are shown too, or null.</summary>
+        public BeatmapInfo? ComparedDifficulty { get; private set; }
+
+        /// <summary>The lines of <see cref="ComparedDifficulty"/>, in order.</summary>
+        public IReadOnlyList<LyricLine> ComparedLines { get; private set; } = Array.Empty<LyricLine>();
+
+        /// <summary>The flags on <see cref="ComparedDifficulty"/>, resolved against its lines.</summary>
+        public ReviewFlagIndex ComparedIndex { get; } = new ReviewFlagIndex();
+
+        private readonly List<APIMapReviewFlag> comparedFlags = new List<APIMapReviewFlag>();
+        private int comparedLinesRevision;
+        private (int Flags, int Lines) comparedAt = (-1, -1);
+
         /// <summary>
         /// The places the player is asked about (see <see cref="EditorReviewSession.Repeats"/>) that are on this difficulty, in order.
         /// </summary>
         public IReadOnlyList<ReviewRepeatPlace> Repeats { get; private set; } = Array.Empty<ReviewRepeatPlace>();
 
-        /// <summary>Changes whenever <see cref="Repeats"/>, or anything in it, may have.</summary>
+        /// <summary>Those that are on <see cref="ComparedDifficulty"/>.</summary>
+        public IReadOnlyList<ReviewRepeatPlace> ComparedRepeats { get; private set; } = Array.Empty<ReviewRepeatPlace>();
+
+        /// <summary>Changes whenever <see cref="Repeats"/> or <see cref="ComparedRepeats"/>, or anything in them, may have.</summary>
         public int RepeatsRevision { get; private set; } = -1;
+
+        private (int Repeats, int Lines) repeatsAt = (-1, -1);
 
         /// <summary>
         /// The flag's mark the pointer came onto last, which may have left it since. Null once it was pressed, which opens or moves the flag.
@@ -67,19 +87,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             mode.BindValueChanged(_ => typedFlags.Clear());
         }
 
-        /// <summary>What was typed for a new flag on <paramref name="place"/> that was not added, or null.</summary>
-        public TypedFlag? TypedFor(APIMapReviewFlag place) => typedFlags.GetValueOrDefault(Spot.Of(place));
+        /// <summary>Shows the flags on <paramref name="difficulty"/> along with the open one's, or no longer when it is null.</summary>
+        /// <param name="difficulty">The difficulty the open one is compared with.</param>
+        /// <param name="lines">Its lines, in order.</param>
+        public void Compare(BeatmapInfo? difficulty, IReadOnlyList<LyricLine> lines)
+        {
+            ComparedDifficulty = difficulty;
+            ComparedLines = lines;
+            comparedLinesRevision++;
+
+            Refresh();
+        }
+
+        /// <summary>
+        /// What was typed for a new flag on <paramref name="place"/> that was not added, or null.
+        /// </summary>
+        /// <param name="place">Where the flag goes.</param>
+        /// <param name="difficulty">The difficulty it goes on, or null for the open one.</param>
+        public TypedFlag? TypedFor(APIMapReviewFlag place, BeatmapInfo? difficulty = null) => typedFlags.GetValueOrDefault(Spot.Of(place, difficulty));
 
         /// <summary>
         /// Keeps what was typed for a new flag on <paramref name="place"/> until that spot is flagged again, or the review is no longer
         /// being placed. Null forgets it.
         /// </summary>
-        public void KeepTyped(APIMapReviewFlag place, TypedFlag? typed)
+        public void KeepTyped(APIMapReviewFlag place, TypedFlag? typed, BeatmapInfo? difficulty = null)
         {
             if (typed == null || session?.Mode.Value != ReviewSessionMode.Placing)
-                typedFlags.Remove(Spot.Of(place));
+                typedFlags.Remove(Spot.Of(place, difficulty));
             else
-                typedFlags[Spot.Of(place)] = typed;
+                typedFlags[Spot.Of(place, difficulty)] = typed;
         }
 
         /// <summary>
@@ -89,10 +125,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public sealed record TypedFlag(ReviewFlagKind Kind, ReviewFlagSeverity Severity, bool WholeSet, bool Dragged, IReadOnlyDictionary<ReviewDetailInput, string> Texts);
 
         /// <summary>What a flag is on. The lines do not change while a review is placed.</summary>
-        private readonly record struct Spot(string? Scope, int? LineIndex, int? LineCount, int? UnitIndex, string? Part, int? BoundaryIndex, string? SettingScreen, string? SettingKey)
+        private readonly record struct Spot(Guid? Difficulty, string? Scope, int? LineIndex, int? LineCount, int? UnitIndex, string? Part, int? BoundaryIndex, string? SettingScreen,
+                                            string? SettingKey)
         {
-            public static Spot Of(APIMapReviewFlag place)
-                => new Spot(place.Scope, place.LineIndex, place.LineCount, place.UnitIndex, place.Part, place.BoundaryIndex, place.SettingScreen, place.SettingKey);
+            public static Spot Of(APIMapReviewFlag place, BeatmapInfo? difficulty)
+                => new Spot(difficulty?.ID, place.Scope, place.LineIndex, place.LineCount, place.UnitIndex, place.Part, place.BoundaryIndex, place.SettingScreen, place.SettingKey);
         }
 
         protected override void Update()
@@ -102,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         }
 
         /// <summary>
-        /// Brings <see cref="Index"/> and <see cref="Repeats"/> up to date. Free when nothing changed since the last call.
+        /// Brings the flags and the places on both difficulties up to date. Free when nothing changed since the last call.
         /// </summary>
         public void Refresh()
         {
@@ -111,16 +148,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
 
             var snapshot = EditorLineSnapshot.For(editorBeatmap);
             Index.Update(session.VisibleFlags, session.Revision, snapshot.Lines, snapshot.Revision);
+            refreshCompared();
 
-            if (RepeatsRevision != session.RepeatsRevision)
+            if (repeatsAt != (session.RepeatsRevision, comparedLinesRevision))
                 refreshRepeats(session);
         }
 
         // On its own, as what it captures is created where it is declared, on every frame.
         private void refreshRepeats(EditorReviewSession session)
         {
-            RepeatsRevision = session.RepeatsRevision;
-            Repeats = session.Repeats?.Places.Where(p => p.Flag.BeatmapId == editorBeatmap.BeatmapInfo.OnlineID).ToArray() ?? Array.Empty<ReviewRepeatPlace>();
+            repeatsAt = (session.RepeatsRevision, comparedLinesRevision);
+            RepeatsRevision++;
+
+            Repeats = on(editorBeatmap.BeatmapInfo);
+            ComparedRepeats = ComparedDifficulty == null ? Array.Empty<ReviewRepeatPlace>() : on(ComparedDifficulty);
+
+            ReviewRepeatPlace[] on(BeatmapInfo difficulty) => session.Repeats?.Places.Where(p => p.Flag.BeatmapId == difficulty.OnlineID).ToArray() ?? Array.Empty<ReviewRepeatPlace>();
+        }
+
+        private void refreshCompared()
+        {
+            if (session == null || comparedAt == (session.Revision, comparedLinesRevision))
+                return;
+
+            comparedAt = (session.Revision, comparedLinesRevision);
+            comparedFlags.Clear();
+
+            if (ComparedDifficulty != null)
+                session.CollectFlagsOn(ComparedDifficulty, comparedFlags);
+
+            ComparedIndex.Update(comparedFlags, session.Revision, ComparedLines, comparedLinesRevision);
         }
 
         /// <summary>
@@ -132,8 +189,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             if (session == null || key == 0)
                 return null;
 
-            var flags = session.VisibleFlags;
+            refreshCompared();
+            return find(session.VisibleFlags, key) ?? find(comparedFlags, key);
+        }
 
+        private static APIMapReviewFlag? find(IReadOnlyList<APIMapReviewFlag> flags, long key)
+        {
             for (int i = 0; i < flags.Count; i++)
             {
                 if (flags[i].Key == key)

@@ -491,6 +491,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             base.Update();
 
+            strip.CoveredBelow = RepeatCard.CoveredHeight;
+
             string? nextLyricFont = lyricFontResolution.ResolveForEditor(lyricFontConfig, lyricFontManager);
 
             if (!string.Equals(nextLyricFont, resolvedLyricFont, System.StringComparison.Ordinal))

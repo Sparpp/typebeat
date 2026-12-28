@@ -515,6 +515,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // The word block's edge zone: fixed pixels, never more than 40% of a thin block.
             private const float edge_px = 7;
 
+            /// <summary>How filled in a block is, and one that is selected.</summary>
+            internal const float PLAIN_ALPHA = 0.16f;
+
+            internal const float SELECTED_ALPHA = 0.4f;
+
             private enum Grab { Move, ResizeStart, ResizeEnd }
 
             private readonly LyricTimeline strip;
@@ -580,7 +585,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 InternalChildren = new Drawable[]
                 {
                     // A lighter, hollower block than a sung word's: a voice behind the lyric.
-                    body = new Box { RelativeSizeAxes = Axes.Both, Colour = TypeBeatStyle.TypedChar, Alpha = 0.16f },
+                    body = new Box { RelativeSizeAxes = Axes.Both, Colour = TypeBeatStyle.TypedChar, Alpha = PLAIN_ALPHA },
                     label = new TruncatingSpriteText
                     {
                         Anchor = Anchor.CentreLeft,
@@ -644,7 +649,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 BorderColour = selected || dragging || IsHovered ? TypeBeatStyle.Caret : TypeBeatStyle.TypedChar.Opacity(active ? 0.7f : 0.45f);
                 body.Colour = selected ? TypeBeatStyle.Caret : TypeBeatStyle.TypedChar;
-                body.Alpha = selected ? 0.4f : dragging ? 0.3f : 0.16f;
+                body.Alpha = selected ? SELECTED_ALPHA : dragging ? 0.3f : PLAIN_ALPHA;
             }
 
             private Grab grabAt(float localX)

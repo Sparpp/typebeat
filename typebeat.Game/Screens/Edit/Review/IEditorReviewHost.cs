@@ -22,6 +22,11 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         BeatmapSetInfo ReviewBeatmapSet { get; }
 
+        /// <summary>
+        /// The difficulty of the set that is shown next to the open one (View > Compare), its flags too, or null.
+        /// </summary>
+        BeatmapInfo? ReviewComparedBeatmap { get; }
+
         bool HasUnsavedChanges { get; }
 
         /// <summary>

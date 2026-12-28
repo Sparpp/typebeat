@@ -12,7 +12,7 @@ namespace typebeat.Game.Graphics.UserInterface
     {
         protected new StatefulMenuItem Item => (StatefulMenuItem)base.Item;
 
-        public override bool CloseMenuOnClick => false;
+        public override bool CloseMenuOnClick => Item.ClosesMenu;
 
         public DrawableStatefulMenuItem(StatefulMenuItem item)
             : base(item)

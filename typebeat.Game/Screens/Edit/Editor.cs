@@ -193,6 +193,11 @@ namespace typebeat.Game.Screens.Edit
         /// </summary>
         private bool canSwitchScreens => !isReviewLocked || reviewLayer != null;
 
+        /// <summary>
+        /// Whether the compose screen shows two difficulties compared, which edits neither.
+        /// </summary>
+        private bool isComparing => Comparison.Active && Mode.Value == EditorScreenMode.Compose;
+
         public readonly Bindable<EditorScreenMode> Mode = new Bindable<EditorScreenMode>();
 
         public IBindable<bool> SamplePlaybackDisabled => samplePlaybackDisabled;
@@ -330,6 +335,12 @@ namespace typebeat.Game.Screens.Edit
         /// </summary>
         [Cached]
         public readonly EditorRulesetAction RulesetAction = new EditorRulesetAction();
+
+        /// <summary>
+        /// The comparison of the open difficulty with another one of its set (the View menu's Compare).
+        /// </summary>
+        [Cached]
+        public readonly EditorComparison Comparison = new EditorComparison();
 
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
@@ -614,6 +625,8 @@ namespace typebeat.Game.Screens.Edit
                                                         {
                                                             State = { BindTarget = editorShowStoryboard },
                                                         },
+                                                        new OsuMenuItemSpacer(),
+                                                        createCompareMenu(),
                                                     }
                                                 },
                                                 new MenuItem(EditorStrings.Timing)
@@ -676,8 +689,8 @@ namespace typebeat.Game.Screens.Edit
                 return;
             }
 
-            undoMenuItem.Action.Disabled = changeHandler != null && !changeHandler.CanUndo.Value;
-            redoMenuItem.Action.Disabled = changeHandler != null && !changeHandler.CanRedo.Value;
+            undoMenuItem.Action.Disabled = isComparing || (changeHandler != null && !changeHandler.CanUndo.Value);
+            redoMenuItem.Action.Disabled = isComparing || (changeHandler != null && !changeHandler.CanRedo.Value);
         }
 
         private void updateSaveRelatedAvailability()
@@ -714,6 +727,9 @@ namespace typebeat.Game.Screens.Edit
 
             Mode.BindValueChanged(onModeChanged, true);
 
+            Comparison.Other.BindValueChanged(_ => updateLyricsLock());
+            Mode.BindValueChanged(_ => updateLyricsLock());
+
             // Vocals Waveform shows the map's vocals stem (backlog 392), and separates one with local
             // Demucs for a map that has none (aligner version 12); it also decides when the toggle is
             // available and what its tooltip says.
@@ -744,17 +760,26 @@ namespace typebeat.Game.Screens.Edit
                 Mode.Value = EditorScreenMode.Compose;
 
             screenSwitcher.Alpha = canSwitchScreens ? 1 : 0;
-            RulesetAction.Suppressed.Value = locked;
             updateScreenArea();
 
-            updateUndoRedoAvailability();
-            updateClipboardAvailability();
+            updateLyricsLock();
             updateSaveRelatedAvailability();
 
             deleteDifficultyMenuItem.Action.Disabled = Beatmap.Value.BeatmapSetInfo.Beatmaps.Count < 2 || locked || isGivenDifficulty;
-            setPreviewPointMenuItem.Action.Disabled = locked;
             timingMenuItems.BpmOffset.Action.Disabled = !canSwitchScreens;
             discardChangesMenuItem.Action.Disabled = !HasUnsavedChanges || locked;
+        }
+
+        /// <summary>
+        /// What is off while the lyrics can't be edited: locked for a review, or compared with another difficulty's.
+        /// </summary>
+        private void updateLyricsLock()
+        {
+            RulesetAction.Suppressed.Value = isReviewLocked || Comparison.Active;
+            setPreviewPointMenuItem.Action.Disabled = isReviewLocked || isComparing;
+
+            updateUndoRedoAvailability();
+            updateClipboardAvailability();
         }
 
         /// <summary>
@@ -839,7 +864,8 @@ namespace typebeat.Game.Screens.Edit
             Mode = canSwitchScreens ? Mode.Value : EditorScreenMode.Compose,
             Time = clock.CurrentTimeAccurate,
             PlaybackRate = clock.PlaybackRate.Value,
-            ClipboardContent = nextRuleset == null || editorBeatmap.BeatmapInfo.Ruleset.ShortName == nextRuleset.ShortName ? Clipboard.Content.Value : string.Empty
+            ClipboardContent = nextRuleset == null || editorBeatmap.BeatmapInfo.Ruleset.ShortName == nextRuleset.ShortName ? Clipboard.Content.Value : string.Empty,
+            Comparison = Comparison.Capture(editorBeatmap.BeatmapInfo),
         };
 
         /// <summary>
@@ -852,6 +878,7 @@ namespace typebeat.Game.Screens.Edit
             clock.Seek(state.Time);
             clock.PlaybackRate.Value = state.PlaybackRate;
             Clipboard.Content.Value = state.ClipboardContent;
+            Comparison.Restore(state.Comparison, editorBeatmap.BeatmapInfo, Beatmap.Value.BeatmapSetInfo.Beatmaps);
         });
 
         public Rulesets.Mods.Mod[] TestGameplayMods => currentScreen?.TestGameplayMods ?? System.Array.Empty<Rulesets.Mods.Mod>();
@@ -1560,16 +1587,16 @@ namespace typebeat.Game.Screens.Edit
         /// <summary>
         /// The Edit menu's clipboard items follow the current screen's availability; every one but Copy (which
         /// changes nothing) is also off while the editor is locked for a review, unless the screen copies and pastes
-        /// what is placed then, which Copy and Paste do instead.
+        /// what is placed then, which Copy and Paste do instead. They are off while two difficulties are compared too.
         /// </summary>
         private void updateClipboardAvailability()
         {
             bool review = usesReviewClipboard;
 
             copyMenuItem.Action.Disabled = review ? !canReviewCopy.Value : !canCopy.Value;
-            cloneMenuItem.Action.Disabled = !canCopy.Value || isReviewLocked;
-            pasteMenuItem.Action.Disabled = review ? !canReviewPaste.Value : !canPaste.Value || isReviewLocked;
-            pasteTimingsMenuItem.Action.Disabled = !canPasteTimings.Value || isReviewLocked;
+            cloneMenuItem.Action.Disabled = !canCopy.Value || isReviewLocked || isComparing;
+            pasteMenuItem.Action.Disabled = review ? !canReviewPaste.Value : !canPaste.Value || isReviewLocked || isComparing;
+            pasteTimingsMenuItem.Action.Disabled = !canPasteTimings.Value || isReviewLocked || isComparing;
 
             copyMenuItem.Text.Value = review ? currentScreen.ReviewCopyLabel : CommonStrings.Copy;
             pasteMenuItem.Text.Value = review ? currentScreen.ReviewPasteLabel : pasteLabel.Value;
@@ -1597,7 +1624,7 @@ namespace typebeat.Game.Screens.Edit
         protected void Clone()
         {
             // Avoid attempting to clone if copying is not available (as it may result in pasting something unexpected).
-            if (!canCopy.Value || isReviewLocked)
+            if (!canCopy.Value || isReviewLocked || isComparing)
                 return;
 
             // This is an initial implementation just to get an idea of how people used this function.
@@ -1612,13 +1639,13 @@ namespace typebeat.Game.Screens.Edit
         {
             if (usesReviewClipboard)
                 currentScreen.ReviewPaste();
-            else if (!isReviewLocked)
+            else if (!isReviewLocked && !isComparing)
                 currentScreen?.Paste();
         }
 
         protected void PasteTimings()
         {
-            if (!isReviewLocked)
+            if (!isReviewLocked && !isComparing)
                 currentScreen?.PasteTimings();
         }
 
@@ -1631,7 +1658,7 @@ namespace typebeat.Game.Screens.Edit
         {
             if (isReviewLocked)
                 reviewSession?.UndoDraftChange();
-            else
+            else if (!isComparing)
                 changeHandler?.RestoreState(-1);
         }
 
@@ -1642,7 +1669,7 @@ namespace typebeat.Game.Screens.Edit
         {
             if (isReviewLocked)
                 reviewSession?.RedoDraftChange();
-            else
+            else if (!isComparing)
                 changeHandler?.RestoreState(1);
         }
 
@@ -2437,6 +2464,49 @@ namespace typebeat.Game.Screens.Edit
             return new EditorMenuItem(EditorStrings.ChangeDifficulty) { Items = difficultyItems };
         }
 
+        /// <summary>
+        /// The other difficulties of the set, to compare the open one with. Greyed out when there are none.
+        /// </summary>
+        private EditorMenuItem createCompareMenu()
+        {
+            var items = groupedOrderedBeatmaps.SelectMany(group => group)
+                                              .Where(beatmap => !playableBeatmap.BeatmapInfo.Equals(beatmap))
+                                              .Select(beatmap => new CompareMenuItem(beatmap, ToggleComparison))
+                                              .ToArray();
+
+            Comparison.Other.BindValueChanged(other =>
+            {
+                foreach (var item in items)
+                    item.State.Value = item.BeatmapInfo.Equals(other.NewValue);
+            }, true);
+
+            // Not during a tap-timing pass, which writes back the lines it began with.
+            RulesetAction.Armed.BindValueChanged(armed =>
+            {
+                foreach (var item in items)
+                    item.Action.Disabled = armed.NewValue;
+            }, true);
+
+            return new EditorMenuItem("Compare") { Items = items };
+        }
+
+        /// <summary>
+        /// Compares the open difficulty with <paramref name="other"/> on the compose screen, or stops when it already is.
+        /// </summary>
+        internal void ToggleComparison(BeatmapInfo other)
+        {
+            if (other.Equals(Comparison.Other.Value))
+            {
+                Comparison.Other.Value = null;
+                return;
+            }
+
+            commitPendingText();
+
+            Mode.Value = EditorScreenMode.Compose;
+            Comparison.Other.Value = other;
+        }
+
         public void SwitchToDifficulty(BeatmapInfo nextBeatmap)
         {
             switchingDifficulty = true;
@@ -2540,6 +2610,8 @@ namespace typebeat.Game.Screens.Edit
         BeatmapInfo IEditorReviewHost.ReviewBeatmap => editorBeatmap.BeatmapInfo;
 
         BeatmapSetInfo IEditorReviewHost.ReviewBeatmapSet => Beatmap.Value.BeatmapSetInfo;
+
+        BeatmapInfo IEditorReviewHost.ReviewComparedBeatmap => isComparing ? Comparison.Other.Value : null;
 
         void IEditorReviewHost.CommitPendingText() => commitPendingText();
 

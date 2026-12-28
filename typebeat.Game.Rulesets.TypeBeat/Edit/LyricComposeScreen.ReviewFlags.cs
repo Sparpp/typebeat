@@ -28,8 +28,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     {
         private ReviewFlagClipboard.FlagsPayload? clipboardFlags;
 
-        /// <summary>Whether a review is being placed, which makes the copy and paste keys copy and paste flags.</summary>
-        internal bool PlacingFlags => state.ReadOnly.Value && review.Session != null;
+        /// <summary>
+        /// Whether a review is being placed, which makes the copy and paste keys copy and paste flags. Not while two difficulties
+        /// are compared, as no words can be selected then.
+        /// </summary>
+        internal bool PlacingFlags => state.ReadOnly.Value && !state.Comparing.Value && review.Session != null;
 
         /// <summary>Whether the selected words carry any shown flag for Copy flags to copy.</summary>
         internal bool CanCopyFlags => selectedFlags() != null;

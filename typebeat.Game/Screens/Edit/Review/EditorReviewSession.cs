@@ -943,9 +943,19 @@ namespace typebeat.Game.Screens.Edit.Review
         /// <summary>
         /// Keeps a new unsent flag, placed on the difficulty open in the editor.
         /// </summary>
+        /// <param name="flag">The flag to keep.</param>
+        /// <param name="difficulty">The difficulty it goes on instead, one that <see cref="CanFlag"/>.</param>
         /// <returns>The flag's key (its local id), or 0 when the player is not placing (or the editor is on its way back from
         /// the review copy) or <see cref="DraftRoom"/> is used up, in which case nothing is kept.</returns>
-        public long AddDraft(APIMapReviewFlag flag) => addDraft(flag, true);
+        public long AddDraft(APIMapReviewFlag flag, BeatmapInfo? difficulty = null) => addDraft(flag, true, difficulty);
+
+        /// <summary>
+        /// Whether flags can be placed on <paramref name="difficulty"/>, another one of the set than the open one: it is part
+        /// of the upload under review, as it is there.
+        /// </summary>
+        public bool CanFlag(BeatmapInfo difficulty)
+            => mode.Value == ReviewSessionMode.Placing && difficulty.OnlineID > 0
+                                                       && List?.Beatmaps.Any(live => live.Id == difficulty.OnlineID && sameChecksum(difficulty.MD5Hash, live.Checksum)) == true;
 
         /// <summary>
         /// Keeps several new unsent flags at once, as <see cref="AddDraft"/> keeps one, and as one step of the editor's Undo.
@@ -992,14 +1002,15 @@ namespace typebeat.Game.Screens.Edit.Review
 
         /// <param name="flag">The flag to keep.</param>
         /// <param name="undoable">Whether the editor's Undo can take it back (see <see cref="UndoDraftChange"/>).</param>
-        private long addDraft(APIMapReviewFlag flag, bool undoable)
+        /// <param name="difficulty">The difficulty it goes on, or null for the open one.</param>
+        private long addDraft(APIMapReviewFlag flag, bool undoable, BeatmapInfo? difficulty = null)
         {
             if (mode.Value != ReviewSessionMode.Placing || returningToOwnCopy || DraftRoom <= 0)
                 return 0;
 
             flag.Id = 0;
             flag.LocalId = --lastLocalId;
-            stampDifficulty(flag, null);
+            stampDifficulty(flag, null, difficulty);
 
             drafts.Add(flag);
 
@@ -1060,7 +1071,7 @@ namespace typebeat.Game.Screens.Edit.Review
             changed();
         }
 
-        private void stampDifficulty(APIMapReviewFlag flag, APIMapReviewFlag? placedAs)
+        private void stampDifficulty(APIMapReviewFlag flag, APIMapReviewFlag? placedAs, BeatmapInfo? difficulty = null)
         {
             if (MapReviewWire.NamesNoDifficulty(flag.Scope))
             {
@@ -1069,8 +1080,8 @@ namespace typebeat.Game.Screens.Edit.Review
                 return;
             }
 
-            flag.BeatmapId = placedAs?.BeatmapId ?? CurrentBeatmapOnlineId;
-            flag.BeatmapMd5 = (placedAs?.BeatmapMd5 ?? CurrentBeatmapMd5).ToLowerInvariant();
+            flag.BeatmapId = placedAs?.BeatmapId ?? difficulty?.OnlineID ?? CurrentBeatmapOnlineId;
+            flag.BeatmapMd5 = (placedAs?.BeatmapMd5 ?? difficulty?.MD5Hash ?? CurrentBeatmapMd5).ToLowerInvariant();
         }
 
         /// <summary>
@@ -1598,24 +1609,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
         private void changed()
         {
-            visibleFlags.Clear();
-
-            long current = CurrentBeatmapOnlineId;
-
-            switch (mode.Value)
-            {
-                case ReviewSessionMode.Viewing:
-                    if (Selected != null)
-                        addVisible(Selected.Flags, current);
-                    break;
-
-                case ReviewSessionMode.Placing:
-                    if (Selected != null)
-                        addVisible(Selected.Flags, current);
-
-                    addVisible(drafts, current);
-                    break;
-            }
+            collectVisible(visibleFlags, CurrentBeatmapOnlineId, true);
 
             // The difficulty open may have changed, and each has its own history.
             updateDraftHistory();
@@ -1624,14 +1618,35 @@ namespace typebeat.Game.Screens.Edit.Review
             Revision++;
         }
 
-        private void addVisible(List<APIMapReviewFlag> flags, long current)
-        {
-            bool showAnswered = ShowAnswered.Value;
+        /// <summary>
+        /// Fills <paramref name="flags"/> with those on another difficulty of the set than the open one, chosen as
+        /// <see cref="VisibleFlags"/> are. The ones that name no difficulty are left to the open one. They change only when
+        /// <see cref="Revision"/> does.
+        /// </summary>
+        public void CollectFlagsOn(BeatmapInfo difficulty, List<APIMapReviewFlag> flags) => collectVisible(flags, difficulty.OnlineID, false);
 
-            foreach (var flag in flags)
+        /// <param name="visible">The list to fill.</param>
+        /// <param name="beatmapId">The difficulty's online id.</param>
+        /// <param name="withGeneral">Whether to take the flags that name no difficulty as well.</param>
+        private void collectVisible(List<APIMapReviewFlag> visible, long beatmapId, bool withGeneral)
+        {
+            visible.Clear();
+
+            if (Selected != null && mode.Value != ReviewSessionMode.None)
+                addVisible(Selected.Flags);
+
+            if (mode.Value == ReviewSessionMode.Placing)
+                addVisible(drafts);
+
+            void addVisible(List<APIMapReviewFlag> flags)
             {
-                if (isOnDifficulty(flag, current) && (showAnswered || !isAnswered(flag)))
-                    visibleFlags.Add(flag);
+                bool showAnswered = ShowAnswered.Value;
+
+                foreach (var flag in flags)
+                {
+                    if (isOnDifficulty(flag, beatmapId) && (withGeneral || !MapReviewWire.NamesNoDifficulty(flag.Scope)) && (showAnswered || !isAnswered(flag)))
+                        visible.Add(flag);
+                }
             }
         }
 

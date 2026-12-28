@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Online.API.Requests.Responses;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
@@ -30,6 +31,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>For a new flag, what its detail box starts on for <see cref="SuggestedKind"/>, in place of the dragged time.</summary>
         public string? Note { get; private init; }
 
+        /// <summary>For a new flag, the difficulty it goes on when that is not the open one.</summary>
+        public BeatmapInfo? Difficulty { get; private init; }
+
         public bool IsNew => Anchor != null;
 
         private ReviewFlagTarget(long key, APIMapReviewFlag? anchor, double? draggedTime, ReviewFlagKind suggestedKind)
@@ -56,11 +60,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <param name="draggedTime">The time an edge was dragged to, prefilled as the flag's "should be at".</param>
         /// <param name="suggestedKind">The kind to start on, such as <see cref="ReviewFlagDetail.SuggestKind"/> gives for a drag.</param>
         /// <param name="note">See <see cref="Note"/>.</param>
+        /// <param name="difficulty">See <see cref="Difficulty"/>.</param>
         public static ReviewFlagTarget ForNew(APIMapReviewFlag anchor, double? draggedTime = null, ReviewFlagKind suggestedKind = ReviewFlagKind.Unknown,
-                                              string? note = null)
+                                              string? note = null, BeatmapInfo? difficulty = null)
         {
             ArgumentNullException.ThrowIfNull(anchor);
-            return new ReviewFlagTarget(0, anchor, draggedTime, suggestedKind) { Note = note };
+            return new ReviewFlagTarget(0, anchor, draggedTime, suggestedKind) { Note = note, Difficulty = difficulty };
         }
     }
 }

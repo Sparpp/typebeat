@@ -13,6 +13,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -50,6 +51,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         /// <summary>The card itself, which is not there while nothing is asked (test support).</summary>
         public Container Card { get; private set; } = null!;
 
+        /// <summary>How much of the bottom of its parent the card takes, which grows as it comes and shrinks as it goes.</summary>
+        public float CoveredHeight => Card.Alpha * (Card.DrawHeight + margin * 2);
+
         public IconButton PreviousButton { get; private set; } = null!;
         public IconButton NextButton { get; private set; } = null!;
         public RoundedButton SkipButton { get; private set; } = null!;
@@ -72,8 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         private int shownRevision = -1;
 
         // The difficulties are only made again when their counts changed, so the one clicked keeps its hover.
-        private ReviewRepeatQuestion? countedQuestion;
-        private int countedPlaces;
+        private (ReviewRepeatQuestion Question, int Places, BeatmapInfo? Compared)? counted;
 
         [BackgroundDependencyLoader]
         private void load()
@@ -244,10 +247,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             Card.Width = Math.Clamp(DrawWidth - margin * 2, 0, max_width);
             description.MaxWidth = Math.Max(0, titleRow.DrawWidth - title.X - title.DrawWidth - flagIcon.DrawWidth - 24);
 
-            if (review.Session is not EditorReviewSession session || shownRevision == session.RepeatsRevision)
+            if (review.Session is not EditorReviewSession session || shownRevision == review.RepeatsRevision)
                 return;
 
-            shownRevision = session.RepeatsRevision;
+            shownRevision = review.RepeatsRevision;
 
             if (session.Repeats is ReviewRepeatQuestion question)
                 show(session, question);
@@ -274,13 +277,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             FlagButton.Text = kept == count && count > 1 ? $"Flag all {count}" : $"Flag {kept}";
             FlagButton.Enabled.Value = kept > 0;
 
-            if (question != countedQuestion || count != countedPlaces)
+            if (counted != (question, count, review.ComparedDifficulty))
             {
-                countedQuestion = question;
-                countedPlaces = count;
+                counted = (question, count, review.ComparedDifficulty);
 
                 Difficulties.ChildrenEnumerable = question.Places.GroupBy(p => p.Flag.BeatmapId!.Value).Select(places => new DifficultyPill(
-                    session.List?.Beatmaps.FirstOrDefault(b => b.Id == places.Key)?.Version ?? string.Empty, places.Count(), places.Key == editorBeatmap.BeatmapInfo.OnlineID)
+                    session.List?.Beatmaps.FirstOrDefault(b => b.Id == places.Key)?.Version ?? string.Empty, places.Count(),
+                    places.Key == editorBeatmap.BeatmapInfo.OnlineID || places.Key == review.ComparedDifficulty?.OnlineID)
                 {
                     Action = () => session.GoToRepeatsOn(places.Key),
                 });
@@ -289,7 +292,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             Card.FadeIn(200, Easing.OutQuint);
         }
 
-        /// <summary>A difficulty with places on it: its name and how many. The open one is lit.</summary>
+        /// <summary>A difficulty with places on it: its name and how many. The open one is lit, and the one it is compared with.</summary>
         public partial class DifficultyPill : OsuClickableContainer
         {
             public const float HEIGHT = 22;
@@ -300,7 +303,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             private readonly string name;
             private readonly int count;
 
-            /// <summary>Whether it is the difficulty open in the editor.</summary>
+            /// <summary>Whether it is on show: the difficulty open in the editor, or the one that is compared with.</summary>
             public readonly bool Open;
 
             [Resolved]

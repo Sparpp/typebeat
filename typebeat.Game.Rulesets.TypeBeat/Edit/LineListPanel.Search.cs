@@ -7,6 +7,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
+using osuTK.Graphics;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Edit.Review;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
@@ -24,6 +25,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         // Level with the first row, and clear of the scrollbar.
         private const float search_top = 8;
         private const float search_right_inset = 19;
+
+        /// <summary>What is behind text a search found, and behind the match gone to.</summary>
+        internal static readonly Color4 MATCH_COLOUR = new Color4(234, 92, 0, 110);
+
+        internal static readonly Color4 CURRENT_MATCH_COLOUR = new Color4(190, 120, 0, 255);
 
         public readonly LyricSearchBar Search;
 
@@ -145,11 +151,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// The list starts under the open bar, so no line is ever behind it. The magnifying glass lies over the end of the
-        /// first row, except while a review shows flags, which sit at the end of the rows.
+        /// first row, except while a review shows flags, which sit at the end of the rows. Neither is there in a comparison.
         /// </summary>
         private void updateListTop()
         {
-            float top = headerHeight + (Search.Open.Value ? search_top + Search.OpenHeight
+            float top = headerHeight + (comparing ? 0
+                : Search.Open.Value ? search_top + Search.OpenHeight
                 : review?.Index.TimelineEntries.Count > 0 ? search_top + LyricSearchBar.ICON_SIZE
                 : 0);
 
