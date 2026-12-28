@@ -2048,6 +2048,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             public double? TimeOf(APIMapReviewFlag flag, IBeatmap openMap) => null;
 
+            /// <summary>What a search for the same mistake finds, and what the last one was given. Written off the update thread.</summary>
+            public ReviewRepeats? Repeats;
+
+            public volatile IReadOnlyList<ReviewChangeDifficulty>? Searched;
+            public volatile IReadOnlyList<APIMapReviewFlag>? SearchedSaid;
+
+            public ReviewRepeats? FindRepeats(APIMapReviewFlag flag, IReadOnlyList<ReviewChangeDifficulty> difficulties, IReadOnlyList<APIMapReviewFlag> said, CancellationToken cancellationToken = default)
+            {
+                SearchedSaid = said;
+                Searched = difficulties;
+                return Repeats;
+            }
+
             public IReadOnlyList<VersionPreviewLine> LinesOf(string chart) => Array.Empty<VersionPreviewLine>();
         }
 

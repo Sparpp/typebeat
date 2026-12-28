@@ -105,7 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             if (!imported)
             {
-                importOwnCopy();
+                ImportOwnCopy(storage, database, normal, hard);
                 imported = true;
             }
 
@@ -439,40 +439,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             using (var stream = storage.GetStorageForDirectory(@"files").GetStream(beatmap.File!.File.GetStoragePath()))
                 return stream.ComputeMD5Hash();
-        }
-
-        private void importOwnCopy()
-        {
-            string directory = Path.Combine(Path.GetTempPath(), "typebeat-review-copy-switching-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
-
-            try
-            {
-                string package = Package(Path.Combine(directory, @"own.osz"), Media().Concat(new[] { (NORMAL_FILE, Bytes(normal)), (HARD_FILE, Bytes(hard)) }));
-
-                // An importer of its own on the game's storage and realm: the beatmap manager's would also look the map up
-                // online, which a test must not.
-                var imported = new BeatmapImporter(storage, database).Import(new ImportTask(package)).GetResultSafely();
-
-                Assert.That(imported, Is.Not.Null, "the reviewer's own copy did not import");
-
-                // As a downloaded map has them, whatever the import's online lookup made of them.
-                database.Write(r =>
-                {
-                    var set = r.Find<BeatmapSetInfo>(imported!.ID)!;
-                    set.OnlineID = (int)SET_ID;
-
-                    foreach (var beatmap in set.Beatmaps)
-                    {
-                        beatmap.OnlineID = (int)(beatmap.DifficultyName == @"Hard" ? HARD_ID : NORMAL_ID);
-                        beatmap.OnlineMD5Hash = beatmap.MD5Hash;
-                    }
-                });
-            }
-            finally
-            {
-                try { Directory.Delete(directory, true); } catch { }
-            }
         }
 
         private static APIMapReviewList listing() => new APIMapReviewList

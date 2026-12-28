@@ -74,7 +74,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// the strip, since only presses are claimed. A click on a word, a word edge, a subdivision or a line start
         /// picks it to be flagged; a drag from an edge, a subdivision or a line start shows where it was dragged to
         /// and picks it with that time; any other drag pans, and a click elsewhere seeks. As outside review, Shift+drag
-        /// on an edge two words share is about both words, and on a subdivision it opens a pause.</item>
+        /// on an edge two words share is about both words, and on a subdivision it opens a pause. While the player is
+        /// asked whether to flag the same mistake elsewhere, the words asked about are framed, and a click on one leaves
+        /// it out or puts it back in instead.</item>
         /// <item>While placing, the player's own too early, too late and subdivision flags can be dragged along their word.
         /// They snap from spot to spot (its start, its subdivisions and its end, those the kind can go on) and never
         /// stop in between. Dropping an unsent flag moves it; dropping a sent one withdraws it and leaves the moved copy
@@ -172,6 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 InternalChildren = new Drawable[]
                 {
+                    repeatFrames = new Container<RepeatFrame> { RelativeSizeAxes = Axes.Both },
                     suggestionPanels = new Container<SuggestionPanel> { RelativeSizeAxes = Axes.Both },
                     suggestedLines = new Container<SuggestedMark> { RelativeSizeAxes = Axes.Both },
                     ghostContainer = new Container<Box> { RelativeSizeAxes = Axes.Both },
@@ -308,6 +311,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     }
                 }
 
+                updateRepeats();
                 updateSuggestion(ordered);
 
                 for (int i = 0; i < usedPins; i++)
@@ -655,7 +659,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     PopoverAnchor.Close();
 
                 if (flag.IsDraft)
+                {
                     session.UpdateDraft(key, moved);
+                    session.LookForRepeats(key);
+                }
                 else
                     session.MoveSent(flag.Id, moved);
             }
@@ -729,6 +736,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                         if ((e.ControlPressed || e.SuperPressed || e.ShiftPressed) && selectWith(e, pressed))
                             break;
 
+                        if (toggleRepeat(pressed))
+                            break;
+
                         select(pressed);
                         open(pressed, null);
                         break;
@@ -739,6 +749,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                // Two quick clicks leave a word out and put it back in.
+                if (toggleRepeat(pressed))
+                    return true;
+
                 // Whatever the first click opened is not what a double click asks for.
                 if (PopoverAnchor.Target?.IsNew == true)
                     PopoverAnchor.Close();

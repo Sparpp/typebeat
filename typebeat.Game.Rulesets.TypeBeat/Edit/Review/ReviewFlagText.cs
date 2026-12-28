@@ -173,6 +173,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
             return false;
         }
 
+        /// <summary>
+        /// <paramref name="comment"/> with the time written in it replaced by <paramref name="milliseconds"/>, or null when it does
+        /// not have exactly one.
+        /// </summary>
+        public static string? WithTime(string comment, double milliseconds)
+            => time_in_comment.Count(comment) == 1 ? time_in_comment.Replace(comment, FormatTime(milliseconds)) : null;
+
         // Not inside a longer run of digits and separators, so 1200:30:5000 is not read as a time; a full stop after it is fine.
         private static readonly Regex time_in_comment = new Regex(@"(?<!\d|\d[:.])(\d{1,3}):([0-5]\d)[:.](\d{1,3})(?!\d|[:.]\d)", RegexOptions.CultureInvariant);
 

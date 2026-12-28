@@ -47,6 +47,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }).ToArray();
         }
 
+        /// <summary>
+        /// Where word <paramref name="unitIndex"/> is in the text the line list shows for <paramref name="line"/> while it is not being edited
+        /// (see <see cref="LineListPanel.RestTextOf"/>), the original's with <paramref name="original"/>. Null when the text is not the line's words.
+        /// </summary>
+        internal static (int Start, int Length)? ShownWord(LyricLine line, int unitIndex, bool original)
+        {
+            if (unitIndex < 0 || unitIndex >= line.Units.Count)
+                return null;
+
+            if (original && OriginalCaption(line) is string caption)
+            {
+                foreach (var (index, start) in alignedWords(line, caption) ?? new List<(int, int)>())
+                {
+                    if (index == unitIndex)
+                        return (shownLength(caption[..start]), shownLength(line.Units[index].Original ?? line.Units[index].Text));
+                }
+
+                return null;
+            }
+
+            string[] words = line.RawText.Split(' ');
+
+            return words.Length == line.Units.Count ? (words.Take(unitIndex).Sum(w => shownLength(w) + 1), shownLength(words[unitIndex])) : null;
+        }
+
+        // An escaped mark is shown with its backslash.
+        private static int shownLength(string text) => LyricEscapes.Escape(text).Length;
+
         /// <summary>Whether some hold of the map points at one character of its word's original and is not marked there yet.</summary>
         public static bool CanFillOriginalHolds(EditorBeatmap editorBeatmap)
         {

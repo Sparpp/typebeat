@@ -40,6 +40,17 @@ namespace typebeat.Game.Screens.Edit.Review
         /// </summary>
         double? TimeOf(APIMapReviewFlag flag, IBeatmap openMap);
 
+        /// <summary>
+        /// Where else the uploads of <paramref name="difficulties"/> have the mistake <paramref name="flag"/> says, or null when
+        /// nowhere, or when it is not a mistake that can be looked for.
+        /// </summary>
+        /// <param name="flag">A flag on one of <paramref name="difficulties"/>.</param>
+        /// <param name="difficulties">The difficulties to look through; their local text is not read.</param>
+        /// <param name="said">Flags whose places are left out, unless they are about something else there.</param>
+        /// <param name="cancellationToken">Stops the search.</param>
+        /// <exception cref="System.OperationCanceledException">When <paramref name="cancellationToken"/> is cancelled.</exception>
+        ReviewRepeats? FindRepeats(APIMapReviewFlag flag, IReadOnlyList<ReviewChangeDifficulty> difficulties, IReadOnlyList<APIMapReviewFlag> said, CancellationToken cancellationToken = default);
+
         /// <summary>The lines of a chart in the order they are typed, to preview it beside another version of it.</summary>
         IReadOnlyList<VersionPreviewLine> LinesOf(string chart);
     }

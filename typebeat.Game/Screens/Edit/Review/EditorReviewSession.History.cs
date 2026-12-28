@@ -13,13 +13,14 @@ namespace typebeat.Game.Screens.Edit.Review
     /// The undo history of the unsent flags, which the editor's Undo and Redo step through while the player places flags
     /// (the map can't change then, so there is nothing of its own to undo). Each placement, change and removal made through
     /// <see cref="AddDraft"/>, <see cref="UpdateDraft"/> and <see cref="RemoveDraft"/> is one step; a drag commits once, as it
-    /// ends, so it is one step too, and so is a paste of several flags (<see cref="AddDrafts"/>). A sent flag is never on it:
+    /// ends, so it is one step too, and so is a paste of several flags (<see cref="AddDrafts"/>) and, on each difficulty, the
+    /// flags a mistake gets everywhere else it is made (<see cref="FlagRepeats"/>). A sent flag is never on it:
     /// a server edit or withdrawal can't be taken back here, and the unsent copy a moved sent flag leaves behind is not on it
     /// either.
     /// </summary>
     /// <remarks>
-    /// <para>Each difficulty has its own history, as the map's own Undo does: a step is kept with the difficulty open when it was
-    /// made, which is the one its flag is on (or, for a flag naming no difficulty, one it is shown on), so Undo only ever steps
+    /// <para>Each difficulty has its own history, as the map's own Undo does: a step is kept with the difficulty its flags are
+    /// on (for a flag naming no difficulty, the one open when it was made), so Undo only ever steps
     /// flags the player can see, and switching back to a difficulty finds its history as it was left. The histories belong to
     /// the session, so they outlast a difficulty switch and stopping and starting placing. All of them are cleared once the
     /// review is sent, when the unsent flags are discarded (a newer upload, another player) and when a conversion rewrites
@@ -73,13 +74,13 @@ namespace typebeat.Game.Screens.Edit.Review
             recordDraftStep(new[] { new DraftChange(key, index, before?.Clone(), after?.Clone()) });
         }
 
-        /// <summary>Keeps <paramref name="changes"/>, made in this order, as one step.</summary>
-        private void recordDraftStep(DraftChange[] changes)
+        /// <summary>Keeps <paramref name="changes"/>, made in this order, as one step on the difficulty open in the editor.</summary>
+        private void recordDraftStep(DraftChange[] changes) => recordDraftStep(changes, CurrentBeatmapOnlineId);
+
+        private void recordDraftStep(DraftChange[] changes, long difficulty)
         {
             if (changes.Length == 0)
                 return;
-
-            long difficulty = CurrentBeatmapOnlineId;
 
             if (!draftHistories.TryGetValue(difficulty, out var history))
                 draftHistories[difficulty] = history = new DraftHistory();

@@ -328,6 +328,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 switchToCopyOvertaken();
 
             switchingToCopy = false;
+            switchingToRepeat = false;
 
             // Every way back from the review copy leads to the reviewer's own copy, so it is kept while the editor is away.
             if (!onCopy)
@@ -425,6 +426,8 @@ namespace typebeat.Game.Screens.Edit.Review
         {
             placeOnNextAttach = false;
             switchingToCopy = false;
+            switchingToRepeat = false;
+            repeatToShow = null;
 
             // The player kept editing rather than leave: an update that was to follow is not happening either.
             leavingToUpdate = false;
@@ -963,16 +966,10 @@ namespace typebeat.Game.Screens.Edit.Review
 
             for (int i = 0; i < count; i++)
             {
-                var flag = flags[i];
+                stampDifficulty(flags[i], null);
 
-                flag.Id = 0;
-                flag.LocalId = --lastLocalId;
-                stampDifficulty(flag, null);
-
-                drafts.Add(flag);
-
-                keys[i] = flag.LocalId;
-                changes[i] = new DraftChange(flag.LocalId, drafts.Count - 1, null, flag.Clone());
+                changes[i] = keepDraft(flags[i]);
+                keys[i] = changes[i].Key;
             }
 
             recordDraftStep(changes);
@@ -980,6 +977,17 @@ namespace typebeat.Game.Screens.Edit.Review
             changed();
 
             return keys;
+        }
+
+        /// <summary>Puts <paramref name="flag"/>, stamped with its difficulty, on the unsent flags as a new one.</summary>
+        /// <returns>The change, for the undo history.</returns>
+        private DraftChange keepDraft(APIMapReviewFlag flag)
+        {
+            flag.Id = 0;
+            flag.LocalId = --lastLocalId;
+            drafts.Add(flag);
+
+            return new DraftChange(flag.LocalId, drafts.Count - 1, null, flag.Clone());
         }
 
         /// <param name="flag">The flag to keep.</param>
@@ -1092,6 +1100,7 @@ namespace typebeat.Game.Screens.Edit.Review
                 discardedDraftCount += drafts.Count;
                 drafts.Clear();
                 clearDraftHistory();
+                forgetRepeats();
             }
 
             draftsRound = round;
@@ -1424,6 +1433,7 @@ namespace typebeat.Game.Screens.Edit.Review
             {
                 // The review is sent: what led up to it is no longer anything to undo.
                 clearDraftHistory();
+                forgetRepeats();
 
                 if (drafts.RemoveAll(stored) > 0)
                 {
@@ -1547,6 +1557,7 @@ namespace typebeat.Game.Screens.Edit.Review
             letGoOfWrite();
             forgetCopyRequest();
             abandonConversion();
+            forgetRepeats();
 
             bool backFromCopy = onCopyOrReturning;
             bool wasPlacing = mode.Value == ReviewSessionMode.Placing;
@@ -1608,6 +1619,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
             // The difficulty open may have changed, and each has its own history.
             updateDraftHistory();
+            reconcileRepeats();
 
             Revision++;
         }
@@ -1680,6 +1692,7 @@ namespace typebeat.Game.Screens.Edit.Review
             fetchRequest = null;
             letGoOfWrite();
             abandonConversion();
+            forgetRepeats();
 
             localUser.UnbindAll();
             apiState.UnbindAll();
