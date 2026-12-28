@@ -1,5 +1,7 @@
 # Run this script to use a local copy of osu-framework rather than fetching it from nuget.
 # It expects the osu-framework directory to be at the same level as the osu directory
+# The game uses switches that build/framework/patches add, so apply those to the local copy first
+# (git apply <game>/build/framework/patches/*.patch); see build/framework/README.md.
 #
 # https://github.com/ppy/osu-framework/wiki/Testing-local-framework-checkout-with-other-projects
 

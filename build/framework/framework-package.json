@@ -1,0 +1,14 @@
+{
+  "upstreamTag": "2026.1203.0",
+  "upstreamCommit": "163d3f6d5f43403781dde2610ec9b5cb064a4858",
+  "version": "2026.1203.1-typebeat.1",
+  "package": "packages/ppy.osu.Framework.2026.1203.1-typebeat.1.nupkg",
+  "packageSha256": "7ec0a6f94b49b58cacdda76391214c078074abe5b46058fc2792d6653718f1b9",
+  "patchSetSha256": "c1da350872fcc1c297d3480644728ca423b8d8fce919f56fd083a3f8b49215ce",
+  "patches": {
+    "0005-pause-bass-device-polling.patch": "99aae6d36aad93179af058a5a21e41e5cc71f49ba4ac0cdb805329533f0dec6a",
+    "0006-throttle-bass-amplitude.patch": "0a373491eaf2ba9604753fead052d0cc506ad091dea36562f34a452d381085dc",
+    "0009-singlethread-post-swap-sleep.patch": "6353a2f11c2c678395d68fbfaece802b39687cefc925b4638f0accb9c388b32a",
+    "0022-async-buffer-native-memory.patch": "98de3ad8b4c44f3c958350a72adc4b2b27dba9a544aefb91de73c584f1456423"
+  }
+}

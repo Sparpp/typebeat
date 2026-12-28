@@ -13,6 +13,17 @@
   <PropertyGroup>
     <ApplicationManifest>$(MSBuildThisFileDirectory)app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <PropertyGroup Label="osu-framework">
+    <!-- ppy.osu.Framework restores from build/framework/packages: the upstream release with a few patches,
+         packed by build/framework/rebuild.sh (build/framework/README.md). It is a per-project source rather than
+         a nuget.config entry so that it holds wherever these projects are restored from, the web repo's solution
+         included. A project of another repo that references one of ours needs the folder among its own sources
+         too: NuGet resolves the whole graph from the referencing project's sources, and without the folder it
+         silently takes the next stock release from nuget.org. Added only where the folder exists, because a
+         missing local source fails every restore (NU1301) and the web repo's browser build copies this file
+         without build/. -->
+    <RestoreAdditionalProjectSources Condition="Exists('$(MSBuildThisFileDirectory)build/framework/packages')">$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)build/framework/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
   <ItemGroup Label="License">
     <None Include="$(MSBuildThisFileDirectory)typebeat.licenseheader">
       <Link>typebeat.licenseheader</Link>
