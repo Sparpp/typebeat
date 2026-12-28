@@ -348,6 +348,23 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         public virtual PanelSetBackground? Picture => null;
 
+        /// <summary>
+        /// Every picture the card draws: the one on its face, and any other (behind it, or a face that is not <see cref="Picture"/>).
+        /// </summary>
+        public virtual IEnumerable<PanelSetBackground> Pictures => Picture == null ? Enumerable.Empty<PanelSetBackground>() : new[] { Picture };
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // On its way out. Off screen the card is masked away and its pictures are not updated, so it sees to them itself.
+            if (item == null)
+            {
+                foreach (var picture in Pictures)
+                    picture.DropLoadOutOfView();
+            }
+        }
+
         private bool appearAtOnce;
 
         /// <summary>

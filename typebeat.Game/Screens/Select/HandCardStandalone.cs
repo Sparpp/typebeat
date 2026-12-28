@@ -54,6 +54,10 @@ namespace typebeat.Game.Screens.Select
         private CancellationTokenSource? starDifficultyCancellationSource;
 
         private PanelSetBackground beatmapBackground = null!;
+
+        // The picture on its face, which it does not offer as its Picture.
+        public override IEnumerable<PanelSetBackground> Pictures => new[] { beatmapBackground };
+
         private ScheduledDelegate? scheduledBackgroundRetrieval;
 
         private HandCardTitle titleText = null!;

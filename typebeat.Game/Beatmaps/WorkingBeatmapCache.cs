@@ -258,13 +258,17 @@ namespace typebeat.Game.Beatmaps
             /// The map's audio with its own track gain baked in (see
             /// <see cref="BeatmapMetadata.AudioGain"/>): every sample scaled and anything past full scale
             /// clamped, as the audio this track plays. The file on disk is never touched, and NOTHING IS
-            /// DECODED HERE - the scaled samples are produced on demand by whoever reads the stream,
-            /// which for a track is the framework's own background reader (see <see cref="ScaledAudio"/>
-            /// and <see cref="ScaledAudioStream"/>, and for why the three live-audio routes are not
-            /// options, <see cref="Audio.Effects.AudioGain"/>).
+            /// READ OR DECODED HERE - the file is read and prescanned in the background (see
+            /// <see cref="ScaledAudioStore"/>), and the scaled samples are produced on demand by whoever
+            /// reads the stream, which for a track is the framework's own background reader (see
+            /// <see cref="ScaledAudio"/> and <see cref="ScaledAudioStream"/>, and for why the three
+            /// live-audio routes are not options, <see cref="Audio.Effects.AudioGain"/>).
             ///
-            /// <para>Anything that goes wrong here falls back to the file as imported rather than failing
-            /// the map: a gain is a nice thing to apply, and never a reason to lose a beatmap.</para>
+            /// <para>Anything that goes wrong falls back to the file as imported rather than failing the
+            /// map: a gain is a nice thing to apply, and never a reason to lose a beatmap. A file that
+            /// does not decode is caught in the background, where the stream plays the file's own bytes
+            /// instead (see <see cref="ScaledAudio.OpenOrAsImported"/>); what is left to catch here is a
+            /// request that fails outright.</para>
             /// </summary>
             private Track getGainedTrack(string fileStorePath, double gain)
             {
@@ -273,10 +277,7 @@ namespace typebeat.Game.Beatmaps
                     var gained = resources.Tracks.Get(ScaledAudioStore.Key(fileStorePath, gain));
 
                     if (gained != null)
-                    {
-                        Logger.Log($@"Audio gain {gain:0.##}x applied to {fileStorePath}.");
                         return gained;
-                    }
                 }
                 catch (Exception e)
                 {

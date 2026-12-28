@@ -441,11 +441,24 @@ namespace typebeat.Game
                     SkinManager.SetSkinFromConfiguration(id.NewValue);
             });
 
+            // Switches of the patched osu-framework (build/framework/README.md), all off in the framework itself.
+            // Song amplitudes only move the logo, the visualiser and the menu flashes, so reading them 60 times a
+            // second instead of on every audio thread frame (1000 a second) loses nothing on screen.
+            BassAmplitudeProcessor.ThrottleUpdates = true;
+            // In SingleThread mode (a phone's default) the frame limiter sleeps after the frame is drawn rather than
+            // between collecting input and updating, so a key reaches gameplay that sleep sooner. Other modes ignore it.
+            ThreadRunner.UsePostSwapSingleThreadThrottle = true;
+
             UserPlayingState.BindValueChanged(p =>
             {
                 BeatmapManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
                 SkinManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
                 ScoreManager.PauseImports = p.NewValue != LocalUserPlayingState.NotPlaying;
+
+                // The once-a-second audio device scan stops while a map is being played (it queries BASS for every
+                // device, which is reported to stall the output on WASAPI and CoreAudio). An unplugged or switched device is
+                // then picked up at the next pause, break or the end of the map.
+                AudioManager.PauseDevicePolling = p.NewValue == LocalUserPlayingState.Playing;
             }, true);
 
             IsActive.BindValueChanged(active => updateActiveState(active.NewValue), true);
@@ -1051,6 +1064,9 @@ namespace typebeat.Game
                 Host.Window.DragDrop -= onWindowDragDrop;
 
             Logger.NewEntry -= forwardGeneralLogToNotifications;
+
+            // The flag is process-wide: never leave the scan stopped behind a game that is gone.
+            AudioManager.PauseDevicePolling = false;
         }
 
         private GameHost startingHost;

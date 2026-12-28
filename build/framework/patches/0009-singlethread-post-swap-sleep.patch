@@ -1,0 +1,115 @@
+From c2775481cbc41149dfb9a8d8cab1d76594d80de2 Mon Sep 17 00:00:00 2001
+From: shavitush <3672466+shavitush@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 03:20:47 +0200
+Subject: [PATCH] ThreadRunner: add toggle for post-swap throttling in
+ SingleThread mode
+
+---
+ osu.Framework/Platform/ThreadRunner.cs | 12 +++++++++-
+ osu.Framework/Threading/GameThread.cs  | 32 ++++++++++++++++++++------
+ 2 files changed, 36 insertions(+), 8 deletions(-)
+
+diff --git a/osu.Framework/Platform/ThreadRunner.cs b/osu.Framework/Platform/ThreadRunner.cs
+index 3e4ffd3e3..5027a9696 100644
+--- a/osu.Framework/Platform/ThreadRunner.cs
++++ b/osu.Framework/Platform/ThreadRunner.cs
+@@ -22,6 +22,11 @@ namespace osu.Framework.Platform
+     /// </summary>
+     public class ThreadRunner
+     {
++        /// <summary>
++        /// When enabled, <see cref="ExecutionMode.SingleThread"/> sleeps after swap instead of before Update and Draw.
++        /// </summary>
++        public static volatile bool UsePostSwapSingleThreadThrottle;
++
+         private readonly InputThread mainThread;
+ 
+         private readonly List<GameThread> threads = new List<GameThread>();
+@@ -108,8 +113,13 @@ public virtual void RunMainLoop()
+                 {
+                     lock (threads)
+                     {
++                        bool postSwapThrottle = UsePostSwapSingleThreadThrottle;
++
+                         foreach (var t in threads)
+-                            t.RunSingleFrame();
++                            t.RunSingleFrame(processClock: !postSwapThrottle || t != mainThread);
++
++                        if (postSwapThrottle)
++                            mainThread.FinishClockFrame();
+                     }
+ 
+                     break;
+diff --git a/osu.Framework/Threading/GameThread.cs b/osu.Framework/Threading/GameThread.cs
+index 91232dfb7..407f47a03 100644
+--- a/osu.Framework/Threading/GameThread.cs
++++ b/osu.Framework/Threading/GameThread.cs
+@@ -293,14 +293,26 @@ internal virtual void MakeCurrent()
+         /// <summary>
+         /// Runs a single frame, updating the execution state if required.
+         /// </summary>
+-        internal void RunSingleFrame()
++        internal void RunSingleFrame(bool processClock = true)
+         {
+-            var newState = processFrame();
++            var newState = processFrame(processClock);
+ 
+             if (newState.HasValue)
+                 setExitState(newState.Value);
+         }
+ 
++        /// <summary>
++        /// Finishes a frame whose clock processing was deferred from <see cref="RunSingleFrame"/>.
++        /// </summary>
++        internal void FinishClockFrame()
++        {
++            if (state.Value != GameThreadState.Running)
++                return;
++
++            MakeCurrent();
++            finishClockFrame();
++        }
++
+         /// <summary>
+         /// Pause this thread. Must be run from <see cref="ThreadRunner"/> in a safe manner.
+         /// </summary>
+@@ -422,7 +434,7 @@ void runWork()
+         /// Process a single frame of this thread's work.
+         /// </summary>
+         /// <returns>A potential execution state change.</returns>
+-        private GameThreadState? processFrame()
++        private GameThreadState? processFrame(bool processClock = true)
+         {
+             if (state.Value != GameThreadState.Running)
+                 // host could be in a suspended state. the input thread will still make calls to ProcessFrame so we can't throw.
+@@ -457,10 +469,8 @@ void runWork()
+                 using (Monitor?.BeginCollecting(PerformanceCollectionType.Work))
+                     OnNewFrame?.Invoke();
+ 
+-                using (Monitor?.BeginCollecting(PerformanceCollectionType.Sleep))
+-                    Clock.ProcessFrame();
+-
+-                Monitor?.EndFrame();
++                if (processClock)
++                    finishClockFrame();
+             }
+             catch (Exception e)
+             {
+@@ -474,6 +484,14 @@ void runWork()
+             return null;
+         }
+ 
++        private void finishClockFrame()
++        {
++            using (Monitor?.BeginCollecting(PerformanceCollectionType.Sleep))
++                Clock.ProcessFrame();
++
++            Monitor?.EndFrame();
++        }
++
+         private void updateCulture()
+         {
+             if (culture == null) return;
+-- 
+2.56.1
+

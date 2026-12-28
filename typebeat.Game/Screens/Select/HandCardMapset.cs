@@ -292,6 +292,8 @@ namespace typebeat.Game.Screens.Select
 
         public override PanelSetBackground Picture => setBackground;
 
+        public override IEnumerable<PanelSetBackground> Pictures => Underlay.OfType<StackedCard>().Select(c => c.Background).Prepend(setBackground);
+
         public override void TakePlaceOf(HandCard other, bool atOnce)
         {
             base.TakePlaceOf(other, atOnce);

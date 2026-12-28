@@ -1,0 +1,69 @@
+From 79bf40f2c42296267299b57dd8bdd5c406038e5c Mon Sep 17 00:00:00 2001
+From: shavitush <3672466+shavitush@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 03:20:47 +0200
+Subject: [PATCH] BassAmplitudeProcessor: add toggle to throttle amplitude and
+ FFT updates to 60 Hz
+
+---
+ osu.Framework/Audio/BassAmplitudeProcessor.cs | 23 +++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/osu.Framework/Audio/BassAmplitudeProcessor.cs b/osu.Framework/Audio/BassAmplitudeProcessor.cs
+index 3d0aef7fd..7e24ac3de 100644
+--- a/osu.Framework/Audio/BassAmplitudeProcessor.cs
++++ b/osu.Framework/Audio/BassAmplitudeProcessor.cs
+@@ -1,6 +1,7 @@
+ // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+ // See the LICENCE file in the repository root for full licence text.
+ 
++using System.Diagnostics;
+ using ManagedBass;
+ using osu.Framework.Audio.Mixing.Bass;
+ using osu.Framework.Audio.Track;
+@@ -10,8 +11,17 @@ namespace osu.Framework.Audio
+     /// <summary>
+     /// Computes and caches amplitudes for a bass channel.
+     /// </summary>
+-    internal class BassAmplitudeProcessor
++    public class BassAmplitudeProcessor
+     {
++        /// <summary>
++        /// When enabled, limits BASS level and FFT reads to 60 Hz.
++        /// </summary>
++        public static volatile bool ThrottleUpdates;
++
++        private static readonly long min_update_interval_ticks = Stopwatch.Frequency / 60;
++
++        private long lastUpdateTimestamp;
++
+         /// <summary>
+         /// The most recent amplitude data. Note that this is updated on an ongoing basis and there is no guarantee it is in a consistent (single sample) state.
+         /// If you need consistent data, make a copy of FrequencyAmplitudes while on the audio thread.
+@@ -20,7 +30,7 @@ internal class BassAmplitudeProcessor
+ 
+         private readonly IBassAudioChannel channel;
+ 
+-        public BassAmplitudeProcessor(IBassAudioChannel channel)
++        internal BassAmplitudeProcessor(IBassAudioChannel channel)
+         {
+             this.channel = channel;
+         }
+@@ -34,6 +44,15 @@ public void Update()
+             if (channel.Handle == 0)
+                 return;
+ 
++            if (ThrottleUpdates)
++            {
++                long now = Stopwatch.GetTimestamp();
++                if (lastUpdateTimestamp != 0 && now - lastUpdateTimestamp < min_update_interval_ticks)
++                    return;
++
++                lastUpdateTimestamp = now;
++            }
++
+             bool active = channel.Mixer.ChannelIsActive(channel) == PlaybackState.Playing;
+ 
+             channel.Mixer.ChannelGetLevel(channel, channelLevels, 1 / 60f, LevelRetrievalFlags.Stereo);
+-- 
+2.56.1
+

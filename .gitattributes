@@ -29,3 +29,8 @@ typebeat.Desktop/bundled-maps.manifest text eol=lf
 .gitattributes text eol=lf
 *.md text eol=lf
 .travis.yml text eol=lf
+
+# The osu-framework patches are applied byte for byte and hashed by FrameworkPackageTest, so no
+# checkout may change their line endings.
+build/framework/patches/** -text
+*.nupkg binary

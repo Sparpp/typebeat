@@ -27,7 +27,27 @@ namespace typebeat.Game.Screens.Select
 
         private CancellationTokenSource? loadCancellation;
 
+        /// <summary>
+        /// The picture being loaded on a load thread, until it is shown.
+        /// </summary>
+        private PanelBeatmapBackground? pendingPicture;
+
+        /// <summary>
+        /// Whether <see cref="DropLoadOutOfView"/> dropped the load, which then starts again only in view.
+        /// </summary>
+        private bool loadDropped;
+
         private double timeSinceUnpool;
+
+        /// <summary>
+        /// Whether a picture is being loaded on a load thread, queued or under way.
+        /// </summary>
+        internal bool IsLoading => pendingPicture != null;
+
+        /// <summary>
+        /// How many loads have been queued for a load thread, to tell one that goes on from one dropped and queued again.
+        /// </summary>
+        internal int LoadsQueued { get; private set; }
 
         public WorkingBeatmap? Beatmap
         {
@@ -55,6 +75,8 @@ namespace typebeat.Game.Screens.Select
 
                 loadCancellation?.Cancel();
                 loadCancellation = null;
+                pendingPicture = null;
+                loadDropped = false;
 
                 previousSprite?.Expire();
                 previousSprite = null;
@@ -140,6 +162,14 @@ namespace typebeat.Game.Screens.Select
             if (loadCancellation != null || working == null)
                 return;
 
+            if (loadDropped)
+            {
+                if (!inView())
+                    return;
+
+                loadDropped = false;
+            }
+
             // The other card may itself only just have taken over from a third.
             var loaded = shownBy?.sprite ?? shownBy?.shownBy?.sprite;
             shownBy = null;
@@ -178,8 +208,37 @@ namespace typebeat.Game.Screens.Select
 
             loadCancellation = new CancellationTokenSource();
 
-            LoadComponentAsync(createPicture(working), s => show(s, 0), loadCancellation.Token);
+            var pending = pendingPicture = createPicture(working);
+            LoadsQueued++;
+
+            LoadComponentAsync(pending, s =>
+            {
+                pendingPicture = null;
+                show(s, 0);
+            }, loadCancellation.Token);
         }
+
+        /// <summary>
+        /// For a card on its way out of the hand (its item is gone and it is fading away), which calls this every frame until it is gone (see
+        /// <see cref="HandCard.Pictures"/>): out of view, the picture drops a load that no load thread has begun yet. The card would be gone
+        /// before the picture could be seen, and the load threads are better spent on the cards that stay, as a fast turn of the hand sends a
+        /// stream of cards past, each queueing a load while it is in view. A load that has begun is left to finish, as its work is done either
+        /// way. What is already shown stays, and so does <see cref="Beatmap"/>, for the cards that take its place (<see cref="ShowSameAs"/>).
+        /// In view (on its way to another card's place, or in the ring) it goes on loading, and one that dropped its load loads again once it is
+        /// in view.
+        /// </summary>
+        public void DropLoadOutOfView()
+        {
+            if (pendingPicture?.LoadState != LoadState.NotLoaded || inView())
+                return;
+
+            loadCancellation!.Cancel();
+            loadCancellation = null;
+            pendingPicture = null;
+            loadDropped = true;
+        }
+
+        private bool inView() => beatmapCarousel?.ScreenSpaceDrawQuad.Intersects(ScreenSpaceDrawQuad) != false;
 
         private static PanelBeatmapBackground createPicture(WorkingBeatmap working) => new PanelBeatmapBackground(working)
         {

@@ -1,0 +1,38 @@
+From 1150cd97adb81c90da02b7cb25d1f2bb9d0726b8 Mon Sep 17 00:00:00 2001
+From: shavitush <3672466+shavitush@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 03:20:47 +0200
+Subject: [PATCH] AudioManager: add toggle to pause 1 Hz BASS device polling
+
+---
+ osu.Framework/Audio/AudioManager.cs | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/osu.Framework/Audio/AudioManager.cs b/osu.Framework/Audio/AudioManager.cs
+index 9f2b0ef0d..44822260c 100644
+--- a/osu.Framework/Audio/AudioManager.cs
++++ b/osu.Framework/Audio/AudioManager.cs
+@@ -167,6 +167,12 @@ public class AudioManager : AudioCollectionManager<AudioComponent>
+         public Scheduler EventScheduler;
+ 
+         internal IBindableList<AudioMixer> ActiveMixers => activeMixers;
++
++        /// <summary>
++        /// When enabled, pauses the 1 Hz background audio device enumeration loop.
++        /// </summary>
++        public static volatile bool PauseDevicePolling;
++
+         private readonly BindableList<AudioMixer> activeMixers = new BindableList<AudioMixer>();
+ 
+         private readonly Lazy<TrackStore> globalTrackStore;
+@@ -234,7 +240,7 @@ public AudioManager(AudioThread audioThread, ResourceStore<byte[]> trackStore, R
+                     {
+                         try
+                         {
+-                            if (CheckForDeviceChanges(audioDevices))
++                            if (!PauseDevicePolling && CheckForDeviceChanges(audioDevices))
+                                 syncAudioDevices();
+                             Thread.Sleep(1000);
+                         }
+-- 
+2.56.1
+

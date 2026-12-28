@@ -59,6 +59,12 @@ namespace typebeat.Game.Beatmaps
         private readonly Lazy<ISkin> skin;
 
         private Track track; // track is not Lazy as we allow transferring and loading multiple times.
+
+        // A preview restart point still waiting for its track to load (see PrepareTrackForPreview): the
+        // track it is for, and the task that applies it once the track knows its length.
+        private Track previewPendingTrack;
+        private Task previewPendingTask;
+
         private Waveform waveform; // waveform is also not Lazy as the track may change.
         private string waveformSource;
 
@@ -137,6 +143,8 @@ namespace typebeat.Game.Beatmaps
         public Track LoadTrack()
         {
             track = GetBeatmapTrack() ?? GetVirtualTrack(1000);
+            previewPendingTrack = null;
+            previewPendingTask = null;
 
             // the track may have changed, recycle the current waveform. Unless it was read from the very
             // data the new track plays: the map's audio gain rebuilds the track from the same file (it
@@ -153,23 +161,74 @@ namespace typebeat.Game.Beatmaps
             return track;
         }
 
+        /// <summary>
+        /// Loops (or not) the track and points its restart at the preview point, offset by
+        /// <paramref name="offsetFromPreviewPoint"/>, falling back to 40% of the song when the map has no
+        /// usable preview point.
+        ///
+        /// <para>NEVER WAITS FOR THE AUDIO THREAD. The rule needs the track's length, which an unloaded
+        /// track does not have yet (https://github.com/ppy/osu-framework/issues/4202), and this used to
+        /// get it with a blocking <c>Seek</c>: on every committed song change the update thread sat out
+        /// the whole track build on the audio thread. An unloaded track instead gets a no-op seek queued
+        /// behind its build, and the restart point is applied ON THE AUDIO THREAD as that seek completes,
+        /// so it lands after the length is known and before any restart queued after this call, which
+        /// is the only reader of it (<c>Track.RestartAsync</c> reads it inside its own queued action).
+        /// Until then the restart point holds the offset preview point as a provisional value.</para>
+        /// </summary>
         public void PrepareTrackForPreview(bool looping, double? offsetFromPreviewPoint = null)
         {
-            Track.Looping = looping;
-            Track.RestartPoint = Metadata.PreviewTime;
+            var target = Track;
 
-            if (!Track.IsLoaded)
+            if (target.IsDisposed)
+                return;
+
+            // Read here, on the caller's thread, rather than in the continuation on the audio thread.
+            int previewTime = Metadata.PreviewTime;
+            double offset = offsetFromPreviewPoint ?? -MusicController.DELAY_BEFORE_FADE;
+
+            target.Looping = looping;
+
+            if (target.IsLoaded)
             {
-                // force length to be populated (https://github.com/ppy/osu-framework/issues/4202)
-                Track.Seek(Track.CurrentTime);
+                // Supersedes any restart point still waiting on this track.
+                previewPendingTrack = null;
+                previewPendingTask = null;
+                ApplyPreviewRestartPoint(target, previewTime, offset);
+                return;
             }
 
-            if (Track.RestartPoint < 0 || Track.RestartPoint > Track.Length)
-                Track.RestartPoint = 0.4f * Track.Length;
+            if (previewTime >= 0)
+                target.RestartPoint = Math.Max(0, previewTime + offset);
 
-            offsetFromPreviewPoint ??= -MusicController.DELAY_BEFORE_FADE;
+            // One no-op seek per unloaded track: a second call while it is still loading chains onto the
+            // first, so the later call's restart point is the one that stays.
+            Task antecedent = ReferenceEquals(previewPendingTrack, target) && previewPendingTask != null
+                ? previewPendingTask
+                : target.SeekAsync(target.CurrentTime);
 
-            Track.RestartPoint = Math.Clamp(Track.RestartPoint + offsetFromPreviewPoint.Value, 0, Track.Length);
+            previewPendingTrack = target;
+            previewPendingTask = antecedent.ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully && !target.IsDisposed && ReferenceEquals(previewPendingTrack, target))
+                        ApplyPreviewRestartPoint(target, previewTime, offset);
+                },
+                CancellationToken.None,
+                // Inline on the thread that completes the seek, which is the audio thread mid-queue.
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        /// <summary>
+        /// The preview restart rule itself, for a track whose <see cref="Track.Length"/> is known.
+        /// </summary>
+        internal static void ApplyPreviewRestartPoint(Track target, int previewTime, double offset)
+        {
+            double restartPoint = previewTime;
+
+            if (restartPoint < 0 || restartPoint > target.Length)
+                restartPoint = 0.4f * target.Length;
+
+            target.RestartPoint = Math.Clamp(restartPoint + offset, 0, target.Length);
         }
 
         /// <summary>
@@ -191,6 +250,8 @@ namespace typebeat.Game.Beatmaps
                 return false;
 
             target.track = Track;
+            target.previewPendingTrack = previewPendingTrack;
+            target.previewPendingTask = previewPendingTask;
             return true;
         }
 

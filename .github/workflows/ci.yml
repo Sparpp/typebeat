@@ -10,9 +10,11 @@
 #
 # RESTORE NEEDS NO SECRET
 #   Every package, typebeat.Game.Resources included, restores from nuget.org through the repo's
-#   own nuget.config (the game consumes the PUBLISHED resources package), so this workflow holds
-#   no secret and runs the same for a pull request from a fork. Do not add one: a gate that needs
-#   a secret cannot run on outside contributions, which is the whole point of it.
+#   own nuget.config (the game consumes the PUBLISHED resources package), except ppy.osu.Framework:
+#   that one is committed, the upstream release with the patches in build/framework, and restores
+#   from build/framework/packages, a source Directory.Build.props adds to every project. So this
+#   workflow holds no secret and runs the same for a pull request from a fork. Do not add one: a
+#   gate that needs a secret cannot run on outside contributions, which is the whole point of it.
 #
 # WARNINGS
 #   .github/scripts/check-warning-count.sh counts the distinct warnings in the rebuild log and

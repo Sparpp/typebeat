@@ -157,6 +157,8 @@ PublishScripts/
 !**/packages/build/
 # Uncomment if necessary however generally it will be regenerated when needed
 #!**/packages/repositories.config
+# except the patched osu-framework package the game restores from (build/framework/README.md).
+!/build/framework/packages/*.nupkg
 # NuGet v3's project.json files produces more ignoreable files
 *.nuget.props
 *.nuget.targets
