@@ -267,6 +267,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private bool japanese;
         private LyricLine? japaneseAuthoredLine;
+
+        /// <summary>The line as the map has it, before Polyglot put its originals in.</summary>
+        internal LyricLine Authored => japaneseAuthoredLine ?? Source;
+
         private JapaneseInputPlan? japaneseInput;
         private bool japaneseInputEra3 = true;
         private bool japaneseAuthoredReadings = true;
