@@ -113,7 +113,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             openTray();
             AddAssert("other people's review listed for this version", () => rowSections(), () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion) }));
-            AddAssert("no owner or moderator actions on it", () => row(501).Buttons, () => Is.Empty);
+            AddAssert("no owner or moderator actions on it", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.ShowFlags.ToString() }));
+            AddAssert("nor a cross", () => row(501).HideButton, () => Is.Null);
             AddAssert("the copy is the upload: only start, nothing to convert", () => trayButtons().Select(b => b.Text.ToString()),
                 () => Is.EqualTo(new[] { EditorReviewStrings.StartReview.ToString() }));
 
@@ -135,7 +136,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("marked as theirs", () => row(800).Author.ToString(), () => Is.EqualTo(ownName));
             AddAssert("and shown, since they place on it", () => row(800).Selected);
             AddAssert("no unsent line once all is sent", () => messages(), () => Does.Not.Contain(EditorReviewStrings.UnsentCount(1).ToString()));
-            AddAssert("no moderator actions on their own row", () => row(800).Buttons, () => Is.Empty);
+            AddAssert("no actions on their own row, whose flags show while placing", () => row(800).Buttons, () => Is.Empty);
 
             clickTrayButton("delete my review", EditorReviewStrings.DeleteMyReview);
             AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is DeleteReviewDialog);
@@ -167,6 +168,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("pick it again", () => row(501).TriggerClick());
             AddAssert("no review shown", () => ReviewSession.Mode.Value == ReviewSessionMode.None && ReviewSession.Selected == null);
+        }
+
+        [Test]
+        public void TestTheButtonShowsAndHidesFlags()
+        {
+            double firstFlag() => server.List.Reviews.Single(r => r.Id == 501).Flags.Min(f => f.AnchorMs)!.Value;
+
+            AddStep("start away from the flags", () => EditorClock.Seek(firstFlag() + 1000));
+
+            openTray();
+            clickFlagsButton(EditorReviewStrings.ShowFlags);
+            AddAssert("viewing it", () => ReviewSession.Mode.Value == ReviewSessionMode.Viewing && ReviewSession.Selected?.Id == 501);
+            AddUntilStep("at its first flag", () => EditorClock.CurrentTime, () => Is.EqualTo(firstFlag()).Within(1));
+
+            clickFlagsButton(EditorReviewStrings.HideFlags);
+            AddAssert("no review shown", () => ReviewSession.Mode.Value == ReviewSessionMode.None && ReviewSession.Selected == null);
+            AddUntilStep("offers to show them again", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.ShowFlags.ToString() }));
+
+            void clickFlagsButton(LocalisableString text)
+            {
+                AddUntilStep($"{text} on the row", () => tray()?.UpToDate == true && rowButtons(501).SequenceEqual(new[] { text.ToString() }));
+                AddStep("click it", () =>
+                {
+                    InputManager.MoveMouseTo(row(501).Buttons.Single());
+                    InputManager.Click(MouseButton.Left);
+                });
+            }
         }
 
         [Test]
@@ -244,7 +272,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             openTray();
             AddAssert("a reviewer sees both", () => rowSections(), () => Is.EqualTo(listed));
-            AddAssert("without hide", () => rowButtons(501).Concat(rowButtons(502)), () => Is.Empty);
+            AddAssert("without hide", () => row(501).HideButton == null && row(502).HideButton == null);
             AddAssert("under their own block", () => hasTrayButton(EditorReviewStrings.StartReview));
             AddAssert("with its heading", () => messages(), () => Does.Contain(EditorReviewStrings.YourReview.ToString()));
 
@@ -254,8 +282,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openTray();
             AddUntilStep("the owner", () => ReviewSession.IsOwner);
             AddAssert("the owner sees the same rows", () => rowSections(), () => Is.EqualTo(listed));
-            AddAssert("with hide", () => rowButtons(501).Concat(rowButtons(502)),
-                () => Is.EqualTo(new[] { EditorReviewStrings.HideReview.ToString(), EditorReviewStrings.HideReview.ToString() }));
+            AddAssert("with hide", () => row(501).HideButton != null && row(502).HideButton != null);
             AddAssert("and no block to start or continue one", () => trayButtons(), () => Is.Empty);
             AddAssert("nor its heading", () => messages(), () => Does.Not.Contain(EditorReviewStrings.YourReview.ToString()));
 
@@ -554,18 +581,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openTray();
             AddAssert("no review of their own to write", () => !hasTrayButton(EditorReviewStrings.StartReview) && !messages().Contains(EditorReviewStrings.YourReview.ToString()));
             AddAssert("both reviews listed", () => rowSections(), () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion), (502L, ReviewTraySection.ThisVersion) }));
-            AddAssert("hide on each, no delete without moderation", () => rowButtons(501).Concat(rowButtons(502)),
-                () => Is.EqualTo(new[] { EditorReviewStrings.HideReview.ToString(), EditorReviewStrings.HideReview.ToString() }));
+            AddAssert("hide on each", () => row(501).HideButton != null && row(502).HideButton != null);
+            AddAssert("no delete without moderation", () => rowButtons(501).Concat(rowButtons(502)), () => Is.EqualTo(new[] { EditorReviewStrings.ShowFlags.ToString(), EditorReviewStrings.ShowFlags.ToString() }));
 
-            AddStep("hide the first", () => row(501).Buttons.Single().TriggerClick());
+            AddStep("hide the first", () =>
+            {
+                InputManager.MoveMouseTo(row(501).HideButton!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddAssert("its flags stay off", () => ReviewSession.Mode.Value, () => Is.EqualTo(ReviewSessionMode.None));
             AddUntilStep("sent", () => server.RequestsOf<HideMapReviewRequest>().Select(r => (r.ReviewId, r.Hidden)), () => Is.EqualTo(new[] { (501L, true) }));
             AddUntilStep("only the second listed openly", () => rowSections(), () => Is.EqualTo(new[] { (502L, ReviewTraySection.ThisVersion) }));
 
             AddStep("expand hidden", () => tray()!.ChildrenOfType<ReviewTrayPopover.SectionToggle>().Single().TriggerClick());
             AddUntilStep("the first is under hidden", () => rowSections(), () => Is.EqualTo(new[] { (502L, ReviewTraySection.ThisVersion), (501L, ReviewTraySection.Hidden) }));
-            AddAssert("with unhide", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.UnhideReview.ToString() }));
+            AddAssert("with unhide", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.ShowFlags.ToString(), EditorReviewStrings.UnhideReview.ToString() }));
 
-            AddStep("unhide it", () => row(501).Buttons.Single().TriggerClick());
+            AddStep("unhide it", () => row(501).Buttons.Last().TriggerClick());
             AddUntilStep("back with the others", () => rowSections().OrderBy(r => r.id),
                 () => Is.EqualTo(new[] { (501L, ReviewTraySection.ThisVersion), (502L, ReviewTraySection.ThisVersion) }));
         }
@@ -581,9 +613,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("can moderate", () => ReviewSession.CanModerate);
 
             openTray();
-            AddAssert("delete offered on the other review", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.DeleteReview.ToString() }));
+            AddAssert("delete offered on the other review", () => rowButtons(501), () => Is.EqualTo(new[] { EditorReviewStrings.ShowFlags.ToString(), EditorReviewStrings.DeleteReview.ToString() }));
 
-            AddStep("delete it", () => row(501).Buttons.Single().TriggerClick());
+            AddStep("delete it", () => row(501).Buttons.Last().TriggerClick());
             AddUntilStep("asked first", () => DialogOverlay.CurrentDialog is DeleteReviewDialog);
             AddStep("confirm", () => ((PopupDialog)DialogOverlay.CurrentDialog!).PerformAction<PopupDialogDangerousButton>());
             AddUntilStep("deleted", () => server.RequestsOf<DeleteMapReviewRequest>().Select(r => r.ReviewId), () => Is.EqualTo(new[] { 501L }));

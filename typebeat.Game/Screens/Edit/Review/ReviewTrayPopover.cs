@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
+using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
@@ -30,10 +31,10 @@ namespace typebeat.Game.Screens.Edit.Review
     /// <summary>
     /// The review tray dropped from the editor's top bar. Everyone sees the same list: the reviews of this version and
     /// of earlier ones, the player's own among them marked as theirs, and for the owner the reviews they hid (with
-    /// Hide and Unhide on the rows). Picking a row shows that review's flags. Anyone but the owner also gets a small
-    /// block above the list for writing their own review (start, continue, submit, stop, delete). Below the list,
-    /// whether flags the owner has answered are shown too (they are left out by default, so what shows is what is
-    /// still open).
+    /// ways to hide and unhide on the rows). Picking a row shows that review's flags and goes to the first of them.
+    /// Anyone but the owner also gets a small block above the list for writing their own review (start, continue,
+    /// submit, stop, delete). Below the list, whether flags the owner has answered are shown too (they are left out
+    /// by default, so what shows is what is still open).
     /// </summary>
     /// <remarks>
     /// The tray only reads the session and asks it to act; the session posts every outcome itself.
@@ -520,14 +521,21 @@ namespace typebeat.Game.Screens.Edit.Review
             var summary = session.Summarise(review);
             bool busy = session.IsBusy.Value;
 
-            var row = new ReviewTrayRow(review, section, summary, isShown(review), review.UserId == localUserId, () => toggleSelection(review));
+            bool shown = isShown(review);
 
-            if (session.IsOwner)
+            var row = new ReviewTrayRow(review, section, summary, shown, review.UserId == localUserId, () => toggleSelection(review));
+
+            // The review being placed on has its flags showing for as long as the player places.
+            if (!shown)
+                row.AddButton(EditorReviewStrings.ShowFlags, () => toggleSelection(review), true, width: ReviewTrayRow.FLAGS_BUTTON_WIDTH);
+            else if (session.Mode.Value != ReviewSessionMode.Placing)
+                row.AddButton(EditorReviewStrings.HideFlags, () => toggleSelection(review), true, colourProvider.Background3, ReviewTrayRow.FLAGS_BUTTON_WIDTH);
+
+            if (session.IsOwner && section == ReviewTraySection.Hidden)
             {
                 long reviewId = review.Id;
-                bool hide = section != ReviewTraySection.Hidden;
 
-                row.AddButton(hide ? EditorReviewStrings.HideReview : EditorReviewStrings.UnhideReview, () => session.SetHidden(reviewId, hide), !busy);
+                row.AddButton(EditorReviewStrings.UnhideReview, () => session.SetHidden(reviewId, false), !busy, colourProvider.Background3);
             }
 
             if (session.CanModerate && review.UserId != localUserId)
@@ -537,6 +545,13 @@ namespace typebeat.Game.Screens.Edit.Review
 
                 row.AddButton(EditorReviewStrings.DeleteReview, () => confirmDelete(reviewId, EditorReviewStrings.DeleteOthersReviewConfirm(name.ToString())), !busy,
                     colours.DangerousButtonColour);
+            }
+
+            if (session.IsOwner && section != ReviewTraySection.Hidden)
+            {
+                long reviewId = review.Id;
+
+                row.AddHideButton(() => session.SetHidden(reviewId, true), !busy);
             }
 
             content.Add(row);
@@ -566,7 +581,7 @@ namespace typebeat.Game.Screens.Edit.Review
 
         private void select(APIMapReview review)
         {
-            session.Select(review.Id);
+            session.Select(review.Id, toFirstFlag: true);
 
             // Picked on the review copy: the editor goes back to the player's own copy and shows it there.
             if (session.ReturningToOwnCopy)
@@ -720,12 +735,17 @@ namespace typebeat.Game.Screens.Edit.Review
 
     /// <summary>
     /// One review in the tray: who wrote it (marked when it is the player's own), of which version, and how far it has
-    /// been answered. Clicking it shows its flags (or stops showing them, when it is the one shown); the owner's and a
-    /// moderator's actions sit at its end.
+    /// been answered. Clicking it shows its flags (or stops showing them, when it is the one shown), and so does the button
+    /// that says so; the owner's and a moderator's actions sit after that.
     /// </summary>
     public partial class ReviewTrayRow : OsuClickableContainer
     {
-        private const float row_button_width = 64;
+        public const float FLAGS_BUTTON_WIDTH = 92;
+
+        private const float action_button_width = 64;
+        private const float hide_button_width = 24;
+        private const float button_spacing = 4;
+        private const float hover_duration = 200;
 
         internal readonly APIMapReview Review;
         internal readonly ReviewTraySection Section;
@@ -743,6 +763,11 @@ namespace typebeat.Game.Screens.Edit.Review
         private readonly ReviewSummary summary;
 
         private readonly FillFlowContainer buttons;
+
+        private Box background = null!;
+
+        [Resolved]
+        private OverlayColourProvider colourProvider { get; set; } = null!;
 
         public ReviewTrayRow(APIMapReview review, ReviewTraySection section, ReviewSummary summary, bool selected, bool mine, Action toggle)
         {
@@ -766,21 +791,28 @@ namespace typebeat.Game.Screens.Edit.Review
                 Origin = Anchor.CentreRight,
                 AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Horizontal,
-                Spacing = new Vector2(4, 0),
+                Spacing = new Vector2(button_spacing, 0),
                 Margin = new MarginPadding { Right = 6 },
             };
         }
 
         /// <summary>
-        /// The buttons at the row's end.
+        /// The buttons with text at the row's end.
         /// </summary>
         internal IEnumerable<RoundedButton> Buttons => buttons.Children.OfType<RoundedButton>();
 
-        public void AddButton(LocalisableString text, Action action, bool enabled, Color4? colour = null)
+        /// <summary>
+        /// The cross that hides the review, if there is one.
+        /// </summary>
+        internal IconButton? HideButton { get; private set; }
+
+        public void AddButton(LocalisableString text, Action action, bool enabled, Color4? colour = null, float width = action_button_width)
         {
             var button = new RoundedButton
             {
-                Width = row_button_width,
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Width = width,
                 Height = 26,
                 Text = text,
                 Action = action,
@@ -793,9 +825,39 @@ namespace typebeat.Game.Screens.Edit.Review
             buttons.Add(button);
         }
 
-        [BackgroundDependencyLoader]
-        private void load(OverlayColourProvider colourProvider)
+        /// <summary>
+        /// A small cross for hiding the review, quieter than the buttons so it is not taken for the way to its flags.
+        /// </summary>
+        public void AddHideButton(Action action, bool enabled)
         {
+            buttons.Add(HideButton = new IconButton
+            {
+                Anchor = Anchor.CentreLeft,
+                Origin = Anchor.CentreLeft,
+                Size = new Vector2(hide_button_width),
+                Icon = FontAwesome.Solid.Times,
+                IconScale = new Vector2(0.6f),
+                TooltipText = EditorReviewStrings.HideReview,
+                Action = action,
+                Enabled = { Value = enabled },
+            });
+        }
+
+        [BackgroundDependencyLoader]
+        private void load()
+        {
+            if (Selected)
+            {
+                BorderThickness = 2;
+                BorderColour = colourProvider.Highlight1;
+            }
+
+            if (HideButton != null)
+            {
+                HideButton.IconColour = colourProvider.Foreground1;
+                HideButton.IconHoverColour = colourProvider.Content1;
+            }
+
             var details = new List<LocalisableString>
             {
                 EditorReviewStrings.VersionNumber(Review.VersionNo),
@@ -822,15 +884,15 @@ namespace typebeat.Game.Screens.Edit.Review
 
             Children = new Drawable[]
             {
-                new Box
+                background = new Box
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Colour = Selected ? colourProvider.Background2 : colourProvider.Background5,
+                    Colour = backgroundColour,
                 },
                 new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Padding = new MarginPadding { Horizontal = 8, Right = 8 + buttons.Count * (row_button_width + 4) },
+                    Padding = new MarginPadding { Horizontal = 8, Right = 8 + buttons.Sum(b => b.Width + button_spacing) },
                     Child = new FillFlowContainer
                     {
                         Anchor = Anchor.CentreLeft,
@@ -853,6 +915,20 @@ namespace typebeat.Game.Screens.Edit.Review
                 },
                 buttons,
             };
+        }
+
+        private Color4 backgroundColour => Selected ? colourProvider.Background2 : colourProvider.Background5;
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            background.FadeColour(Selected ? colourProvider.Background1 : colourProvider.Background3, hover_duration, Easing.OutQuint);
+            return base.OnHover(e);
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            background.FadeColour(backgroundColour, hover_duration, Easing.OutQuint);
+            base.OnHoverLost(e);
         }
     }
 }
