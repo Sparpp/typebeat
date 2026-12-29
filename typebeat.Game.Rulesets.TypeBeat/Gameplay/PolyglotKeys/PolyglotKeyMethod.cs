@@ -93,6 +93,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys
         /// </summary>
         public virtual char Translate(char key, int cell) => key;
 
+        /// <summary>
+        /// Whether <paramref name="key"/> means nothing with the caret on <paramref name="cell"/> (the cell count once the line is
+        /// typed), such as a tone added to a character that was finished without it. Only asked while no keys are pending and the
+        /// cell does not expect the key.
+        /// </summary>
+        public virtual bool Ignores(char key, int cell) => false;
+
         /// <summary>The group of keys the caret starts on <paramref name="cell"/>, or null when the cell takes one press as it is.</summary>
         public virtual PolyglotKeyGroup? GroupAt(int cell) => null;
     }

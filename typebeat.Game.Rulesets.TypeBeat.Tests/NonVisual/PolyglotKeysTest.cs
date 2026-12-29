@@ -36,6 +36,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     this.line = line;
                 }
 
+                public override bool Ignores(char key, int cell) => key == '0' && cell > 0;
+
                 public override char Translate(char key, int cell) => line.Cells[cell].Expected == 'π' && key == 'p' ? 'π' : key;
 
                 public override PolyglotKeyGroup? GroupAt(int cell) => line.Cells[cell].Expected switch
@@ -186,6 +188,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.SpaceSkipsWord = true;
             type(engine, "x ");
             Assert.That(state(engine, 1), Is.EqualTo(CellState.Abandoned), "nothing was finished to confirm");
+        }
+
+        [Test]
+        public void AnIgnoredKeyChangesNothing()
+        {
+            var engine = create("αο");
+            engine.SpaceSkipsWord = engine.ManualNewlines = engine.NewlineOnTypedLetter = true;
+
+            Assert.That(type(engine, "ab0 0ο0"), Is.EqualTo(new[] { true, true, false, true, false, true, false }));
+            Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct), "the space still confirms");
+            Assert.That((engine.ActiveLineIndex, engine.CaretIndex), Is.EqualTo((0, 2)));
         }
 
         [Test]

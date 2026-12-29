@@ -74,6 +74,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private PolyglotKeyGroup? keyGroupAtCaret() => keyPlans![activeLineIndex].GroupAt(caretIndex);
 
+        /// <summary>Whether the press means nothing here (<see cref="PolyglotKeyPlan.Ignores"/>). It then changes nothing either, so it is not recorded.</summary>
+        private bool ignoresPolyglotKey(char c)
+        {
+            if (!PolyglotKeys || !UsesPolyglotKeys || committingKeys || MashingEnabled || isFinished || activeLineIndex < 0 || PendingInput.Length > 0
+                || !keyPlans![activeLineIndex].Ignores(c, caretIndex))
+                return false;
+
+            var cells = lines[activeLineIndex].Cells;
+            return caretIndex >= cells.Count || (!cells[caretIndex].IsFreestyle && !charMatches(c, cells[caretIndex].Expected));
+        }
+
         private void clearPendingKeys()
         {
             pendingKeys = string.Empty;
