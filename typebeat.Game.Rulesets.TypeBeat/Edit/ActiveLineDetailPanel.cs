@@ -210,14 +210,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             // the button was dropped to declutter the row.
                             // Copy/paste timing stays on the standard ^C/^V hotkeys
                             // (LyricComposeScreen.Copy/Paste); the buttons were dropped.
-                            shield(inset(actionRow("line", new[]
+                            shield(inset(actionRow("line", new Drawable[]
                             {
                                 // Named for what they make; WHERE is in the tooltip (the playhead, the
                                 // selected word), since the "@" labels read as jargon (backlog 336).
                                 addLineButton = actionButton("add line", () => AddLineAt(gridTime), line_button_width, "Adds a new line at the playhead"),
                                 splitLineButton = actionButton("split line (S)", SplitAtSelectedWord, line_button_width, "Splits the line in two at the selected word"),
                                 mergeNextButton = actionButton("merge next (M)", MergeNext, line_button_width),
-                                quantizeButton = actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width, "Snap selected words to the current timing grid"),
+                                // Wider than the rest, so that the gear is clear of the text.
+                                withGear(quantizeButton = actionButton("Quantize (Q)", QuantizeSelectedWords, line_button_width + 20, "Snap selected words to the current timing grid"),
+                                    new QuantizeSettingsButton(() =>
+                                    {
+                                        compose.CommitPendingText();
+                                        compose.QuantizeAll();
+                                    })),
                                 deleteLineButton = actionButton("delete line", deleteLines, line_button_width),
                             }))),
                         },
@@ -293,19 +299,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                                 // edit, so it lives beside the subdivision buttons that it is clamped
                                 // and dragged like. Also gated on a word being selected (backlog 390).
                                 insertPauseButton = actionButton("insert pause (P)", InsertPauseOnSelectedWords),
-                                new Container
-                                {
-                                    AutoSizeAxes = Axes.Both,
-                                    Children = new Drawable[]
-                                    {
-                                        freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle),
-                                        new FreestyleSettingsButton
-                                        {
-                                            Anchor = Anchor.TopRight,
-                                            Origin = Anchor.TopRight,
-                                        },
-                                    },
-                                },
+                                withGear(freestyleButton = actionButton("freestyle", ConvertSelectedWordsToFreestyle), new FreestyleSettingsButton()),
                             }))),
                         },
                     },
@@ -411,8 +405,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 => Enabled.Value && base.ReceivePositionalInputAt(screenSpacePos);
         }
 
-        /// <summary>The gear on the freestyle button: what the button makes of a word.</summary>
-        internal partial class FreestyleSettingsButton : OsuClickableContainer, IHasPopover
+        /// <summary><paramref name="button"/> with <paramref name="gear"/> in its top right corner, which works also while the button is greyed out.</summary>
+        private static Drawable withGear(Drawable button, GearButton gear)
+        {
+            gear.Anchor = gear.Origin = Anchor.TopRight;
+            return new Container { AutoSizeAxes = Axes.Both, Children = new[] { button, gear } };
+        }
+
+        /// <summary>The gear on an action button, which opens what else there is to the button.</summary>
+        internal abstract partial class GearButton : OsuClickableContainer, IHasPopover
         {
             private SpriteIcon icon = null!;
 
@@ -444,7 +445,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 base.OnHoverLost(e);
             }
 
-            public Popover GetPopover() => new SettingsPopover();
+            public abstract Popover GetPopover();
+        }
+
+        /// <summary>The gear on the quantize button: the same for every line of the map.</summary>
+        internal partial class QuantizeSettingsButton : GearButton
+        {
+            private readonly Action quantizeAll;
+
+            public QuantizeSettingsButton(Action quantizeAll)
+            {
+                this.quantizeAll = quantizeAll;
+            }
+
+            public override Popover GetPopover() => new QuantizePopover(quantizeAll);
+
+            private partial class QuantizePopover : OsuPopover
+            {
+                public QuantizePopover(Action quantizeAll)
+                {
+                    // Below, clear of the button it is about, which is at the top.
+                    AllowableAnchors = new[] { Anchor.BottomCentre };
+
+                    Child = new RoundedButton
+                    {
+                        Text = "Quantize all (Ctrl+Shift+Q)",
+                        Width = 220,
+                        Height = 30,
+                        Action = () =>
+                        {
+                            quantizeAll();
+                            this.HidePopover();
+                        },
+                    };
+                }
+            }
+        }
+
+        /// <summary>The gear on the freestyle button: what the button makes of a word.</summary>
+        internal partial class FreestyleSettingsButton : GearButton
+        {
+            public override Popover GetPopover() => new SettingsPopover();
 
             private partial class SettingsPopover : OsuPopover
             {
