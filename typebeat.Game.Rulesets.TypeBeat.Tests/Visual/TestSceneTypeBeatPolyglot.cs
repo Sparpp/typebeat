@@ -57,6 +57,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             if (koreanMap)
                 return createKoreanBeatmap(beatmap);
 
+            if (plainWord is var (plainText, plainOriginal))
+                return createHeldBeatmap(beatmap, plainText, plainOriginal, holds: false);
+
             if (heldWord is var (heldText, heldOriginal))
                 return createHeldBeatmap(beatmap, heldText, heldOriginal);
 
@@ -365,6 +368,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
         }
 
+        /// <summary>
+        /// A Vietnamese map is typed on plain keys with no input method, and the text of a tool that rewrites what was typed
+        /// (UniKey) counts as well: it takes the key of a mark for itself, and sends Backspace and the letter with no key behind it.
+        /// </summary>
+        [Test]
+        public void TestVietnameseIsTypedWithOrWithoutARewritingTool([Values] bool rewritten)
+        {
+            AddStep("the Vietnamese map", () => (plainWord, language) = (("tieng", "tiếng"), BeatmapLanguage.Vietnamese));
+            loadWith(new TypeBeatModPolyglot());
+            AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
+            AddAssert("no input method", () => os.ActiveProperties, () => Is.EqualTo(new TextInputProperties(TextInputType.Code, false)));
+
+            press("t", Key.T);
+            press("i", Key.I);
+            press("e", Key.E);
+
+            if (rewritten)
+            {
+                rewrite("ê", 1);
+                press("n", Key.N);
+                press("g", Key.G);
+                rewrite("ếng", 3);
+            }
+            else
+            {
+                press("e", Key.E);
+                press("n", Key.N);
+                press("g", Key.G);
+                press("s", Key.S);
+            }
+
+            AddUntilStep("the word is right", () => engine.Lines[0].Cells.Select(c => c.State), () => Is.All.EqualTo(CellState.Correct));
+
+            void press(string text, Key key)
+            {
+                AddStep($"type {text}", () =>
+                {
+                    os.CommitOnNextPress(text);
+                    InputManager.Key(key);
+                });
+                AddWaitStep("let an update pass", 2);
+            }
+
+            void rewrite(string text, int erased)
+            {
+                AddStep($"{erased} backspaces and {text}", () =>
+                {
+                    for (int i = 0; i < erased; i++)
+                        InputManager.Key(Key.BackSpace);
+
+                    foreach (char c in text)
+                        os.Text(c.ToString());
+                });
+                AddWaitStep("let an update pass", 2);
+            }
+        }
+
         private void pressWithText(string text, Key key) => AddStep($"press {key} for {text}", () =>
         {
             os.CommitOnNextPress(text);
@@ -545,6 +605,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>The word of the map the next load uses, typed and original, or null for another map: its first vowel is held.</summary>
         private (string Text, string Original)? heldWord;
+
+        /// <summary>The same with nothing held.</summary>
+        private (string Text, string Original)? plainWord;
+
         private BeatmapLanguage language;
 
         /// <summary>A map in Korean is typed on plain keys. Hangul in a map of another language still comes from the OS input method.</summary>
@@ -557,6 +621,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 finishedLineMap = false;
                 koreanMap = false;
                 heldWord = null;
+                plainWord = null;
                 layout.LeftOfTheOne = null;
                 language = BeatmapLanguage.Unspecified;
             });
@@ -611,10 +676,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>One word with a window long enough to type it out, its first character held for most of it.</summary>
-        private static IBeatmap createHeldBeatmap(Beatmap beatmap, string text, string original)
+        private static IBeatmap createHeldBeatmap(Beatmap beatmap, string text, string original, bool holds = true)
         {
             var unit = new TimedUnit { Text = text, StartTime = 0, EndTime = 300000, Original = original, Source = TimingSource.Explicit };
-            var hold = TypeBeatEditorOperations.DefaultHold(unit, text.ToList().FindIndex(c => c is 'a' or 'i'), 0)!.Value with { OriginalChar = 0 };
+
+            if (holds)
+                unit = unit.WithObjects(new WordObjects { Holds = new[] { TypeBeatEditorOperations.DefaultHold(unit, text.ToList().FindIndex(c => c is 'a' or 'i'), 0)!.Value with { OriginalChar = 0 } } });
 
             var line = new LyricLine
             {
@@ -622,7 +689,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 StartTime = 0,
                 EndTime = 600000,
                 SingEndTime = 300000,
-                Units = new[] { unit.WithObjects(new WordObjects { Holds = new[] { hold } }) },
+                Units = new[] { unit },
             };
 
             beatmap.HitObjects.Add(new TypeBeatHitObject { StartTime = 0, LineIndex = 0, Line = line, Granularity = TimingGranularity.Word });

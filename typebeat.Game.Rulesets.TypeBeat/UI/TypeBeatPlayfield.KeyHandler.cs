@@ -235,7 +235,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private TextInputSource? textInput { get; set; }
 
             private bool textInputActive;
-            private bool usesIme => !engine.ReadsPlainKeys;
+            private bool usesIme => engine.Polyglot && !engine.UsesJapaneseRomaji;
 
             /// <summary>The live IME composition, empty when none. Backspace, space and enter belong to the IME while it is not.</summary>
             private string imeComposition = string.Empty;
@@ -247,7 +247,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// with nothing) and turns SDL's autocorrect off; it is NOT a password type, so macOS never
             /// enters secure event input for it. A Latin play wants every key straight from the
             /// layout: an IME left on would hold a Latin letter in a composition window rather than
-            /// commit it. Japanese Polyglot uses this path for its internal romaji processor. Other Polyglot languages keep <see cref="TextInputType.Text"/> with the IME allowed.
+            /// commit it. Japanese Polyglot uses this path for its internal romaji processor. So do the languages of <see cref="TypingEngine.UsesPolyglotKeys"/>. The others keep <see cref="TextInputType.Text"/> with the IME allowed.
             /// </summary>
             internal static readonly TextInputProperties LATIN_TEXT_INPUT = new TextInputProperties(TextInputType.Code, AllowIme: false);
 
@@ -265,7 +265,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     textInput.OnTextInput += onImePlayTextInput;
                     textInput.OnImeResult += onTextCommitted;
                     textInput.OnImeComposition += onImeComposition;
-                    textInput.Activate(POLYGLOT_TEXT_INPUT, textRectangle);
+                    // A language the game reads from plain keys wants no input method, but takes its text the same way, whether a
+                    // key is behind it or not: tools that rewrite what is typed (UniKey) send theirs with none.
+                    textInput.Activate(engine.UsesPolyglotKeys ? LATIN_TEXT_INPUT : POLYGLOT_TEXT_INPUT, textRectangle);
                 }
                 else
                 {
@@ -339,8 +341,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (engine.ActiveHold == null)
                     heldKey = null;
 
-                if (engine.Polyglot && !usesIme)
-                    playfield.setImeComposition(engine.PendingInput);
+                if (engine.UsesJapaneseRomaji)
+                    playfield.setImeComposition(engine.JapanesePending);
 
                 // Key frames held behind a press that has since been written (or given up on).
                 writeKeyFrames();
@@ -1185,7 +1187,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
-                char[] characters = (engine.Polyglot ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped)).ToArray();
+                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped)).ToArray();
 
                 // On-screen keys go down before any of them has typed, so one can only end the hold of
                 // another here.

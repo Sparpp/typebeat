@@ -812,7 +812,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (imeCompositionText.IsNull())
                 return;
 
-            if ((engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput) || engine.UsesPolyglotKeys)
+            if (engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput)
                 composition = string.Empty;
 
             imeCompositionText.Text = composition;

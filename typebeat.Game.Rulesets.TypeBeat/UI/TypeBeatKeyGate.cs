@@ -19,14 +19,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// What the gate knows about the PLAY before the engine is advanced to a press: the input mods,
     /// fixed for the run, and whether an IME composition is open.
     /// </summary>
-    public readonly record struct TypeBeatKeyPlay(bool Polyglot, bool Literate, bool ReadsPolyglotKeys, bool ImeComposing)
+    public readonly record struct TypeBeatKeyPlay(bool Polyglot, bool Literate, bool UsesJapaneseRomaji, bool ImeComposing)
     {
-        /// <summary>Whether characters arrive through the IME (Polyglot, in a language the game does not read from plain keys itself).</summary>
-        public bool UsesIme => Polyglot && !ReadsPolyglotKeys;
+        /// <summary>Whether characters arrive through the IME (Polyglot outside its Japanese romaji processor).</summary>
+        public bool UsesIme => Polyglot && !UsesJapaneseRomaji;
 
         /// <summary>The play <paramref name="engine"/> runs, with <paramref name="imeComposing"/> as the handler's composition state.</summary>
         public static TypeBeatKeyPlay Of(TypingEngine engine, bool imeComposing)
-            => new TypeBeatKeyPlay(engine.Polyglot, engine.Literate, engine.Polyglot && engine.ReadsPlainKeys, engine.Polyglot && imeComposing);
+            => new TypeBeatKeyPlay(engine.Polyglot, engine.Literate, engine.UsesJapaneseRomaji, engine.Polyglot && imeComposing);
     }
 
     /// <summary>
@@ -145,7 +145,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// where marks are cells.
         /// </summary>
         public static bool TypesHere(TypeBeatKeyPlay play, Key key)
-            => TypingKeys.AlwaysSwallowed(key) || ((play.Literate || play.ReadsPolyglotKeys) && TypingKeys.IsPunctuationPosition(key));
+            => TypingKeys.AlwaysSwallowed(key) || ((play.Literate || play.UsesJapaneseRomaji) && TypingKeys.IsPunctuationPosition(key));
 
         /// <summary>
         /// Whether a press ends the hold another key keeps open: one that types, or that the play uses (a gesture, a
