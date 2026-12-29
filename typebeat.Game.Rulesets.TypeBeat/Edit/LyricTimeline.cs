@@ -483,7 +483,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         {
             RelativeSizeAxes = Axes.Y,
             Width = 2,
-            Colour = TypeBeatStyle.TypedChar,
+            Colour = Colour4.FromHex(@"00FFCC"),
             Alpha = 0,
         };
 
