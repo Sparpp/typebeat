@@ -81,6 +81,8 @@ namespace typebeat.Game.Overlays.Settings.Sections.Input
                         GlobalAction.EditorToggleSnapToGrid,
                         GlobalAction.EditorTogglePause,
                         GlobalAction.EditorPlayFromStart,
+                        GlobalAction.EditorDecreasePlaybackSpeed,
+                        GlobalAction.EditorIncreasePlaybackSpeed,
                         GlobalAction.EditorSeekBackwards,
                         GlobalAction.EditorSeekForwards,
                         GlobalAction.EditorSeekToStart,
