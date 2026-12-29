@@ -79,7 +79,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             get
             {
-                if (activeLineIndex == -1 || JapanesePending.Length > 0)
+                if (activeLineIndex == -1 || PendingInput.Length > 0)
                     return false;
 
                 var cells = lines[activeLineIndex].Cells;
@@ -295,7 +295,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             stopWaitingOnTheHold(time);
 
             int originalLine = activeLineIndex;
-            if (tryCommitJapanesePending())
+            if (tryCommitJapanesePending() || tryCommitPendingKeys())
             {
                 // A complete reading still uses Enter as confirmation without abandoning the
                 // rest of this line, or the next line reached by automatic handoff.
@@ -307,7 +307,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // An incomplete reading cannot be confirmed, but must not block the ordinary line
             // skip. Clear its composition only after a successful skip; pinned/waiting carets
             // retain pending input when Enter is inert.
-            bool skipped = processEnter(time);
+            // Letters that wait for more keys are typed as they stand before the rest of the line is given up.
+            bool settled = FletcherEnabled && finishPendingKeys();
+            bool skipped = (activeLineIndex == originalLine && processEnter(time)) || settled;
             if (skipped)
                 clearJapanesePending();
             return skipped;

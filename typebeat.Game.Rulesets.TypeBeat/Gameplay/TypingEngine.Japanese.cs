@@ -173,6 +173,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private void clearJapanesePending()
         {
+            clearPendingKeys();
             japaneseNasalTyped = false;
             japanesePending = string.Empty;
             japanesePendingTimes.Clear();
