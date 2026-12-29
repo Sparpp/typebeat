@@ -67,8 +67,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// FREESTYLE characters (the mapper's '&amp;' slots, where any key but space is accepted): a bright
         /// violet that reads clearly on the dark playfield and is unmistakable against every other
         /// character state, untyped grey #646669, the sung highlight grey #7e8083, typed off-white
-        /// #d1d0c5, error red #ca4754, the yellow caret and the blue sung accent. Worn both while the glyph shimmers and after the
-        /// player has filled it in, so a finished line still shows which chars were free.
+        /// #d1d0c5, error red #ca4754, the yellow caret and the blue sung accent. Worn dimmed while the glyph shimmers and in full
+        /// after the player has filled it in (see <see cref="FreestyleColours"/>), so a finished line still shows which chars were free.
         /// </summary>
         public static Color4 FreestyleChar { get; } = new Color4((byte)199, (byte)146, (byte)234, (byte)255); // #c792ea
 
