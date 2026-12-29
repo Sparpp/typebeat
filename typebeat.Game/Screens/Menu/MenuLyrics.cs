@@ -24,7 +24,7 @@ using typebeat.Game.Rulesets;
 namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
-    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, with the backing vocals popping up over them.
+    /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, and the letter a little larger meanwhile, with the backing vocals popping up over them.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
     /// Where there are none, in a song without lyrics or a longer break from the singing, a <see cref="MenuSpectrum"/> takes their place.
     /// </summary>
@@ -71,6 +71,14 @@ namespace typebeat.Game.Screens.Menu
         /// The time from one character to the next, where the singing leaves enough.
         /// </summary>
         private const double key_interval = 50;
+
+        /// <summary>
+        /// How much a held letter grows while it is held, with how long it takes to grow and to shrink back. The same as in a play.
+        /// </summary>
+        private const float held_scale = 1.1f;
+
+        private const double held_grow_duration = 80;
+        private const double held_shrink_duration = 100;
 
         /// <summary>
         /// How long a line stays after its last word if the next one does not take its place.
@@ -341,10 +349,18 @@ namespace typebeat.Game.Screens.Menu
 
             foreach (var piece in pieces)
             {
-                piece.Whole.X = lineWidth;
+                float pieceScale = piece.Hold != null && count > piece.Start ? heldScale(piece.Hold, now) : 1;
+                // Grows around its middle, without moving the rest of the line.
+                float pieceX = lineWidth - piece.Whole.DrawWidth * (pieceScale - 1) / 2;
+
+                piece.Whole.X = pieceX;
+                piece.Whole.Scale = new Vector2(pieceScale);
 
                 if (piece.Over != null)
-                    piece.Over.X = lineWidth;
+                {
+                    piece.Over.X = pieceX;
+                    piece.Over.Scale = new Vector2(pieceScale);
+                }
 
                 if (piece.Hold is Hold hold)
                 {
@@ -356,7 +372,7 @@ namespace typebeat.Game.Screens.Menu
                         piece.Over.Width = piece.Whole.DrawWidth * progress;
 
                     if (count > piece.Start)
-                        typedWidth = lineWidth + piece.Whole.DrawWidth * progress;
+                        typedWidth = pieceX + piece.Whole.DrawWidth * pieceScale * progress;
                 }
                 else if (count >= piece.End)
                     typedWidth = lineWidth + piece.Whole.DrawWidth;
@@ -394,6 +410,17 @@ namespace typebeat.Game.Screens.Menu
 
             for (int i = 0; i < backing.Count; i++)
                 updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale, lineWidth * scale);
+        }
+
+        /// <summary>
+        /// The size of a held letter that has landed: it grows as the hold starts and shrinks back once it is over.
+        /// </summary>
+        private static float heldScale(Hold hold, double now)
+        {
+            double held = Math.Clamp(now, hold.StartTime, hold.EndTime) - hold.StartTime;
+            double grown = Interpolation.ValueAt(Math.Min(held, held_grow_duration), 1d, held_scale, 0, held_grow_duration, Easing.OutQuad);
+
+            return (float)Interpolation.ValueAt(Math.Clamp(now - hold.EndTime, 0, held_shrink_duration), grown, 1d, 0, held_shrink_duration, Easing.InOutQuad);
         }
 
         /// <summary>
