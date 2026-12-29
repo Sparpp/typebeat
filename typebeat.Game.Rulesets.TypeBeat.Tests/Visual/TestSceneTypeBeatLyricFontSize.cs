@@ -74,7 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 config.SetValue(TypeBeatRulesetSetting.LineSpacing, min_line_spacing);
                 // Compare full-size glyph geometry with carets and rails, independently of pop-in.
                 config.SetValue(TypeBeatRulesetSetting.TextPopIn, false);
-                // A visible playhead to measure; a new install's None draws none (backlog 465).
+                // A visible playhead to measure.
                 config.SetValue(TypeBeatRulesetSetting.SungCaretStyle, CaretStyle.Line);
             });
 

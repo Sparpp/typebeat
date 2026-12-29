@@ -60,7 +60,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 // (off by default for a new install since 2026-10-25).
                 config.SetValue(TypeBeatRulesetSetting.ShowPaceColours, true);
                 config.SetValue(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.FadeIn);
-                // Line, not the new-install default (None since backlog 465), which feeds no sweep.
+                // Line: None feeds no sweep.
                 config.SetValue(TypeBeatRulesetSetting.SungCaretStyle, CaretStyle.Line);
             });
 
