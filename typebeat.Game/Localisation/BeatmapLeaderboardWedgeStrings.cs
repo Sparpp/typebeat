@@ -35,11 +35,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Country => new TranslatableString(getKey(@"country"), @"Country");
 
         /// <summary>
-        /// "Friend"
-        /// </summary>
-        public static LocalisableString Friend => new TranslatableString(getKey(@"friend"), @"Friend");
-
-        /// <summary>
         /// "Team"
         /// </summary>
         public static LocalisableString Team => new TranslatableString(getKey(@"team"), @"Team");
