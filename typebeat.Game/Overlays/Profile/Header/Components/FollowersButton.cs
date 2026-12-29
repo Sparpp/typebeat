@@ -17,7 +17,6 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.Notifications;
-using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Overlays.Profile.Header.Components
 {
@@ -36,7 +35,7 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                 switch (status.Value)
                 {
                     case FriendStatus.Self:
-                        return FriendsStrings.ButtonsDisabled;
+                        return FollowStrings.CannotFollowYourself;
 
                     case FriendStatus.None:
                         return FollowStrings.Follow;
