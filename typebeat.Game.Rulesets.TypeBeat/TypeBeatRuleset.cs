@@ -30,8 +30,10 @@ using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Tutorial;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking.Statistics;
@@ -521,6 +523,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override RulesetSettingsSubsection CreateAudioSettings() => new TypeBeatAudioSettingsSubsection(this);
 
         public override Drawable CreateGameplayPreview() => TypeBeatGameplayPreview.Create(this);
+
+        public override OsuScreen CreateTutorial() => new TutorialScreen(this);
 
         public override string ShortName => "typebeat";
 

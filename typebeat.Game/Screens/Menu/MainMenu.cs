@@ -92,6 +92,7 @@ namespace typebeat.Game.Screens.Menu
         private ToolbarIndependentContainer toolbarIndependentContainer;
         private MenuSky sky;
         private ParallaxContainer buttonsContainer;
+        private TutorialCorner tutorialCorner;
         private Bindable<bool> classicMenu;
         private SongTicker songTicker;
         private Container logoTarget;
@@ -132,6 +133,12 @@ namespace typebeat.Game.Screens.Menu
                         buttonsContainer = new ParallaxContainer
                         {
                             ParallaxAmount = 0.01f,
+                        },
+                        tutorialCorner = new TutorialCorner
+                        {
+                            Anchor = Anchor.BottomRight,
+                            Origin = Anchor.BottomRight,
+                            Action = openTutorial,
                         },
                     },
                 },
@@ -216,6 +223,8 @@ namespace typebeat.Game.Screens.Menu
                     ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.8f), 500, Easing.OutSine));
                     break;
             }
+
+            tutorialCorner.State.Value = !classicMenu.Value && state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
 
             if (state == ButtonSystemState.TopLevel)
                 showMobileDisclaimerIfNeeded();
@@ -464,6 +473,12 @@ namespace typebeat.Game.Screens.Menu
         private OsuConfigManager gameConfig { get; set; } = null!;
 
         private void loadSongSelect() => this.Push(SongSelectChoice.Create(gameConfig));
+
+        private void openTutorial()
+        {
+            if (Ruleset.Value.CreateInstance().CreateTutorial() is OsuScreen tutorial)
+                this.Push(tutorial);
+        }
 
         private partial class MobileDisclaimerDialog : PopupDialog
         {

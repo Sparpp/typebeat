@@ -28,6 +28,7 @@ namespace typebeat.Game.Graphics
         public static IconUsage CrossCircle => get(OsuIconMapping.CrossCircle);
         public static IconUsage GameplayC => get(OsuIconMapping.GameplayC);
         public static IconUsage Global => get(OsuIconMapping.Global);
+        public static IconUsage GraduationCap => get(OsuIconMapping.GraduationCap);
         public static IconUsage Graphics => get(OsuIconMapping.Graphics);
         public static IconUsage Home => get(OsuIconMapping.Home);
         public static IconUsage Import => get(OsuIconMapping.Import);
@@ -111,6 +112,9 @@ namespace typebeat.Game.Graphics
 
             [Description(@"global")]
             Global,
+
+            [Description(@"graduation-cap")]
+            GraduationCap,
 
             [Description(@"graphics")]
             Graphics,

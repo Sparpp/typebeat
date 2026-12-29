@@ -32,6 +32,7 @@ using typebeat.Game.Rulesets.Replays.Types;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking.Statistics;
@@ -481,6 +482,11 @@ namespace typebeat.Game.Rulesets
         /// on a clock of its own, is the usual answer.
         /// </summary>
         public virtual Drawable? CreateGameplayPreview() => null;
+
+        /// <summary>
+        /// A screen that teaches this ruleset. The main menu opens it. Null for a ruleset without one.
+        /// </summary>
+        public virtual OsuScreen? CreateTutorial() => null;
 
         /// <summary>
         /// Creates the <see cref="IRulesetConfigManager"/> for this <see cref="Ruleset"/>.

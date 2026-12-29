@@ -42,7 +42,7 @@ namespace typebeat.Game.Screens.Footer
         /// <summary>
         /// How far above the middle of the screen's height the column of buttons starts.
         /// </summary>
-        private const float column_top_above_middle = (2 * 116 + ScreenFooterButtonRow.SPACING) / 2;
+        public const float COLUMN_TOP_ABOVE_MIDDLE = (2 * 116 + ScreenFooterButtonRow.SPACING) / 2;
         private const double transition_duration = 500;
 
         // Disable masking because it breaks due to the height of this container being less than the displayed content.
@@ -175,7 +175,7 @@ namespace typebeat.Game.Screens.Footer
             // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
             // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
             // overlay hides some of them.
-            float top = height / 2 - column_top_above_middle;
+            float top = height / 2 - COLUMN_TOP_ABOVE_MIDDLE;
 
             if ((touchActive.Value || buttonRow.TwoColumns) && ButtonsTop is float panelBottom)
                 top = panelBottom + ScreenFooterButtonRow.SPACING;
