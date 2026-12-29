@@ -127,6 +127,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (AllowWrongInput)
                     clearPendingKeys();
 
+                c = keyPlans![activeLineIndex].Translate(c, caretIndex);
                 return null;
             }
 
@@ -141,6 +142,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             return true;
         }
+
+        /// <summary>
+        /// The character <paramref name="press"/> types on <paramref name="cell"/> of its line. A word can mix scripts (OK는), so under
+        /// <see cref="AnyOrderWithinWord"/> that is not always the one it types at the caret.
+        /// </summary>
+        private char characterOn(in KeyPress press, int cell)
+            => readsPolyglotKeysAt(press.Line, cell) ? keyPlans![activeLineIndex].Translate(press.Key, cell) : press.Char;
 
         /// <summary>
         /// Settles the pending keys because something else comes next: typed as they stand when they spell their cells, and
