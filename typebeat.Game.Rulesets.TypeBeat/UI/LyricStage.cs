@@ -900,7 +900,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // Recite hides what the player has not typed.
             bool recite = drawableRuleset?.HideUpcomingText == true;
 
-            romajiGuideCells = guide is { } cells ? (cells.StartCell, Math.Max(cells.StartCell + 1, cells.EndCellExclusive)) : (caret, caret + 1);
+            // Letters typed one to a cell stand under their own cells, not under the middle of the group.
+            int end = guide is { Remaining.Length: 0 } typed ? Math.Min(typed.EndCellExclusive, typed.StartCell + typed.Typed.Length) : guide?.EndCellExclusive ?? 0;
+            romajiGuideCells = guide is { } cells ? (cells.StartCell, Math.Max(cells.StartCell + 1, end)) : (caret, caret + 1);
             romajiTyped.Text = guide?.Typed ?? string.Empty;
             romajiRemaining.Text = recite ? string.Empty : guide?.Remaining ?? string.Empty;
             romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
