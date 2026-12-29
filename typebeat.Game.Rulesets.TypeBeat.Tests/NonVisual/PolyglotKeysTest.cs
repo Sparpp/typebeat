@@ -176,10 +176,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.SpaceSkipsWord = true;
             type(engine, "ab");
 
-            Assert.That(engine.ProcessKey(' ', 1300), Is.False);
+            Assert.That(engine.ProcessKey(' ', 1300), Is.True, "recorded, or a replay would take the next space for it");
             Assert.That(engine.CaretIndex, Is.EqualTo(1));
             Assert.That(engine.ProcessKey(' ', 1400), Is.True);
             Assert.That(state(engine, 1), Is.EqualTo(CellState.Abandoned));
+
+            engine = create("γδο");
+            engine.SpaceSkipsWord = true;
+            type(engine, "x ");
+            Assert.That(state(engine, 1), Is.EqualTo(CellState.Abandoned), "nothing was finished to confirm");
         }
 
         [Test]

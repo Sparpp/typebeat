@@ -96,8 +96,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             bool confirms = c == ' ' && keyMethod!.SpaceConfirms && confirmableAt == (activeLineIndex, caretIndex) && line.Cells[caretIndex].Expected != ' ';
             confirmableAt = (-1, -1);
 
+            // Taken, so that a replay has it too.
             if (confirms)
-                return false;
+                return true;
 
             if (c == ' ')
                 return finishPendingKeys() ? ProcessKey(' ', time) : null;
@@ -181,6 +182,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private void commitKeys(int[] cellKeys, IReadOnlyList<(char Letter, int Key)>? letters)
         {
             int line = activeLineIndex;
+            int end = keyGroupAtCaret()!.EndCellExclusive;
             double[] times = pendingKeyTimes.ToArray();
 
             clearPendingKeys();
@@ -201,7 +203,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 committedKeysEnd = null;
             }
 
-            confirmableAt = (activeLineIndex, caretIndex);
+            // A group with cells still to type is not finished.
+            if (activeLineIndex != line || caretIndex >= end)
+                confirmableAt = (activeLineIndex, caretIndex);
         }
 
         /// <summary>Takes back the last pending key.</summary>
