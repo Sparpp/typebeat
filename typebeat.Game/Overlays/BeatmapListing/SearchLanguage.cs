@@ -15,7 +15,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
         Any,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageUnspecified))]
-        [Order(37)]
+        [Order(38)]
         Unspecified,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageEnglish))]
@@ -31,7 +31,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
         Chinese,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageInstrumental))]
-        [Order(35)]
+        [Order(36)]
         Instrumental,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageKorean))]
@@ -67,7 +67,7 @@ namespace typebeat.Game.Overlays.BeatmapListing
         Polish,
 
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.LanguageOther))]
-        [Order(36)]
+        [Order(37)]
         Other,
 
         // The rest of BeatmapLanguage, by the same names, in its order. osu! has no IDs for these (see SearchBeatmapSetsRequest).
@@ -141,5 +141,8 @@ namespace typebeat.Game.Overlays.BeatmapListing
 
         [Order(33)]
         Taiwanese,
+
+        [Order(35)]
+        Vietnamese,
     }
 }

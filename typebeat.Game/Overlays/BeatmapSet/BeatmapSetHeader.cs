@@ -3,7 +3,6 @@
 
 #nullable disable
 
-using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
@@ -12,7 +11,6 @@ using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Resources.Localisation.Web;
-using typebeat.Game.Rulesets;
 using osuTK;
 using osuTK.Graphics;
 
@@ -23,12 +21,6 @@ namespace typebeat.Game.Overlays.BeatmapSet
         public readonly Bindable<APIBeatmapSet> BeatmapSet = new Bindable<APIBeatmapSet>();
 
         public BeatmapSetHeaderContent HeaderContent { get; private set; }
-
-        [Cached]
-        public BeatmapRulesetSelector RulesetSelector { get; private set; }
-
-        [Cached(typeof(IBindable<RulesetInfo>))]
-        private readonly Bindable<RulesetInfo> ruleset = new Bindable<RulesetInfo>();
 
         public BeatmapSetHeader()
         {
@@ -46,11 +38,6 @@ namespace typebeat.Game.Overlays.BeatmapSet
         protected override Drawable CreateContent() => HeaderContent = new BeatmapSetHeaderContent
         {
             BeatmapSet = { BindTarget = BeatmapSet }
-        };
-
-        protected override Drawable CreateTabControlContent() => RulesetSelector = new BeatmapRulesetSelector
-        {
-            Current = ruleset
         };
 
         protected override OverlayTitle CreateTitle() => new BeatmapHeaderTitle();

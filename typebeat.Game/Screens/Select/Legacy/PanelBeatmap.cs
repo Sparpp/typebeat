@@ -36,7 +36,6 @@ namespace typebeat.Game.Screens.Select.Legacy
         public const float HEIGHT = CarouselItem.DEFAULT_HEIGHT;
 
         private StarCounter starCounter = null!;
-        private ConstrainedIconContainer difficultyIcon = null!;
         private OsuSpriteText variantText = null!;
         private StarRatingDisplay starRatingDisplay = null!;
         private PanelLocalRankDisplay localRank = null!;
@@ -51,9 +50,6 @@ namespace typebeat.Game.Screens.Select.Legacy
         private Box backgroundDifficultyTint = null!;
 
         private TrianglesV2 triangles = null!;
-
-        [Resolved]
-        private IRulesetStore rulesets { get; set; } = null!;
 
         [Resolved]
         private BeatmapDifficultyCache difficultyCache { get; set; } = null!;
@@ -79,12 +75,8 @@ namespace typebeat.Game.Screens.Select.Legacy
         {
             Height = HEIGHT;
 
-            Icon = difficultyIcon = new ConstrainedIconContainer
-            {
-                Size = new Vector2(9f),
-                Margin = new MarginPadding { Left = 2.5f, Right = 1.5f },
-                Colour = colourProvider.Background5,
-            };
+            // No icon, only the strip of the difficulty's colour.
+            Icon = new Container { Width = 13 };
 
             Background = backgroundBorder = new Box
             {
@@ -204,24 +196,12 @@ namespace typebeat.Game.Screens.Select.Legacy
         {
             base.PrepareForUse();
 
-            difficultyIcon.Icon = getRulesetIcon(beatmap.Ruleset);
-
             localRank.Beatmap = beatmap;
             difficultyText.Text = beatmap.DifficultyName;
             authorText.Text = BeatmapsetsStrings.ShowDetailsMappedBy(beatmap.Metadata.Author.Username);
 
             computeStarRating();
             updateKeyCount();
-        }
-
-        private Drawable getRulesetIcon(RulesetInfo rulesetInfo)
-        {
-            var rulesetInstance = rulesets.GetRuleset(rulesetInfo.ShortName)?.CreateInstance();
-
-            if (rulesetInstance is null)
-                return new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-
-            return rulesetInstance.CreateIcon();
         }
 
         protected override void FreeAfterUse()
@@ -275,11 +255,6 @@ namespace typebeat.Game.Screens.Select.Legacy
                 backgroundDifficultyTint.Colour = ColourInfo.GradientHorizontal(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
 
                 triangles.Colour = ColourInfo.GradientVertical(diffColour.Opacity(0.25f), diffColour.Opacity(0f));
-            }
-
-            if (difficultyIcon.Colour != starRatingDisplay.DisplayedDifficultyTextColour)
-            {
-                difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
             }
         }
 

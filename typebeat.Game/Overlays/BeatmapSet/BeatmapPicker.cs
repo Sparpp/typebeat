@@ -24,7 +24,6 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.API;
 using typebeat.Game.Resources.Localisation.Web;
-using typebeat.Game.Rulesets;
 using typebeat.Game.Utils;
 using osuTK;
 
@@ -158,9 +157,6 @@ namespace typebeat.Game.Overlays.BeatmapSet
         }
 
         [Resolved]
-        private IBindable<RulesetInfo> ruleset { get; set; } = null!;
-
-        [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
         private readonly IBindableDictionary<int, bool> favouriteChanges = new BindableDictionary<int, bool>();
@@ -175,8 +171,6 @@ namespace typebeat.Game.Overlays.BeatmapSet
         protected override void LoadComplete()
         {
             base.LoadComplete();
-
-            ruleset.ValueChanged += _ => updateDisplay();
 
             favouriteChanges.BindTo(api.LocalUserState.FavouriteChanges);
             favouriteChanges.BindCollectionChanged((_, _) => updateFavourites(), true);
@@ -197,11 +191,8 @@ namespace typebeat.Game.Overlays.BeatmapSet
 
             if (BeatmapSet != null)
             {
-                Difficulties.ChildrenEnumerable = BeatmapSet.Beatmaps.Concat(BeatmapSet.Converts ?? Array.Empty<APIBeatmap>())
-                                                            .Where(b => b.Ruleset.MatchesOnlineID(ruleset.Value))
-                                                            .OrderBy(b => !b.Convert)
-                                                            .ThenBy(b => b.StarRating)
-                                                            .Select(b => new DifficultySelectorButton(b, b.Convert ? new RulesetInfo { OnlineID = 0 } : null)
+                Difficulties.ChildrenEnumerable = BeatmapSet.Beatmaps.OrderBy(b => b.StarRating)
+                                                            .Select(b => new DifficultySelectorButton(b)
                                                             {
                                                                 State = DifficultySelectorState.NotSelected,
                                                                 OnHovered = beatmap =>
@@ -351,7 +342,7 @@ namespace typebeat.Game.Overlays.BeatmapSet
                 }
             }
 
-            public DifficultySelectorButton(APIBeatmap beatmapInfo, IRulesetInfo? ruleset)
+            public DifficultySelectorButton(APIBeatmap beatmapInfo)
             {
                 Beatmap = beatmapInfo;
                 Size = new Vector2(size);
@@ -370,7 +361,7 @@ namespace typebeat.Game.Overlays.BeatmapSet
                             Alpha = 0.5f
                         }
                     },
-                    icon = new DifficultyIcon(beatmapInfo, ruleset)
+                    icon = new DifficultyIcon(beatmapInfo)
                     {
                         TooltipType = DifficultyIconTooltipType.None,
                         SquareBackground = true,

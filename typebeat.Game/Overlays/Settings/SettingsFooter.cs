@@ -1,7 +1,6 @@
 ﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using osu.Framework.Allocation;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
@@ -9,12 +8,9 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.UserInterface;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
-using typebeat.Game.Rulesets;
-using osuTK;
 using osuTK.Graphics;
 
 namespace typebeat.Game.Overlays.Settings
@@ -22,27 +18,15 @@ namespace typebeat.Game.Overlays.Settings
     public partial class SettingsFooter : FillFlowContainer
     {
         [BackgroundDependencyLoader]
-        private void load(OsuGameBase game, RulesetStore rulesets)
+        private void load(OsuGameBase game)
         {
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
             Direction = FillDirection.Vertical;
             Padding = new MarginPadding { Top = 20, Bottom = 30, Left = SettingsPanel.CONTENT_PADDING.Left, Right = SettingsPanel.CONTENT_PADDING.Right };
 
-            FillFlowContainer modes;
-
             Children = new Drawable[]
             {
-                modes = new FillFlowContainer
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Direction = FillDirection.Full,
-                    RelativeSizeAxes = Axes.X,
-                    AutoSizeAxes = Axes.Y,
-                    Spacing = new Vector2(5),
-                    Padding = new MarginPadding { Bottom = 10 },
-                },
                 new OsuSpriteText
                 {
                     Anchor = Anchor.TopCentre,
@@ -56,27 +40,6 @@ namespace typebeat.Game.Overlays.Settings
                     Origin = Anchor.TopCentre,
                 }
             };
-
-            foreach (var ruleset in rulesets.AvailableRulesets)
-            {
-                try
-                {
-                    var icon = new ConstrainedIconContainer
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Icon = ruleset.CreateInstance().CreateIcon(),
-                        Colour = Color4.Gray,
-                        Size = new Vector2(20),
-                    };
-
-                    modes.Add(icon);
-                }
-                catch (Exception e)
-                {
-                    RulesetStore.LogRulesetFailure(ruleset, e);
-                }
-            }
         }
 
         private partial class BuildDisplay : OsuAnimatedButton, IHasContextMenu
