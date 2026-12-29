@@ -137,6 +137,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
 
             double lastTime = double.NegativeInfinity;
+            bool chinesePinyin = Beatmap.BeatmapInfo.Metadata.Language == BeatmapLanguage.Chinese
+                                 && lineObjects.Any(l => !l.Polyglot && l.PolyglotLanguage != null);
             bool japanese = lineObjects.Any(l => l.Polyglot && JapaneseReading.IsJapanese(l.PolyglotLanguage));
 
             // The end of the hold autoplay's last held press opened, while it is still down.
@@ -231,7 +233,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                     for (int i = Frames.Count - 1; i >= 0; i--)
                     {
                         if (Frames[i] is TypeBeatReplayFrame { IsConfigExtended: true } header)
-                            Frames.Insert(i + 1, TypeBeatReplayFrame.CreateThirdConfigFrame(header.Time, inputEra3: true));
+                            Frames.Insert(i + 1, TypeBeatReplayFrame.CreateThirdConfigFrame(header.Time, inputEra3: true, chinesePinyin: chinesePinyin));
                     }
                 }
 

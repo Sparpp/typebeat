@@ -1002,6 +1002,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         public bool InputEra3 { get; set; }
 
+        /// <summary>Record Chinese Polyglot as spaced Pinyin instead of committed Hanzi.</summary>
+        public bool ChinesePinyin { get; set; }
+
         /// <summary>
         /// AUTHORED SYLLABLES ONLY (backlog 363): which of the line's two syllable groupings this run
         /// is judged, lit, marked and paced on. On, a word the mapper did not subdivide (no authored

@@ -1043,9 +1043,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             int nextStamp = 0;
             double? carried = null;
 
+            var chinese = ChineseImport.ForLine(language, whitespaceTokens(unbracketed).Select(t => t.Token));
             foreach ((int tokenStart, string token) in whitespaceTokens(unbracketed))
             {
-                IReadOnlyList<string> pieces = romanise ? JapaneseImport.Words(token, language) : new[] { token };
+                IReadOnlyList<string> pieces = romanise ? ChineseImport.Words(token, language) : new[] { token };
                 int at = tokenStart;
 
                 for (int p = 0; p < pieces.Count; p++)
@@ -1074,7 +1075,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
                     if (romanise)
                     {
-                        var romanised = JapaneseImport.Romanise(piece, p + 1 < pieces.Count ? pieces[p + 1] : null, language, keepMarkers: true);
+                        var romanised = ChineseImport.Read(chinese, piece, p + 1 < pieces.Count ? pieces[p + 1] : null, language, keepMarkers: true);
                         text = LyricOriginals.CollapseWhitespace(romanised.Text);
                         flagged = romanised.Flagged;
                         original = romanised.Original;
