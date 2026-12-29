@@ -271,6 +271,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             // Third word, bit 0: the third input era, one bit for its whole set of rules.
             bit(EraWord.ConfigThird, 1 << 0, nameof(TypeBeatReplayFrame.InputEra3), f => f.InputEra3, (f, v) => f.InputEra3 = v,
                 e => e.InputEra3, (e, v) => e.InputEra3 = v),
+
+            // Third word, bit 1: a Polyglot play typed on plain keys through its language's own method.
+            bit(EraWord.ConfigThird, 1 << 1, nameof(TypeBeatReplayFrame.PolyglotKeys), f => f.PolyglotKeys, (f, v) => f.PolyglotKeys = v,
+                e => e.PolyglotKeys, (e, v) => e.PolyglotKeys = v),
         };
 
         private static readonly ReplayEraBit[] config_bits = ALL.Where(b => b.Word == EraWord.Config).ToArray();

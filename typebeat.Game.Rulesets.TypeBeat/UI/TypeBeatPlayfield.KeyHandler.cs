@@ -247,7 +247,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// with nothing) and turns SDL's autocorrect off; it is NOT a password type, so macOS never
             /// enters secure event input for it. A Latin play wants every key straight from the
             /// layout: an IME left on would hold a Latin letter in a composition window rather than
-            /// commit it. Japanese Polyglot uses this path for its internal romaji processor. Other Polyglot languages keep <see cref="TextInputType.Text"/> with the IME allowed.
+            /// commit it. Japanese Polyglot uses this path for its internal romaji processor. So do the languages of <see cref="TypingEngine.UsesPolyglotKeys"/>. The others keep <see cref="TextInputType.Text"/> with the IME allowed.
             /// </summary>
             internal static readonly TextInputProperties LATIN_TEXT_INPUT = new TextInputProperties(TextInputType.Code, AllowIme: false);
 
@@ -265,7 +265,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     textInput.OnTextInput += onImePlayTextInput;
                     textInput.OnImeResult += onTextCommitted;
                     textInput.OnImeComposition += onImeComposition;
-                    textInput.Activate(POLYGLOT_TEXT_INPUT, textRectangle);
+                    // A language the game reads from plain keys wants no input method, but takes its text the same way, whether a
+                    // key is behind it or not: tools that rewrite what is typed (UniKey) send theirs with none.
+                    textInput.Activate(engine.UsesPolyglotKeys ? LATIN_TEXT_INPUT : POLYGLOT_TEXT_INPUT, textRectangle);
                 }
                 else
                 {
@@ -1654,7 +1656,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     int target = word ? engine.WordBackspaceTarget : engine.CaretIndex;
 
-                    if (engine.CaretIndex > target || (word && engine.JapanesePending.Length > 0))
+                    if (engine.CaretIndex > target || (word && engine.PendingInput.Length > 0))
                         eraseBackTo(target, time);
                     else if (engine.ProcessBackspace())
                         record(TypeBeatReplayFrame.BACKSPACE, time);
@@ -1752,10 +1754,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private void eraseBackTo(int target, double time)
             {
-                while (engine.CaretIndex > target || engine.JapanesePending.Length > 0)
+                while (engine.CaretIndex > target || engine.PendingInput.Length > 0)
                 {
                     int before = engine.CaretIndex;
-                    bool pendingRomaji = engine.JapanesePending.Length > 0;
+                    bool pendingRomaji = engine.PendingInput.Length > 0;
                     // A PARKED typo is cleared where it sits (see TypingEngine.ProcessBackspace), so the
                     // press that removes it mutates the run without moving the caret. Read BEFORE the
                     // press: that is the only iteration the guard below has to let through.
