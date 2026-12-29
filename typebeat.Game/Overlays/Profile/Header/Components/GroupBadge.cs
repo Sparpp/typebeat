@@ -8,7 +8,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
@@ -45,8 +44,6 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider? colourProvider, RulesetStore rulesets)
         {
-            FillFlowContainer innerContainer;
-
             AddRangeInternal(new Drawable[]
             {
                 new Box
@@ -58,7 +55,7 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                     // Source: https://github.com/ppy/osu-web/blob/master/resources/css/bem/user-group-badge.less#L50
                     Alpha = group.IsProbationary ? 1 : 0.75f,
                 },
-                innerContainer = new FillFlowContainer
+                new FillFlowContainer
                 {
                     AutoSizeAxes = Axes.Both,
                     Origin = Anchor.Centre,
@@ -81,13 +78,6 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
 
             if (group.Playmodes?.Length > 0)
             {
-                innerContainer.AddRange(group.Playmodes.Select(p =>
-                        (rulesets.GetRuleset(p)?.CreateInstance().CreateIcon() ?? new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle }).With(icon =>
-                        {
-                            icon.Size = new Vector2(TextSize - 1);
-                        })).ToList()
-                );
-
                 var badgeModesList = group.Playmodes.Select(p => rulesets.GetRuleset(p)?.Name).ToList();
 
                 string modesDisplay = string.Join(", ", badgeModesList);

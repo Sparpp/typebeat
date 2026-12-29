@@ -10,7 +10,6 @@ using osu.Framework.Extensions;
 using osu.Framework.Extensions.EnumExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
@@ -413,8 +412,6 @@ namespace typebeat.Game.Rulesets
         /// stretches instead.
         /// </summary>
         public virtual double CalculateDrainLength(IBeatmap beatmap) => beatmap.CalculateDrainLength();
-
-        public virtual Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.QuestionCircle };
 
         public virtual IResourceStore<byte[]> CreateResourceStore() => new NamespacedResourceStore<byte[]>(new DllResourceStore(GetType().Assembly), @"Resources");
 
