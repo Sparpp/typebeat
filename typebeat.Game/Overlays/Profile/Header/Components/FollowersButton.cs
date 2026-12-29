@@ -12,6 +12,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -38,14 +39,14 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                         return FriendsStrings.ButtonsDisabled;
 
                     case FriendStatus.None:
-                        return FriendsStrings.ButtonsAdd;
+                        return FollowStrings.Follow;
 
                     case FriendStatus.NotMutual:
                     case FriendStatus.Mutual:
-                        return FriendsStrings.ButtonsRemove;
+                        return FollowStrings.Unfollow;
                 }
 
-                return FriendsStrings.TitleCompact;
+                return FollowStrings.Following;
             }
         }
 
