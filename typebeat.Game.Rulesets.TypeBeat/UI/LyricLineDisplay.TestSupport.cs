@@ -34,14 +34,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         internal bool MeasuredOwnShimmerPool => measuredOwnShimmerPool;
 
         /// <summary>
-        /// Whether a freestyle cell is showing frozen static: its patch visible and its glyph's ink gone.
+        /// Whether a freestyle cell is showing frozen static: its patch visible (or drawn by its fill) and its glyph's ink gone.
         /// False for a cell that is not freestyle.
         /// </summary>
         internal bool FrozenStaticShown(int index)
         {
             int k = Array.IndexOf(freestyleCells, index);
-            return k >= 0 && freestylePatches[k].Alpha > 0 && cells[index].Colour.MaxAlpha == 0;
+            return k >= 0 && (freestylePatches[k].Alpha > 0 || CellColourFillAlpha(index) > 0) && cells[index].Colour.MaxAlpha == 0;
         }
+
+        /// <summary>The colour of a freestyle cell's frozen static patch, less the part a rising fill covers.</summary>
+        internal ColourInfo FrozenStaticColour(int index) => freestylePatches[Array.IndexOf(freestyleCells, index)].Colour;
 
         /// <summary>Current alpha of the sung underline sweep's rail and its filled part. Test
         /// support for the one thing that separates the two hiding mods:

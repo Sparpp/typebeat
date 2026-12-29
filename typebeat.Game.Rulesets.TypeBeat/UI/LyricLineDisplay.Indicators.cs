@@ -10,6 +10,7 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.IO.Stores;
 using osu.Framework.Text;
 using typebeat.Game.Graphics.Sprites;
@@ -140,8 +141,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             litCells[index] = lit;
             litAmounts[index] = amount;
             // Only the untyped fill changes during the approach; judgement feedback keeps its colour.
-            if (index < cells.Length && Line.Cells[index].State == CellState.Untyped && !Line.Cells[index].IsFreestyle && !Line.Cells[index].IsAutoCompleted)
+            if (index < cells.Length && Line.Cells[index].State == CellState.Untyped && !Line.Cells[index].IsAutoCompleted)
             {
+                if (Line.Cells[index].IsFreestyle)
+                {
+                    paintFreestyleCell(index);
+                    return;
+                }
+
                 float brightnessAmount = textHighlightAmount(index);
                 cells[index].Colour = Line.Cells[index].IsOnset
                     ? textColours.ShorthandOnset(sungBrightness * brightnessAmount)
@@ -336,9 +343,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             var source = Line.Cells[index];
             float amount = indicatorProgress[index];
 
-            return source.State == CellState.Untyped && !source.IsFreestyle && !source.IsAutoCompleted
+            return source.State == CellState.Untyped && !source.IsAutoCompleted
                    && amount > 0 && amount < 1;
         }
+
+        private GlyphColourFill? glyphColourFillAt(int index) => index < glyphColourFills.Length ? glyphColourFills[index] : null;
 
         private void lendGlyphColourFill(int index)
         {
@@ -373,6 +382,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             if (!visible)
                 return;
 
+            float brightness = sungBrightness * indicatorRelease[index];
+
+            if (Line.Cells[index].IsFreestyle && showsFrozenStatic(Line.Cells[index]))
+            {
+                var patch = freestylePatches[Array.IndexOf(freestyleCells, index)];
+
+                fill.Position = patch.Position;
+                fill.Size = patch.Size;
+                fill.Scale = patch.Scale;
+                fill.PaintPatch(patch, judgementIndicator, indicatorProgress[index], freestyleColours.Sung(brightness));
+                return;
+            }
+
             fill.Position = source.Position;
             fill.Size = source.DrawSize;
             fill.Scale = source.Scale;
@@ -389,7 +411,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             fill.Paint(source, judgementIndicator, indicatorProgress[index], glyphInks[index],
-                textColours.Sung(sungBrightness * indicatorRelease[index]));
+                Line.Cells[index].IsFreestyle ? freestyleColours.Sung(brightness) : textColours.Sung(brightness));
         }
 
         private JudgementType? judgementBarTier(int index)
@@ -493,6 +515,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private readonly Container clip;
             private readonly OsuSpriteText glyph;
 
+            // A frozen static patch, in two halves that meet at the fill's edge. Its pixels are
+            // see-through, so the fill can't simply lie over the patch as it lies over a glyph.
+            private readonly Sprite filledPatch;
+            private readonly Container restClip;
+            private readonly Sprite restPatch;
+
             // The glyph's ink, top and bottom in its unscaled bounds, as last painted.
             private (float Top, float Bottom)? ink;
 
@@ -502,12 +530,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 Depth = -2;
                 BypassAutoSizeAxes = Axes.Both;
                 Alpha = 0;
-                Child = clip = new Container
+                Children = new Drawable[]
                 {
-                    Masking = true,
-                    Child = glyph = new OsuSpriteText
+                    clip = new Container
                     {
-                        Shadow = false,
+                        Masking = true,
+                        Children = new Drawable[]
+                        {
+                            glyph = new OsuSpriteText
+                            {
+                                Shadow = false,
+                            },
+                            filledPatch = new Sprite { Alpha = 0 },
+                        },
+                    },
+                    restClip = new Container
+                    {
+                        Masking = true,
+                        Alpha = 0,
+                        Child = restPatch = new Sprite(),
                     },
                 };
             }
@@ -528,6 +569,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (!glyph.Text.Equals(source.Text))
                     glyph.Text = source.Text;
                 glyph.Colour = colour;
+                glyph.Alpha = 1;
+                filledPatch.Alpha = restClip.Alpha = 0;
 
                 ink = measuredInk;
                 var (inkTop, inkBottom) = measuredInk ?? (0, source.DrawSize.Y);
@@ -535,6 +578,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 clip.Position = mask.Position;
                 clip.Size = mask.Size;
                 glyph.Position = -mask.Position;
+            }
+
+            /// <summary>Paints a frozen static patch in place of a glyph, filled from its own bottom edge to its top.</summary>
+            public void PaintPatch(Sprite source, JudgementIndicatorMode mode, float amount, ColourInfo colour)
+            {
+                glyph.Alpha = 0;
+                glyph.Colour = colour;
+                filledPatch.Alpha = restClip.Alpha = 1;
+
+                filledPatch.Texture = restPatch.Texture = source.Texture;
+                filledPatch.Size = restPatch.Size = source.Size;
+                filledPatch.Colour = colour;
+                restPatch.Colour = source.Colour;
+
+                ink = (0, source.Size.Y);
+                var mask = IndicatorMaskGeometry(mode, source.Size, amount);
+                clip.Position = mask.Position;
+                clip.Size = mask.Size;
+                filledPatch.Position = -mask.Position;
+                restClip.Size = new Vector2(source.Size.X, mask.Position.Y);
             }
 
             public ColourInfo FillColour => glyph.Colour;
@@ -647,7 +710,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return;
             sungBrightness = value;
             for (int i = 0; i < litCells.Length; i++)
-                if (litCells[i] && Line.Cells[i].State == CellState.Untyped && !Line.Cells[i].IsFreestyle)
+                if (litCells[i] && Line.Cells[i].State == CellState.Untyped)
                     RefreshCell(i);
         }
 

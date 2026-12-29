@@ -42,8 +42,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// through <see cref="SetSyncTintEnabled"/>); off, every Correct char takes the flat typed
     /// off-white.</para>
     ///
-    /// <para>FREESTYLE cells (see <see cref="FreestyleGlyphs"/>) render in
-    /// <see cref="TypeBeatStyle.FreestyleChar"/> and, while still open, shimmer through
+    /// <para>FREESTYLE cells (see <see cref="FreestyleGlyphs"/>) render in the shades of
+    /// <see cref="FreestyleColours"/> and, while still open, shimmer through
     /// width-matched glyphs; once filled they freeze on the char the player pressed. Their advance
     /// is measured from a pool glyph at load, so nothing about the effect can move the line.</para>
     ///
@@ -106,6 +106,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <see cref="Beatmaps.FreestyleColourKey"/>) or <see cref="TypeBeatStyle.FreestyleChar"/>.
         /// </summary>
         public Color4 FreestyleColour { get; }
+
+        // The shades of it an open cell starts at and is lifted to.
+        private readonly FreestyleColours freestyleColours;
 
         private Container content = null!;
 
@@ -382,6 +385,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                                 IReadOnlyList<PaceBand>? paceBands = null, Color4? freestyleColour = null)
         {
             FreestyleColour = freestyleColour ?? TypeBeatStyle.FreestyleChar;
+            freestyleColours = new FreestyleColours(FreestyleColour);
             Line = line;
             this.judge = judge;
             litCells = new bool[line.Cells.Count];
@@ -615,7 +619,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 content.Add(freestylePatches[k] = new Sprite
                 {
                     Texture = FrozenStatic.PatchFor(renderer, freestyleCells[k]),
-                    Colour = FreestyleColour,
+                    Colour = freestyleColours.Open,
                     Anchor = Anchor.TopLeft,
                     Origin = Anchor.Centre,
                     BypassAutoSizeAxes = Axes.Both,
@@ -1196,13 +1200,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
                 if (showsFrozenStatic(source))
                 {
-                    patch.Alpha = cells[i].Alpha;
+                    // A rising fill draws the whole patch itself, both the part it covers and the rest.
+                    patch.Alpha = glyphColourFillAt(i) == null ? cells[i].Alpha : 0;
                     patch.Scale = cells[i].Scale;
                     patch.Position = cells[i].Position + freestylePatchOffsets[k] * cells[i].Scale;
                 }
                 else
                     patch.Alpha = 0;
             }
+        }
+
+        /// <summary>Colours a freestyle cell for its state and how far the song has lifted it.</summary>
+        private void paintFreestyleCell(int cellIndex)
+        {
+            var source = Line.Cells[cellIndex];
+
+            // Routed through CellFillColour so the sync ramp's exclusion is the rendered path, not a
+            // parallel truth.
+            var fill = CellFillColour(source.State, isFreestyle: true, inSungSyllable: litCells[cellIndex], syncQuality: null,
+                sungBrightness * textHighlightAmount(cellIndex), freestyleColours);
+
+            // Under frozen static the glyph keeps its slot but not its ink (nor its shadow, which takes
+            // the glyph's colour), and the patch Update places over it shows instead.
+            bool frozen = showsFrozenStatic(source);
+            cells[cellIndex].Colour = frozen ? fill.Opacity(0) : fill;
+
+            if (frozen)
+                freestylePatches[Array.IndexOf(freestyleCells, cellIndex)].Colour = fill;
         }
 
         /// <summary>
@@ -1749,7 +1773,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         ///
         /// <para>The sung brightness preference blends untyped grey towards typed white. It affects
         /// only untyped cells in the sung group, so adjusting it never changes the sync tint or
-        /// the colour of a correct, wrong, lost or freestyle cell.</para>
+        /// the colour of a correct, wrong or lost cell.</para>
         ///
         /// <para>The lit group therefore shows under EVERY sung playhead style, not just one: the
         /// highlight and the playhead are complements rather than alternatives, and
@@ -1761,11 +1785,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <para>A Correct cell retains its sync tint everywhere, independently of the sung
         /// brightness setting.</para>
         ///
-        /// <para>A FREESTYLE cell wears <paramref name="freestyleColour"/> in every state, which is
+        /// <para>A FREESTYLE cell wears shades of one colour in every state (<paramref name="freestyle"/>),
         /// the map's own pick (backlog 384) or, when the caller passes none,
         /// <see cref="TypeBeatStyle.FreestyleChar"/>: the colour is an identity signal ("this slot was
-        /// free"), and neither the sync ramp nor the syllable highlight may repaint it (see
-        /// <see cref="refreshFreestyleCell"/>; an exclusion, not an oversight).</para>
+        /// free"), so the syllable highlight lifts it within its own shades and the sync ramp may not
+        /// repaint it (see <see cref="refreshFreestyleCell"/>; an exclusion, not an oversight).</para>
         ///
         /// <para>A Correct cell given a <paramref name="timingTint"/> (the
         /// <see cref="TimingTintColour"/> of its press, passed only while that setting is on) wears it
@@ -1774,12 +1798,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// ramp.</para>
         /// </summary>
         public static Color4 CellFillColour(CellState state, bool isFreestyle, bool inSungSyllable, double? syncQuality, float sungBrightness = 50f,
-                                            Color4? freestyleColour = null, Color4? timingTint = null, LyricTextColours? text = null)
+                                            FreestyleColours? freestyle = null, Color4? timingTint = null, LyricTextColours? text = null)
         {
             var palette = text ?? LyricTextColours.Default;
 
             if (isFreestyle)
-                return freestyleColour ?? TypeBeatStyle.FreestyleChar;
+            {
+                var shades = freestyle ?? new FreestyleColours(TypeBeatStyle.FreestyleChar);
+
+                return state switch
+                {
+                    CellState.Correct or CellState.Wrong => shades.Filled,
+                    CellState.Untyped when inSungSyllable => shades.Sung(sungBrightness),
+                    _ => shades.Open,
+                };
+            }
 
             switch (state)
             {
@@ -2348,7 +2381,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         }
 
         /// <summary>
-        /// A FREESTYLE cell always wears <see cref="FreestyleColour"/>, shimmering while
+        /// A FREESTYLE cell always wears <see cref="FreestyleColour"/>, dimmed and shimmering while
         /// it is still open and frozen on the char the player actually pressed once it is filled
         /// (so a finished line still shows which slots were free). Backspace puts it back to
         /// Untyped, which resumes the shimmer and lets a different char land.
@@ -2361,14 +2394,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         private void refreshFreestyleCell(int cellIndex, OsuSpriteText cell, TypingCell source)
         {
-            // Routed through CellFillColour so the exclusion is the rendered path, not a parallel
-            // truth: freestyle identity wins over the sung highlight as well as over the sync ramp.
-            var fill = CellFillColour(source.State, isFreestyle: true,
-                inSungSyllable: litCells[cellIndex], syncQuality: null, sungBrightness, FreestyleColour);
-
-            // Under frozen static the glyph keeps its slot but not its ink (nor its shadow, which takes
-            // the glyph's colour), and the patch Update places over it shows instead.
-            cell.Colour = showsFrozenStatic(source) ? fill.Opacity(0) : fill;
+            paintFreestyleCell(cellIndex);
 
             cellStateAlpha[cellIndex] = source.State switch
             {
