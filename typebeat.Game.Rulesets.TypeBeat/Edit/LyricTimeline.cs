@@ -1378,12 +1378,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                // A hold's line gives way to a word edge it sits on, so its double click, which removes the hold, arrives here.
+                if (holdOnEdge(grabAt(ToLocalSpace(e.ScreenSpaceMousePosition).X)) is int hold)
+                {
+                    if (!state.RefuseDuringTapPass())
+                        TypeBeatEditorOperations.RemoveHold(editorBeatmap, hitObject, index, hold);
+
+                    return true;
+                }
+
                 // Same jump the grey space between blocks gives: the caret goes exactly where the
                 // mouse is, and nothing plays. (This used to replay the word with a pre-roll and an
                 // auto-pause, which moved the caret somewhere the mapper had not pointed at; the R
                 // hotkey still replays a whole line.)
                 strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
                 return true;
+            }
+
+            /// <summary>The index of the word's hold whose line is drawn on this edge of the word, or null.</summary>
+            private int? holdOnEdge(Grab edge)
+            {
+                if (edge == Grab.Move || index < 0 || index >= hitObject.Line.Units.Count)
+                    return null;
+
+                float at = strip.PositionOf(edge == Grab.ResizeStart ? unit.StartTime : unit.EndTime);
+                var holds = unit.Objects.Holds;
+
+                for (int i = 0; i < holds.Count; i++)
+                {
+                    if (Math.Abs(strip.PositionOf(edge == Grab.ResizeStart ? holds[i].StartTime : holds[i].EndTime) - at) <= edge_px)
+                        return i;
+                }
+
+                return null;
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)
