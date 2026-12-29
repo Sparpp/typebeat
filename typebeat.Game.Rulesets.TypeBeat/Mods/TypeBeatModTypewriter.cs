@@ -20,14 +20,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 #pragma warning restore CS0672
         public override Type[] IncompatibleMods => new[] { typeof(TypeBeatModGatekeeper), typeof(TypeBeatModFletcher),
             // No Fail is intentionally disabled to retain Typewriter's identity.
-            typeof(TypeBeatModNoFail), typeof(TypeBeatModPuppeteer), typeof(TypeBeatModDyslexia) };
+            typeof(TypeBeatModNoFail), typeof(TypeBeatModPuppeteer) };
 
         public void ApplyToEngine(TypingEngine engine)
         {
             engine.Typewriter = true;
             engine.FletcherEnabled = true;
             engine.StrictSpaces = engine.WrongInputOnWordGaps = engine.AllowWrongInput = true;
-            engine.SpaceSkipsWord = engine.NewlineOnTypedLetter = engine.AnyOrderWithinWord = false;
+            engine.ManualNewlines = true;
+            engine.SpaceSkipsWord = engine.NewlineOnTypedLetter = false;
         }
     }
 }
