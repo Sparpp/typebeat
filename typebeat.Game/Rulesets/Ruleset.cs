@@ -447,8 +447,6 @@ namespace typebeat.Game.Rulesets
         /// </summary>
         public virtual double CalculateDrainLength(IBeatmap beatmap) => beatmap.CalculateDrainLength();
 
-        public virtual Drawable CreateIcon() => new SpriteIcon { Icon = FontAwesome.Solid.QuestionCircle };
-
         public virtual IResourceStore<byte[]> CreateResourceStore() => new NamespacedResourceStore<byte[]>(new DllResourceStore(GetType().Assembly), @"Resources");
 
         public abstract string Description { get; }

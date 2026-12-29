@@ -209,6 +209,7 @@ namespace typebeat.Game.Screens.Edit.Compose.Components.Timeline
                             MidColour = colours.BlueDark,
                             HighColour = colours.BlueDarker,
                         },
+                        new TimelineBookmarkDisplay { RelativeSizeAxes = Axes.Both },
                         centreMarker.CreateProxy(),
                         // Scrolls away with the song, unlike the one in the centre.
                         anchoredMarker = new CentreMarker
