@@ -96,6 +96,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (unit.SyllableBoundaries.Count > 0 || unit.Pauses.Count > 0)
                 return JapaneseImport.WithOriginalCuts(unit);
 
+            if (ChineseImport.IsSyllable(unit.Original, language))
+                return unit;
+
             var subdivision = NaturalSubdivision(unit.Text, unit.StartTime, unit.EndTime);
 
             if (subdivision == null)
@@ -116,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 Pauses = unit.Pauses,
                 Original = unit.Original,
             };
-            return OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(generated), language ?? LyricOriginals.DetectLanguage(new[] { unit.Original }));
+            return OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(generated), language ?? LyricOriginals.DetectRomanisationLanguage(new[] { unit.Original }));
         }
 
         /// <summary>
@@ -130,7 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             for (int i = 0; i < lines.Count; i++)
             {
                 var line = lines[i];
-                string? lineLanguage = language ?? LyricOriginals.DetectLanguage(new[] { line.Original }.Concat(line.Units.Select(u => u.Original)));
+                string? lineLanguage = language ?? LyricOriginals.DetectRomanisationLanguage(new[] { line.Original }.Concat(line.Units.Select(u => u.Original)));
                 var originals = !string.IsNullOrWhiteSpace(line.Original) && line.Units.Any(u => u.Original == null)
                     ? OriginalLyricGenerator.MatchWords(line, line.Original, BeatmapLanguageExtensions.FromCanonicalName(lineLanguage))
                     : new string?[line.Units.Count];
@@ -204,7 +207,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                                 Original = caption, StartTime = units[0].StartTime, EndTime = units[^1].EndTime, SingEndTime = units[^1].EndTime,
                             };
                             lineOriginals = OriginalLyricGenerator.MatchWords(source, caption,
-                                BeatmapLanguageExtensions.FromCanonicalName(language ?? LyricOriginals.DetectLanguage(new[] { caption })));
+                                BeatmapLanguageExtensions.FromCanonicalName(language ?? LyricOriginals.DetectRomanisationLanguage(new[] { caption })));
                         }
                     }
                     for (int wordIndex = 0; wordIndex < words.Count; wordIndex++)
@@ -226,13 +229,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                         var (boundaries, splits) = subdivision.Value;
                         string? original = word["original"] is JsonValue originalValue && originalValue.TryGetValue(out string? value) ? value : lineOriginals[wordIndex];
+                        if (ChineseImport.IsSyllable(original, language))
+                            continue;
+
                         if (!string.IsNullOrWhiteSpace(original))
                         {
                             var aligned = OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(new TimedUnit
                             {
                                 Text = token, Original = original, StartTime = start, EndTime = end,
                                 SyllableBoundaries = boundaries, SyllableSplits = splits,
-                            }), language ?? LyricOriginals.DetectLanguage(new[] { original }));
+                            }), language ?? LyricOriginals.DetectRomanisationLanguage(new[] { original }));
                             boundaries = aligned.SyllableBoundaries.ToArray();
                             splits = aligned.SyllableSplits.ToArray();
                             if (boundaries.Length == 0)

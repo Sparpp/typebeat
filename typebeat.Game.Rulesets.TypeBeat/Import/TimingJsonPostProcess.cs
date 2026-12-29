@@ -341,6 +341,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         if (romanisedLine.Original != null)
                             setAfterText(line, romanisedLine.Original);
 
+                        // Keep each original syllable even if the aligner only returned a line interval.
+                        if (romanisedLine.Words.Any(w => !w.Flagged && ChineseImport.IsSyllable(w.Original, language))
+                            && readMs(line["start_ms"], out double from) && readMs(line["end_ms"], out double to) && to > from)
+                        {
+                            var tokens = romanisedLine.Words.Where(w => w.Flagged || w.Text.Length > 0).ToArray();
+                            var (units, pending) = LrcParser.InterpolateWords(tokens.Select(w => (w.Text, w.Flagged, w.Source, w.Original)).ToList(), from, to);
+                            var entries = new JsonArray();
+                            int u = 0, p = 0;
+                            foreach (var token in tokens)
+                            {
+                                double start = token.Flagged ? pending[p].StartTime : units[u].StartTime;
+                                double end = token.Flagged ? pending[p++].EndTime : units[u++].EndTime;
+                                var entry = new JsonObject { ["text"] = token.Text, ["start_ms"] = start, ["end_ms"] = end };
+                                if (token.Original != null)
+                                    entry["original"] = token.Original;
+                                entries.Add(entry);
+                            }
+
+                            line["words"] = entries;
+                        }
+
                         continue;
                     }
 
@@ -357,7 +378,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             ? sourceTokens[i]
                             : sourceWord["text"] is JsonValue value && value.TryGetValue(out string? raw) ? raw ?? string.Empty : string.Empty;
 
-                        var parts = splitJapaneseTimedWord(sourceWord, source, language);
+                        var parts = splitTimedWord(sourceWord, source, language);
 
                         for (int p = 0; p < parts.Count; p++)
                         {
@@ -371,13 +392,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     var typed = new List<string>();
                     bool anyFlagged = false;
 
+                    var chinese = ChineseImport.ForLine(language, expanded.Select(w => w["text"]!.GetValue<string>()));
                     for (int i = 0; i < expanded.Count; i++)
                     {
                         var word = expanded[i];
                         string source = word["text"] is JsonValue wv && wv.TryGetValue(out string? wt) ? wt ?? string.Empty : string.Empty;
 
                         // A word that needs no romanising keeps its authoring marks, the ampersands only on a freestyle line.
-                        var romanised = JapaneseImport.Romanise(source, following[i], language, keepMarkers: true);
+                        var romanised = ChineseImport.Read(chinese, source, following[i], language, keepMarkers: true);
                         string spelled = freestyle ? romanised.Text : romanised.Text.Replace(Typeability.FREESTYLE_MARKER.ToString(), string.Empty);
 
                         if (romanised.Flagged)
@@ -460,9 +482,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// syllable times are retained inside each new word; a boundary inside a timed piece is
         /// interpolated across that piece.
         /// </summary>
-        private static IReadOnlyList<JsonObject> splitJapaneseTimedWord(JsonObject word, string source, string? language)
+        private static IReadOnlyList<JsonObject> splitTimedWord(JsonObject word, string source, string? language)
         {
-            IReadOnlyList<string> parts = JapaneseImport.Words(source, language);
+            IReadOnlyList<string> parts = ChineseImport.Words(source, language);
 
             if (parts.Count == 1)
             {

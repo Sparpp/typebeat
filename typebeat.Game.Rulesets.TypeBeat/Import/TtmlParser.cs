@@ -103,7 +103,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (!TryParseRaw(ttml, out IReadOnlyList<LyricLine> raw, out metadata, offsetMs, language))
                 return false;
 
-            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: SongEndFor(raw, metadata));
+            string timing = SynthesizedTimingJson.Write(raw, wordTiming: true, songEndMs: SongEndFor(raw, metadata), language: language);
 
             lines = TimingJsonLoader.TryParse(timing, out IReadOnlyList<LyricLine> loaded) ? loaded : raw;
             return lines.Count > 0;
@@ -309,7 +309,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             /// <summary>The word as the document writes it (backlog 330).</summary>
             public string Raw => string.Concat(Fragments.Select(f => f.Raw));
 
-            /// <summary>The word written straight after it, without a space (see <see cref="splitJapaneseWords"/>).</summary>
+            /// <summary>The word written straight after it, without a space (see <see cref="splitTimedWords"/>).</summary>
             public string? Next;
         }
 
@@ -377,7 +377,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             // Japanese lyrics commonly omit spaces between timed spans. Those spans may cross
             // dictionary word boundaries, so split the source words before assigning syllables.
-            resolved ??= splitJapaneseWords(words, language).Select(w => resolve(w, language)).ToList();
+            if (resolved == null)
+            {
+                var chinese = ChineseImport.ForLine(language, words.Select(w => w.Raw));
+                resolved = splitTimedWords(words, language).Select(w => resolve(w, language, chinese)).ToList();
+            }
 
             var typed = resolved.Where(r => !r.Flagged).ToList();
             string text = string.Join(' ', typed.Select(w => w.Text));
@@ -610,14 +614,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// is its normalized fragments exactly as before; a romanised word's fragment cuts are mapped
         /// into its typed text through the romaniser's units.
         /// </summary>
-        private static ResolvedWord resolve(WordBuffer word, string? language)
+        private static ResolvedWord resolve(WordBuffer word, string? language, ChineseImport? chinese)
         {
             string raw = word.Raw;
 
-            if (!LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
+            if ((chinese == null || !ChineseImport.ContainsHan(raw)) && !LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
                 return new ResolvedWord { Text = word.Text, Fragments = word.Fragments };
 
-            var romanised = JapaneseImport.Romanise(raw, word.Next, language);
+            var romanised = ChineseImport.Read(chinese, raw, word.Next, language);
 
             if (romanised.Flagged)
                 return new ResolvedWord { Text = string.Empty, Original = romanised.Original, Flagged = true, Fragments = word.Fragments };
@@ -917,17 +921,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
-        /// Turns Kawazu's Japanese word boundaries into actual words, retaining each TTML
+        /// Turns Japanese word and Chinese syllable boundaries into actual words, retaining each TTML
         /// fragment's timing. A boundary inside one timed fragment divides its span in proportion
         /// to the source characters on either side.
         /// </summary>
-        private static List<WordBuffer> splitJapaneseWords(List<WordBuffer> words, string? language)
+        private static List<WordBuffer> splitTimedWords(List<WordBuffer> words, string? language)
         {
             var result = new List<WordBuffer>();
 
             foreach (WordBuffer word in words)
             {
-                IReadOnlyList<string> parts = JapaneseImport.Words(word.Raw, language);
+                IReadOnlyList<string> parts = ChineseImport.Words(word.Raw, language);
 
                 if (parts.Count == 1)
                 {

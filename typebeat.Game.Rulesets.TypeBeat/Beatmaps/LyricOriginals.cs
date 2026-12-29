@@ -281,7 +281,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
 
         /// <summary>
         /// A whole source LINE made typeable, word by word: authored whitespace separates words,
-        /// and Japanese runs gain Kawazu's dictionary word boundaries. The stored line text is the
+        /// Japanese runs gain dictionary boundaries, and Chinese runs split by syllable. The stored line text is the
         /// romanised words joined by single spaces, flagged words left out.
         /// </summary>
         public sealed class RomanisedLine
@@ -311,11 +311,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
         public static RomanisedLine RomaniseLine(string? source, string? language, bool keepMarkers = false)
         {
             string collapsed = CollapseWhitespace(source);
+            var tokens = collapsed.Split(' ');
+            var chinese = ChineseImport.ForLine(language, tokens);
             var words = collapsed.Length == 0
                 ? Array.Empty<RomanisedWord>()
-                : collapsed.Split(' ')
-                           .Select(run => JapaneseImport.Words(run, language))
-                           .SelectMany(run => run.Select((w, i) => JapaneseImport.Romanise(w, i + 1 < run.Count ? run[i + 1] : null, language, keepMarkers))).ToArray();
+                : tokens
+                           .Select(run => ChineseImport.Words(run, language))
+                           .SelectMany(run => run.Select((w, i) => ChineseImport.Read(chinese, w, i + 1 < run.Count ? run[i + 1] : null, language, keepMarkers))).ToArray();
 
             return new RomanisedLine(collapsed, words);
         }
@@ -413,7 +415,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (mapLanguage != BeatmapLanguage.Unspecified && mapLanguage != BeatmapLanguage.Other && mapLanguage != BeatmapLanguage.Instrumental)
                 return mapLanguage.ToCanonicalName();
 
-            return DetectLanguage(texts);
+            return DetectRomanisationLanguage(texts);
+        }
+
+        // Han alone cannot distinguish Mandarin from Japanese kanji. Only an explicit Chinese
+        // language selection opts into Pinyin; other script detection remains unchanged.
+        internal static string? DetectRomanisationLanguage(IEnumerable<string?> texts)
+        {
+            string? detected = DetectLanguage(texts);
+            return detected == "chinese" ? null : detected;
         }
 
         /// <summary>The script a character is a letter of, by Unicode block (code points, so the ranges read as the blocks they are).</summary>
