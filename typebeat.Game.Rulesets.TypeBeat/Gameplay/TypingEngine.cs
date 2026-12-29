@@ -736,7 +736,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (activeLineIndex >= 0 && time >= lines[activeLineIndex].EndTime)
             {
                 tryCommitJapanesePending();
-                finishPendingKeys();
+                tryCommitPendingKeys();
             }
 
             // Whether the caret ends this update on a line it was not on when the update started.
@@ -757,6 +757,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             //     early the moment nothing is left to type, so the next line isn't held up.
             while (nextSealIndex < lines.Count && (canSeal(nextSealIndex, time) || finishedEarly(nextSealIndex)) && sealPermitted(nextSealIndex, time))
             {
+                // Only now, not at the line's end: a player running late may still press the rest of the keys.
+                if (nextSealIndex == activeLineIndex)
+                    finishPendingKeys();
+
                 if (sealLine(nextSealIndex, time))
                     pendingActivation = true;
             }

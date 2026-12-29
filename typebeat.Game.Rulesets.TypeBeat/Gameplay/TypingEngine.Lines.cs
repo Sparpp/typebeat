@@ -307,7 +307,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // An incomplete reading cannot be confirmed, but must not block the ordinary line
             // skip. Clear its composition only after a successful skip; pinned/waiting carets
             // retain pending input when Enter is inert.
-            bool skipped = processEnter(time);
+            // Letters that wait for more keys are typed as they stand before the rest of the line is given up.
+            bool settled = FletcherEnabled && finishPendingKeys();
+            bool skipped = (activeLineIndex == originalLine && processEnter(time)) || settled;
             if (skipped)
                 clearJapanesePending();
             return skipped;
