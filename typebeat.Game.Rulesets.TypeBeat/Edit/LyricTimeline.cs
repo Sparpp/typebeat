@@ -24,12 +24,14 @@ using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input.Bindings;
+using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Screens.Edit.Timing;
 using osuTK;
 
@@ -479,13 +481,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         internal const float PHANTOM_PLAYHEAD_ALPHA = 0.35f;
 
-        internal static Box CreatePlayhead() => new Box
+        internal static Box CreatePlayhead() => new PlayheadBox
         {
             RelativeSizeAxes = Axes.Y,
             Width = 2,
-            Colour = TypeBeatStyle.TypedChar,
             Alpha = 0,
         };
+
+        /// <summary>In the colour of the marker on the waveform at the top of the editor (<see cref="CentreMarker"/>).</summary>
+        private partial class PlayheadBox : Box
+        {
+            [BackgroundDependencyLoader]
+            private void load(OverlayColourProvider colours) => Colour = colours.Highlight1;
+        }
 
         /// <summary>
         /// Draws a playhead at <paramref name="time"/> if that is in the window shown.
