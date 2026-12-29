@@ -235,7 +235,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             private TextInputSource? textInput { get; set; }
 
             private bool textInputActive;
-            private bool usesIme => engine.Polyglot && !engine.UsesJapaneseRomaji;
+            private bool usesIme => !engine.ReadsPlainKeys;
 
             /// <summary>The live IME composition, empty when none. Backspace, space and enter belong to the IME while it is not.</summary>
             private string imeComposition = string.Empty;
@@ -339,8 +339,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (engine.ActiveHold == null)
                     heldKey = null;
 
-                if (engine.UsesJapaneseRomaji)
-                    playfield.setImeComposition(engine.JapanesePending);
+                if (engine.Polyglot && !usesIme)
+                    playfield.setImeComposition(engine.PendingInput);
 
                 // Key frames held behind a press that has since been written (or given up on).
                 writeKeyFrames();
@@ -1185,7 +1185,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 if (usesIme || drawableRuleset?.ReplayScore != null || drawableRuleset?.IsPaused.Value == true || !HasFocus)
                     return false;
 
-                char[] characters = (engine.UsesJapaneseRomaji ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped)).ToArray();
+                char[] characters = (engine.Polyglot ? PolyglotText.InputCharacters(text) : TextInputFold.Fold(text, engine.Literate, typesEscaped)).ToArray();
 
                 // On-screen keys go down before any of them has typed, so one can only end the hold of
                 // another here.
@@ -1654,7 +1654,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 {
                     int target = word ? engine.WordBackspaceTarget : engine.CaretIndex;
 
-                    if (engine.CaretIndex > target || (word && engine.JapanesePending.Length > 0))
+                    if (engine.CaretIndex > target || (word && engine.PendingInput.Length > 0))
                         eraseBackTo(target, time);
                     else if (engine.ProcessBackspace())
                         record(TypeBeatReplayFrame.BACKSPACE, time);
@@ -1752,10 +1752,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             /// </summary>
             private void eraseBackTo(int target, double time)
             {
-                while (engine.CaretIndex > target || engine.JapanesePending.Length > 0)
+                while (engine.CaretIndex > target || engine.PendingInput.Length > 0)
                 {
                     int before = engine.CaretIndex;
-                    bool pendingRomaji = engine.JapanesePending.Length > 0;
+                    bool pendingRomaji = engine.PendingInput.Length > 0;
                     // A PARKED typo is cleared where it sits (see TypingEngine.ProcessBackspace), so the
                     // press that removes it mutates the run without moving the caret. Read BEFORE the
                     // press: that is the only iteration the guard below has to let through.

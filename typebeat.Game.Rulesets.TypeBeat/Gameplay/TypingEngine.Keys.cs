@@ -51,11 +51,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Character, c));
 
-            string pending = JapanesePending;
+            string pending = PendingInput;
             bool consumed = processKey(c, time);
             // Cancelling a partial reading is itself an input mutation, even when the underlying
             // key (such as a refused space) judges nothing. Record it so replay state stays exact.
-            return consumed || pending != JapanesePending;
+            return consumed || pending != PendingInput;
         }
 
         private bool processKey(char c, double time)
@@ -98,6 +98,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             if (processJapaneseKey(press.Char, press.Time, press.Line) is bool japaneseConsumed)
                 return japaneseConsumed;
+
+            if (processPolyglotKey(ref press.Char, press.Time, press.Line) is bool keyConsumed)
+                return keyConsumed;
 
             applyMashing(ref press);
 
@@ -738,7 +741,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // Log the press for the HUD's rolling WPM. Both branches above land the cell Correct, so a
             // scoring-inert retype still counts here: this is a record of keystrokes, not of cell states.
             if (!UsesJapaneseKeystrokeWpm)
-                pushRollingSample();
+            {
+                // Keys that spell a character were each logged when they were pressed.
+                if (!committingKeys)
+                    pushRollingSample();
+            }
             else if (!committingJapanese)
                 recordJapaneseInput();
 
@@ -762,7 +769,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             advanceCaretToFrontier();
 
             raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded, MeasuresOffset: measuresOffset(press.Line, judgedCellIndex)));
-            openHoldIfHeld(activeLineIndex, judgedCellIndex, press.Time);
+            openHoldIfHeld(activeLineIndex, judgedCellIndex, committedKeysEnd ?? press.Time);
             // Only before input scoring. A number in a Japanese word (8月) has a finish target too, but is graded as one press.
             if (!JapaneseInputScoring && JapaneseCharacterTiming && press.Cell.EndTargetTime is double endTarget && press.Cell.FirstEndDelta == null)
             {
@@ -791,7 +798,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, endType, endDelta, combo, Phase: 1, Upgraded: true));
                 }
             }
-            rollForwardIfFinishedEarly(japaneseCommitEndTime ?? press.Time);
+            rollForwardIfFinishedEarly(japaneseCommitEndTime ?? committedKeysEnd ?? press.Time);
             if (completedJapanese)
                 protectJapaneseCompletion();
             return true;
@@ -868,7 +875,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 var next = nextLine.Cells[i];
                 if (!next.IsTypeable)
                     continue;
-                if (next.IsFreestyle || charMatches(c, next.Expected))
+                if (next.IsFreestyle || charMatches(c, next.Expected) || startsPolyglotKeys(c, activeLineIndex + 1, i))
                     return true;
                 var group = JapaneseRomajiInput ? nextLine.JapaneseInput?.At(i) : null;
                 return group != null && JapaneseRomaji.Matches(group.Reading, char.ToLowerInvariant(c).ToString(), nextLine.JapaneseInput!.Following(group)) != JapaneseRomaji.Match.Invalid;

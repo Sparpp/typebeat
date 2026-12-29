@@ -17,7 +17,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// </summary>
     public class TypeBeatKeyGateTest
     {
-        private static readonly TypeBeatKeyPlay latin = new TypeBeatKeyPlay(Polyglot: false, Literate: false, UsesJapaneseRomaji: false, ImeComposing: false);
+        private static readonly TypeBeatKeyPlay latin = new TypeBeatKeyPlay(Polyglot: false, Literate: false, ReadsPolyglotKeys: false, ImeComposing: false);
 
         private static readonly TypeBeatKeyPlay literate = latin with { Literate = true };
 
@@ -231,7 +231,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(decide(latin, typing, press(Key.Number1, shift: true)), Is.EqualTo(TypeBeatKeyOutcome.PositionalDigit));
             Assert.That(decide(latin, typing, press(Key.Keypad7)), Is.EqualTo(TypeBeatKeyOutcome.PositionalDigit));
             Assert.That(decide(literate, typing, press(Key.Number1, shift: true)), Is.EqualTo(TypeBeatKeyOutcome.Type), "under Literate the OS's mark is typed");
-            Assert.That(decide(latin with { Polyglot = true, UsesJapaneseRomaji = true }, typing, press(Key.Number1)), Is.EqualTo(TypeBeatKeyOutcome.Type), "and under Polyglot");
+            Assert.That(decide(latin with { Polyglot = true, ReadsPolyglotKeys = true }, typing, press(Key.Number1)), Is.EqualTo(TypeBeatKeyOutcome.Type), "and under Polyglot");
         }
 
         /// <summary>Another key ends a hold only if it types something or the play uses it.</summary>

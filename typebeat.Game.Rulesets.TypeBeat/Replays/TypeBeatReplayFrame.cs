@@ -285,7 +285,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// second, on the second's terms: MouseX = 2, MouseY = a THIRD flags word with bits numbered from 0 again,
     /// the CONFIG frame's own time. Bit 0 (value 1) is <see cref="InputEra3"/>, one bit for the set of rules
     /// <see cref="Gameplay.TypingEngine.InputEra3"/> lists. Absent on existing replays, which re-derive on the
-    /// rules they were played on; an older client ignores the frame.</para>
+    /// rules they were played on; an older client ignores the frame. Bit 1 (value 2) is <see cref="PolyglotKeys"/>.</para>
     ///
     /// <para><b>The <see cref="JAPANESE_ALIGNMENT"/> frame's value, from 1: <see cref="JapaneseWholeSyllables"/>.</b>
     /// The reading of a Japanese word is divided over its characters between syllables only (今日 is きょ and う). Frames
@@ -727,6 +727,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public bool InputEra3;
 
+        /// <summary>
+        /// The presses are plain keys, read through the language's own method (see <see cref="Gameplay.TypingEngine.PolyglotKeys"/>). Bit 1
+        /// (value 2) of the THIRD flags word; absent on existing replays, whose presses are the characters the OS committed.
+        /// </summary>
+        public bool PolyglotKeys;
+
         /// <summary>A <see cref="JAPANESE_ALIGNMENT"/> frame's value: 1 since <see cref="JapaneseWholeSyllables"/>, 0 before.</summary>
         public int JapaneseAlignmentEra;
 
@@ -875,9 +881,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// The THIRD header frame for a run: the third flags word, emitted at the same <paramref name="time"/> as, and
         /// immediately after, the extended one, on <see cref="CreateExtendedConfigFrame"/>'s terms.
         /// </summary>
-        public static TypeBeatReplayFrame CreateThirdConfigFrame(double time, bool inputEra3 = false) => new TypeBeatReplayFrame(time, CONFIG_THIRD)
+        public static TypeBeatReplayFrame CreateThirdConfigFrame(double time, bool inputEra3 = false, bool polyglotKeys = false) => new TypeBeatReplayFrame(time, CONFIG_THIRD)
         {
             InputEra3 = inputEra3,
+            PolyglotKeys = polyglotKeys,
         };
 
         /// <summary>The <see cref="JAPANESE_ALIGNMENT"/> frame of a new Japanese Polyglot run.</summary>

@@ -79,7 +79,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             get
             {
-                if (activeLineIndex == -1 || JapanesePending.Length > 0)
+                if (activeLineIndex == -1 || PendingInput.Length > 0)
                     return false;
 
                 var cells = lines[activeLineIndex].Cells;
@@ -295,7 +295,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             stopWaitingOnTheHold(time);
 
             int originalLine = activeLineIndex;
-            if (tryCommitJapanesePending())
+            if (tryCommitJapanesePending() || tryCommitPendingKeys())
             {
                 // A complete reading still uses Enter as confirmation without abandoning the
                 // rest of this line, or the next line reached by automatic handoff.

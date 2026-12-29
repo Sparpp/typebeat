@@ -606,6 +606,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // above.
             created.JapaneseRomajiInput = created.UsesJapaneseRomaji;
 
+            // POLYGLOT KEYS (bit 1 of the third CONFIG word), on the same terms: on exactly where the map's language is
+            // typed on plain keys.
+            created.PolyglotKeys = created.UsesPolyglotKeys;
+
             if (Mods != null)
                 TypingEngineMods.Apply(created, Mods);
 
