@@ -618,7 +618,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         {
             string raw = word.Raw;
 
-            if (chinese == null && !LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
+            if ((chinese == null || !ChineseImport.ContainsHan(raw)) && !LyricOriginals.CarriesOriginal(raw) && !Romaniser.NeedsRomanising(raw, language))
                 return new ResolvedWord { Text = word.Text, Fragments = word.Fragments };
 
             var romanised = ChineseImport.Read(chinese, raw, word.Next, language);

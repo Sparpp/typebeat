@@ -415,7 +415,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             if (mapLanguage != BeatmapLanguage.Unspecified && mapLanguage != BeatmapLanguage.Other && mapLanguage != BeatmapLanguage.Instrumental)
                 return mapLanguage.ToCanonicalName();
 
-            return DetectLanguage(texts);
+            return DetectRomanisationLanguage(texts);
+        }
+
+        // Han alone cannot distinguish Mandarin from Japanese kanji. Only an explicit Chinese
+        // language selection opts into Pinyin; other script detection remains unchanged.
+        internal static string? DetectRomanisationLanguage(IEnumerable<string?> texts)
+        {
+            string? detected = DetectLanguage(texts);
+            return detected == "chinese" ? null : detected;
         }
 
         /// <summary>The script a character is a letter of, by Unicode block (code points, so the ranges read as the blocks they are).</summary>

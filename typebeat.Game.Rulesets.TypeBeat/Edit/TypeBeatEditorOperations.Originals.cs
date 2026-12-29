@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 var changed = proposal != null && proposal.Text != unit.Text ? respelled(unit, proposal.Text) : unit;
                 changed = string.IsNullOrEmpty(newOriginal) ? LrcParser.WithOriginal(changed, newOriginal)
                     : applyOriginalPipes(changed, newOriginal, originalPipes, OriginalSubdivisionLanguage(editorBeatmap, line)
-                        ?? LyricOriginals.DetectLanguage(new[] { newOriginal }));
+                        ?? LyricOriginals.DetectRomanisationLanguage(new[] { newOriginal }));
 
                 bool reshaped = unit.Text == changed.Text && !HoldPlacement.PreservesHolds(unit, changed);
                 bool refused = false;

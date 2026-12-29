@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("set map language", () => language = mapLanguage);
             loadWith(new TypeBeatModPolyglot());
 
-            AddAssert("the engine plays the original", () => ((TypeBeatPlayfield)Player.DrawableRuleset.Playfield).Engine.Lines[0].DisplayText == "αβ");
+            AddAssert("the engine plays the language-specific cells", () => ((TypeBeatPlayfield)Player.DrawableRuleset.Playfield).Engine.Lines[0].DisplayText == (mapLanguage == BeatmapLanguage.Chinese ? "ab" : "αβ"));
             AddAssert("submission token follows the language policy", () => Player.TokenCreationRequested == !localOnly);
 
             AddUntilStep("the play completes", () => Player.ScoreProcessor.HasCompleted.Value);

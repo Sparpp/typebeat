@@ -12,7 +12,6 @@
     <ProjectReference Include="..\typebeat.Game\typebeat.Game.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="ToolGood.Words" Version="3.1.0.3" />
     <PackageReference Include="Kawazu" Version="1.1.4" />
     <!-- Import/JapaneseLyricGenerator.cs reads this package's IpaDic/sys.dic (MeCab format v102) and matrix.bin
          byte by byte, so this reference pins that layout. Check any version bump against that parser

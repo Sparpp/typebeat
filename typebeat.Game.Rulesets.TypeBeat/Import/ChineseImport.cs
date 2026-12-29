@@ -3,9 +3,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
-using ToolGood.Words;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
@@ -16,12 +16,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     internal sealed class ChineseImport
     {
+        private static readonly Lazy<DictionaryData> dictionary = new Lazy<DictionaryData>(() => new DictionaryData());
+
+        private sealed class DictionaryData
+        {
+            public readonly Dictionary<string, string[]> Readings = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            public readonly int MaxLength;
+
+            public DictionaryData()
+            {
+                const string name = "typebeat.Game.Rulesets.TypeBeat.Resources.mandarin.readings.txt";
+                using var reader = new StreamReader(typeof(ChineseImport).Assembly.GetManifestResourceStream(name)
+                                                    ?? throw new FileNotFoundException(name));
+
+                while (reader.ReadLine() is string line)
+                {
+                    string[] fields = line.Split(' ');
+                    if (char.IsAsciiLetter(fields[0][0]))
+                    {
+                        foreach (Rune rune in fields[1].EnumerateRunes())
+                        {
+                            Readings.Add(rune.ToString(), new[] { fields[0] });
+                            MaxLength = Math.Max(MaxLength, rune.Utf16SequenceLength);
+                        }
+                    }
+                    else
+                    {
+                        Readings.Add(fields[0], fields[1..]);
+                        MaxLength = Math.Max(MaxLength, fields[0].Length);
+                    }
+                }
+            }
+        }
+
         private static bool enabled(string? language) => language?.Trim().ToLowerInvariant() is
             "chinese" or "zh" or "zh-cn" or "zh-tw" or "zh-hans" or "zh-hant";
 
         private static bool han(Rune rune) => rune.Value is 0x3007 or >= 0x3400 and <= 0x4dbf
             or >= 0x4e00 and <= 0x9fff or >= 0xf900 and <= 0xfaff or >= 0x20000 and <= 0x2fa1f
             or >= 0x30000 and <= 0x3347f;
+
+        internal static bool ContainsHan(string source) => source.EnumerateRunes().Any(han);
 
         internal static bool IsSyllable(string? original, string? language)
             => enabled(language) && original != null && original.EnumerateRunes().Count(han) == 1;
@@ -72,65 +107,41 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         private ChineseImport(string line)
         {
-            var run = new StringBuilder();
-            foreach (var rune in line.EnumerateRunes())
+            var data = dictionary.Value;
+            var lookup = data.Readings.GetAlternateLookup<ReadOnlySpan<char>>();
+
+            for (int i = 0; i < line.Length;)
             {
-                if (han(rune))
-                    run.Append(rune.ToString());
-                else
-                    flush();
-            }
-            flush();
-
-            void flush()
-            {
-                if (run.Length == 0)
-                    return;
-
-                // Convert a lookup copy only. The editor retains the exact source and its timestamps.
-                string original = run.ToString();
-                run.Clear();
-                string simplified = WordsHelper.ToSimplifiedChinese(original, 0);
-                string[] readings = WordsHelper.GetPinyinList(simplified, false);
-                int count = original.EnumerateRunes().Count();
-
-                if (readings.Length != count || simplified.EnumerateRunes().Count() != count)
+                if (!Rune.TryGetRuneAt(line, i, out Rune rune))
                 {
-                    // Never let a length-changing conversion shift later syllables.
-                    foreach (var rune in original.EnumerateRunes())
-                        syllables.Enqueue(normalise(WordsHelper.GetPinyin(rune.ToString(), false)));
-                    return;
+                    i++;
+                    continue;
                 }
 
-                int i = 0;
-                for (int offset = 0; offset < simplified.Length; i++)
+                if (!han(rune))
                 {
-                    var rest = simplified.AsSpan(offset);
-                    string reading = readings[i];
-                    if (rest.StartsWith("看着", StringComparison.Ordinal) || rest.StartsWith("看著", StringComparison.Ordinal))
-                        readings[i + 1] = "zhe";
-                    if (rest.StartsWith("行长", StringComparison.Ordinal))
-                    {
-                        reading = "hang";
-                        readings[i + 1] = "zhang";
-                    }
-                    if (rest.StartsWith("音乐", StringComparison.Ordinal))
-                        readings[i + 1] = "yue";
-                    if (rest[0] == '〇')
-                        reading = "ling";
-                    if (rest[0] == '谁')
-                        reading = "shei";
-                    if (simplified == "行")
-                        reading = "xing";
-
-                    syllables.Enqueue(normalise(reading));
-                    offset += Rune.GetRuneAt(simplified, offset).Utf16SequenceLength;
+                    i += rune.Utf16SequenceLength;
+                    continue;
                 }
+
+                int length = Math.Min(data.MaxLength, line.Length - i);
+                string[]? match = null;
+                while (length >= rune.Utf16SequenceLength && !lookup.TryGetValue(line.AsSpan(i, length), out match))
+                    length--;
+
+                if (match == null)
+                {
+                    syllables.Enqueue(null);
+                    i += rune.Utf16SequenceLength;
+                    continue;
+                }
+
+                foreach (string reading in match)
+                    syllables.Enqueue(reading);
+
+                i += length;
             }
         }
-
-        private static string? normalise(string? value)
-            => !string.IsNullOrEmpty(value) && value.All(char.IsAsciiLetter) ? value.ToLowerInvariant() : null;
 
         internal static ChineseImport? ForLine(string? language, IEnumerable<string> tokens)
         {

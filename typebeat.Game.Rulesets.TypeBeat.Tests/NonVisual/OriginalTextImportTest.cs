@@ -425,7 +425,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void ChinesePackageKeepsBothScripts()
         {
             const string lrc = "[00:01.00]我爱你\n[00:04.00]hello 世界 world\n[00:08.00]\n";
-            string timing = LyricMapImporter.SynthesizeTimingJsonFromLrc(lrc, LyricOriginals.DetectLanguage(new[] { lrc }))!;
+            string timing = LyricMapImporter.SynthesizeTimingJsonFromLrc(lrc, "chinese")!;
             var (result, beatmap, _) = package(timing, "chinese");
             Assert.That(result.Notice, Is.Null);
             Assert.That(beatmap.Metadata.Language, Is.EqualTo(BeatmapLanguage.Chinese));
@@ -435,6 +435,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines[0].Original, Is.EqualTo("我爱你"));
             Assert.That(lines[0].Units.Select(u => u.Original), Is.EqualTo(new[] { "我", "爱", "你" }));
             Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(reloaded), Is.Null);
+        }
+
+        [Test]
+        public void UnspecifiedLanguageDoesNotOptIntoMandarin()
+        {
+            string? language = LyricOriginals.RomanisationLanguage(BeatmapLanguage.Unspecified, new[] { "桜" });
+            Assert.That(language, Is.Null);
+            Assert.That(LyricOriginals.RomaniseLine("桜", language).Text, Is.Not.EqualTo("ying"));
+            Assert.That(LyricOriginals.RomaniseLine("桜", "chinese").Text, Is.EqualTo("ying"));
+        }
+
+        [Test]
+        public void ChineseTtmlKeepsEnglishSyllableTiming()
+        {
+            const string ttml = """<tt><body><p begin="1s" end="3s"><span begin="1s" end="1.3s">hel</span><span begin="1.3s" end="2s">lo</span> <span begin="2s" end="3s">你</span></p></body></tt>""";
+            var line = load(LyricMapImporter.SynthesizeTimingJsonFromTtml(ttml, language: "chinese")).Single();
+            Assert.That(line.RawText, Is.EqualTo("hello ni"));
+            Assert.That(line.Units[0].SyllableBoundaries, Is.EqualTo(new[] { 1300d }));
+            Assert.That(line.Units[0].SyllableSplits, Is.EqualTo(new[] { 3 }));
         }
 
         [Test]
@@ -461,19 +480,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ChineseLineOnlyJsonKeepsOriginals()
         {
-            const string json = """{"version":2,"lines":[{"text":"银行鿿","start_ms":1000,"end_ms":2000}]}""";
+            const string json = """{"version":2,"lines":[{"text":"银行㐂","start_ms":1000,"end_ms":2000}]}""";
             var line = load(TimingJsonPostProcess.RomaniseLines(json, "chinese")).Single();
             Assert.That(line.RawText, Is.EqualTo("yin hang"));
             Assert.That(line.Units.Select(u => u.Original), Is.EqualTo(new[] { "银", "行" }));
-            Assert.That(line.UnromanisedWords.Single().Original, Is.EqualTo("鿿"));
+            Assert.That(line.UnromanisedWords.Single().Original, Is.EqualTo("㐂"));
         }
 
         [Test]
         public void MissingReadingDoesNotSwallowNeighbours()
         {
-            var line = LyricOriginals.RomaniseLine("你鿿好", "chinese");
+            var line = LyricOriginals.RomaniseLine("你㐂好", "chinese");
             Assert.That(line.Text, Is.EqualTo("ni hao"));
-            Assert.That(line.Words.Single(w => w.Flagged).Source, Is.EqualTo("鿿"));
+            Assert.That(line.Words.Single(w => w.Flagged).Source, Is.EqualTo("㐂"));
             Assert.That(LyricOriginals.RomaniseLine("銀行", "japanese").Text, Is.Not.EqualTo("yin hang"));
         }
 
@@ -484,33 +503,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void UnknownReadingsSurviveSaveAndBlockSubmission()
         {
-            const string lrc = "[00:01.00]鿿\n[00:04.00]hello 鿾 world\n[00:08.00]\n";
+            const string lrc = "[00:01.00]㐂\n[00:04.00]hello 㐃 world\n[00:08.00]\n";
 
             string timing = LyricMapImporter.SynthesizeTimingJsonFromLrc(lrc, "chinese")!;
             var lines = load(timing);
 
             Assert.That(lines.Count, Is.EqualTo(2), "a line of nothing but unromanised words is kept, not dropped");
             Assert.That(lines[0].RawText, Is.Empty);
-            Assert.That(lines[0].UnromanisedWords.Single().Original, Is.EqualTo("鿿"));
-            Assert.That(lines[0].Original, Is.EqualTo("鿿"));
+            Assert.That(lines[0].UnromanisedWords.Single().Original, Is.EqualTo("㐂"));
+            Assert.That(lines[0].Original, Is.EqualTo("㐂"));
 
             Assert.That(lines[1].RawText, Is.EqualTo("hello world"));
-            Assert.That(lines[1].UnromanisedWords.Single(), Is.EqualTo(lines[1].UnromanisedWords.Single() with { Position = 1, Original = "鿾" }));
+            Assert.That(lines[1].UnromanisedWords.Single(), Is.EqualTo(lines[1].UnromanisedWords.Single() with { Position = 1, Original = "㐃" }));
             Assert.That(lines[1].UnromanisedWords.Single().StartTime, Is.GreaterThanOrEqualTo(lines[1].Units[0].EndTime));
             Assert.That(lines[1].UnromanisedWords.Single().EndTime, Is.LessThanOrEqualTo(lines[1].Units[1].StartTime));
 
             var (result, beatmap, _) = package(timing, "chinese");
 
-            Assert.That(result.Notice, Does.Contain("鿿, 鿾"));
+            Assert.That(result.Notice, Does.Contain("㐂, 㐃"));
             Assert.That(beatmap.Metadata.Language, Is.EqualTo(BeatmapLanguage.Chinese));
 
             // SAVED: the map survives an editor save and reload with every flagged word in place.
             var reloaded = OriginalTextFormatTest.Decode(OriginalTextFormatTest.Encode(beatmap));
-            Assert.That(LyricOriginals.UnromanisedWords(reloaded.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line)), Is.EqualTo(new[] { "鿿", "鿾" }));
+            Assert.That(LyricOriginals.UnromanisedWords(reloaded.HitObjects.OfType<TypeBeatHitObject>().Select(h => h.Line)), Is.EqualTo(new[] { "㐂", "㐃" }));
 
             // NOT SUBMITTED: the ruleset's veto names them.
             string? refusal = new TypeBeatRuleset().GetSubmissionRefusal(reloaded);
-            Assert.That(refusal, Does.Contain("鿿"));
+            Assert.That(refusal, Does.Contain("㐂"));
         }
 
         /// <summary>
@@ -521,23 +540,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void AWordlessLineTheRomaniserCannotSpellIsStillListed()
         {
-            const string json = "{\"version\":2,\"lines\":[{\"text\":\"鿿\",\"start_ms\":0,\"end_ms\":900},{\"text\":\"yeah\",\"start_ms\":1000,\"end_ms\":1900}]}";
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"㐂\",\"start_ms\":0,\"end_ms\":900},{\"text\":\"yeah\",\"start_ms\":1000,\"end_ms\":1900}]}";
 
             var lines = load(TimingJsonPostProcess.RomaniseLines(json, "chinese"));
 
             Assert.That(lines.Select(l => l.RawText), Is.EqualTo(new[] { string.Empty, "yeah" }));
-            Assert.That(lines[0].Original, Is.EqualTo("鿿"));
+            Assert.That(lines[0].Original, Is.EqualTo("㐂"));
             Assert.That(lines[0].UnromanisedWords, Is.Empty);
-            Assert.That(LyricOriginals.UnromanisedWords(lines), Is.EqualTo(new[] { "鿿" }));
+            Assert.That(LyricOriginals.UnromanisedWords(lines), Is.EqualTo(new[] { "㐂" }));
 
             var (result, beatmap, _) = package(TimingJsonPostProcess.RomaniseLines(json, "chinese"), "chinese");
-            Assert.That(result.Notice, Does.Contain("鿿"));
-            Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("鿿"));
+            Assert.That(result.Notice, Does.Contain("㐂"));
+            Assert.That(new TypeBeatRuleset().GetSubmissionRefusal(beatmap), Does.Contain("㐂"));
         }
 
         /// <summary>A line whose only Latin letters are in brackets is still a line to romanise, not a backing vocal.</summary>
-        [TestCase("鿿 (yeah)", "鿿", "yeah")]
-        [TestCase("(oh) 鿿", "鿿", "oh")]
+        [TestCase("㐂 (yeah)", "㐂", "yeah")]
+        [TestCase("(oh) 㐂", "㐂", "oh")]
         public void ALineTheRomaniserCannotSpellKeepsItsPlaceBesideABracket(string text, string unromanised, string backing)
         {
             string[] words = text.Split(' ');
@@ -577,14 +596,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void ABracketBesideAnUnromanisedWordKeepsTheAlignedTimes()
         {
-            const string json = "{\"version\":2,\"lines\":[{\"text\":\"Hello (oh) 鿿\",\"start_ms\":1000,\"end_ms\":2600,\"words\":["
-                                + "{\"text\":\"Hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"(oh)\",\"start_ms\":1400,\"end_ms\":1700},{\"text\":\"鿿\",\"start_ms\":1700,\"end_ms\":2600}]}]}";
+            const string json = "{\"version\":2,\"lines\":[{\"text\":\"Hello (oh) 㐂\",\"start_ms\":1000,\"end_ms\":2600,\"words\":["
+                                + "{\"text\":\"Hello\",\"start_ms\":1000,\"end_ms\":1400},{\"text\":\"(oh)\",\"start_ms\":1400,\"end_ms\":1700},{\"text\":\"㐂\",\"start_ms\":1700,\"end_ms\":2600}]}]}";
 
             var line = load(TimingJsonPostProcess.RomaniseLines(json, "chinese")).Single();
 
             Assert.That(line.Units.Select(u => (u.Text, u.StartTime, u.EndTime)), Is.EqualTo(new[] { ("Hello", 1000.0, 1400.0) }));
             Assert.That(line.BackingVocals, Is.EqualTo(new[] { new BackingVocal("oh", 1400, 1700) }));
-            Assert.That(line.UnromanisedWords, Is.EqualTo(new[] { new UnromanisedWord(1, "鿿", 1700, 2600) }));
+            Assert.That(line.UnromanisedWords, Is.EqualTo(new[] { new UnromanisedWord(1, "㐂", 1700, 2600) }));
         }
 
         [Test]

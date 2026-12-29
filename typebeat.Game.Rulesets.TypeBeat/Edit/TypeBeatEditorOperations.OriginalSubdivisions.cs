@@ -55,7 +55,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             string? caption = OriginalCaption(line);
             if (caption == null)
                 return null;
-            language ??= LyricOriginals.DetectLanguage(new[] { caption });
+            language ??= LyricOriginals.DetectRomanisationLanguage(new[] { caption });
             var cuts = new HashSet<int>();
             var held = new HashSet<int>();
             foreach (var (index, start) in alignedWords(line, caption) ?? new List<(int, int)>())

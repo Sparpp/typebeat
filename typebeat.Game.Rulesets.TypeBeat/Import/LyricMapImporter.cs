@@ -367,7 +367,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             // The import screen's languages are authoritative (their primary, above). Older callers
             // without a selection continue to detect a language from the lyric script.
-            language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.DetectRomanisationLanguage(new[] { lyricsContent });
 
             (LyricImportResult result, string? timing, string? vocalsStemSource) = await produceTimingJsonAsync(
                 effectiveAudioPath, lyricsContent, artist, title, configuredLyricLabPath, startDirectories, progress, token, useAutomaticAlignment,
@@ -755,7 +755,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? language = null, bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
             string? requiredAlignerVersion = null, RemoteAligner? remoteAlign = null, bool allowLineFallback = true, bool requireAligner = false)
         {
-            language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.DetectRomanisationLanguage(new[] { lyricsContent });
 
             if (!File.Exists(audioPath))
                 return (LyricImportResult.Fail($"audio file not found: {audioPath}"), null, null);
