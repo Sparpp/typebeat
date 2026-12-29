@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys
 {
@@ -21,7 +22,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys
         private const string shifted_keys = "QWERTOP";
         private const string shifted = "ㅃㅉㄸㄲㅆㅒㅖ";
 
-        public override PolyglotKeyPlan PlanFor(TypingLine line, IReadOnlyList<PolyglotKeyWord> words, bool caseSensitive) => new Plan(line);
+        /// <summary>None for a line with a letter of another script (愛): it has no key here.</summary>
+        public override PolyglotKeyPlan? PlanFor(TypingLine line, IReadOnlyList<PolyglotKeyWord> words, bool caseSensitive)
+            => line.Cells.Any(c => c.IsTypeable && char.IsLetter(c.Expected) && !char.IsAscii(c.Expected) && !isLetter(c.Expected)) ? null : new Plan(line);
+
+        private static bool isLetter(char c) => c is >= 'ㄱ' and <= 'ㆎ';
 
         /// <summary>The letter <paramref name="key"/> types, or the character itself when it is no letter key.</summary>
         internal static char LetterOf(char key)
@@ -65,7 +70,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys
                 this.line = line;
             }
 
-            public override char Translate(char key, int cell) => line.Cells[cell].Expected is >= 'ㄱ' and <= 'ㆎ' ? LetterOf(key) : key;
+            public override char Translate(char key, int cell) => isLetter(line.Cells[cell].Expected) ? LetterOf(key) : key;
 
             public override PolyglotKeyGroup? GroupAt(int cell) => pairOf(line.Cells[cell].Expected) is string pair ? new Pair(cell, pair) : null;
         }

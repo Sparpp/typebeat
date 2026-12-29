@@ -156,7 +156,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             // Finding a system font for a script can take longer than a load is waited for, on its first map.
             AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("가나ㄱㅏㄴ"));
-            AddStep("the Korean map", () => koreanMap = true);
+            AddStep("the Korean map", () => (koreanMap, language) = (true, through_the_os));
             loadWith(new TypeBeatModPolyglot());
             AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
             AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
@@ -233,7 +233,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             // Finding a system font for a script can take longer than a load is waited for, on its first map.
             AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("가나ㄱㅏㄴ"));
-            AddStep("the Korean map", () => koreanMap = true);
+            AddStep("the Korean map", () => (koreanMap, language) = (true, through_the_os));
             loadWith(new TypeBeatModPolyglot());
             AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
             AddStep("hold the pairing's real-time grace", () => playfield.FreezePairingClock(true));
@@ -319,7 +319,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void TestAHeldKoreanVowelIsHeldWhileItsBlockIsComposed()
         {
             AddStep("find a hangul font", () => Dependencies.Get<LyricFontManager>().EnsureCoverage("간다ㄱㅏㄴㄷ"));
-            AddStep("a map with a held 가", () => heldWord = ("ganda", "간다"));
+            AddStep("a map with a held 가", () => (heldWord, language) = (("ganda", "간다"), through_the_os));
             loadWith(new TypeBeatModPolyglot());
             AddUntilStep("line 0 active", () => engine.ActiveLineIndex == 0);
 
@@ -449,7 +449,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("the Korean map", () =>
             {
                 koreanMap = true;
-                language = BeatmapLanguage.Korean;
+                language = through_the_os;
             });
             // Finding a system font for a script can take longer than a load is waited for, on its first map.
             AddStep("find a hangul font", () => lyricFonts.EnsureCoverage("가나ㄱㅏㄴ"));
@@ -546,6 +546,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         /// <summary>The word of the map the next load uses, typed and original, or null for another map: its first vowel is held.</summary>
         private (string Text, string Original)? heldWord;
         private BeatmapLanguage language;
+
+        /// <summary>A map in Korean is typed on plain keys. Hangul in a map of another language still comes from the OS input method.</summary>
+        private const BeatmapLanguage through_the_os = BeatmapLanguage.English;
 
         public override void SetUpSteps()
         {

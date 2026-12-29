@@ -94,10 +94,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void AnyMapHasAPlan([Values("안녕 baby 12", "ㄳ ㅄ", "愛 사랑", "その 말", "hello")] string original, [Values] bool literate)
+        public void OnlyALetterOfAnotherScriptLeavesTheMapToTheInputMethod([Values] bool literate)
         {
-            var engine = create(original, literate);
-            Assert.That((engine.UsesPolyglotKeys, engine.ReadsPlainKeys), Is.EqualTo((true, true)));
+            foreach (string original in new[] { "안녕 baby 12", "ㄳ ㅄ", "hello" })
+                Assert.That(create(original, literate).ReadsPlainKeys, Is.True, original);
+
+            foreach (string original in new[] { "愛 사랑", "その 말" })
+                Assert.That(create(original, literate).ReadsPlainKeys, Is.False, original);
         }
 
         [Test]
