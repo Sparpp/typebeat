@@ -577,7 +577,9 @@ namespace typebeat.Game.Screens.Edit.Review
         /// Shows one review's flags. Leaves placing if the player was placing; on the review copy, by going back to the
         /// reviewer's own copy first, where the review is then shown.
         /// </summary>
-        public void Select(long reviewId) => select(reviewId, toFirstFlag: false, withAnswered: false);
+        /// <param name="reviewId">The review to show.</param>
+        /// <param name="toFirstFlag">Whether the editor goes to the first of its flags, on another difficulty if none are on the open one.</param>
+        public void Select(long reviewId, bool toFirstFlag = false) => select(reviewId, toFirstFlag, withAnswered: false);
 
         /// <param name="reviewId">The review to show.</param>
         /// <param name="toFirstFlag">Whether the editor goes to the first of its flags (<see cref="ShowReview"/>).</param>
