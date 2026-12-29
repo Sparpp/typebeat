@@ -73,9 +73,6 @@ namespace typebeat.Game.Overlays.BeatmapSet
         [Resolved]
         private IAPIProvider api { get; set; }
 
-        [Resolved]
-        private BeatmapRulesetSelector rulesetSelector { get; set; }
-
         public BeatmapSetHeaderContent()
         {
             RelativeSizeAxes = Axes.X;
@@ -244,7 +241,7 @@ namespace typebeat.Game.Overlays.BeatmapSet
             {
                 var newBeatmapSet = setInfo.NewValue;
 
-                Picker.BeatmapSet = rulesetSelector.BeatmapSet = author.BeatmapSet = beatmapAvailability.BeatmapSet = Details.BeatmapSet = newBeatmapSet;
+                Picker.BeatmapSet = author.BeatmapSet = beatmapAvailability.BeatmapSet = Details.BeatmapSet = newBeatmapSet;
                 cover.OnlineInfo = newBeatmapSet;
 
                 downloadTracker?.RemoveAndDisposeImmediately();

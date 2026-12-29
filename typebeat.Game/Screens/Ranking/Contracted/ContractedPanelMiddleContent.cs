@@ -11,7 +11,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
-using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.Leaderboards;
@@ -142,25 +141,13 @@ namespace typebeat.Game.Screens.Ranking.Contracted
                                             AutoSizeAxes = Axes.Y,
                                             Direction = FillDirection.Full,
                                             Spacing = new Vector2(3),
-                                            ChildrenEnumerable =
-                                            [
-                                                new DifficultyIcon(score.BeatmapInfo!, score.Ruleset)
-                                                {
-                                                    Anchor = Anchor.TopCentre,
-                                                    Origin = Anchor.TopCentre,
-                                                    Size = new Vector2(20),
-                                                    TooltipType = DifficultyIconTooltipType.Extended,
-                                                    Margin = new MarginPadding { Right = 2 }
-                                                },
-                                                ..
-                                                score.Mods.AsOrdered().Select(m => new ModIcon(m)
-                                                {
-                                                    Anchor = Anchor.TopCentre,
-                                                    Origin = Anchor.TopCentre,
-                                                    Scale = new Vector2(0.3f),
-                                                    Margin = new MarginPadding { Top = -6 }
-                                                })
-                                            ]
+                                            ChildrenEnumerable = score.Mods.AsOrdered().Select(m => new ModIcon(m)
+                                            {
+                                                Anchor = Anchor.TopCentre,
+                                                Origin = Anchor.TopCentre,
+                                                Scale = new Vector2(0.3f),
+                                                Margin = new MarginPadding { Top = -6 }
+                                            })
                                         }
                                     }
                                 }
