@@ -127,6 +127,13 @@ namespace typebeat.Game.Screens.Edit.Timing
             };
         }
 
+        protected override void PopIn()
+        {
+            base.PopIn();
+            if (points?.IsLoaded == true && !bpmTapped)
+                refresh(null);
+        }
+
         protected override void Update()
         {
             base.Update();
@@ -147,6 +154,8 @@ namespace typebeat.Game.Screens.Edit.Timing
             points.Current.Value = lastPoints.FirstOrDefault(p => ReferenceEquals(p, preferred))
                                    ?? lastPoints.FirstOrDefault(p => p.Time == preferred?.Time)
                                    ?? standIn(previous, preferred)
+                                   // The section at the playhead, whose grid is on screen. A track stops up to a sample before the time sought.
+                                   ?? lastPoints.LastOrDefault(p => p.Time <= clock.CurrentTimeAccurate + 1)
                                    ?? lastPoints.FirstOrDefault();
             refreshing = false;
             display(points.Current.Value);
