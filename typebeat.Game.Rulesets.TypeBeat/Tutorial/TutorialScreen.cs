@@ -186,6 +186,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             captions.Say(next);
             modsButton.Shown = next.Focus == TutorialFocus.Mods;
 
+            // The game asks before it opens a website.
+            OverlayActivationMode.Value = next.Link == null ? OverlayActivation.Disabled : OverlayActivation.UserTriggered;
+
             if (next.Alone)
                 stopRun();
             else if (run?.ByTheGame != true)

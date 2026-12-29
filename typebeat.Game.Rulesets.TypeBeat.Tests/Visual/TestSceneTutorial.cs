@@ -8,6 +8,7 @@ using NUnit.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Replays;
 using typebeat.Game.Rulesets.TypeBeat.Tutorial;
@@ -113,6 +114,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         AddRepeatStep("move on", () => InputManager.Key(Key.Enter), 1);
                 }
             }
+
+            AddAssert("the game can ask about the link", () => screen.OverlayActivationMode.Value, () => Is.Not.EqualTo(OverlayActivation.Disabled));
         }
 
         /// <summary>
