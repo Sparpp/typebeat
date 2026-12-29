@@ -25,6 +25,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Following => new TranslatableString(getKey(@"following"), @"Following");
 
         /// <summary>
+        /// "You can't follow yourself"
+        /// </summary>
+        public static LocalisableString CannotFollowYourself => new TranslatableString(getKey(@"cannot_follow_yourself"), @"You can't follow yourself");
+
+        /// <summary>
         /// "view who you follow and spectate other players"
         /// </summary>
         public static LocalisableString DashboardDescription => new TranslatableString(getKey(@"dashboard_description"), @"view who you follow and spectate other players");
