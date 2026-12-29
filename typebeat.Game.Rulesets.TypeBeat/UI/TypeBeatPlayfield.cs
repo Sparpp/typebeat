@@ -233,7 +233,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // holds at the first keystroke, so a value that could change mid-play would leave the
             // header describing only part of the run. Absent config (a bare test scene) leaves the
             // engine's own default, which is off.
-            if (config != null)
+            if (config != null && !Engine.Typewriter)
             {
                 Engine.SpaceSkipsWord = config.Get<bool>(TypeBeatRulesetSetting.SpaceSkipsWord);
 
@@ -306,6 +306,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             lyricClock = new FramedOffsetClock(Clock, processSource: false) { Offset = -lyricOffset.Value };
 
             keyHandler = new TypeBeatKeyHandler(Engine, drawableRuleset, this);
+
+            if (Engine.Typewriter)
+                audioSource = beatmap?.Value;
 
             stage = new LyricStage(Engine);
 
@@ -386,6 +389,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         {
             base.LoadComplete();
 
+            Engine.ModFailure += onModFailure;
             Engine.Rewound += onRewound;
             Engine.HoldTickJudged += onHoldTickJudged;
             Engine.HoldTailJudged += onHoldTailJudged;
@@ -414,9 +418,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// <summary>The <see cref="TypeBeatHealthFeed"/> subscription, released on dispose.</summary>
         private IDisposable? healthFeed;
 
+        private WorkingBeatmap? audioSource;
+        private double? audioLength;
+
         protected override void Update()
         {
             base.Update();
+
+            if (Engine.Typewriter)
+            {
+                if (audioSource?.TrackLoaded == true && audioSource.Track.Length > 0)
+                {
+                    audioLength = audioSource.Track.Length;
+                    audioSource = null;
+                }
+                Engine.AudioEndTime = audioLength - lyricOffset.Value;
+                if (Engine.AudioEndTime == null && Engine.Lines.Count > 0)
+                    Engine.AudioEndTime = Engine.Lines[^1].EndTime;
+            }
 
             // The playfield updates before the lyric subtree's children, so fixing the source
             // here guarantees the engine never consumes a frame of the stale load-time clock.
@@ -634,8 +653,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             replayAccount.Restore();
         }
 
+        private void onModFailure() => healthProcessor?.TriggerFailure();
+
         protected override void Dispose(bool isDisposing)
         {
+            Engine.ModFailure -= onModFailure;
             Engine.Rewound -= onRewound;
             comboFeed?.Dispose();
             Engine.HoldTickJudged -= onHoldTickJudged;

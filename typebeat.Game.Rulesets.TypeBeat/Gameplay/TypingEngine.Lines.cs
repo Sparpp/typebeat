@@ -207,7 +207,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>DRAG FREEDOM: may line <paramref name="index"/> seal at <paramref name="time"/> (see <see cref="LineLifecycle.SealPermitted"/>)?</summary>
         private bool sealPermitted(int index, double time)
-            => LineLifecycle.SealPermitted(lifecycleRules, lines, index, time, lifecycleCaret, lineAbandoned[index], effectiveSealTimeOf);
+            => Typewriter
+                // Legacy TW replays have ManualNewlines off and still advance automatically.
+                ? index < activeLineIndex || (index == activeLineIndex && IsLineComplete && !holdOpenOn(index)
+                                              && (!ManualNewlines || index == lines.Count - 1))
+                  || (PlayStartTime is double start && lines[index].EndTime <= start)
+                : LineLifecycle.SealPermitted(lifecycleRules, lines, index, time, lifecycleCaret, lineAbandoned[index], effectiveSealTimeOf);
 
         /// <summary>Whether <see cref="ManualNewlines"/> is holding <paramref name="index"/> open (see <see cref="LineLifecycle.ManualNewlineHoldsLineOpen"/>).</summary>
         private bool manualNewlineHoldsLineOpen(int index) => LineLifecycle.ManualNewlineHoldsLineOpen(lifecycleRules, lines, index, lifecycleCaret);
@@ -216,7 +221,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private bool entryPermitted(int index, double time) => LineLifecycle.EntryPermitted(lines[index], time, BoundedRush);
 
         /// <summary>Whether the caret is on a line it may not type on yet (see <see cref="LineLifecycle.AwaitingEntry"/>).</summary>
-        private bool awaitingEntry(double time) => LineLifecycle.AwaitingEntry(lifecycleRules, lines, activeLineIndex, time);
+        private bool awaitingEntry(double time) => !Typewriter && LineLifecycle.AwaitingEntry(lifecycleRules, lines, activeLineIndex, time);
 
         /// <summary>The earliest instant the caret may rush onto line <paramref name="index"/> (see <see cref="LineLifecycle.EntryOpensAt"/>).</summary>
         private double entryOpensAt(int index) => LineLifecycle.EntryOpensAt(lines[index], BoundedRush);
@@ -290,6 +295,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         public bool ProcessEnter(double time)
         {
+            if (Typewriter && (!ManualNewlines || typewriterExpired(time)))
+                return false;
+
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Enter));
 
             stopWaitingOnTheHold(time);
@@ -329,6 +337,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // all under this caret.
             if (!FletcherEnabled)
                 return false;
+
+            // TW commits the line now. The normal seal charges each untyped cell once.
+            if (Typewriter)
+            {
+                int closing = activeLineIndex;
+                if (holdOpenOn(closing))
+                    return false;
+
+                // Enter can skip to another line, but cannot turn an unfinished last line into a pass.
+                if (closing == lines.Count - 1 && !IsLineComplete)
+                {
+                    failTypewriter(time);
+                    return true;
+                }
+
+                while (nextSealIndex <= closing)
+                    sealLine(nextSealIndex, time);
+
+                if (activeLineIndex >= 0)
+                {
+                    autoSkipForward();
+                    raise(LineActivated, activeLineIndex);
+                }
+                else
+                    activateByTime(time);
+
+                return true;
+            }
 
             // A line handed to the player before its window opens waits rather than judging: the
             // press is swallowed, exactly as a keypress on it is (see AwaitingEntry).
@@ -504,7 +540,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             get
             {
-                if (isFinished || !FletcherEnabled || activeLineIndex == -1 || activeLineIndex != nextSealIndex)
+                if (Typewriter || isFinished || !FletcherEnabled || activeLineIndex == -1 || activeLineIndex != nextSealIndex)
                     return null;
 
                 var line = lines[activeLineIndex];

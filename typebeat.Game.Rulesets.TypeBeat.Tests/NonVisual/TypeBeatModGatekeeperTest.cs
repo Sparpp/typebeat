@@ -112,7 +112,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ComposesWithEveryOtherRulesetMod()
+        public void ComposesExceptWithTypewriter()
         {
             var mod = new TypeBeatModGatekeeper();
 
@@ -124,8 +124,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             foreach (var other in ruleset.AllMods.OfType<Mod>())
             {
-                Assert.IsFalse(other.IncompatibleMods.Any(t => t.IsAssignableFrom(typeof(TypeBeatModGatekeeper))),
-                    $"{other.Acronym} declares Gatekeeper incompatible");
+                // Gatekeeper rejects wrong keys. TW consumes them.
+                bool conflict = other is TypeBeatModTypewriter;
+                Assert.AreEqual(conflict, other.IncompatibleMods.Any(t => t.IsAssignableFrom(typeof(TypeBeatModGatekeeper))),
+                    $"Unexpected Gatekeeper compatibility for {other.Acronym}");
+                if (conflict)
+                    Assert.IsFalse(ModUtils.CheckCompatibleSet(new Mod[] { mod, other }));
             }
         }
 

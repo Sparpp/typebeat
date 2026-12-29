@@ -137,6 +137,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         public bool ProcessBackspace()
         {
+            if (Typewriter)
+                return false;
+
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Backspace));
 
             // The engine is advanced to the press before it is fed (the key handler and the replay
