@@ -360,8 +360,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             press.TargetIndex = caretIndex;
 
             if (AnyOrderWithinWord && !isWordGap(press.Cell) && !(press.Cell.HoldStart != null && pressMatches(press))
-                && matchWithinWord(press.Line.Cells, press.Char) is int outOfOrder)
+                && matchWithinWord(press) is int outOfOrder)
             {
+                press.Char = characterOn(press, outOfOrder);
                 press.TargetIndex = outOfOrder;
                 press.Cell = press.Line.Cells[press.TargetIndex];
             }
@@ -812,6 +813,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private struct KeyPress
         {
             public char Char;
+
+            /// <summary>The key as it was pressed, which <see cref="Char"/> may no longer be.</summary>
+            public readonly char Key;
+
             public readonly double Time;
             public TypingLine Line;
             public TypingCell Cell;
@@ -838,6 +843,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             public KeyPress(char key, double time)
             {
                 Char = key;
+                Key = key;
                 Time = time;
                 Line = null!;
                 Cell = null!;
@@ -886,7 +892,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// ANY ORDER WITHIN A WORD (see <see cref="AnyOrderWithinWord"/>): the index of the first
-        /// cell of the word the caret is inside that <paramref name="c"/> can be typed into, or null
+        /// cell of the word the caret is inside that <paramref name="press"/> can be typed into, or null
         /// when there is none. The word is scanned with the two-sided <see cref="isWordGap"/> walk
         /// <see cref="skipCurrentWord"/> uses, so "word" still means exactly one thing in this file:
         /// punctuation the stream kept rides INSIDE the word, and only a typeable space ends it.
@@ -908,8 +914,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <see cref="ProcessKey"/>, <see cref="CaseSensitive"/> included, so a wrong-case letter
         /// satisfies nothing under the Literate mod whether it is typed in order or out of it.</para>
         /// </summary>
-        private int? matchWithinWord(IReadOnlyList<TypingCell> cells, char c)
+        private int? matchWithinWord(in KeyPress press)
         {
+            var cells = press.Line.Cells;
             int start = caretIndex;
             int end = caretIndex;
 
@@ -926,7 +933,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (!cell.IsTypeable || cell.IsFreestyle || cell.HoldStart != null || cell.State != CellState.Untyped)
                     continue;
 
-                if (charMatches(c, cell.Expected))
+                if (charMatches(characterOn(press, i), cell.Expected))
                     return i;
             }
 
