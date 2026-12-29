@@ -11,6 +11,7 @@ using osuTK;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit.Components;
@@ -183,6 +184,63 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestTheShortcutsChangeTheSpeedButNotWhileTyping()
+        {
+            AddUntilStep("playback section present", () => playback().IsLoaded);
+
+            AddStep("Shift + >", () => withShift(() => InputManager.Key(Key.Period)));
+            AddAssert("a step faster", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 + PlaybackControl.SPEED_STEP));
+            AddStep("Shift + < twice", () => withShift(() =>
+            {
+                InputManager.Key(Key.Comma);
+                InputManager.Key(Key.Comma);
+            }));
+            AddAssert("two steps slower", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 - PlaybackControl.SPEED_STEP));
+            AddStep("the same keys without Shift", () =>
+            {
+                InputManager.Key(Key.Period);
+                InputManager.Key(Key.Comma);
+                InputManager.Key(Key.Comma);
+            });
+            AddAssert("do nothing", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 - PlaybackControl.SPEED_STEP));
+
+            AddStep("hold Shift + <", () =>
+            {
+                InputManager.PressKey(Key.ShiftLeft);
+                InputManager.PressKey(Key.Comma);
+            });
+            AddUntilStep("goes all the way down", () => playback().Tempo.Value == PlaybackControl.MIN_TEMPO);
+            AddStep("let go", () =>
+            {
+                InputManager.ReleaseKey(Key.Comma);
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            });
+
+            AddStep("click into a text box", () =>
+            {
+                InputManager.MoveMouseTo(playback().SpeedField);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("typing", () => playback().SpeedField.HasFocus);
+            AddStep("Shift + >", () => withShift(() => InputManager.Key(Key.Period)));
+            // A key press can reach the shortcuts ahead of the character it types.
+            AddStep("the shortcut past the text box", () =>
+            {
+                var bindings = InputManager.ChildrenOfType<GlobalActionContainer>().First();
+                bindings.TriggerPressed(GlobalAction.EditorIncreasePlaybackSpeed);
+                bindings.TriggerReleased(GlobalAction.EditorIncreasePlaybackSpeed);
+            });
+            AddAssert("speed left alone", () => playback().Tempo.Value == PlaybackControl.MIN_TEMPO);
+
+            void withShift(System.Action action)
+            {
+                InputManager.PressKey(Key.ShiftLeft);
+                action();
+                InputManager.ReleaseKey(Key.ShiftLeft);
+            }
+        }
+
+        [Test]
         public void TestScrollingOverTheSectionChangesTheSpeedInsteadOfSeeking()
         {
             double time = 0;
@@ -192,9 +250,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("seeked", () => EditorClock.CurrentTime == 2000);
             AddStep("hover the slider", () => InputManager.MoveMouseTo(slider()));
             AddStep("scroll up two notches", () => InputManager.ScrollVerticalBy(2));
-            AddAssert("speed went up a step a notch", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 + 2 * PlaybackControl.SCROLL_STEP));
+            AddAssert("speed went up a step a notch", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 + 2 * PlaybackControl.SPEED_STEP));
             AddStep("scroll down three notches", () => InputManager.ScrollVerticalBy(-3));
-            AddAssert("and down again", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 - PlaybackControl.SCROLL_STEP));
+            AddAssert("and down again", () => Precision.AlmostEquals(playback().Tempo.Value, 1.0 - PlaybackControl.SPEED_STEP));
             AddStep("a trackpad's small scrolls", () =>
             {
                 for (int i = 0; i < 10; i++)

@@ -240,6 +240,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString EditorToggleSnapToGrid => new TranslatableString(getKey(@"editor_toggle_snap_to_grid"), @"Toggle snap to grid");
 
         /// <summary>
+        /// "Decrease playback speed"
+        /// </summary>
+        public static LocalisableString EditorDecreasePlaybackSpeed => new TranslatableString(getKey(@"editor_decrease_playback_speed"), @"Decrease playback speed");
+
+        /// <summary>
+        /// "Increase playback speed"
+        /// </summary>
+        public static LocalisableString EditorIncreasePlaybackSpeed => new TranslatableString(getKey(@"editor_increase_playback_speed"), @"Increase playback speed");
+
+        /// <summary>
         /// "Cycle grid spacing"
         /// </summary>
         public static LocalisableString EditorCycleGridSpacing => new TranslatableString(getKey(@"editor_cycle_grid_spacing"), @"Cycle grid spacing");
