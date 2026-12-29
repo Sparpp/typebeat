@@ -367,7 +367,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             // The import screen's languages are authoritative (their primary, above). Older callers
             // without a selection continue to detect a language from the lyric script.
-            language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.WritingLanguage(BeatmapLanguage.Unspecified, new[] { lyricsContent });
 
             (LyricImportResult result, string? timing, string? vocalsStemSource) = await produceTimingJsonAsync(
                 effectiveAudioPath, lyricsContent, artist, title, configuredLyricLabPath, startDirectories, progress, token, useAutomaticAlignment,
@@ -384,7 +384,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress("packaging map");
 
-            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile,
+            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath,
+                language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), progress, vocalsStemSourceFile,
                 languages: declared, creator: creator);
 
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
@@ -755,7 +756,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? language = null, bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
             string? requiredAlignerVersion = null, RemoteAligner? remoteAlign = null, bool allowLineFallback = true, bool requireAligner = false)
         {
-            language ??= LyricOriginals.DetectLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.WritingLanguage(BeatmapLanguage.Unspecified, new[] { lyricsContent });
 
             if (!File.Exists(audioPath))
                 return (LyricImportResult.Fail($"audio file not found: {audioPath}"), null, null);
@@ -870,7 +871,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 try
                 {
                     (LyricImportResult alignerResult, string? timingJson, string? vocalsStem) = await runAlignerAsync(
-                        lyricLabDir!, audioPath, lyricsTemp, artist, title, lyricsContent, highQualityAlignment, vocalMode, language, progress, token).ConfigureAwait(false);
+                        lyricLabDir!, audioPath, lyricsTemp, artist, title, lyricsContent, highQualityAlignment, vocalMode, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), progress, token).ConfigureAwait(false);
 
                     if (alignerResult.Success && timingJson != null)
                     {
@@ -945,7 +946,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             try
             {
-                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyricsContent, artist, title, language, vocalMode), progress, token).ConfigureAwait(false);
+                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyricsContent, artist, title, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), vocalMode), progress, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -1217,7 +1218,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (lines.Count == 0)
                 return null;
 
-            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: false, songEndMs: lines[^1].EndTime);
+            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: false, songEndMs: lines[^1].EndTime, language: language);
         }
 
         /// <summary>The progress line an enhanced LRC import reports (backlog 356).</summary>
@@ -1252,7 +1253,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             // The once-at-import syllabification (backlog 363) applies here exactly as it does to the
             // plain LRC and TTML paths: a stamped word the author did not subdivide is cut by the
             // Syllabifier so the mapper can see and edit the cut.
-            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: lines[^1].EndTime);
+            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: lines[^1].EndTime, language: language);
         }
 
         /// <summary>
@@ -1278,7 +1279,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return null;
             }
 
-            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: TtmlParser.SongEndFor(lines, metadata));
+            return SynthesizedTimingJson.Write(ImportSyllables.Apply(lines, language), wordTiming: true, songEndMs: TtmlParser.SongEndFor(lines, metadata), language: language);
         }
     }
 }
