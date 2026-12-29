@@ -18,7 +18,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// </summary>
     public class PolyglotKeysTest
     {
-        /// <summary>α is "ab", β is "c" or "cd", γδ together are "xyz" and settle as γ x, δ y. Anything else is typed as it is.</summary>
+        /// <summary>α is "ab", β is "c" or "cd", γδ together are "xyz" and settle as γ x, δ y, "éλ" is "é1". Anything else is typed as it is.</summary>
         private class TestMethod : PolyglotKeyMethod
         {
             public override bool SpaceConfirms => true;
@@ -36,6 +36,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     this.line = line;
                 }
 
+                public override bool Ignores(char key, int cell) => key == '0' && cell > 0;
+
                 public override char Translate(char key, int cell) => line.Cells[cell].Expected == 'π' && key == 'p' ? 'π' : key;
 
                 public override PolyglotKeyGroup? GroupAt(int cell) => line.Cells[cell].Expected switch
@@ -43,6 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     'α' => new Group(cell, 1, "ab"),
                     'β' => new Group(cell, 1, "c", "cd"),
                     'γ' => new Group(cell, 2, "xyz"),
+                    'é' => new Group(cell, 2, "é1"),
                     _ => null,
                 };
             }
@@ -176,10 +179,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             engine.SpaceSkipsWord = true;
             type(engine, "ab");
 
-            Assert.That(engine.ProcessKey(' ', 1300), Is.False);
+            Assert.That(engine.ProcessKey(' ', 1300), Is.True, "recorded, or a replay would take the next space for it");
             Assert.That(engine.CaretIndex, Is.EqualTo(1));
             Assert.That(engine.ProcessKey(' ', 1400), Is.True);
             Assert.That(state(engine, 1), Is.EqualTo(CellState.Abandoned));
+
+            engine = create("γδο");
+            engine.SpaceSkipsWord = true;
+            type(engine, "x ");
+            Assert.That(state(engine, 1), Is.EqualTo(CellState.Abandoned), "nothing was finished to confirm");
+        }
+
+        [Test]
+        public void AnIgnoredKeyChangesNothing()
+        {
+            var engine = create("αο");
+            engine.SpaceSkipsWord = engine.ManualNewlines = engine.NewlineOnTypedLetter = true;
+
+            Assert.That(type(engine, "ab0 0ο0"), Is.EqualTo(new[] { true, true, false, true, false, true, false }));
+            Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct), "the space still confirms");
+            Assert.That((engine.ActiveLineIndex, engine.CaretIndex), Is.EqualTo((0, 2)));
         }
 
         [Test]
@@ -196,6 +215,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var engine = create("αβπ", keys);
             type(engine, "αβπ");
+            Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct));
+        }
+
+        [Test]
+        public void ALetterItsGroupReadsWaitsForTheRestOfTheGroup()
+        {
+            var engine = create("éλο");
+            type(engine, "é");
+            Assert.That((engine.PendingInput, engine.CaretIndex), Is.EqualTo(("é", 0)));
+            type(engine, "1ο", 1100);
             Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct));
         }
 

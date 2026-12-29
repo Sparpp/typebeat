@@ -75,6 +75,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         private PolyglotKeyGroup? keyGroupAtCaret() => keyPlans![activeLineIndex].GroupAt(caretIndex);
 
+        /// <summary>Whether the press means nothing here (<see cref="PolyglotKeyPlan.Ignores"/>). It then changes nothing either, so it is not recorded.</summary>
+        private bool ignoresPolyglotKey(char c)
+        {
+            if (!PolyglotKeys || !UsesPolyglotKeys || committingKeys || MashingEnabled || isFinished || activeLineIndex < 0 || PendingInput.Length > 0
+                || !keyPlans![activeLineIndex].Ignores(c, caretIndex))
+                return false;
+
+            var cells = lines[activeLineIndex].Cells;
+            return caretIndex >= cells.Count || (!cells[caretIndex].IsFreestyle && !charMatches(c, cells[caretIndex].Expected));
+        }
+
         private void clearPendingKeys()
         {
             pendingKeys = string.Empty;
@@ -97,27 +108,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             bool confirms = c == ' ' && keyMethod!.SpaceConfirms && confirmableAt == (activeLineIndex, caretIndex) && line.Cells[caretIndex].Expected != ' ';
             confirmableAt = (-1, -1);
 
+            // Taken, so that a replay has it too.
             if (confirms)
-                return false;
+                return true;
 
             if (c == ' ')
                 return finishPendingKeys() ? ProcessKey(' ', time) : null;
 
-            // A character that arrived composed.
-            if (charMatches(c, line.Cells[caretIndex].Expected))
+            var group = keyGroupAtCaret();
+            string keys = pendingKeys + c;
+            var match = group?.Read(keys) ?? PolyglotKeyMatch.NONE;
+
+            // A character that arrived composed. One the group reads itself is a key: a plain letter whose accent is the next cell.
+            if (match.IsNone && charMatches(c, line.Cells[caretIndex].Expected))
             {
                 clearPendingKeys();
                 return null;
             }
 
-            if (keyGroupAtCaret() is not { } group)
+            if (group == null)
             {
                 c = keyPlans![activeLineIndex].Translate(c, caretIndex);
                 return null;
             }
-
-            string keys = pendingKeys + c;
-            var match = group.Read(keys);
 
             if (match.IsNone)
             {
@@ -191,6 +204,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private void commitKeys(int[] cellKeys, IReadOnlyList<(char Letter, int Key)>? letters, int[]? kept = null)
         {
             int line = activeLineIndex;
+            int end = keyGroupAtCaret()!.EndCellExclusive;
             string keys = pendingKeys;
             double[] times = pendingKeyTimes.ToArray();
 
@@ -212,7 +226,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 committedKeysEnd = null;
             }
 
-            confirmableAt = (activeLineIndex, caretIndex);
+            // A group with cells still to type is not finished.
+            if (activeLineIndex != line || caretIndex >= end)
+                confirmableAt = (activeLineIndex, caretIndex);
 
             if (kept is { Length: > 0 } && activeLineIndex == line && caretIndex < lines[line].Cells.Count)
             {

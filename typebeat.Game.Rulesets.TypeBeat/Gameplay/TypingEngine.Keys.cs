@@ -72,6 +72,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (swallowsSecondNasal(c))
                 return true;
 
+            if (ignoresPolyglotKey(c))
+                return false;
+
             stopWaitingOnTheHold(time);
 
             var press = new KeyPress(c, time);
