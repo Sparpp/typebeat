@@ -9,8 +9,8 @@ using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
-using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Users;
 
@@ -29,9 +29,6 @@ namespace typebeat.Game.Online.Chat
 
         [Resolved]
         private Bindable<IReadOnlyList<Mod>> selectedMods { get; set; } = null!;
-
-        [Resolved]
-        private IBindable<RulesetInfo> currentRuleset { get; set; } = null!;
 
         private readonly Channel? target;
         private IBindable<UserActivity?> userActivity = null!;
@@ -60,33 +57,33 @@ namespace typebeat.Game.Online.Chat
             int beatmapOnlineID;
             string beatmapDisplayTitle;
 
+            // The message goes to other players, so it is sent in English whatever language this game is in.
             switch (userActivity.Value)
             {
                 case UserActivity.InGame game:
-                    verb = "playing";
+                    verb = ChatStrings.NowPlayingTyping.ToString();
                     beatmapOnlineID = game.BeatmapID;
                     beatmapDisplayTitle = game.BeatmapDisplayTitle;
                     break;
 
                 case UserActivity.EditingBeatmap edit:
-                    verb = "editing";
+                    verb = ChatStrings.NowPlayingMapping.ToString();
                     beatmapOnlineID = edit.BeatmapID;
                     beatmapDisplayTitle = edit.BeatmapDisplayTitle;
                     break;
 
                 default:
-                    verb = "listening to";
+                    verb = ChatStrings.NowPlayingListening.ToString();
                     beatmapOnlineID = currentBeatmap.Value.BeatmapInfo.OnlineID;
                     beatmapDisplayTitle = currentBeatmap.Value.BeatmapInfo.GetDisplayTitle();
                     break;
             }
 
+            // No ruleset part: type!beat has one ruleset.
             string[] pieces =
             {
-                "is",
                 verb,
                 getBeatmapPart(),
-                getRulesetPart(),
                 getModPart(),
             };
 
@@ -96,13 +93,6 @@ namespace typebeat.Game.Online.Chat
             string getBeatmapPart()
             {
                 return beatmapOnlineID > 0 ? $"[{api.Endpoints.WebsiteUrl}/beatmaps/{beatmapOnlineID} {beatmapDisplayTitle}]" : beatmapDisplayTitle;
-            }
-
-            string getRulesetPart()
-            {
-                if (userActivity.Value is not UserActivity.InGame) return string.Empty;
-
-                return $"<{currentRuleset.Value.Name}>";
             }
 
             string getModPart()

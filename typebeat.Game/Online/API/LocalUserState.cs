@@ -1,12 +1,16 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Diagnostics;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
+using osu.Framework.Development;
 using osu.Framework.Graphics;
+using osu.Framework.Logging;
 using osu.Framework.Platform;
 using osu.Framework.Threading;
+using typebeat.Game.Configuration;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 
@@ -52,14 +56,28 @@ namespace typebeat.Game.Online.API
         private ScheduledDelegate? blocksRetry;
         private ScheduledDelegate? favouritesRetry;
 
-        // Upstream also kept three settings here in sync with the website: the online status, a cached
-        // "was a supporter" flag for the placeholder user and "PMs from friends only". All three were
-        // removed in backlog 483: the status is always Online, and this fork's server reports every
-        // player as a non-supporter with friends-only PMs off, with no way to change either.
+        #region Config settings synced from online
 
-        public LocalUserState(IAPIProvider api)
+        // Upstream also kept the online status and a cached "was a supporter" flag for the placeholder user in sync here.
+        // Neither is: the status is always Online, and the server reports every player as a non-supporter.
+
+        private bool populatingSettings;
+
+        private readonly Bindable<bool> configDirectMessagesFromFollowedOnly = new Bindable<bool>();
+
+        #endregion
+
+        /// <param name="api">The API the lists and the settings are asked of.</param>
+        /// <param name="config">The settings that are synced with the website. Without it nothing is synced.</param>
+        public LocalUserState(IAPIProvider api, OsuConfigManager? config = null)
         {
             this.api = api;
+
+            if (config != null)
+            {
+                config.BindWith(OsuSetting.DirectMessagesFromFollowedOnly, configDirectMessagesFromFollowedOnly);
+                configDirectMessagesFromFollowedOnly.BindValueChanged(_ => scheduleSettingSyncToWeb());
+            }
         }
 
         [BackgroundDependencyLoader]
@@ -134,6 +152,7 @@ namespace typebeat.Game.Online.API
             setAvatar(me.AvatarUrl);
             lastRefresh = Time.Current;
 
+            syncSettingsFromWeb(me);
             UpdateFriends();
             UpdateBlocks();
             UpdateFavouriteBeatmapSets();
@@ -152,6 +171,68 @@ namespace typebeat.Game.Online.API
                 favouriteChanges.Clear();
                 favouritesKnown = false;
             });
+        }
+
+        #endregion
+
+        #region Setting sync between web and client
+
+        private void syncSettingsFromWeb(APIMe me)
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            populatingSettings = true;
+
+            configDirectMessagesFromFollowedOnly.Value = me.PMFriendsOnly;
+
+            populatingSettings = false;
+        }
+
+        private void syncSettingsToWeb()
+        {
+            Debug.Assert(ThreadSafety.IsUpdateThread);
+
+            if (!api.IsLoggedIn || populatingSettings)
+                return;
+
+            var request = new UpdateUserOptionsRequest
+            {
+                UserSettings = new UpdateUserOptionsRequest.UserSettingUpdate
+                {
+                    PMFriendsOnly = configDirectMessagesFromFollowedOnly.Value
+                }
+            };
+            request.Success += me =>
+            {
+                if (!api.IsLoggedIn || me.OnlineID != localUser.Value.OnlineID)
+                    return;
+
+                // Kept on the local user too, so a later failure goes back to what the server last said.
+                localUser.Value.PMFriendsOnly = me.PMFriendsOnly;
+                syncSettingsFromWeb(me);
+            };
+            request.Failure += ex =>
+            {
+                if (!api.IsLoggedIn)
+                    return;
+
+                // Logged without a notification: the switch going back to what the server holds is what the player sees.
+                Logger.Log($@"Failed to synchronise setting: {ex.Message}", LoggingTarget.Network);
+                if (localUser.Value is APIMe oldMe)
+                    syncSettingsFromWeb(oldMe);
+            };
+            api.Queue(request);
+        }
+
+        private ScheduledDelegate? scheduledSync;
+
+        private void scheduleSettingSyncToWeb()
+        {
+            if (populatingSettings)
+                return;
+
+            scheduledSync?.Cancel();
+            scheduledSync = Scheduler.AddDelayed(syncSettingsToWeb, 500);
         }
 
         #endregion

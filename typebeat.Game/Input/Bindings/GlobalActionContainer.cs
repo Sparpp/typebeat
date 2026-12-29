@@ -118,7 +118,7 @@ namespace typebeat.Game.Input.Bindings
 
         private static IEnumerable<KeyBinding> overlayKeyBindings => new[]
         {
-            // No ToggleChat (F8): there is no chat outside rooms to open. No default means no row in the key binding settings.
+            new KeyBinding(InputKey.F8, GlobalAction.ToggleChat),
             new KeyBinding(InputKey.F6, GlobalAction.ToggleNowPlaying),
             new KeyBinding(InputKey.F9, GlobalAction.ToggleSocial),
             new KeyBinding(new[] { InputKey.Control, InputKey.B }, GlobalAction.ToggleBeatmapListing),

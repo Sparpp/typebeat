@@ -20,6 +20,7 @@ using osu.Framework.Screens;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Chat;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online.Metadata;
@@ -59,6 +60,15 @@ namespace typebeat.Game.Users
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
+
+        [Resolved]
+        private ChannelManager? channelManager { get; set; }
+
+        [Resolved]
+        private ChatOverlay? chatOverlay { get; set; }
+
+        [Resolved]
+        private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
         protected OverlayColourProvider? ColourProvider { get; private set; }
@@ -168,8 +178,15 @@ namespace typebeat.Game.Users
                 if (User.Equals(api.LocalUser.Value))
                     return items.ToArray();
 
-                // No Send message: private messages are not served (only a multiplayer room's own channel is).
-                // No Block / Unblock: the server keeps no blocks (see DrawableChatUsername).
+                items.Add(new OsuMenuItem(ContextMenuStrings.DirectMessage, MenuItemType.Standard, () =>
+                {
+                    channelManager?.OpenPrivateChannel(User);
+                    chatOverlay?.Show();
+                }));
+
+                items.Add(!UserBlocks.IsBlocked(api, User)
+                    ? new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.SetBlocked(api, notifications, User, true))
+                    : new OsuMenuItem(ContextMenuStrings.UnblockPlayer, MenuItemType.Standard, () => UserBlocks.SetBlocked(api, notifications, User, false)));
 
                 // Offered for every other user rather than only an online one, as upstream gates it: the
                 // spectator screen waits until the user starts playing, so it works for a user who is offline

@@ -299,6 +299,16 @@ namespace typebeat.Game.Online.Chat
                     AddInternal(new NowPlayingCommand(target));
                     break;
 
+                case @"watch":
+                    if (string.IsNullOrWhiteSpace(content))
+                    {
+                        target.AddNewMessages(new ErrorMessage(ChatStrings.WatchUsage.ToString()));
+                        break;
+                    }
+
+                    AddInternal(new WatchCommand(target, content));
+                    break;
+
                 case @"me":
                     if (string.IsNullOrWhiteSpace(content))
                     {

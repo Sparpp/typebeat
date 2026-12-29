@@ -100,11 +100,11 @@ Our own decisions made because of upstream are on `sync/adapt`, in ADAPT.md.
   narrows the graph to a whole-pixel width (the graph rounds a fractional
   width up).
 
-- **step 120, no `/watch` chat command (#38152).** It opens
-  `SoloSpectatorScreen`, which type!beat has never had (there is no spectator
-  server). Left out `WatchCommand.cs` and its `/watch` entries in
-  `ChannelManager.cs` (the command and the `/help` line). If type!beat ever
-  hosts a spectator server, bring both back together with the screen.
+- **step 120, `/watch` chat command (#38152).** Left out at first, as
+  type!beat had no `SoloSpectatorScreen` then. The screen and a spectator
+  server came later, and the command is back (see "Global chat and direct
+  messages" in ADAPT.md): `WatchCommand.cs` and the `/watch` case in
+  `ChannelManager.cs`. Its `/help` line is still left out.
 
 ## Combined both sides
 

@@ -82,7 +82,16 @@ namespace typebeat.Game.Overlays.Chat
         private IPerformFromScreenRunner? performer { get; set; }
 
         [Resolved(canBeNull: true)]
+        private ChannelManager? chatManager { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private ChatOverlay? chatOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
         private UserProfileOverlay? profileOverlay { get; set; }
+
+        [Resolved(canBeNull: true)]
+        private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
         private Bindable<Channel?>? currentChannel { get; set; }
@@ -182,7 +191,7 @@ namespace typebeat.Game.Overlays.Chat
 
                 items.Add(new OsuMenuItem(ContextMenuStrings.ViewProfile, MenuItemType.Highlighted, openUserProfile));
 
-                // No Send message: private messages are not served (only a multiplayer room's own channel is).
+                items.Add(new OsuMenuItem(ContextMenuStrings.DirectMessage, MenuItemType.Standard, openUserChannel));
 
                 // We should probably be checking against an online state here.
                 // But we can't use MetadataClient.GetPresence because we may not be requesting/receiving presences.
@@ -203,13 +212,18 @@ namespace typebeat.Game.Overlays.Chat
 
                 items.Add(new OsuMenuItemSpacer());
                 items.Add(new OsuMenuItem(UsersStrings.ReportButtonText, MenuItemType.Destructive, ReportRequested));
-
-                // No Block / Unblock: the server keeps no blocks (it answers GET blocks with an empty
-                // list and serves no POST or DELETE), and with chat stubbed there is nothing a block
-                // would apply to, so the item would only ever fail.
+                items.Add(UserBlocks.IsBlocked(api, user)
+                    ? new OsuMenuItem(ContextMenuStrings.UnblockPlayer, MenuItemType.Standard, () => UserBlocks.SetBlocked(api, notifications, user, false))
+                    : new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.SetBlocked(api, notifications, user, true)));
 
                 return items.ToArray();
             }
+        }
+
+        private void openUserChannel()
+        {
+            chatManager?.OpenPrivateChannel(user);
+            chatOverlay?.Show();
         }
 
         private void openUserProfile()
