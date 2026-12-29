@@ -966,7 +966,13 @@ namespace typebeat.Game.Screens.Select
             // While filtering, let's not ever attempt to change selection.
             // This will be resolved after the filter completes, see `newItemsPresented`.
             if (IsFiltering)
+            {
+                // The carousel still has to follow a song changed meanwhile: the filter opens the group of whichever it has.
+                if (checkBeatmapValidForSelection(Beatmap.Value.BeatmapInfo))
+                    carousel.CurrentBeatmap = Beatmap.Value.BeatmapInfo;
+
                 return false;
+            }
 
             // Refetch to be confident that the current selection is still valid. It may have been deleted or hidden.
             var currentBeatmap = beatmaps.GetWorkingBeatmap(Beatmap.Value.BeatmapInfo, true);
