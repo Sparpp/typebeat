@@ -161,7 +161,7 @@ namespace typebeat.Game.Beatmaps.Drawables
         /// The glyph a difficulty display draws for <paramref name="ruleset"/>: lazer's osu! ring for the type!beat ruleset.
         /// </summary>
         /// <remarks>
-        /// Lazer's difficulty displays (this icon, <see cref="DifficultySpectrumDisplay"/>, the card's difficulty list) draw the
+        /// Lazer's difficulty displays (this icon, <see cref="DifficultySpectrumDisplay"/>) draw the
         /// ruleset's <see cref="Ruleset.CreateIcon"/>, which in lazer is a font glyph that scales to whatever size it is given and
         /// leaves the star colour showing around it. type!beat's ruleset icon is a fixed 20px solid circle (kept for the toolbar),
         /// which these displays cannot scale: it covered the coloured disc here and dwarfed the spectrum's dots. They draw the
