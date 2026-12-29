@@ -45,6 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         private readonly bool earlyFinish;
         private readonly bool holdLeadIn;
         private readonly bool inputEra3;
+        private readonly bool typewriter;
 
         /// <param name="beatmap">The map to perfect.</param>
         /// <param name="literate">
@@ -112,8 +113,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// Press a held letter that opens its group at its hold's start (see <see cref="Gameplay.TypingEngine.InputEra3"/>) and
         /// carry the era in the third header, which follows each extended one.
         /// </param>
+        /// <param name="typewriter">Commit completed lines with Enter before typing the next line.</param>
         public TypeBeatAutoGenerator(IBeatmap beatmap, bool literate = false, bool syllableTiming = false, bool charTimedStretch = false, bool firstCharTiming = false, bool wordShelter = false,
-                                     bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool holdLeadIn = false, bool inputEra3 = false)
+                                     bool authoredSyllablesOnly = false, bool alignSubdivisionTargets = false, bool earlyFinish = false, bool holdLeadIn = false, bool inputEra3 = false,
+                                     bool typewriter = false)
             : base(beatmap)
         {
             this.literate = literate;
@@ -126,6 +129,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
             this.earlyFinish = earlyFinish;
             this.holdLeadIn = holdLeadIn;
             this.inputEra3 = inputEra3;
+            this.typewriter = typewriter;
         }
 
         protected override void GenerateFrames()
@@ -205,7 +209,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                     // fixed letter rather than the authoring marker (which would be rejected, as a
                     // space would); the frame stays inside the a-z surface the .osr mapping is
                     // pinned on, and the marker never reaches the display as a "typed" char.
-                    Frames.Add(new AutoplayFrame(pressTimes[i], cell.IsFreestyle ? Typeability.FREESTYLE_AUTO_CHAR : cell.Expected, lineIndex, i));
+                    double press = pressTimes[i];
+                    if (typewriter && japanese)
+                    {
+                        // Latin text and punctuation between Japanese reading groups share their clock.
+                        press = lastTime = Math.Max(Math.Max(lastTime, holdUntil), press);
+                        if (cell.HoldEnd is double endTime)
+                            holdUntil = endTime;
+                    }
+
+                    Frames.Add(new AutoplayFrame(press, cell.IsFreestyle ? Typeability.FREESTYLE_AUTO_CHAR : cell.Expected, lineIndex, i));
+                }
+
+                if (typewriter && lineIndex + 1 < lineObjects.Count)
+                {
+                    // Keep equal-time frames in input order. A line can contain more keys than
+                    // displayed characters, and its final hold must settle before Enter.
+                    lastTime = Math.Max(Math.Max(lastTime, Math.Ceiling(holdUntil)), Math.Ceiling(line.ActivationTime));
+                    Frames.Add(new TypeBeatReplayFrame(lastTime, TypeBeatReplayFrame.ENTER));
                 }
             }
 

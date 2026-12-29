@@ -94,6 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // so it takes a small premium rather than a bonus. Deliberately the mirror image of the
             // 0.98x it carried while it meant the opposite.
             Single<TypeBeatModFletcher>(hasMultiplier: 1.02);
+            Single<TypeBeatModTypewriter>(hasMultiplier: 1.04);
             // The RETIRED "FT" acronym, unselectable but still on stored rows, priced at exactly what
             // those rows were priced at when they were submitted. Never remove this: a stored mod
             // that resolves to nothing prices at 1.0x and silently revalues every FT score on the

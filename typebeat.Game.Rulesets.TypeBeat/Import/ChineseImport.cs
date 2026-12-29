@@ -6,6 +6,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using ToolGood.Words;
+using System.IO;
+using System.Linq;
+using System.Text;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
@@ -16,6 +19,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     internal sealed class ChineseImport
     {
+        private static readonly Lazy<DictionaryData> dictionary = new Lazy<DictionaryData>(() => new DictionaryData());
+
+        private sealed class DictionaryData
+        {
+            public readonly Dictionary<string, string[]> Readings = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            public readonly int MaxLength;
+
+            public DictionaryData()
+            {
+                const string name = "typebeat.Game.Rulesets.TypeBeat.Resources.mandarin.readings.txt";
+                using var reader = new StreamReader(typeof(ChineseImport).Assembly.GetManifestResourceStream(name)
+                                                    ?? throw new FileNotFoundException(name));
+
+                while (reader.ReadLine() is string line)
+                {
+                    string[] fields = line.Split(' ');
+                    Readings.Add(fields[0], fields[1..]);
+                    MaxLength = Math.Max(MaxLength, fields[0].Length);
+                }
+            }
+        }
+
         private static bool enabled(string? language) => language?.Trim().ToLowerInvariant() is
             "chinese" or "zh" or "zh-cn" or "zh-tw" or "zh-hans" or "zh-hant";
 
@@ -131,6 +156,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
         private static string? normalise(string? value)
             => !string.IsNullOrEmpty(value) && value.All(char.IsAsciiLetter) ? value.ToLowerInvariant() : null;
+
+            var data = dictionary.Value;
+            var lookup = data.Readings.GetAlternateLookup<ReadOnlySpan<char>>();
+
+            for (int i = 0; i < line.Length;)
+            {
+                if (!Rune.TryGetRuneAt(line, i, out Rune rune))
+                {
+                    i++;
+                    continue;
+                }
+
+                if (!han(rune))
+                {
+                    i += rune.Utf16SequenceLength;
+                    continue;
+                }
+
+                int length = Math.Min(data.MaxLength, line.Length - i);
+                string[]? match = null;
+                while (length >= rune.Utf16SequenceLength && !lookup.TryGetValue(line.AsSpan(i, length), out match))
+                    length--;
+
+                if (match == null)
+                {
+                    syllables.Enqueue(null);
+                    i += rune.Utf16SequenceLength;
+                    continue;
+                }
+
+                foreach (string reading in match)
+                    syllables.Enqueue(reading);
+
+                i += length;
+            }
+        }
 
         internal static ChineseImport? ForLine(string? language, IEnumerable<string> tokens)
         {

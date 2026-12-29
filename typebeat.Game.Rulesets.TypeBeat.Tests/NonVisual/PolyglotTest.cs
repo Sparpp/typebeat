@@ -135,6 +135,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             recording.Frames.Insert(0, TypeBeatReplayRecorder.HeaderFramesFor(engine, 0, false).Third);
             var run = throughLegacy(recording, map);
             Assert.That(TypeBeatModPolyglot.UsesOriginalChineseCells(run), Is.False);
+            var run = throughLegacy(perfectRun(target.Cells), map);
             var score = TypeBeatReplayScorer.Score(map, new Mod[] { mod }, run, TypoRule.Deferred, ComboRestoreRule.OnFix);
             Assert.That(score.Statistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(keys.Length));
             Assert.That(score.Rank, Is.EqualTo(ScoreRank.X));

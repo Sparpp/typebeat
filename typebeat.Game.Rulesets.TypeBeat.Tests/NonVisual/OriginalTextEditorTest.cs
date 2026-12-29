@@ -211,6 +211,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, line, 1, "鿿"), Is.True);
             Assert.That(line.Line.Units[1].Text, Is.EqualTo("delta"));
             Assert.That(line.Line.Units[1].Original, Is.EqualTo("鿿"));
+            Assert.That(TypeBeatEditorOperations.SetWordOriginal(editorBeatmap, line, 1, "㐂"), Is.True);
+            Assert.That(line.Line.Units[1].Text, Is.EqualTo("delta"));
+            Assert.That(line.Line.Units[1].Original, Is.EqualTo("㐂"));
 
             // Emptying the lower row of a word with an original makes it unromanised again.
             Assert.That(TypeBeatEditorOperations.SetWordText(editorBeatmap, line, 1, string.Empty), Is.True);

@@ -1,0 +1,26 @@
+{
+  "version": 2,
+  "dgSpecHash": "A4aKRmcHFtc=",
+  "success": false,
+  "projectFilePath": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\TypeBeatOszConverter\\TypeBeatOszConverter.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\yinzh\\.nuget\\packages\\microsoft.codeanalysis.bannedapianalyzers\\3.3.4\\microsoft.codeanalysis.bannedapianalyzers.3.3.4.nupkg.sha512",
+    "C:\\Users\\yinzh\\.nuget\\packages\\microsoft.netcore.app.ref\\8.0.34\\microsoft.netcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\yinzh\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\8.0.34\\microsoft.windowsdesktop.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\yinzh\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\8.0.34\\microsoft.aspnetcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\yinzh\\.nuget\\packages\\microsoft.netcore.app.host.win-x64\\8.0.34\\microsoft.netcore.app.host.win-x64.8.0.34.nupkg.sha512"
+  ],
+  "logs": [
+    {
+      "code": "NU1201",
+      "level": "Error",
+      "message": "Project typebeat.Game.Rulesets.TypeBeat is not compatible with net8.0 (.NETCoreApp,Version=v8.0). Project typebeat.Game.Rulesets.TypeBeat supports: net10.0 (.NETCoreApp,Version=v10.0)",
+      "projectPath": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\TypeBeatOszConverter\\TypeBeatOszConverter.csproj",
+      "filePath": "C:\\Users\\yinzh\\Downloads\\typebeat-main-updated\\typebeat-main\\tools\\TypeBeatOszConverter\\TypeBeatOszConverter.csproj",
+      "libraryId": "typebeat.Game.Rulesets.TypeBeat",
+      "targetGraphs": [
+        "net8.0"
+      ]
+    }
+  ]
+}

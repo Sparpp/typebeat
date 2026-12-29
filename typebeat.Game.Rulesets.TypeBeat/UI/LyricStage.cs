@@ -317,6 +317,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // loaded font can draw it, so a missing glyph never renders as a blank cell.
             // Never reveal a hidden lyric through the caption.
             bool showMandarin = drawableRuleset?.ShowMandarinCaptions == true;
+            bool showMandarin = drawableRuleset?.ShowMandarinCaptions == true
+                                && !drawableRuleset.HideUpcomingText && drawableRuleset.FlashlightVisibleRadius == 0;
             if (engine.Polyglot || showMandarin)
             {
                 fontManager?.EnsureCoverage(lines.SelectMany(PolyglotCharacters));

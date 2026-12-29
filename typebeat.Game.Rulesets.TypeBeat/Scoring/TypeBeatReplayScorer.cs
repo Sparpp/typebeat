@@ -219,6 +219,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             if (playable.BeatmapInfo.Metadata.Language == BeatmapLanguage.Chinese && mods.Any(m => m is TypeBeatModPolyglot))
             {
                 bool originalCells = TypeBeatModPolyglot.UsesOriginalChineseCells(replay);
+                bool originalCells = TypeBeatModPolyglot.HasHanziInput(replay);
                 foreach (var line in lineObjects)
                 {
                     if (line.Polyglot == originalCells)

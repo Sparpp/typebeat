@@ -83,6 +83,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         internal static bool AllowsMandarinCaption(System.Collections.Generic.IEnumerable<Mod> mods)
             => !mods.Any(mod => mod is TypeBeatModRecite or TypeBeatModFlashlight);
+        internal static bool HasHanziInput(Replay replay)
+            => replay.Frames.OfType<TypeBeatReplayFrame>().Any(f => f.Character is '〇' or >= '\u3400' and <= '\u4dbf'
+                or >= '\u4e00' and <= '\u9fff' or >= '\uf900' and <= '\ufaff');
 
         public override bool Ranked => true;
 
@@ -185,6 +188,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         public void ApplyToStoredReplay(Replay replay)
         {
             legacyHanziReplay = UsesOriginalChineseCells(replay);
+            legacyHanziReplay = HasHanziInput(replay);
             LegacyJapaneseSpaces = LegacyJapaneseSpacesFor(replay);
             LegacyJapaneseReadings = LegacyJapaneseReadingsFor(replay);
             LegacyJapaneseAlignment = LegacyJapaneseAlignmentFor(replay);

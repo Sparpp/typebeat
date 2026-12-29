@@ -63,6 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         internal bool ShowMandarinCaptions => usesPinyin && TypeBeatModPolyglot.AllowsMandarinCaption(Mods);
 
         private bool usesPinyin => Mods?.OfType<TypeBeatModPolyglot>().Any(m => m.UsesPinyin(Beatmap)) == true;
+        internal bool ShowMandarinCaptions => Mods?.OfType<TypeBeatModPolyglot>().Any(m => m.UsesPinyin(Beatmap)) == true;
 
         public override bool AllowGameplayOffsetShortcuts
         {
@@ -332,6 +333,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // the same reason; the language is asked of the same function the mod stamps the hit
             // objects with, so the engine and the nested scoring objects cut the same cells.
             bool polyglot = Mods?.Any(m => m is TypeBeatModPolyglot) == true && !usesPinyin;
+            bool polyglot = Mods?.Any(m => m is TypeBeatModPolyglot) == true && !ShowMandarinCaptions;
             string? polyglotLanguage = polyglot ? TypeBeatModPolyglot.LanguageFor(Beatmap) : null;
 
             // The Japanese SPACE era (backlog 415) changes the cell list too, and is read off the
