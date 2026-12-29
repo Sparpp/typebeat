@@ -38,13 +38,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// decodes to the loader's own line-granularity shape.
         /// </param>
         /// <param name="songEndMs">The <c>song_end_ms</c> header value.</param>
-        public static string Write(IReadOnlyList<LyricLine> lines, bool wordTiming, double? songEndMs)
+        /// <param name="language">Keep Mandarin syllable links even for captions without spaces.</param>
+        public static string Write(IReadOnlyList<LyricLine> lines, bool wordTiming, double? songEndMs, string? language = null)
         {
             var payload = new
             {
                 version = TimingJsonLoader.SUPPORTED_VERSION,
                 song_end_ms = songEndMs,
-                lines = lines.Select(l => lineJson(l, wordTiming)).ToArray()
+                lines = lines.Select(l => lineJson(l, wordTiming, language)).ToArray()
             };
 
             return JsonSerializer.Serialize(payload);
@@ -58,7 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// One line object. Text is emitted through a real JSON writer so punctuation, quotes and
         /// unicode escape correctly.
         /// </summary>
-        private static object lineJson(LyricLine line, bool wordTiming)
+        private static object lineJson(LyricLine line, bool wordTiming, string? language)
         {
             bool freestyle = line.RawText.IndexOf(Typeability.FREESTYLE_MARKER) >= 0;
             bool subdivided = line.Units.Any(u => u.SyllableBoundaries.Count > 0);
@@ -102,7 +103,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (freestyle)
                 json["freestyle"] = true;
 
-            if (subdivided || (wordTiming && explicitWords) || unromanised)
+            // A line-only map derives original words by whitespace, which cannot recover 银|行 from 银行.
+            bool mandarin = line.Units.Any(u => ChineseImport.IsSyllable(u.Original, language));
+            if (subdivided || (wordTiming && explicitWords) || unromanised || mandarin)
             {
                 var words = new JsonArray();
 

@@ -123,6 +123,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             float stage = backingStageWidth;
             float ruby = furigana.Count > 0 ? requestedFontSize * 0.36f * 1.15f + 2 * SizeRatio : 0;
+            if (mandarinLabel != null)
+                ruby = requestedFontSize * mandarin_scale * 1.15f + 2 * SizeRatio;
             float lift = ruby + BACKING_GAP * SizeRatio;
 
             backingLaidOutStage = stage;

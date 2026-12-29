@@ -96,6 +96,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             if (unit.SyllableBoundaries.Count > 0 || unit.Pauses.Count > 0)
                 return JapaneseImport.WithOriginalCuts(unit);
 
+            if (ChineseImport.IsSyllable(unit.Original, language))
+                return unit;
+
             var subdivision = NaturalSubdivision(unit.Text, unit.StartTime, unit.EndTime);
 
             if (subdivision == null)
@@ -226,6 +229,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                         var (boundaries, splits) = subdivision.Value;
                         string? original = word["original"] is JsonValue originalValue && originalValue.TryGetValue(out string? value) ? value : lineOriginals[wordIndex];
+                        if (ChineseImport.IsSyllable(original, language))
+                            continue;
+
                         if (!string.IsNullOrWhiteSpace(original))
                         {
                             var aligned = OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(new TimedUnit

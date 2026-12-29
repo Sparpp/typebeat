@@ -727,6 +727,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public bool InputEra3;
 
+        /// <summary>Third header, bit 1. Chinese Polyglot plays the saved romanisation.</summary>
+        public bool ChinesePinyin;
+
         /// <summary>A <see cref="JAPANESE_ALIGNMENT"/> frame's value: 1 since <see cref="JapaneseWholeSyllables"/>, 0 before.</summary>
         public int JapaneseAlignmentEra;
 
@@ -875,9 +878,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// The THIRD header frame for a run: the third flags word, emitted at the same <paramref name="time"/> as, and
         /// immediately after, the extended one, on <see cref="CreateExtendedConfigFrame"/>'s terms.
         /// </summary>
-        public static TypeBeatReplayFrame CreateThirdConfigFrame(double time, bool inputEra3 = false) => new TypeBeatReplayFrame(time, CONFIG_THIRD)
+        public static TypeBeatReplayFrame CreateThirdConfigFrame(double time, bool inputEra3 = false, bool chinesePinyin = false) => new TypeBeatReplayFrame(time, CONFIG_THIRD)
         {
             InputEra3 = inputEra3,
+            ChinesePinyin = chinesePinyin,
         };
 
         /// <summary>The <see cref="JAPANESE_ALIGNMENT"/> frame of a new Japanese Polyglot run.</summary>
