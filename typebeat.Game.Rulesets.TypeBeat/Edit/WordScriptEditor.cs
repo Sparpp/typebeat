@@ -116,7 +116,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (signature == shown && line == shownLine)
                 return;
 
-            (int Column, int Box)? cursor = null;
+            (int Column, int Box, int Place)? cursor = null;
             int columnsBefore = columns.Count;
 
             for (int i = 0; i < columnsBefore; i++)
@@ -144,12 +144,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 line = own;
                 live = true;
                 signature = signatureOf(own.Line);
-                cursor = (i, box);
+                cursor = (i, box, column.TakeCursor(box));
             }
 
             shown = signature;
             shownLine = line;
             shownContent = line?.Line;
+
+            // A box gives the cursor back before it goes. Thrown away with it, it would switch text input off a second time when the
+            // new box takes the cursor, and no text box in the whole client would take text again until a restart.
+            if (IsTyping)
+                GetContainingFocusManager()?.ChangeFocus(null);
+
             columns.Clear();
 
             var scroll = (OsuScrollContainer)InternalChild;
@@ -198,8 +204,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     lower => TypeBeatEditorOperations.SetWordText(editorBeatmap, hitObject, slotOf[column], lower), fontFamily: resolvedLyricFont, japanese: JapaneseReading.IsJapanese(language)));
             }
 
-            if (cursor is (int at, int boxAt) && columns.Count == columnsBefore && columns[at] is ScriptColumn again)
-                ScheduleAfterChildren(() => again.Focus(boxAt));
+            if (cursor is (int at, int boxAt, int place) && columns.Count == columnsBefore && columns[at] is ScriptColumn again)
+                ScheduleAfterChildren(() => again.Focus(boxAt, place));
 
             bool setOriginal(int column, string text)
             {
@@ -255,7 +261,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public bool HasPendingText => boxes.Any(b => b.HasPendingText);
 
-            public void Focus(int index) => GetContainingFocusManager()?.ChangeFocus(boxes[index]);
+            /// <summary>Where the cursor is in a box that is about to go, for <see cref="Focus"/> on the one that takes its place.</summary>
+            public int TakeCursor(int index)
+            {
+                int place = boxes[index].TakeCursor();
+                return place == boxes[index].Text.Length ? int.MaxValue : place;
+            }
+
+            /// <summary>Puts the cursor in a box, behind the first <paramref name="place"/> characters of its text.</summary>
+            public void Focus(int index, int place)
+            {
+                GetContainingFocusManager()?.ChangeFocus(boxes[index]);
+                boxes[index].PlaceCursor(place);
+            }
 
             public ScriptColumn(string upper, string upperPlaceholder, string? lower, bool unromanised,
                                 Func<string, bool> commitUpper, Func<string, bool>? commitLower, float? width = null, string? fontFamily = null, bool japanese = false)
