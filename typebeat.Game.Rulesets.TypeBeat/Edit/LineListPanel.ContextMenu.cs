@@ -69,7 +69,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                             if (compose.MenuCanEdit)
                                 compose.DetailPanel.QuantizeLines(live());
                         }),
-                        Item("Quantize all", editable, compose.QuantizeAll, new Hotkey(new KeyCombination(InputKey.Control, InputKey.Shift, InputKey.Q))),
                         Item("Delete line", editable, () => compose.DeleteLines(live()), type: MenuItemType.Destructive),
                     };
                 }

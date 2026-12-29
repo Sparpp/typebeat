@@ -228,42 +228,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("still sung where it was", () => lineAt(1).Line.Units[2].StartTime == 4000 && lineAt(1).Line.Units[2].EndTime == 4600);
         }
 
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestQuantizeAllIncludesUnselectedLinesAndUndoesOnce(bool hotkey)
-        {
-            AddStep("select only the middle line", () =>
-            {
-                EditorBeatmap.ControlPointInfo.Add(0, new typebeat.Game.Beatmaps.ControlPoints.TimingControlPoint { BeatLength = 500 });
-                compose().LineListSidebar.Expanded.Value = true;
-                state().SelectLine(lineAt(1));
-            });
-
-            if (hotkey)
-            {
-                AddStep("press Ctrl+Shift+Q", () =>
-                {
-                    InputManager.PressKey(Key.ControlLeft);
-                    InputManager.PressKey(Key.ShiftLeft);
-                    InputManager.Key(Key.Q);
-                    InputManager.ReleaseKey(Key.ShiftLeft);
-                    InputManager.ReleaseKey(Key.ControlLeft);
-                });
-            }
-            else
-            {
-                rightClick("right-click the middle row", () => rowOf(1).ScreenSpaceDrawQuad.Centre);
-                AddUntilStep("the menu opens", menuOpen);
-                clickItem("Quantize all");
-            }
-
-            AddUntilStep("all three lines snapped", () => firstEnd(0) != 1900 && firstEnd(1) != 3400 && firstEnd(2) != 5900);
-            AddStep("undo once", () => Editor.Undo());
-            AddUntilStep("all three restored", () => firstEnd(0) == 1900 && firstEnd(1) == 3400 && firstEnd(2) == 5900);
-
-            double firstEnd(int index) => lineAt(index).Line.Units[0].EndTime;
-        }
-
         [Test]
         public void TestARowMenuSelectsItsLineOrActsOnTheWholeSelection()
         {
