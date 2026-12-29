@@ -8,9 +8,11 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
+using osuTK;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -310,6 +312,78 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the map has the word", () => line().Units[0].Original, () => Is.EqualTo("一人"));
             AddUntilStep("the box says so too", () => lineOriginal().Text.Replace("|", string.Empty), () => Is.EqualTo("一人で"));
             AddUntilStep("and has the cursor", () => lineOriginal().HasFocus);
+        }
+
+        /// <summary>The box clicked to leave a changed one is replaced by a new one, which takes the keys from where the click was.</summary>
+        [Test]
+        public void TestTypingGoesOnInTheBoxClickedNext()
+        {
+            showWordBoxes();
+
+            clickInto(lastWordBox, 2);
+            press(Key.T);
+            AddAssert("typed in the first box", () => lastWordBox().Text, () => Is.EqualTo("det"));
+
+            clickInto(wordBox, 3);
+            AddAssert("the map has it", () => line().RawText, () => Is.EqualTo("hitori det"));
+            press(Key.S);
+            AddAssert("typed where the click was", () => wordBox().Text, () => Is.EqualTo("hitsori"));
+
+            press(Key.Enter);
+            AddAssert("the map has that too", () => line().RawText, () => Is.EqualTo("hitsori det"));
+
+            clickInto(lineBox, 0);
+            press(Key.M);
+            AddAssert("another box still takes text", () => lineBox().Text, () => Does.StartWith("m"));
+        }
+
+        [Test]
+        public void TestTypingGoesOnAfterAnUndoInAWordBox()
+        {
+            double before = 0;
+
+            showWordBoxes();
+            AddStep("move the last word", () =>
+            {
+                before = line().Units[1].StartTime;
+                TypeBeatEditorOperations.SetUnitTiming(EditorBeatmap, hitObject(), 1, before + 100, 2700);
+            });
+            AddStep("rename the first", () => TypeBeatEditorOperations.SetWordText(EditorBeatmap, hitObject(), 0, "futari"));
+            AddWaitStep("settle", 2);
+
+            clickInto(lastWordBox, 1);
+            pressCtrl(Key.Z);
+            AddUntilStep("undone", () => wordBox().Text == "hitori" && lastWordBox().HasFocus);
+
+            press(Key.T);
+            AddAssert("typed where the cursor was", () => lastWordBox().Text, () => Is.EqualTo("dte"));
+            AddAssert("no word moved", () => line().Units[1].StartTime, () => Is.EqualTo(before + 100));
+
+            press(Key.Enter);
+            clickInto(lineBox, 0);
+            press(Key.M);
+            AddAssert("another box still takes text", () => lineBox().Text, () => Does.StartWith("m"));
+        }
+
+        /// <summary>Clicks behind the first <paramref name="characters"/> characters of a box.</summary>
+        private void clickInto(Func<OsuTextBox> box, int characters)
+        {
+            AddStep($"click behind {characters} characters", () =>
+            {
+                var glyphs = box().ChildrenOfType<OsuSpriteText>().Where(t => t.IsPresent && t.Text.ToString().Length == 1).ToArray();
+                var at = characters == 0 ? glyphs[0].ScreenSpaceDrawQuad.TopLeft : glyphs[characters - 1].ScreenSpaceDrawQuad.TopRight;
+
+                InputManager.MoveMouseTo(new Vector2(at.X, box().ScreenSpaceDrawQuad.Centre.Y));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddWaitStep("settle", 3);
+            AddAssert("focused", () => box().HasFocus);
+        }
+
+        private void press(Key key)
+        {
+            AddStep($"press {key}", () => InputManager.Key(key));
+            AddWaitStep("settle", 2);
         }
 
         private void type(Func<OsuTextBox> box, string text)

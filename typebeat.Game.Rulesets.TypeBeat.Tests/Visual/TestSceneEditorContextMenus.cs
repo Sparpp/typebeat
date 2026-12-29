@@ -14,6 +14,7 @@ using osu.Framework.Platform;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -226,6 +227,75 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("pie is typed again", () => lineAt(1).Line.RawText == "red apple pie" && lineAt(1).Line.BackingVocals.Count == 0);
             AddAssert("still sung where it was", () => lineAt(1).Line.Units[2].StartTime == 4000 && lineAt(1).Line.Units[2].EndTime == 4600);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void TestQuantizeAllIncludesUnselectedLinesAndUndoesOnce(bool hotkey)
+        {
+            AddStep("select only the middle line", () =>
+            {
+                EditorBeatmap.ControlPointInfo.Add(0, new typebeat.Game.Beatmaps.ControlPoints.TimingControlPoint { BeatLength = 500 });
+                compose().LineListSidebar.Expanded.Value = true;
+                state().SelectLine(lineAt(1));
+            });
+
+            if (hotkey)
+            {
+                AddStep("press Ctrl+Shift+Q", () =>
+                {
+                    InputManager.PressKey(Key.ControlLeft);
+                    InputManager.PressKey(Key.ShiftLeft);
+                    InputManager.Key(Key.Q);
+                    InputManager.ReleaseKey(Key.ShiftLeft);
+                    InputManager.ReleaseKey(Key.ControlLeft);
+                });
+            }
+            else
+            {
+                rightClick("right-click the middle row", () => rowOf(1).ScreenSpaceDrawQuad.Centre);
+                AddUntilStep("the menu opens", menuOpen);
+                clickItem("Quantize all");
+            }
+
+            AddUntilStep("all three lines snapped", () => firstEnd(0) != 1900 && firstEnd(1) != 3400 && firstEnd(2) != 5900);
+            AddStep("undo once", () => Editor.Undo());
+            AddUntilStep("all three restored", () => firstEnd(0) == 1900 && firstEnd(1) == 3400 && firstEnd(2) == 5900);
+
+            double firstEnd(int index) => lineAt(index).Line.Units[0].EndTime;
+        }
+
+        [Test]
+        public void TestTheQuantizeGearQuantizesAllWithNothingSelected()
+        {
+            AddStep("a beat of half a second", () => EditorBeatmap.ControlPointInfo.Add(0, new typebeat.Game.Beatmaps.ControlPoints.TimingControlPoint { BeatLength = 500 }));
+            AddUntilStep("the button is greyed out", () => quantize()?.Enabled.Value == false);
+            AddStep("click its gear", () =>
+            {
+                InputManager.MoveMouseTo(Editor.ChildrenOfType<ActiveLineDetailPanel.QuantizeSettingsButton>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("its option is shown", () => option()?.IsPresent == true);
+            AddUntilStep("below the button and on screen", () =>
+            {
+                var shown = option()!.ScreenSpaceDrawQuad.AABBFloat;
+                var screen = Editor.ScreenSpaceDrawQuad.AABBFloat;
+                return shown.Top > quantize()!.ScreenSpaceDrawQuad.AABBFloat.Bottom && shown.Left >= screen.Left && shown.Right <= screen.Right;
+            });
+            AddAssert("nothing was snapped yet", () => firstEnd(0) == 1900);
+            AddStep("click it", () =>
+            {
+                InputManager.MoveMouseTo(option()!);
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("all three lines snapped", () => firstEnd(0) != 1900 && firstEnd(1) != 3400 && firstEnd(2) != 5900);
+            AddUntilStep("closed", () => option() == null);
+            AddStep("undo once", () => Editor.Undo());
+            AddUntilStep("all three restored", () => firstEnd(0) == 1900 && firstEnd(1) == 3400 && firstEnd(2) == 5900);
+
+            double firstEnd(int index) => lineAt(index).Line.Units[0].EndTime;
+            RoundedButton? quantize() => Editor.ChildrenOfType<RoundedButton>().SingleOrDefault(b => b.Text.ToString() == "Quantize (Q)");
+            RoundedButton? option() => this.ChildrenOfType<RoundedButton>().SingleOrDefault(b => b.Text.ToString().StartsWith("Quantize all", System.StringComparison.Ordinal));
         }
 
         [Test]
