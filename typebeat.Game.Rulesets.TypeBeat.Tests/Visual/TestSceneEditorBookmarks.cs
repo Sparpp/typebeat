@@ -9,12 +9,14 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
+using osu.Framework.Testing;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Tests.Visual;
 
@@ -109,6 +111,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("editor open again", () => Editor.ReadyForUse);
             AddAssert("the bookmark is back", () => EditorBeatmap.Bookmarks, () => Is.EqualTo(new[] { 1500 }));
             AddAssert("nothing to save", () => !Editor.HasUnsavedChanges);
+        }
+
+        [Test]
+        public void TestBookmarksAreShownOnTheWaveform()
+        {
+            AddUntilStep("the waveform is there", () => Editor.ChildrenOfType<TimelineBookmarkDisplay>().Any(d => d.IsLoaded));
+            AddStep("seek to 1500", () => EditorClock.Seek(1500));
+            AddUntilStep("there", () => EditorClock.CurrentTimeAccurate, () => Is.EqualTo(1500));
+            AddAssert("no line", lines, () => Is.Empty);
+
+            AddStep("add a bookmark", () => EditorBeatmap.Bookmarks.Add(1500));
+            AddUntilStep("a line at the playhead", () => lines().SingleOrDefault(), () => Is.EqualTo(playhead()).Within(1));
+            AddStep("and one after it", () => EditorBeatmap.Bookmarks.Add(2500));
+            AddUntilStep("a line to its right", () => lines().Length == 2 && lines()[1] > playhead() + 1);
+
+            AddStep("remove the first", () => EditorBeatmap.Bookmarks.Remove(1500));
+            AddUntilStep("only the other is left", () => lines().Length == 1 && lines()[0] > playhead() + 1);
+
+            float[] lines() => Editor.ChildrenOfType<TimelineBookmarkDisplay.BookmarkPiece>().Select(p => p.ScreenSpaceDrawQuad.Centre.X).ToArray();
+            float playhead() => Editor.ChildrenOfType<Timeline>().Single().ScreenSpaceDrawQuad.Centre.X;
         }
 
         [Test]

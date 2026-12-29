@@ -426,6 +426,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             return detected == "chinese" ? null : detected;
         }
 
+        /// <summary>
+        /// The language new lyrics are written out under: <see cref="RomanisationLanguage"/>, but Chinese only when
+        /// the map says so. Han alone can be Japanese kanji, which pinyin would spell wrong.
+        /// </summary>
+        public static string? WritingLanguage(BeatmapLanguage mapLanguage, IEnumerable<string?> texts)
+        {
+            string? language = RomanisationLanguage(mapLanguage, texts);
+            return language == "chinese" && mapLanguage != BeatmapLanguage.Chinese ? null : language;
+        }
+
         /// <summary>The script a character is a letter of, by Unicode block (code points, so the ranges read as the blocks they are).</summary>
         private static string? scriptOf(char ch)
         {

@@ -92,6 +92,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return base.OnPressed(e);
         }
 
+        /// <summary>How many characters are before the cursor. For a box about to go: what is selected in it no longer is after this.</summary>
+        internal int TakeCursor()
+        {
+            anchoring = true;
+            MoveCursorBy(0);
+            ExpandSelectionBy(-Text.Length);
+            anchoring = false;
+
+            return SelectedText.Length;
+        }
+
+        /// <summary>Puts the cursor behind the first <paramref name="characters"/> of the text.</summary>
+        internal void PlaceCursor(int characters)
+        {
+            anchoring = true;
+            MoveCursorBy(-Text.Length);
+            MoveCursorBy(Math.Min(characters, Text.Length));
+            anchoring = false;
+        }
+
         protected override void OnFocusLost(FocusLostEvent e)
         {
             base.OnFocusLost(e);
@@ -100,7 +120,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         protected override void OnCaretMoved(bool selecting)
         {
-            // Anchoring an unfocused box is not the user's caret move, so it makes no sound.
+            // Anchoring an unfocused box, or carrying the caret over to one, is not the user's caret move, so it makes no sound.
             if (!anchoring)
                 base.OnCaretMoved(selecting);
         }

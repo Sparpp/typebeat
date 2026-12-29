@@ -5,11 +5,9 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Online.Chat;
-using typebeat.Game.Rulesets;
 using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables.Cards
@@ -61,7 +59,7 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
             }
 
             [BackgroundDependencyLoader]
-            private void load(RulesetStore rulesets)
+            private void load()
             {
                 RelativeSizeAxes = Axes.X;
                 AutoSizeAxes = Axes.Y;
@@ -72,13 +70,8 @@ namespace typebeat.Game.Beatmaps.Drawables.Cards
                     AutoSizeAxes = Axes.Y,
                     Direction = FillDirection.Horizontal,
                     Spacing = new Vector2(4, 0),
-                    Children = new[]
+                    Children = new Drawable[]
                     {
-                        DifficultyIcon.CreateRulesetGlyph(beatmapInfo.Ruleset, rulesets).With(icon =>
-                        {
-                            icon.Anchor = icon.Origin = Anchor.CentreLeft;
-                            icon.Size = new Vector2(16);
-                        }),
                         new StarRatingDisplay(new StarDifficulty(beatmapInfo.StarRating, 0), StarRatingDisplaySize.Small)
                         {
                             Anchor = Anchor.CentreLeft,

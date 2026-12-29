@@ -557,7 +557,6 @@ namespace typebeat.Game.Screens.Select
                     if (groupedBeatmap.Group != null)
                         openGroup(groupedBeatmap.Group);
 
-                    allGroupsClosed = false;
                     shownGroupsValid = false;
 
                     setExpandedSet(new GroupedBeatmapSet(groupedBeatmap.Group, set));
@@ -899,7 +898,8 @@ namespace typebeat.Game.Screens.Select
 
             // do not request recommended selection if the user already had selected a difficulty within the single filtered beatmap set,
             // as it could change the difficulty that will be selected
-            var preexistingSelection = beatmaps.FirstOrDefault(b => b.Equals(CurrentSelection as GroupedBeatmap));
+            // a selection made while filtering has no group yet, so it only matches by beatmap
+            var preexistingSelection = beatmaps.FirstOrDefault(b => b.Equals(CurrentGroupedBeatmap)) ?? beatmaps.FirstOrDefault(b => b.Beatmap.Equals(CurrentBeatmap));
 
             if (preexistingSelection != null)
             {

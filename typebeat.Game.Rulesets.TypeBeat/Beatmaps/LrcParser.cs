@@ -1044,6 +1044,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             double? carried = null;
 
             var chinese = ChineseImport.ForLine(language, whitespaceTokens(unbracketed).Select(t => t.Token));
+
             foreach ((int tokenStart, string token) in whitespaceTokens(unbracketed))
             {
                 IReadOnlyList<string> pieces = romanise ? ChineseImport.Words(token, language) : new[] { token };

@@ -327,8 +327,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheServerRequestMirrorsTheLocalCommandLine()
         {
-            var stamped = LyricMapImporter.ServerAlignRequest(audioPath, "[00:01.00]a\n", "A", "T", "English", AlignerVocalMode.Estimated);
-            var bare = LyricMapImporter.ServerAlignRequest(audioPath, "a\n", "A", "T", null, AlignerVocalMode.Estimated);
+            var stamped = LyricMapImporter.ServerAlignRequest(audioPath, AlignerLyrics.From("[00:01.00]a\n", "english"), "A", "T", "English", AlignerVocalMode.Estimated);
+            var bare = LyricMapImporter.ServerAlignRequest(audioPath, AlignerLyrics.From("a\n", null), "A", "T", null, AlignerVocalMode.Estimated);
 
             Assert.Multiple(() =>
             {

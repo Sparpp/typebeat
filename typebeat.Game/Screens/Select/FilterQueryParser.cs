@@ -283,6 +283,8 @@ namespace typebeat.Game.Screens.Select
             ["taigi"] = BeatmapLanguage.Taiwanese, ["hokkien"] = BeatmapLanguage.Taiwanese, ["minnan"] = BeatmapLanguage.Taiwanese,
             ["nan"] = BeatmapLanguage.Taiwanese, ["台語"] = BeatmapLanguage.Taiwanese, ["臺語"] = BeatmapLanguage.Taiwanese,
             ["台语"] = BeatmapLanguage.Taiwanese,
+            ["vi"] = BeatmapLanguage.Vietnamese, ["vie"] = BeatmapLanguage.Vietnamese, ["vn"] = BeatmapLanguage.Vietnamese,
+            ["viet"] = BeatmapLanguage.Vietnamese, ["việt"] = BeatmapLanguage.Vietnamese,
         };
 
         private static Operator parseOperator(string value)

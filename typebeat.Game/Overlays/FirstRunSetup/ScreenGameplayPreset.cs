@@ -6,6 +6,7 @@ using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
 using typebeat.Game.Configuration.Presets;
 using typebeat.Game.Graphics;
@@ -109,8 +110,6 @@ namespace typebeat.Game.Overlays.FirstRunSetup
         /// <summary>One preset's preview with its name under it, clickable, highlighted while it is the selected preset.</summary>
         public partial class PresetChoice : OsuClickableContainer
         {
-            private const float corner_radius = 10;
-
             /// <summary>The width of the highlight's border, the one cards in this overlay show when picked out.</summary>
             private const float selected_border = 3;
 
@@ -121,6 +120,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
             private bool selected;
 
             private Container previewFrame = null!;
+            private Container highlight = null!;
 
             [Resolved]
             private OverlayColourProvider colourProvider { get; set; } = null!;
@@ -166,10 +166,24 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                         previewFrame = new Container
                         {
                             RelativeSizeAxes = Axes.X,
-                            Masking = true,
-                            CornerRadius = corner_radius,
-                            BorderColour = colourProvider.Highlight1,
-                            Child = new GameplayPreview(code) { RelativeSizeAxes = Axes.Both },
+                            Children = new Drawable[]
+                            {
+                                new GameplayPreview(code) { RelativeSizeAxes = Axes.Both },
+                                // On top of the preview, not around it: the preview masks what it draws, so a border around it is never drawn.
+                                highlight = new Container
+                                {
+                                    RelativeSizeAxes = Axes.Both,
+                                    Masking = true,
+                                    BorderColour = colourProvider.Highlight1,
+                                    // A border is only drawn where there is something inside it.
+                                    Child = new Box
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        Alpha = 0,
+                                        AlwaysPresent = true,
+                                    },
+                                },
+                            },
                         },
                         new OsuSpriteText
                         {
@@ -197,7 +211,7 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                 previewFrame.Height = previewFrame.DrawWidth * GameplayPreview.VIRTUAL_SIZE.Y / GameplayPreview.VIRTUAL_SIZE.X;
             }
 
-            private void updateState() => previewFrame.TransformTo(nameof(BorderThickness), selected ? selected_border : 0, 200, Easing.OutQuint);
+            private void updateState() => highlight.TransformTo(nameof(BorderThickness), selected ? selected_border : 0, 200, Easing.OutQuint);
         }
     }
 }

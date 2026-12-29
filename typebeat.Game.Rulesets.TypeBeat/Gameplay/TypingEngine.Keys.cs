@@ -51,11 +51,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         {
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Character, c));
 
-            string pending = JapanesePending;
+            string pending = PendingInput;
             bool consumed = processKey(c, time);
             // Cancelling a partial reading is itself an input mutation, even when the underlying
             // key (such as a refused space) judges nothing. Record it so replay state stays exact.
-            return consumed || pending != JapanesePending;
+            return consumed || pending != PendingInput;
         }
 
         private bool processKey(char c, double time)
@@ -71,6 +71,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             if (swallowsSecondNasal(c))
                 return true;
+
+            if (ignoresPolyglotKey(c))
+                return false;
 
             stopWaitingOnTheHold(time);
 
@@ -98,6 +101,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             if (processJapaneseKey(press.Char, press.Time, press.Line) is bool japaneseConsumed)
                 return japaneseConsumed;
+
+            if (processPolyglotKey(ref press.Char, press.Time, press.Line) is bool keyConsumed)
+                return keyConsumed;
 
             applyMashing(ref press);
 
@@ -357,8 +363,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             press.TargetIndex = caretIndex;
 
             if (AnyOrderWithinWord && !isWordGap(press.Cell) && !(press.Cell.HoldStart != null && pressMatches(press))
-                && matchWithinWord(press.Line.Cells, press.Char) is int outOfOrder)
+                && matchWithinWord(press) is int outOfOrder)
             {
+                press.Char = characterOn(press, outOfOrder);
                 press.TargetIndex = outOfOrder;
                 press.Cell = press.Line.Cells[press.TargetIndex];
             }
@@ -738,7 +745,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // Log the press for the HUD's rolling WPM. Both branches above land the cell Correct, so a
             // scoring-inert retype still counts here: this is a record of keystrokes, not of cell states.
             if (!UsesJapaneseKeystrokeWpm)
-                pushRollingSample();
+            {
+                // Keys that spell a character were each logged when they were pressed.
+                if (!committingKeys)
+                    pushRollingSample();
+            }
             else if (!committingJapanese)
                 recordJapaneseInput();
 
@@ -762,7 +773,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             advanceCaretToFrontier();
 
             raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, type, press.Delta, combo, Upgraded: upgraded, MeasuresOffset: measuresOffset(press.Line, judgedCellIndex)));
-            openHoldIfHeld(activeLineIndex, judgedCellIndex, press.Time);
+            openHoldIfHeld(activeLineIndex, judgedCellIndex, committedKeysEnd ?? press.Time);
             // Only before input scoring. A number in a Japanese word (8月) has a finish target too, but is graded as one press.
             if (!JapaneseInputScoring && JapaneseCharacterTiming && press.Cell.EndTargetTime is double endTarget && press.Cell.FirstEndDelta == null)
             {
@@ -791,7 +802,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                     raise(CharJudged, new CharJudgement(activeLineIndex, judgedCellIndex, endType, endDelta, combo, Phase: 1, Upgraded: true));
                 }
             }
-            rollForwardIfFinishedEarly(japaneseCommitEndTime ?? press.Time);
+            rollForwardIfFinishedEarly(japaneseCommitEndTime ?? committedKeysEnd ?? press.Time);
             if (completedJapanese)
                 protectJapaneseCompletion();
             return true;
@@ -805,6 +816,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         private struct KeyPress
         {
             public char Char;
+
+            /// <summary>The key as it was pressed, which <see cref="Char"/> may no longer be.</summary>
+            public readonly char Key;
+
             public readonly double Time;
             public TypingLine Line;
             public TypingCell Cell;
@@ -831,6 +846,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             public KeyPress(char key, double time)
             {
                 Char = key;
+                Key = key;
                 Time = time;
                 Line = null!;
                 Cell = null!;
@@ -868,7 +884,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 var next = nextLine.Cells[i];
                 if (!next.IsTypeable)
                     continue;
-                if (next.IsFreestyle || charMatches(c, next.Expected))
+                if (next.IsFreestyle || charMatches(c, next.Expected) || startsPolyglotKeys(c, activeLineIndex + 1, i))
                     return true;
                 var group = JapaneseRomajiInput ? nextLine.JapaneseInput?.At(i) : null;
                 return group != null && JapaneseRomaji.Matches(group.Reading, char.ToLowerInvariant(c).ToString(), nextLine.JapaneseInput!.Following(group)) != JapaneseRomaji.Match.Invalid;
@@ -879,7 +895,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// ANY ORDER WITHIN A WORD (see <see cref="AnyOrderWithinWord"/>): the index of the first
-        /// cell of the word the caret is inside that <paramref name="c"/> can be typed into, or null
+        /// cell of the word the caret is inside that <paramref name="press"/> can be typed into, or null
         /// when there is none. The word is scanned with the two-sided <see cref="isWordGap"/> walk
         /// <see cref="skipCurrentWord"/> uses, so "word" still means exactly one thing in this file:
         /// punctuation the stream kept rides INSIDE the word, and only a typeable space ends it.
@@ -901,8 +917,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// <see cref="ProcessKey"/>, <see cref="CaseSensitive"/> included, so a wrong-case letter
         /// satisfies nothing under the Literate mod whether it is typed in order or out of it.</para>
         /// </summary>
-        private int? matchWithinWord(IReadOnlyList<TypingCell> cells, char c)
+        private int? matchWithinWord(in KeyPress press)
         {
+            var cells = press.Line.Cells;
             int start = caretIndex;
             int end = caretIndex;
 
@@ -919,7 +936,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 if (!cell.IsTypeable || cell.IsFreestyle || cell.HoldStart != null || cell.State != CellState.Untyped)
                     continue;
 
-                if (charMatches(c, cell.Expected))
+                if (charMatches(characterOn(press, i), cell.Expected))
                     return i;
             }
 

@@ -18,9 +18,6 @@ namespace typebeat.Game.Graphics
     {
         public const string FONT_NAME = @"Icons";
 
-        // ruleset icons
-        public static IconUsage RulesetOsu => get(OsuIconMapping.RulesetOsu);
-
         public static IconUsage Logo => get(OsuIconMapping.Logo);
         public static IconUsage LeftCircle => get(OsuIconMapping.LeftCircle);
 
@@ -80,9 +77,6 @@ namespace typebeat.Game.Graphics
         {
             [Description(@"Logo")]
             Logo,
-
-            [Description(@"RulesetOsu")]
-            RulesetOsu,
 
             [Description(@"LeftCircle")]
             LeftCircle,

@@ -154,7 +154,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (proposeRomanisation && collapsed.Length > 0 && collapsed != target.Original)
             {
-                string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { collapsed });
+                string? language = LyricOriginals.WritingLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { collapsed });
                 bool keepJapaneseReading = JapaneseReading.IsJapanese(language) && OriginalLyricAlignment.Matches(collapsed, target.Text, language);
                 if (!keepJapaneseReading)
                 {

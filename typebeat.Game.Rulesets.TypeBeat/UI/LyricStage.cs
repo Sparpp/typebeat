@@ -575,7 +575,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             lineSpacing.BindValueChanged(e =>
             {
                 lineGap = EffectiveRowPitch(e.NewValue, FontSize);
-                if (engine.UsesJapaneseRomaji)
+                if (engine.Polyglot && engine.ReadsPlainKeys)
                     lineGap = Math.Max(lineGap, FontSize * 1.6f);
                 laidOutFocus = int.MinValue;
             }, true);
@@ -863,6 +863,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private void updateRomajiGuide(LyricLineDisplay display, int line, int caret)
         {
+            if (engine.UsesPolyglotKeys)
+            {
+                updateKeyGuide(line, caret);
+                placeRomajiGuide(display);
+                return;
+            }
+
             var cells = engine.Lines[line].Cells;
             var plan = engine.UsesJapaneseRomaji && engine.JapaneseRomajiInput && !engine.MashingEnabled && caret < cells.Count && !cells[caret].IsFreestyle
                 ? engine.Lines[line].JapaneseInput
@@ -882,6 +889,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
             }
 
+            placeRomajiGuide(display);
+        }
+
+        /// <summary>The guide of a language typed with several keys to a character (see <see cref="TypingEngine.PolyglotKeyGuide"/>), in the romaji guide's place and colours.</summary>
+        private void updateKeyGuide(int line, int caret)
+        {
+            string pending = engine.PendingInput;
+
+            if (romajiGuideShown.Line == line && romajiGuideShown.Cell == caret && romajiGuideShown.Pending == pending)
+                return;
+
+            romajiGuideShown = (line, caret, pending, null);
+            var guide = engine.PolyglotKeyGuide(line, caret);
+            // Recite hides what the player has not typed.
+            bool recite = drawableRuleset?.HideUpcomingText == true;
+
+            // Letters typed one to a cell stand under their own cells, not under the middle of the group.
+            int end = guide is { Remaining.Length: 0 } typed ? Math.Min(typed.EndCellExclusive, typed.StartCell + typed.Typed.Length) : guide?.EndCellExclusive ?? 0;
+            romajiGuideCells = guide is { } cells ? (cells.StartCell, Math.Max(cells.StartCell + 1, end)) : (caret, caret + 1);
+            romajiTyped.Text = guide?.Typed ?? string.Empty;
+            romajiRemaining.Text = recite ? string.Empty : guide?.Remaining ?? string.Empty;
+            romajiGuide.Alpha = guide == null || (recite && pending.Length == 0) ? 0f : 1f;
+        }
+
+        private void placeRomajiGuide(LyricLineDisplay display)
+        {
             // Below the rail, clear of the furigana, centred under the characters it spells. Placed from the line
             // every frame rather than from the caret, so it moves only with the line itself.
             if (romajiGuide.Alpha > 0)

@@ -999,7 +999,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 (source, sourceMarks) = HoldTickMarkers.Read(source, out marksRefused);
 
             var (sourceText, sourcePipes) = originalMarkers(source);
-            string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { source });
+            string? language = LyricOriginals.WritingLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { source });
 
             // The two re-link shortcuts keep the words and only re-link the caption, so they would drop a
             // hold edit: they are taken only when no '=' was written.
@@ -4719,6 +4719,38 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             editorBeatmap.EndChange();
             return added;
+        }
+
+        /// <summary>
+        /// Where a copy of <paramref name="hitObject"/> goes to follow it: the least number of whole beats later that is past
+        /// everything sung in the line, so that the copy's words sit on the beat as the line's own do. Without timing points
+        /// it is where the singing ends. Null when the copy would not fit before the next line, or the song's end.
+        /// </summary>
+        public static double? TimeForCopyBehind(EditorBeatmap editorBeatmap, TypeBeatHitObject hitObject)
+        {
+            var line = hitObject.Line;
+
+            if (line.Units.Count == 0)
+                return null;
+
+            double length = Math.Max(MIN_SPAN_MS, line.Units[^1].EndTime - line.StartTime);
+
+            if (line.BackingVocals.Count > 0)
+                length = Math.Max(length, line.BackingVocals.Max(w => w.EndTime) - line.StartTime);
+
+            double time = line.StartTime + length;
+
+            if (editorBeatmap.ControlPointInfo.TimingPoints.Count > 0)
+            {
+                double beat = editorBeatmap.ControlPointInfo.TimingPointAt(line.StartTime).BeatLength;
+
+                // Times are saved in whole milliseconds, so words that end on the beat may end a hair behind it.
+                time = line.StartTime + Math.Max(1, Math.Ceiling((length - 1) / beat)) * beat;
+            }
+
+            double wall = orderedLines(editorBeatmap).FirstOrDefault(o => o.Line.StartTime > line.StartTime)?.Line.StartTime ?? TrackLengthOf(editorBeatmap);
+
+            return time + length <= wall + 1 ? time : null;
         }
 
         /// <summary>

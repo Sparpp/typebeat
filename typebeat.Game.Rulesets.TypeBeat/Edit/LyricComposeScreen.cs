@@ -722,24 +722,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Clone (Ctrl+D by default). One line goes in again at the playhead, also with that line still selected, where a
-        /// paste would put it over itself. Everything else is copied and pasted.
+        /// paste would put it over itself. With the playhead at the line's own start, where selecting it puts it, the copy
+        /// goes in behind the line and the playhead follows it, so that cloning again carries on from there. Everything
+        /// else is copied and pasted.
         /// </summary>
         public override void Clone()
         {
             if (tapOverlay.Active || state.ReadOnly.Value)
                 return;
 
+            var line = state.ActiveLine.Value;
+
             Copy();
 
-            if (clipboardLines is { CarriesText: true, Lines.Count: 1 } lines)
-                insertAtPlayhead(lines.Lines[0]);
-            else
+            if (clipboardLines is not { CarriesText: true, Lines.Count: 1 } lines)
                 Paste();
+            else if (line != null && Math.Abs(line.Line.StartTime - editorClock.CurrentTimeAccurate) < TypeBeatEditorOperations.MIN_SPAN_MS
+                                  && TypeBeatEditorOperations.TimeForCopyBehind(EditorBeatmap, line) is double behind
+                                  && TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, behind, lines.Lines[0]) is TypeBeatHitObject added)
+            {
+                state.SelectLine(added);
+                editorClock.SeekSmoothlyTo(added.Line.StartTime);
+            }
+            else
+                insertAtPlayhead(lines.Lines[0]);
         }
 
         private void insertAtPlayhead(LyricTimingClipboard.LineTimings source)
         {
-            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, editorClock.CurrentTime, source) is TypeBeatHitObject added)
+            // Where the playhead is going, when it is still on its way to a line just picked.
+            if (TypeBeatEditorOperations.InsertCopiedLine(EditorBeatmap, editorClock.CurrentTimeAccurate, source) is TypeBeatHitObject added)
                 state.SelectLine(added);
             else
                 showStatus("A line already starts at the playhead");
@@ -1293,6 +1305,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             lineList.ScrollToActive();
         }
 
+        internal void QuantizeAll()
+        {
+            if (MenuCanEdit)
+                detailPanel.QuantizeLines(TypeBeatEditorOperations.OrderedLines(EditorBeatmap));
+        }
+
         protected override bool OnKeyDown(KeyDownEvent e)
         {
             // Record-then-commit: no stamping hotkey may mutate the beatmap mid-pass. The overlay
@@ -1303,6 +1321,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             // A map under review: only replaying, which does not edit it.
             if (state.ReadOnly.Value && e.Key != Key.R)
                 return base.OnKeyDown(e);
+
+            if (e.Key == Key.Q && e.ControlPressed && e.ShiftPressed && !e.AltPressed && !e.SuperPressed
+                && !e.Repeat && GetContainingInputManager()?.FocusedDrawable is not TextBox)
+            {
+                QuantizeAll();
+                return true;
+            }
 
             if (e.Repeat || e.ControlPressed || e.AltPressed || e.SuperPressed)
                 return base.OnKeyDown(e);

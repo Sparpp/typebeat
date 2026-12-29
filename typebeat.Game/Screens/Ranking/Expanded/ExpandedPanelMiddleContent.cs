@@ -138,19 +138,14 @@ namespace typebeat.Game.Screens.Ranking.Expanded
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft
                                     },
-                                    new DifficultyIcon(beatmap, score.Ruleset)
-                                    {
-                                        Anchor = Anchor.CentreLeft,
-                                        Origin = Anchor.CentreLeft,
-                                        Size = new Vector2(20),
-                                        TooltipType = DifficultyIconTooltipType.Extended,
-                                    },
                                     new ModDisplay
                                     {
                                         Anchor = Anchor.CentreLeft,
                                         Origin = Anchor.CentreLeft,
                                         ExpansionMode = ExpansionMode.AlwaysExpanded,
                                         Scale = new Vector2(0.5f),
+                                        // Takes up no space beside the star rating without mods.
+                                        Alpha = score.Mods.Length > 0 ? 1 : 0,
                                         Current = { Value = score.Mods }
                                     }
                                 }
