@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys;
 
@@ -138,7 +139,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             pendingKeysCell = caretIndex;
 
             if (match is { CanContinue: false, CellKeys: not null })
-                commitKeys(match.CellKeys, null);
+                commitKeys(match.CellKeys, null, match.KeptKeys);
 
             return true;
         }
@@ -160,9 +161,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 || pendingKeysLine != activeLineIndex || pendingKeysCell != caretIndex || keyGroupAtCaret() is not { } group)
                 return false;
 
-            if (group.Read(pendingKeys).CellKeys is { } cells)
+            if (group.Read(pendingKeys) is { CellKeys: { } cells } match)
             {
-                commitKeys(cells, null);
+                commitKeys(cells, null, match.KeptKeys);
+                finishPendingKeys();
                 return true;
             }
 
@@ -184,11 +186,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
         /// <summary>
         /// Types the cells from the caret, each judged at the time of its own key: with the character it expects, or with
-        /// <paramref name="letters"/>.
+        /// <paramref name="letters"/>. The <paramref name="kept"/> keys then wait on the cell after them.
         /// </summary>
-        private void commitKeys(int[] cellKeys, IReadOnlyList<(char Letter, int Key)>? letters)
+        private void commitKeys(int[] cellKeys, IReadOnlyList<(char Letter, int Key)>? letters, int[]? kept = null)
         {
             int line = activeLineIndex;
+            string keys = pendingKeys;
             double[] times = pendingKeyTimes.ToArray();
 
             clearPendingKeys();
@@ -210,6 +213,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             }
 
             confirmableAt = (activeLineIndex, caretIndex);
+
+            if (kept is { Length: > 0 } && activeLineIndex == line && caretIndex < lines[line].Cells.Count)
+            {
+                pendingKeys = string.Concat(kept.Select(k => keys[k]));
+                pendingKeyTimes.AddRange(kept.Select(k => times[k]));
+                pendingKeysLine = line;
+                pendingKeysCell = caretIndex;
+            }
         }
 
         /// <summary>Takes back the last pending key.</summary>

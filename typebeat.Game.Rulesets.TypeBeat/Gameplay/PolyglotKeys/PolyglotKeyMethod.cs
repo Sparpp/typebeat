@@ -134,7 +134,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys
     /// When the keys finish cells: for each of those typeable cells in order, the index of the key whose time it is judged at.
     /// Null when nothing is finished. May finish fewer cells than the group has.
     /// </param>
-    internal readonly record struct PolyglotKeyMatch(bool CanContinue, int[]? CellKeys)
+    /// <param name="KeptKeys">The indices of the keys that go on waiting on the cell after the finished ones, when they already spell part of it.</param>
+    internal readonly record struct PolyglotKeyMatch(bool CanContinue, int[]? CellKeys, int[]? KeptKeys = null)
     {
         /// <summary>The keys spell nothing here: the last one is a wrong key.</summary>
         public static readonly PolyglotKeyMatch NONE = new PolyglotKeyMatch(false, null);
