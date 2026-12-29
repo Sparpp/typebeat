@@ -999,7 +999,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 (source, sourceMarks) = HoldTickMarkers.Read(source, out marksRefused);
 
             var (sourceText, sourcePipes) = originalMarkers(source);
-            string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { source });
+            string? language = LyricOriginals.WritingLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { source });
 
             // The two re-link shortcuts keep the words and only re-link the caption, so they would drop a
             // hold edit: they are taken only when no '=' was written.

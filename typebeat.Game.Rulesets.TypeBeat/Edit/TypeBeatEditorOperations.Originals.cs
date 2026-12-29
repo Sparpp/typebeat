@@ -154,7 +154,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             if (proposeRomanisation && collapsed.Length > 0 && collapsed != target.Original)
             {
-                string? language = LyricOriginals.RomanisationLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { collapsed });
+                string? language = LyricOriginals.WritingLanguage(editorBeatmap.BeatmapInfo.Metadata.Language, new[] { collapsed });
                 bool keepJapaneseReading = JapaneseReading.IsJapanese(language) && OriginalLyricAlignment.Matches(collapsed, target.Text, language);
                 if (!keepJapaneseReading)
                 {
@@ -174,7 +174,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 var changed = proposal != null && proposal.Text != unit.Text ? respelled(unit, proposal.Text) : unit;
                 changed = string.IsNullOrEmpty(newOriginal) ? LrcParser.WithOriginal(changed, newOriginal)
                     : applyOriginalPipes(changed, newOriginal, originalPipes, OriginalSubdivisionLanguage(editorBeatmap, line)
-                        ?? LyricOriginals.DetectRomanisationLanguage(new[] { newOriginal }));
+                        ?? LyricOriginals.DetectLanguage(new[] { newOriginal }));
 
                 bool reshaped = unit.Text == changed.Text && !HoldPlacement.PreservesHolds(unit, changed);
                 bool refused = false;

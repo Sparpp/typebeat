@@ -413,6 +413,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("看著銀行", "kan zhe yin hang")]
         [TestCase("银 行", "yin hang")]
         [TestCase("银，行", "yin, xing")]
+        [TestCase("愛著你", "ai zhe ni")]
+        [TestCase("著名", "zhu ming")]
+        [TestCase("擦乾眼淚", "ca gan yan lei")]
+        [TestCase("沈默", "chen mo")]
+        [TestCase("睡不著", "shui bu zhao")]
+        [TestCase("重来", "chong lai")]
         public void MandarinLine(string source, string expected)
         {
             var line = LyricOriginals.RomaniseLine(source, "zh");
@@ -440,8 +446,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void UnspecifiedLanguageDoesNotOptIntoMandarin()
         {
-            string? language = LyricOriginals.RomanisationLanguage(BeatmapLanguage.Unspecified, new[] { "桜" });
+            string? language = LyricOriginals.WritingLanguage(BeatmapLanguage.Unspecified, new[] { "桜" });
             Assert.That(language, Is.Null);
+            Assert.That(LyricOriginals.WritingLanguage(BeatmapLanguage.Chinese, new[] { "桜" }), Is.EqualTo("chinese"));
+            Assert.That(LyricOriginals.RomanisationLanguage(BeatmapLanguage.Unspecified, new[] { "桜" }), Is.EqualTo("chinese"), "a play reads the script as before");
             Assert.That(LyricOriginals.RomaniseLine("桜", language).Text, Is.Not.EqualTo("ying"));
             Assert.That(LyricOriginals.RomaniseLine("桜", "chinese").Text, Is.EqualTo("ying"));
         }

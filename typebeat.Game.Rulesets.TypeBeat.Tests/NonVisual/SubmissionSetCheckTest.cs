@@ -29,7 +29,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var empty = difficulty("Hard", lyrics: string.Empty);
             var noLanguage = difficulty("Hard", m => m.Language = BeatmapLanguage.Unspecified);
-            var unromanised = difficulty("Hard", lyrics: "[00:01.00]\u9FFF\n", language: BeatmapLanguage.Chinese);
+            var unromanised = difficulty("Hard", lyrics: "[00:01.00]\u9FA6\n", language: BeatmapLanguage.Chinese);
             string refusal = new TypeBeatRuleset().GetSubmissionRefusal(unromanised)!;
 
             Assert.That(refusal, Is.Not.Null);

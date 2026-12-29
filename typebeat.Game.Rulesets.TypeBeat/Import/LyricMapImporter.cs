@@ -367,7 +367,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             // The import screen's languages are authoritative (their primary, above). Older callers
             // without a selection continue to detect a language from the lyric script.
-            language ??= LyricOriginals.DetectRomanisationLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.WritingLanguage(BeatmapLanguage.Unspecified, new[] { lyricsContent });
 
             (LyricImportResult result, string? timing, string? vocalsStemSource) = await produceTimingJsonAsync(
                 effectiveAudioPath, lyricsContent, artist, title, configuredLyricLabPath, startDirectories, progress, token, useAutomaticAlignment,
@@ -384,7 +384,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress("packaging map");
 
-            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath, language, progress, vocalsStemSourceFile,
+            var packaged = OszPackager.PackageOsz(oszPath, artist, title, effectiveAudioPath, timing, lyricsContent, videoSourcePath,
+                language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), progress, vocalsStemSourceFile,
                 languages: declared, creator: creator);
 
             // The timing step's own notice (an enhanced LRC's clamped stamps) rides with the
@@ -755,7 +756,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             string? language = null, bool highQualityAlignment = false, AlignerVocalMode vocalMode = AlignerVocalMode.Aligned,
             string? requiredAlignerVersion = null, RemoteAligner? remoteAlign = null, bool allowLineFallback = true, bool requireAligner = false)
         {
-            language ??= LyricOriginals.DetectRomanisationLanguage(new[] { lyricsContent });
+            language ??= LyricOriginals.WritingLanguage(BeatmapLanguage.Unspecified, new[] { lyricsContent });
 
             if (!File.Exists(audioPath))
                 return (LyricImportResult.Fail($"audio file not found: {audioPath}"), null, null);
@@ -870,7 +871,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 try
                 {
                     (LyricImportResult alignerResult, string? timingJson, string? vocalsStem) = await runAlignerAsync(
-                        lyricLabDir!, audioPath, lyricsTemp, artist, title, lyricsContent, highQualityAlignment, vocalMode, language, progress, token).ConfigureAwait(false);
+                        lyricLabDir!, audioPath, lyricsTemp, artist, title, lyricsContent, highQualityAlignment, vocalMode, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), progress, token).ConfigureAwait(false);
 
                     if (alignerResult.Success && timingJson != null)
                     {
@@ -945,7 +946,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             try
             {
-                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyricsContent, artist, title, language, vocalMode), progress, token).ConfigureAwait(false);
+                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyricsContent, artist, title, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), vocalMode), progress, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {

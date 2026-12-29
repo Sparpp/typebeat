@@ -3,10 +3,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Import;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -58,6 +60,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             type(engine, keys);
             Assert.That(states(engine), Is.All.EqualTo(CellState.Correct), keys);
+        }
+
+        /// <summary>What an import and the editor write under Chinese characters is what the player then types.</summary>
+        [Test]
+        public void EveryReadingAnImportWritesCanBeTyped()
+        {
+            var untypeable = new List<string>();
+
+            using (var reader = new StreamReader(typeof(ChineseImport).Assembly.GetManifestResourceStream("typebeat.Game.Rulesets.TypeBeat.Resources.mandarin.readings.txt")!))
+            {
+                while (reader.ReadLine() is string line && char.IsAsciiLetter(line[0]))
+                {
+                    string reading = line.Split(' ')[0], character = line.Split(' ')[1][..1];
+                    var engine = create(reading, character);
+                    type(engine, reading);
+
+                    if (!engine.UsesPolyglotKeys || states(engine).Any(state => state != CellState.Correct))
+                        untypeable.Add(line[..Math.Min(line.Length, 12)]);
+                }
+            }
+
+            Assert.That(untypeable, Is.Empty);
         }
 
         [TestCase("ni", "你", "ni")]
