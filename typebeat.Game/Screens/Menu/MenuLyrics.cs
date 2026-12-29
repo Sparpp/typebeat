@@ -73,9 +73,9 @@ namespace typebeat.Game.Screens.Menu
         private const double key_interval = 50;
 
         /// <summary>
-        /// How much a held letter grows while it is held, with how long it takes to grow and to shrink back. The same as in a play.
+        /// How much a held letter grows while it is held, with how long it takes to grow and to shrink back.
         /// </summary>
-        private const float held_scale = 1.1f;
+        private const float held_scale = 1.08f;
 
         private const double held_grow_duration = 80;
         private const double held_shrink_duration = 100;
@@ -350,15 +350,16 @@ namespace typebeat.Game.Screens.Menu
             foreach (var piece in pieces)
             {
                 float pieceScale = piece.Hold != null && count > piece.Start ? heldScale(piece.Hold, now) : 1;
-                // Grows around its middle, without moving the rest of the line.
+                // Grows upwards and to both sides from where it stands on the line, without moving the rest of it.
                 float pieceX = lineWidth - piece.Whole.DrawWidth * (pieceScale - 1) / 2;
+                float pieceY = pieceScale == 1 ? 0 : -(footOf(piece.Whole) - font_size / 2) * (pieceScale - 1);
 
-                piece.Whole.X = pieceX;
+                piece.Whole.Position = new Vector2(pieceX, pieceY);
                 piece.Whole.Scale = new Vector2(pieceScale);
 
                 if (piece.Over != null)
                 {
-                    piece.Over.X = pieceX;
+                    piece.Over.Position = new Vector2(pieceX, pieceY);
                     piece.Over.Scale = new Vector2(pieceScale);
                 }
 
@@ -411,6 +412,11 @@ namespace typebeat.Game.Screens.Menu
             for (int i = 0; i < backing.Count; i++)
                 updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale, lineWidth * scale);
         }
+
+        /// <summary>
+        /// How far below its top a character stands on the line. A freestyle character does not tell.
+        /// </summary>
+        private static float footOf(Drawable character) => (character as OsuSpriteText)?.LineBaseHeight ?? font_size * 0.75f;
 
         /// <summary>
         /// The size of a held letter that has landed: it grows as the hold starts and shrinks back once it is over.
