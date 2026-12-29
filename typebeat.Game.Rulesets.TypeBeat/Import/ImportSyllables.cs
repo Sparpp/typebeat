@@ -248,26 +248,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                                 word["original_splits"] = SynthesizedTimingJson.OriginalSplits(aligned.OriginalSplits);
                         }
 
-                        var segmentTexts = SyllableSegments.SegmentTexts(token, splits);
-                        var syllables = new JsonArray();
-
-                        for (int s = 0; s <= boundaries.Length; s++)
-                        {
-                            syllables.Add(new JsonObject
-                            {
-                                ["text"] = s < segmentTexts.Count ? segmentTexts[s] : string.Empty,
-                                ["start_ms"] = s == 0 ? start : boundaries[s - 1],
-                                ["end_ms"] = s == boundaries.Length ? end : boundaries[s],
-                            });
-                        }
-
-                        var splitChars = new JsonArray();
-
-                        foreach (int split in splits)
-                            splitChars.Add(split);
-
-                        word["syllables"] = syllables;
-                        word["split_chars"] = splitChars;
+                        Write(word, token, start, end, boundaries, splits);
                         changed = true;
                     }
                 }
@@ -287,6 +268,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 Logger.Error(e, "Automatic syllable split failed; the timing.json was imported unsplit");
                 return timingJson;
             }
+        }
+
+        /// <summary>Where the import cuts <paramref name="token"/>, spelled from <paramref name="original"/>, into syllables.</summary>
+        internal static int[] CutsOf(string token, string original, string? language)
+        {
+            // The cuts are the same whatever the word's length in time.
+            double end = 1000 * token.Length;
+
+            if (NaturalSubdivision(token, 0, end) is not var (boundaries, splits))
+                return Array.Empty<int>();
+
+            return OriginalLyricSubdivisions.AlignAutomaticCuts(new TimedUnit
+            {
+                Text = token, Original = original, StartTime = 0, EndTime = end, SyllableBoundaries = boundaries, SyllableSplits = splits,
+            }, language ?? LyricOriginals.DetectLanguage(new[] { original })).SyllableSplits.ToArray();
+        }
+
+        /// <summary>Writes a word's syllables into its <c>words[]</c> entry.</summary>
+        internal static void Write(JsonObject word, string token, double start, double end, IReadOnlyList<double> boundaries, IReadOnlyList<int> splits)
+        {
+            var segmentTexts = SyllableSegments.SegmentTexts(token, splits);
+            var syllables = new JsonArray();
+
+            for (int s = 0; s <= boundaries.Count; s++)
+            {
+                syllables.Add(new JsonObject
+                {
+                    ["text"] = s < segmentTexts.Count ? segmentTexts[s] : string.Empty,
+                    ["start_ms"] = s == 0 ? start : boundaries[s - 1],
+                    ["end_ms"] = s == boundaries.Count ? end : boundaries[s],
+                });
+            }
+
+            var splitChars = new JsonArray();
+
+            foreach (int split in splits)
+                splitChars.Add(split);
+
+            word["syllables"] = syllables;
+            word["split_chars"] = splitChars;
         }
 
         private static bool hasInteriorSyllable(JsonNode? syllables, double start, double end)

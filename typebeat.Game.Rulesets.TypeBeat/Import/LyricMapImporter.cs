@@ -820,11 +820,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                 return synthesizeFromLrc(lyricsContent, progress, language);
             }
 
-            // The aligner reads the text itself, so it is given the lines the parser would keep.
+            // The aligner reads the text itself, so it is given the lines the parser would keep, in letters it can hear.
             lyricsContent = LrcParser.KeepFirstLineOfEachStamp(lyricsContent, language);
+            var sent = AlignerLyrics.From(lyricsContent, language);
 
             if (remoteAlign != null)
-                return await alignOnServerAsync(remoteAlign, audioPath, lyricsContent, artist, title, language, vocalMode, progress, token).ConfigureAwait(false);
+                return await alignOnServerAsync(remoteAlign, audioPath, sent, artist, title, language, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), vocalMode, progress, token).ConfigureAwait(false);
 
             string? lyricLabDir = AlignerEnvironment.ResolveLyricLabDir(configuredLyricLabPath, startDirectories);
 
@@ -866,7 +867,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             {
                 string lyricsTemp = Path.Combine(Path.GetTempPath(), "typebeat_align", Guid.NewGuid().ToString("N") + ".txt");
                 Directory.CreateDirectory(Path.GetDirectoryName(lyricsTemp)!);
-                await File.WriteAllTextAsync(lyricsTemp, BackingVocalImport.SeparateBrackets(lyricsContent), token).ConfigureAwait(false);
+                await File.WriteAllTextAsync(lyricsTemp, sent.Text, token).ConfigureAwait(false);
 
                 try
                 {
@@ -877,7 +878,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     {
                         progress("alignment complete");
                         return (LyricImportResult.Ok(string.Empty),
-                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(timingJson, language), language), vocalsStem);
+                            ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(timingJson, language, sent), language), vocalsStem);
                     }
 
                     if (token.IsCancellationRequested)
@@ -939,14 +940,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// own message and is final; cancellation reads as the cancelled import it is.
         /// </summary>
         private static async Task<(LyricImportResult Result, string? TimingJson, string? VocalsStemPath)> alignOnServerAsync(
-            RemoteAligner remoteAlign, string audioPath, string lyricsContent, string artist, string title, string? language,
+            RemoteAligner remoteAlign, string audioPath, AlignerLyrics lyrics, string artist, string title, string? language, string? songLanguage,
             AlignerVocalMode vocalMode, Action<string> progress, CancellationToken token)
         {
             RemoteAlignOutcome outcome;
 
             try
             {
-                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyricsContent, artist, title, language ?? LyricOriginals.DetectLanguage(new[] { lyricsContent }), vocalMode), progress, token).ConfigureAwait(false);
+                outcome = await remoteAlign(ServerAlignRequest(audioPath, lyrics, artist, title, songLanguage, vocalMode), progress, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -958,7 +959,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
             progress(ImportProgressParser.ServerProgressLine("done"));
             return (LyricImportResult.Ok(string.Empty),
-                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(outcome.TimingJson, language), language), null);
+                ImportSyllables.ApplyToTimingJson(TimingJsonPostProcess.AfterAligner(outcome.TimingJson, language, lyrics), language), null);
         }
 
         /// <summary>
@@ -968,9 +969,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// the lyrics carry a line stamp to pace from. The server picks the anchors itself
         /// (<see cref="AlignerAnchorMode"/>) and always runs its default (fast) quality tier.
         /// </summary>
-        public static RemoteAlignRequest ServerAlignRequest(string audioPath, string lyricsContent, string artist, string title, string? language, AlignerVocalMode vocalMode)
-            => new RemoteAlignRequest(audioPath, BackingVocalImport.SeparateBrackets(lyricsContent), artist, title, AlignerEnvironment.AlignerLyricsLanguage(language) ?? string.Empty,
-                vocalMode == AlignerVocalMode.Estimated && HasAnyLineStamp(lyricsContent) ? "estimated" : "aligned");
+        public static RemoteAlignRequest ServerAlignRequest(string audioPath, AlignerLyrics lyrics, string artist, string title, string? language, AlignerVocalMode vocalMode)
+            => new RemoteAlignRequest(audioPath, lyrics.Text, artist, title, AlignerEnvironment.AlignerLyricsLanguage(language) ?? string.Empty,
+                vocalMode == AlignerVocalMode.Estimated && HasAnyLineStamp(lyrics.Text) ? "estimated" : "aligned");
 
         /// <summary>
         /// The failure shown when no word timing could be produced and the lyrics carry no line
