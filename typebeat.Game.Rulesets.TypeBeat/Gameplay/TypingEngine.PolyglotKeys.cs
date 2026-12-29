@@ -103,21 +103,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             if (c == ' ')
                 return finishPendingKeys() ? ProcessKey(' ', time) : null;
 
-            // A character that arrived composed.
-            if (charMatches(c, line.Cells[caretIndex].Expected))
+            var group = keyGroupAtCaret();
+            string keys = pendingKeys + c;
+            var match = group?.Read(keys) ?? PolyglotKeyMatch.NONE;
+
+            // A character that arrived composed. One the group reads itself is a key: a plain letter whose accent is the next cell.
+            if (match.IsNone && charMatches(c, line.Cells[caretIndex].Expected))
             {
                 clearPendingKeys();
                 return null;
             }
 
-            if (keyGroupAtCaret() is not { } group)
+            if (group == null)
             {
                 c = keyPlans![activeLineIndex].Translate(c, caretIndex);
                 return null;
             }
-
-            string keys = pendingKeys + c;
-            var match = group.Read(keys);
 
             if (match.IsNone)
             {

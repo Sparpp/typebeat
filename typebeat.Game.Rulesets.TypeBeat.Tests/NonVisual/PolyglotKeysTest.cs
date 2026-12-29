@@ -18,7 +18,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     /// </summary>
     public class PolyglotKeysTest
     {
-        /// <summary>α is "ab", β is "c" or "cd", γδ together are "xyz" and settle as γ x, δ y. Anything else is typed as it is.</summary>
+        /// <summary>α is "ab", β is "c" or "cd", γδ together are "xyz" and settle as γ x, δ y, "éλ" is "é1". Anything else is typed as it is.</summary>
         private class TestMethod : PolyglotKeyMethod
         {
             public override bool SpaceConfirms => true;
@@ -43,6 +43,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     'α' => new Group(cell, 1, "ab"),
                     'β' => new Group(cell, 1, "c", "cd"),
                     'γ' => new Group(cell, 2, "xyz"),
+                    'é' => new Group(cell, 2, "é1"),
                     _ => null,
                 };
             }
@@ -201,6 +202,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var engine = create("αβπ", keys);
             type(engine, "αβπ");
+            Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct));
+        }
+
+        [Test]
+        public void ALetterItsGroupReadsWaitsForTheRestOfTheGroup()
+        {
+            var engine = create("éλο");
+            type(engine, "é");
+            Assert.That((engine.PendingInput, engine.CaretIndex), Is.EqualTo(("é", 0)));
+            type(engine, "1ο", 1100);
             Assert.That(engine.Lines[0].Cells.Select(c => c.State), Is.All.EqualTo(CellState.Correct));
         }
 
