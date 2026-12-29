@@ -22,6 +22,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Chat;
+using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Profile;
 using typebeat.Game.Overlays.Profile.Header.Components;
 using typebeat.Game.Rulesets.Mods;
@@ -33,8 +34,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// Direct messages and blocks against a dummy server: each place a direct message starts from opens one with the right
-    /// player, Block and Unblock send their requests and flip, a blocked player's messages go, and the two chat alerts follow
-    /// their switches.
+    /// player, Block asks first and then sends its request, Unblock sends its at once, both flip, a blocked player's messages go,
+    /// and the two chat alerts follow their switches.
     /// </summary>
     [HeadlessTest]
     public partial class TestSceneDirectMessages : OsuTestScene
@@ -54,6 +55,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private ChannelManager channelManager = null!;
         private ChatOverlay chatOverlay = null!;
         private NotificationOverlay notifications = null!;
+        private DialogOverlay dialogs = null!;
         private Container content = null!;
 
         /// <summary>The targets of the direct messages opened on the server, in order.</summary>
@@ -120,6 +122,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 };
 
                 notifications = new NotificationOverlay();
+                dialogs = new DialogOverlay();
                 channelManager = new ChannelManager(API);
                 chatOverlay = new ChatOverlay();
 
@@ -131,6 +134,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         (typeof(ChannelManager), channelManager),
                         (typeof(ChatOverlay), chatOverlay),
                         (typeof(INotificationOverlay), notifications),
+                        (typeof(IDialogOverlay), dialogs),
                     },
                     Children = new Drawable[]
                     {
@@ -139,11 +143,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                         content = new Container { RelativeSizeAxes = Axes.Both },
                         chatOverlay,
                         notifications,
+                        dialogs,
                     }
                 };
             });
 
-            AddUntilStep("loaded", () => chatOverlay.IsLoaded && channelManager.IsLoaded);
+            AddUntilStep("loaded", () => chatOverlay.IsLoaded && channelManager.IsLoaded && dialogs.IsLoaded);
         }
 
         [TearDownSteps]
@@ -221,11 +226,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("offers Block, not Unblock", () => texts(username.ContextMenuItems), () => Does.Contain("Block").And.Not.Contain("Unblock"));
             AddStep("choose Block", () => item(username.ContextMenuItems, "Block").Action.Value!.Invoke());
+            assertAskedToBlock();
+            confirmBlock();
             AddUntilStep("the block was sent", () => blockRequests, () => Is.EqualTo(new[] { $"block {other_id}" }));
             AddUntilStep("their message is hidden", () => channel.Messages.Count(m => m.SenderId == other_id), () => Is.Zero);
 
             AddAssert("offers Unblock, not Block", () => texts(username.ContextMenuItems), () => Does.Contain("Unblock").And.Not.Contain("Block"));
             AddStep("choose Unblock", () => item(username.ContextMenuItems, "Unblock").Action.Value!.Invoke());
+            AddAssert("without asking", () => dialogs.CurrentDialog, () => Is.Null);
             AddUntilStep("the unblock was sent", () => blockRequests, () => Is.EqualTo(new[] { $"block {other_id}", $"unblock {other_id}" }));
             AddUntilStep("offers Block again", () => texts(username.ContextMenuItems), () => Does.Contain("Block").And.Not.Contain("Unblock"));
         }
@@ -239,11 +247,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("loaded", () => panel.IsLoaded);
 
             AddStep("choose Block", () => item(panel.ContextMenuItems, "Block").Action.Value!.Invoke());
+            assertAskedToBlock();
+            confirmBlock();
             AddUntilStep("the block was sent", () => blockRequests, () => Is.EqualTo(new[] { $"block {other_id}" }));
             AddUntilStep("offers Unblock", () => texts(panel.ContextMenuItems), () => Does.Contain("Unblock").And.Not.Contain("Block"));
 
             AddStep("choose Unblock", () => item(panel.ContextMenuItems, "Unblock").Action.Value!.Invoke());
+            AddAssert("without asking", () => dialogs.CurrentDialog, () => Is.Null);
             AddUntilStep("the unblock was sent", () => blockRequests, () => Is.EqualTo(new[] { $"block {other_id}", $"unblock {other_id}" }));
+        }
+
+        [Test]
+        public void TestCancellingABlockFromTheChatUsernameMenuSendsNothing()
+        {
+            DrawableChatUsername username = null!;
+
+            AddStep("a username in chat", () => content.Child = username = new DrawableChatUsername(other));
+            AddUntilStep("loaded", () => username.IsLoaded);
+
+            AddStep("choose Block", () => item(username.ContextMenuItems, "Block").Action.Value!.Invoke());
+            assertAskedToBlock();
+            cancelBlock();
+            AddWaitStep("give it time", 5);
+            AddAssert("nothing was sent", () => blockRequests, () => Is.Empty);
+            AddAssert("still offers Block", () => texts(username.ContextMenuItems), () => Does.Contain("Block").And.Not.Contain("Unblock"));
+        }
+
+        [Test]
+        public void TestCancellingABlockFromThePlayerPanelMenuSendsNothing()
+        {
+            UserListPanel panel = null!;
+
+            AddStep("a player panel", () => content.Child = panel = new UserListPanel(other));
+            AddUntilStep("loaded", () => panel.IsLoaded);
+
+            AddStep("choose Block", () => item(panel.ContextMenuItems, "Block").Action.Value!.Invoke());
+            assertAskedToBlock();
+            cancelBlock();
+            AddWaitStep("give it time", 5);
+            AddAssert("nothing was sent", () => blockRequests, () => Is.Empty);
+            AddAssert("still offers Block", () => texts(panel.ContextMenuItems), () => Does.Contain("Block").And.Not.Contain("Unblock"));
         }
 
         [Test]
@@ -256,6 +299,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("loaded", () => panel.IsLoaded);
 
             AddStep("choose Block", () => item(panel.ContextMenuItems, "Block").Action.Value!.Invoke());
+            confirmBlock();
             AddUntilStep("the refusal is shown", () => notifications.AllNotifications.Select(n => n.Text.ToString()), () => Does.Contain("refused by the server"));
             AddAssert("still offers Block", () => texts(panel.ContextMenuItems), () => Does.Contain("Block").And.Not.Contain("Unblock"));
         }
@@ -346,6 +390,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 };
             });
         }
+
+        private void assertAskedToBlock()
+        {
+            AddUntilStep("asks first", () => dialogs.CurrentDialog, () => Is.InstanceOf<ConfirmBlockActionDialog>());
+            AddAssert("naming the player", () => dialogs.CurrentDialog!.BodyText.ToString(),
+                () => Is.EqualTo("Block Alto? They won't be able to message you, and you won't see their messages."));
+            AddAssert("its confirm button says Block", () => dialogs.CurrentDialog!.Buttons.OfType<PopupDialogDangerousButton>().Single().Text.ToString(),
+                () => Is.EqualTo("Block"));
+            AddAssert("nothing sent yet", () => blockRequests, () => Is.Empty);
+        }
+
+        private void confirmBlock() => AddStep("confirm", () => dialogs.CurrentDialog!.PerformAction<PopupDialogDangerousButton>());
+
+        private void cancelBlock() => AddStep("cancel", () => dialogs.CurrentDialog!.PerformAction<PopupDialogCancelButton>());
 
         private void assertDirectMessageOpened()
         {

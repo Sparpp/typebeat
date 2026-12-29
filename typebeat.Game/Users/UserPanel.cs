@@ -71,6 +71,9 @@ namespace typebeat.Game.Users
         private INotificationOverlay? notifications { get; set; }
 
         [Resolved]
+        private IDialogOverlay? dialogs { get; set; }
+
+        [Resolved]
         protected OverlayColourProvider? ColourProvider { get; private set; }
 
         [Resolved]
@@ -185,7 +188,7 @@ namespace typebeat.Game.Users
                 }));
 
                 items.Add(!UserBlocks.IsBlocked(api, User)
-                    ? new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.SetBlocked(api, notifications, User, true))
+                    ? new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.ConfirmBlock(dialogs, api, notifications, User))
                     : new OsuMenuItem(ContextMenuStrings.UnblockPlayer, MenuItemType.Standard, () => UserBlocks.SetBlocked(api, notifications, User, false)));
 
                 // Offered for every other user rather than only an online one, as upstream gates it: the

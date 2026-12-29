@@ -49,6 +49,12 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString UnblockPlayer => new TranslatableString(getKey(@"unblock_player"), @"Unblock");
 
+        /// <summary>
+        /// "Block {0}? They won't be able to message you, and you won't see their messages."
+        /// </summary>
+        public static LocalisableString ConfirmBlockPlayer(string username) =>
+            new TranslatableString(getKey(@"confirm_block_player"), @"Block {0}? They won't be able to message you, and you won't see their messages.", username);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

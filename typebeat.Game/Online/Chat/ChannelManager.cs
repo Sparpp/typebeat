@@ -436,6 +436,7 @@ namespace typebeat.Game.Online.Chat
                         /me [action]     - Perform a third-person action.
                         /join [channel]  - Joins the specified channel.
                         /chat [user]     - Opens a new chat tab with the specified user.
+                        /watch [user]    - Spectates the specified user.
                         /np              - Print to chat the current song you are listening to or playing.
                         /savelog         - Saves the current chat tab to a text file.
                         /roll [2-100]    - Rolls a random number (multiplayer only).

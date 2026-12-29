@@ -16,7 +16,7 @@ namespace typebeat.Game.Users
     /// chat messages are hidden (<see cref="Online.Chat.ChannelManager"/>), and the server refuses direct messages either way.
     /// </summary>
     /// <remarks>
-    /// Upstream asks for a confirmation first (<c>ConfirmBlockActionDialog</c>); here the menu item acts at once.
+    /// Block asks first (<see cref="ConfirmBlockActionDialog"/>); Unblock acts at once.
     /// </remarks>
     public static class UserBlocks
     {
@@ -24,6 +24,12 @@ namespace typebeat.Game.Users
         /// Whether the local player has blocked <paramref name="user"/>.
         /// </summary>
         public static bool IsBlocked(IAPIProvider api, APIUser user) => api.LocalUserState.Blocks.Any(b => b.TargetID == user.OnlineID);
+
+        /// <summary>
+        /// Asks whether to block <paramref name="user"/>, and blocks them on confirmation.
+        /// </summary>
+        public static void ConfirmBlock(IDialogOverlay? dialogs, IAPIProvider api, INotificationOverlay? notifications, APIUser user)
+            => dialogs?.Push(new ConfirmBlockActionDialog(user, () => SetBlocked(api, notifications, user, true)));
 
         /// <summary>
         /// Blocks or unblocks <paramref name="user"/>, then asks the server for the block list again. A refusal is shown with the

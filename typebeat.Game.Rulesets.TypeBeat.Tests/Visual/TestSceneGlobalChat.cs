@@ -172,5 +172,22 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("/watch Alto", () => channelManager.PostCommand("watch Alto", channel));
             AddUntilStep("spectating", () => Game.ScreenStack.CurrentScreen is SoloSpectatorScreen);
         }
+
+        [Test]
+        public void TestHelpListsWatch()
+        {
+            Channel channel = null!;
+
+            AddStep("in a channel", () => channel = channelManager.JoinChannel(new Channel { Id = 503, Name = "#lobby", Type = ChannelType.Public }));
+
+            AddStep("/help", () => channelManager.PostCommand("help", channel));
+            AddUntilStep("lists /watch under /chat, aligned with it", () => helpLines(channel), () => Does.Contain("/watch [user]    - Spectates the specified user."));
+            AddAssert("right after /chat", () => helpLines(channel).IndexOf("/watch [user]    - Spectates the specified user."),
+                () => Is.EqualTo(helpLines(channel).IndexOf("/chat [user]     - Opens a new chat tab with the specified user.") + 1));
+        }
+
+        /// <summary>The lines of the last message in the channel, whatever line endings the source was checked out with.</summary>
+        private static List<string> helpLines(Channel channel)
+            => channel.Messages.LastOrDefault()?.Content.Split('\n').Select(l => l.TrimEnd('\r')).ToList() ?? new List<string>();
     }
 }

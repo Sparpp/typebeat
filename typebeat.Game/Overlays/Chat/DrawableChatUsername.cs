@@ -93,6 +93,9 @@ namespace typebeat.Game.Overlays.Chat
         [Resolved(canBeNull: true)]
         private INotificationOverlay? notifications { get; set; }
 
+        [Resolved(canBeNull: true)]
+        private IDialogOverlay? dialogs { get; set; }
+
         [Resolved]
         private Bindable<Channel?>? currentChannel { get; set; }
 
@@ -214,7 +217,7 @@ namespace typebeat.Game.Overlays.Chat
                 items.Add(new OsuMenuItem(UsersStrings.ReportButtonText, MenuItemType.Destructive, ReportRequested));
                 items.Add(UserBlocks.IsBlocked(api, user)
                     ? new OsuMenuItem(ContextMenuStrings.UnblockPlayer, MenuItemType.Standard, () => UserBlocks.SetBlocked(api, notifications, user, false))
-                    : new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.SetBlocked(api, notifications, user, true)));
+                    : new OsuMenuItem(ContextMenuStrings.BlockPlayer, MenuItemType.Destructive, () => UserBlocks.ConfirmBlock(dialogs, api, notifications, user)));
 
                 return items.ToArray();
             }
