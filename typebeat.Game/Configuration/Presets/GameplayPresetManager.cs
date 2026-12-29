@@ -58,7 +58,8 @@ namespace typebeat.Game.Configuration.Presets
     /// Minimal, which its settings are. An install that looks new but whose settings are not all
     /// defaults (game.ini deleted while the ruleset settings in client.realm stayed) selects Custom too.
     /// Later, an install whose settings moved while nothing was watching (a default changed by an update,
-    /// an older build, a hand-edited file) is relabelled Custom rather than moved.</para>
+    /// an older build, a hand-edited file) is relabelled Custom rather than moved. What Custom remembered until
+    /// then is kept as a named preset, "Custom (2)", unless another entry already holds it.</para>
     /// </summary>
     public partial class GameplayPresetManager : Component
     {
@@ -70,7 +71,7 @@ namespace typebeat.Game.Configuration.Presets
 
         /// <summary>
         /// Functional's values: a schema version 1 code, fixed by the owner on 2026-12-16 (backlog 586). Against
-        /// Minimal it turns on space skips a word, the Line sung caret, approach bars, the Fade-In judgement
+        /// Minimal it turns on space skips a word, approach bars, the Fade-In judgement
         /// indicator at brightness 65, a pop-in amount of 7, word pace colours and judgement-coloured bars, with a
         /// background dim of 0.65 and the storyboard off. Never edit it: change Functional by replacing the code.
         /// </summary>
@@ -462,10 +463,25 @@ namespace typebeat.Game.Configuration.Presets
 
             // The selection must describe the settings as they are, without moving them.
             if (selected != Custom && codeOf(selected) != encodeLive())
+            {
                 selected = Custom;
+                keepRememberedCustom();
+            }
 
             current.Value = selected;
             customCode ??= encodeLive();
+        }
+
+        /// <summary>
+        /// The live settings are about to become Custom without the player having left it: what Custom remembered
+        /// is saved as a named preset, unless it is what the settings are or what another entry holds.
+        /// </summary>
+        private void keepRememberedCustom()
+        {
+            if (customCode == null || customCode == encodeLive() || customCode == codeOf(Minimal) || customCode == codeOf(Functional) || saved.Any(p => p.Code == customCode))
+                return;
+
+            saved.Add(new GameplayPreset(GameplayPresetKind.Saved, uniqueName(CUSTOM_NAME, null)!, customCode));
         }
 
         private void rememberCustom()

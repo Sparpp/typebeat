@@ -45,7 +45,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [SetUpSteps]
         public void SetUpSteps()
         {
-            // The playhead must exist to be kept; a new install's None draws none (backlog 465).
+            // The playhead must exist to be kept.
             AddStep("Line playhead", () =>
                 ((Configuration.TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!)
                     .SetValue(Configuration.TypeBeatRulesetSetting.SungCaretStyle, Configuration.CaretStyle.Line));
