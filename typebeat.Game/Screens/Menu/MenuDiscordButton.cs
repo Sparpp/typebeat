@@ -30,11 +30,11 @@ namespace typebeat.Game.Screens.Menu
         public const string URL = @"https://discord.gg/yAR2PDPgBB";
 
         /// <summary>
-        /// From the corner to the middle of the icon, the same as for the cap in the other corner.
+        /// From the corner to the middle of the icon.
         /// </summary>
-        private const float distance = 45;
+        private const float distance = 28;
 
-        private const float icon_size = 40;
+        private const float icon_size = 32;
         private const float rest_alpha = 0.6f;
 
         private static readonly Color4 blurple = Color4Extensions.FromHex(@"5865f2");
