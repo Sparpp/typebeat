@@ -25,6 +25,7 @@ namespace typebeat.Game.Configuration
             SetDefault(Static.MutedAudioNotificationShownOnce, false);
             SetDefault(Static.LowBatteryNotificationShownOnce, false);
             SetDefault(Static.FeaturedArtistDisclaimerShownOnce, false);
+            SetDefault(Static.ShowTutorialHint, false);
             SetDefault(Static.LastHoverSoundPlaybackTime, (double?)null);
             SetDefault(Static.LastModSelectPanelSamplePlaybackTime, (double?)null);
             SetDefault(Static.TouchInputActive, RuntimeInfo.IsMobile);
@@ -54,6 +55,11 @@ namespace typebeat.Game.Configuration
         MutedAudioNotificationShownOnce,
         LowBatteryNotificationShownOnce,
         FeaturedArtistDisclaimerShownOnce,
+
+        /// <summary>
+        /// Whether the main menu points a new player to the tutorial: from the first start of the game until they open it.
+        /// </summary>
+        ShowTutorialHint,
 
         /// <summary>
         /// The last playback time in milliseconds of a hover sample (from <see cref="HoverSounds"/>).

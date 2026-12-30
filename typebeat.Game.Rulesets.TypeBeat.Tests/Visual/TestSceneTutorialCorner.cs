@@ -3,6 +3,7 @@
 
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Allocation;
 using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
@@ -33,8 +34,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestNewPlayersAreToldToClick()
+        {
+            AddUntilStep("told", () => hintShown);
+
+            AddStep("click the words", () =>
+            {
+                InputManager.MoveMouseTo(corner.ChildrenOfType<TutorialHint>().Single());
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("in the tutorial", () => Game.ScreenStack.CurrentScreen is TutorialScreen { IsLoaded: true });
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back at the menu", () => Game.ScreenStack.CurrentScreen is MainMenu && corner.State.Value == Visibility.Visible);
+            AddAssert("no longer told", () => !hintShown);
+        }
+
+        [Test]
+        public void TestNotToldOnTheNextStart()
+        {
+            AddUntilStep("told", () => hintShown);
+
+            AddStep("start the game again", () =>
+            {
+                Remove(Game, true);
+                CreateGame();
+            });
+            ConfirmAtMainMenu();
+            AddUntilStep("menu open", () =>
+            {
+                Game.ChildrenOfType<ButtonSystem>().Single().State = ButtonSystemState.TopLevel;
+                return corner.State.Value == Visibility.Visible;
+            });
+            AddAssert("not told", () => !hintShown);
+        }
+
+        [Test]
         public void TestThereAndBack()
         {
+            AddStep("not a new player", () => Game.Dependencies.Get<SessionStatics>().SetValue(Static.ShowTutorialHint, false));
+
             clickCorner(new Vector2(100, 100));
             AddWaitStep("wait", 5);
             AddAssert("nothing outside of the triangle", () => Game.ScreenStack.CurrentScreen is MainMenu);
@@ -44,6 +83,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the player's turn", () =>
             {
                 InputManager.Key(Key.Enter);
+
+                // The one thing that takes a click.
+                if (Game.ChildrenOfType<TutorialSongSelect>().SingleOrDefault()?.ChildrenOfType<TutorialOutline>().Single() is { IsPresent: true, Parent.Alpha: 1 } mods)
+                {
+                    InputManager.MoveMouseTo(mods);
+                    InputManager.Click(MouseButton.Left);
+                }
+
                 return Game.ChildrenOfType<TutorialRun>().LastOrDefault() is { IsLoaded: true, ByTheGame: false };
             });
 
@@ -59,6 +106,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("and back", () => Game.LocalConfig.SetValue(OsuSetting.ClassicMainMenu, false));
             AddUntilStep("corner there", () => corner.State.Value, () => Is.EqualTo(Visibility.Visible));
         }
+
+        private bool hintShown => corner.ChildrenOfType<TutorialHint>().Single() is { IsLoaded: true, IsPresent: true, Parent.Alpha: > 0 };
 
         private void clickCorner(Vector2 fromCorner) => AddStep($"click {fromCorner} from the corner", () =>
         {

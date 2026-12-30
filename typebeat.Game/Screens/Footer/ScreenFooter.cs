@@ -42,7 +42,7 @@ namespace typebeat.Game.Screens.Footer
         /// <summary>
         /// How far above the middle of the screen's height the column of buttons starts.
         /// </summary>
-        public const float COLUMN_TOP_ABOVE_MIDDLE = (2 * 116 + ScreenFooterButtonRow.SPACING) / 2;
+        private const float column_top_above_middle = (2 * 116 + ScreenFooterButtonRow.SPACING) / 2;
         private const double transition_duration = 500;
 
         // Disable masking because it breaks due to the height of this container being less than the displayed content.
@@ -109,6 +109,11 @@ namespace typebeat.Game.Screens.Footer
         /// </summary>
         public float? ButtonsCoveredTo { private get; set; }
 
+        /// <summary>
+        /// Whether the buttons are out whatever the mouse does.
+        /// </summary>
+        public bool ButtonsStayOut { private get; set; }
+
         private Bindable<bool> touchActive = null!;
 
         // TODO: This has some weird update logic local in this class, but it only works for overlay containers.
@@ -170,12 +175,12 @@ namespace typebeat.Game.Screens.Footer
             float height = Parent?.DrawHeight ?? DrawHeight;
 
             // A finger cannot come near the buttons to bring them out. In two columns they have a place of their own.
-            buttonRow.StayOut = touchActive.Value || buttonRow.TwoColumns;
+            buttonRow.StayOut = ButtonsStayOut || touchActive.Value || buttonRow.TwoColumns;
 
             // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
             // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an
             // overlay hides some of them.
-            float top = height / 2 - COLUMN_TOP_ABOVE_MIDDLE;
+            float top = height / 2 - column_top_above_middle;
 
             if ((touchActive.Value || buttonRow.TwoColumns) && ButtonsTop is float panelBottom)
                 top = panelBottom + ScreenFooterButtonRow.SPACING;

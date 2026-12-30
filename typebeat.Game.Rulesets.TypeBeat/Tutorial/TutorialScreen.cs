@@ -7,22 +7,17 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Platform;
 using osu.Framework.Screens;
 using osu.Framework.Threading;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Input.Bindings;
-using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Backgrounds;
-using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.Menu;
-using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 {
@@ -70,9 +65,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
         private Container runs = null!;
         private TutorialCaptionDisplay captions = null!;
-        private ModsButton modsButton = null!;
+        private Container songSelectPlace = null!;
 
         private TutorialRun? run;
+        private TutorialSongSelect? songSelect;
 
         private readonly IBindable<bool> isActive = new Bindable<bool>(true);
         private IDisposable? duckedMusic;
@@ -91,6 +87,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             InternalChildren = new Drawable[]
             {
                 new MenuSky { Alpha = 0.25f },
+                songSelectPlace = new Container { RelativeSizeAxes = Axes.Both },
                 new OnScreenKeyboardAvoidingContainer
                 {
                     Children = new Drawable[]
@@ -98,12 +95,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                         runs = new Container { RelativeSizeAxes = Axes.Both },
                         captions = new TutorialCaptionDisplay(),
                     }
-                },
-                modsButton = new ModsButton
-                {
-                    Anchor = Anchor.CentreLeft,
-                    Origin = Anchor.TopLeft,
-                    Y = -ScreenFooter.COLUMN_TOP_ABOVE_MIDDLE,
                 },
             };
         }
@@ -152,7 +143,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             saidFor += Time.Elapsed;
 
-            if (saidFor >= said.ReadingTime)
+            if (saidFor < said.ReadingTime)
+                return;
+
+            if (said.Focus == TutorialFocus.Mods)
+                songSelect?.ShowHint();
+            else
                 moveOn();
         }
 
@@ -184,12 +180,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             timingExplained |= next.Focus == TutorialFocus.Accuracy;
 
             captions.Say(next);
-            modsButton.Shown = next.Focus == TutorialFocus.Mods;
 
             // The game asks before it opens a website.
             OverlayActivationMode.Value = next.Link == null ? OverlayActivation.Disabled : OverlayActivation.UserTriggered;
 
-            if (next.Alone)
+            if (next.Focus == TutorialFocus.Mods)
+            {
+                stopRun();
+                showSongSelect();
+            }
+            else if (next.Alone)
                 stopRun();
             else if (run?.ByTheGame != true)
                 letGamePlay(sections[section].Practice!);
@@ -199,6 +199,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 run.Focus = next.Focus;
                 run.ShowsTiming = timingExplained;
             }
+        }
+
+        private void showSongSelect()
+        {
+            // Only the button for the mods stands out here. Escape still leaves.
+            BackButtonVisibility.Value = false;
+
+            LoadComponentAsync(songSelect = new TutorialSongSelect(Beatmap, Ruleset.Value)
+            {
+                ModsClicked = () =>
+                {
+                    songSelect?.FadeOut(run_fade_duration).Expire();
+                    songSelect = null;
+                    BackButtonVisibility.Value = true;
+
+                    moveOn();
+                },
+            }, loaded =>
+            {
+                songSelectPlace.Add(loaded);
+                loaded.FadeInFromZero(run_fade_duration);
+            });
         }
 
         private void letGamePlay(TutorialPractice practice)
@@ -214,7 +236,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         private void letPlayerPlay(TutorialPractice practice, bool again)
         {
             said = null;
-            modsButton.Shown = false;
 
             if (again)
                 captions.Prompt(TutorialScript.TRY_AGAIN);
@@ -285,7 +306,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             if (said == null)
                 return false;
 
-            if (saidFor >= least_time)
+            if (saidFor < least_time)
+                return true;
+
+            if (said.Focus == TutorialFocus.Mods)
+                songSelect?.ShowHint();
+            else
                 moveOn();
 
             return true;
@@ -303,54 +329,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
         public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
         {
-        }
-
-        /// <summary>
-        /// Song select's button for the mods, coming out of the edge of the screen where it does there. It does nothing here.
-        /// </summary>
-        private partial class ModsButton : CompositeDrawable
-        {
-            [Cached]
-            private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Blue);
-
-            private readonly TutorialOutline outline = new TutorialOutline();
-
-            private ScreenFooterButtonRow row = null!;
-
-            public override bool PropagatePositionalInputSubTree => false;
-            public override bool PropagateNonPositionalInputSubTree => false;
-
-            [BackgroundDependencyLoader]
-            private void load(OsuColour colours)
-            {
-                // The row is turned on its side.
-                Size = new Vector2(ScreenFooterButtonRow.UP_DEPTH, ScreenFooterButton.BUTTON_WIDTH);
-                Alpha = 0;
-
-                InternalChildren = new Drawable[]
-                {
-                    row = new ScreenFooterButtonRow { Anchor = Anchor.TopLeft },
-                    outline,
-                };
-
-                row.AddButton(new ScreenFooterButton
-                {
-                    StraightEdges = true,
-                    Text = SongSelectStrings.Mods,
-                    Icon = FontAwesome.Solid.ExchangeAlt,
-                    AccentColour = colours.Lime1,
-                });
-            }
-
-            public bool Shown
-            {
-                set
-                {
-                    row.StayOut = value;
-                    outline.Shown = value;
-                    this.FadeTo(value ? 1 : 0, 200, Easing.OutQuint);
-                }
-            }
         }
     }
 }

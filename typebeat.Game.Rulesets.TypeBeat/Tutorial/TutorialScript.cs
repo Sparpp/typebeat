@@ -4,7 +4,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Screens.Menu;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
@@ -29,8 +31,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 new TutorialCaption("You earn score by building a high combo and following the singing closely, which puts you up on the leaderboards.") { Focus = TutorialFocus.Score },
                 new TutorialCaption("pp (performance points) is awarded by a different formula, based on how difficult your play was to type, and it decides your ranking compared to other players!") { Focus = TutorialFocus.PerformancePoints },
                 new TutorialCaption("As you play, you're judged on how well your typing matches the timing of the singer. This is your \"Accuracy\".") { Focus = TutorialFocus.Accuracy },
-                new TutorialCaption("It's checked on the first character of each syllable (within 150 ms for a Great). The rest of that syllable only needs to be typed while it's still being sung."),
-                new TutorialCaption("The Hard Rock mod checks every character instead, and the Easy mod makes the timing window wider. You can find mods here.") { Focus = TutorialFocus.Mods },
+                new TutorialCaption("It's checked on the first character of each syllable (±150ms for a Great). The rest of that syllable only needs to be typed while it's still being sung."),
+                new TutorialCaption("The Hard Rock mod checks every character instead, and the Easy mod makes the timing window wider. You can find mods here.")
+                {
+                    Focus = TutorialFocus.Mods,
+                    Mods = new Mod[] { new TypeBeatModHardRock(), new TypeBeatModEasy() },
+                },
             }, new TutorialPractice
             {
                 Words = new[]
@@ -132,6 +138,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public bool Alone { get; init; }
 
         /// <summary>
+        /// Mods the text names, in the order it does, which are shown as their icons.
+        /// </summary>
+        public IReadOnlyList<Mod> Mods { get; init; } = Array.Empty<Mod>();
+
+        /// <summary>
         /// A part of the text that opens a website.
         /// </summary>
         public (string Text, string Url)? Link { get; init; }
@@ -148,6 +159,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         Score,
         PerformancePoints,
         Accuracy,
+
+        /// <summary>
+        /// Song select's button for them, which the player has to click to go on.
+        /// </summary>
         Mods,
     }
 }

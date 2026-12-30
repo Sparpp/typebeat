@@ -447,6 +447,7 @@ namespace typebeat.Game
                 dependencies.CacheAs(powerStatus);
 
             dependencies.Cache(SessionStatics = new SessionStatics());
+            SessionStatics.SetValue(Static.ShowTutorialHint, !GameplayPresetManager.HasRunBefore(LocalConfig));
             dependencies.Cache(hitErrorTracker = new SessionAverageHitErrorTracker());
             dependencies.Cache(Colours = new OsuColour());
 

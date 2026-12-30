@@ -150,6 +150,11 @@ namespace typebeat.Game.Screens.Select
         private FooterButtonRandom? randomButton;
 
         /// <summary>
+        /// The button that opens the mods, whether that is the footer's or a wedge. Null until there is one.
+        /// </summary>
+        public Drawable? ModsButton => RingWedges ? leftWedges.OfType<HandWedgeMods>().Single() : modsButton;
+
+        /// <summary>
         /// Whether this screen has wedges from the sides of the screen in place of the footer's buttons while the cards stand in a ring.
         /// </summary>
         protected virtual bool ShowsRingWedges => false;

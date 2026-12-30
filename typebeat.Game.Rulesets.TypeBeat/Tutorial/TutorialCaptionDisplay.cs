@@ -28,6 +28,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// </summary>
         private const float above_lyrics = 110;
 
+        /// <summary>
+        /// How far below the middle of the screen the space between song select's details and its cards is.
+        /// </summary>
+        private const float below_details = 86;
+
         [Resolved]
         private OsuColour colours { get; set; } = null!;
 
@@ -49,18 +54,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             var text = createText(caption.Alone ? 40 : 26, Color4.White);
 
+            string rest = caption.Text;
+
+            foreach (var mod in caption.Mods)
+            {
+                text.AddText(upTo(mod.Name));
+                text.AddArbitraryDrawable(new TutorialModIcon(mod));
+            }
+
             if (caption.Link is var (link, url))
             {
-                string[] around = caption.Text.Split(link, 2);
-
-                text.AddText(around[0]);
+                text.AddText(upTo(link));
                 text.AddLink(link, url);
-                text.AddText(around[1]);
             }
-            else
-                text.AddText(caption.Text);
 
-            show(text, !caption.Alone);
+            text.AddText(rest);
+
+            if (caption.Focus == TutorialFocus.Mods)
+                show(text, Anchor.Centre, below_details);
+            else
+                show(text, !caption.Alone);
+
+            string upTo(string part)
+            {
+                string[] around = rest.Split(part, 2);
+                rest = around[1];
+                return around[0];
+            }
         }
 
         /// <summary>
@@ -107,13 +127,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         }
 
         private void show(Drawable next, bool aboveLyrics)
+            => show(next, aboveLyrics ? Anchor.BottomCentre : Anchor.Centre, aboveLyrics ? -above_lyrics : 0);
+
+        private void show(Drawable next, Anchor origin, float y)
         {
             current?.FadeOut(fade_out_duration).Expire();
 
             next.Anchor = Anchor.Centre;
-            next.Origin = aboveLyrics ? Anchor.BottomCentre : Anchor.Centre;
-
-            float y = aboveLyrics ? -above_lyrics : 0;
+            next.Origin = origin;
 
             AddInternal(current = next);
 
