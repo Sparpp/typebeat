@@ -88,6 +88,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             Single<TypeBeatModRecite>(hasMultiplier: 1.07);
 
             // Conversion.
+            Single<TypeBeatModPerfectJudgements>(hasMultiplier: TypeBeatModPerfectJudgements.MULTIPLIER);
+
             // Fletcher PINS the caret to the playhead (backlog 208 reversed the mod: the freedoms it
             // used to grant are the default now). Still ranked, and only a shade harder than the
             // unpinned default (every char is still typed and still judged against its own target),

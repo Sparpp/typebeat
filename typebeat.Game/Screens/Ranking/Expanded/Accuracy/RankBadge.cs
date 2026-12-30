@@ -28,7 +28,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// <summary>
         /// The position around the <see cref="AccuracyCircle"/> to display this badge.
         /// </summary>
-        private readonly double displayPosition;
+        private double displayPosition;
+
+        public double DisplayPosition
+        {
+            get => displayPosition;
+            set => displayPosition = value;
+        }
 
         public readonly ScoreRank Rank;
 

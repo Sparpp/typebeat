@@ -21,10 +21,110 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class TypeBeatScoreProcessorTest
     {
-        [TestCase(1, 0, ScoreRank.X)]
+        [TestCase(-50, true)]
+        [TestCase(50, true)]
+        [TestCase(0, true)]
+        [TestCase(50.001, false)]
+        [TestCase(-50.001, false)]
+        public void PerfectJudgementsWindow(double delta, bool perfect)
+        {
+            var (processor, cells) = setup("a");
+            processor.Mods.Value = new[] { new TypeBeatModPerfectJudgements() };
+            var cell = cells[0];
+            processor.ApplyResult(new JudgementResult(cell, cell.CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = delta });
+
+            Assert.That(processor.Statistics[perfect ? HitResult.Perfect : HitResult.Great], Is.EqualTo(1));
+            Assert.That(processor.Accuracy.Value, Is.EqualTo(perfect ? 1.01 : 1));
+            Assert.That(processor.Rank.Value, Is.EqualTo(perfect ? ScoreRank.EX : ScoreRank.SSS));
+        }
+
+        [Test]
+        public void PerfectJudgementsMixedGradesAndRounding()
+        {
+            var (processor, cells) = setup("ab");
+            processor.Mods.Value = new[] { new TypeBeatModPerfectJudgements() };
+            processor.ApplyResult(new JudgementResult(cells[0], cells[0].CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = 0 });
+            processor.ApplyResult(new JudgementResult(cells[1], cells[1].CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = 51 });
+
+            Assert.That(processor.Accuracy.Value, Is.EqualTo(1.005).Within(1e-9));
+            Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, processor.Statistics, true), Is.EqualTo(ScoreRank.EX));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, new Dictionary<HitResult, int>(), true), Is.EqualTo(ScoreRank.EX));
+        }
+
+        [Test]
+        public void PerfectJudgementsOneGreatPreventsX()
+        {
+            var results = new Dictionary<HitResult, int> { [HitResult.Perfect] = 4999, [HitResult.Great] = 1 };
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.009998, results, true), Is.EqualTo(ScoreRank.SSS));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, results, true), Is.EqualTo(ScoreRank.EX));
+            Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.EX), Is.EqualTo("X"));
+            Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.X), Is.EqualTo("SS"));
+            Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.XH), Is.EqualTo("SS"));
+            Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.SSS), Is.EqualTo("SSS"));
+        }
+
+        [Test]
+        public void PerfectJudgementsRetypingPreservesCombo()
+        {
+            var (processor, cells) = setup("ab");
+            processor.Mods.Value = new[] { new TypeBeatModPerfectJudgements() };
+            var result = new JudgementResult(cells[0], cells[0].CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = 60 };
+            processor.ApplyResult(result);
+            processor.UpdateCellResult(result, HitResult.Great, 20);
+            Assert.That(processor.Statistics[HitResult.Perfect], Is.EqualTo(1));
+            Assert.That(processor.HitEvents.Single().Result, Is.EqualTo(HitResult.Perfect));
+            Assert.That(processor.MaximumAccuracy.Value, Is.EqualTo(1.01).Within(1e-9));
+            Assert.That(processor.Combo.Value, Is.EqualTo(1));
+            processor.UpdateCellResult(result, HitResult.Great, 60);
+            Assert.That(processor.Accuracy.Value, Is.EqualTo(1));
+            Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
+        }
+
+        [Test]
+        public void PerfectJudgementsSavedRanks()
+        {
+            var ruleset = new TypeBeatRuleset();
+            var score = new ScoreInfo(new BeatmapInfo(), ruleset.RulesetInfo)
+            {
+                Rank = ScoreRank.SSS,
+                Mods = new[] { new TypeBeatModPerfectJudgements() },
+                Accuracy = 1.01,
+                Statistics = new Dictionary<HitResult, int> { [HitResult.Perfect] = 1000 },
+            };
+
+            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.EX));
+            score.Statistics[HitResult.Miss] = 1;
+            score.Accuracy = 1010d / 1001;
+            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.SSS));
+            score.Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 1 };
+            score.Accuracy = 1;
+            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.SSS));
+            score.Passed = false;
+            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.F));
+        }
+
+        [Test]
+        public void PerfectJudgementsOptIn()
+        {
+            var ruleset = new TypeBeatRuleset();
+            var mod = ruleset.AllMods.Single(m => m.Acronym == "PF");
+            Assert.That(mod, Is.TypeOf<TypeBeatModPerfectJudgements>());
+            Assert.That(mod.HasImplementation, Is.True);
+            Assert.That(ruleset.GetHitResultsForDisplay().Any(r => r.result == HitResult.Perfect), Is.False);
+            Assert.That(ruleset.GetHitResultsForDisplay(new[] { (TypeBeatModPerfectJudgements)mod }).Any(r => r.result == HitResult.Perfect), Is.True);
+            var (processor, cells) = setup("a");
+            processor.ApplyResult(new JudgementResult(cells[0], cells[0].CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = 0 });
+            Assert.That(processor.Accuracy.Value, Is.EqualTo(1));
+            Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
+        }
+
+        [TestCase(1, 0, ScoreRank.SSS)]
+        [TestCase(1.005, 0.001, ScoreRank.SSS)]
+        [TestCase(1.01, 0, ScoreRank.EX)]
         [TestCase(0.98, 0, ScoreRank.X)]
         [TestCase(0.979999, 0, ScoreRank.S)]
-        [TestCase(1, 0.001, ScoreRank.S)]
+        [TestCase(1, 0.001, ScoreRank.SSS)]
         [TestCase(0.92, 0.029999, ScoreRank.S)]
         [TestCase(0.92, 0.03, ScoreRank.A)]
         [TestCase(0.99, 0.03, ScoreRank.A)]
@@ -66,6 +166,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(processor.RankFromScore(0.98, results), Is.EqualTo(ScoreRank.S), "2% missed permits S, denies SS");
         }
 
+        [TestCase(ScoreRank.EX, 1.01)]
+        [TestCase(ScoreRank.SSS, 1)]
         [TestCase(ScoreRank.X, 0.98)]
         [TestCase(ScoreRank.XH, 0.98)]
         [TestCase(ScoreRank.S, 0.92)]
@@ -123,7 +225,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.A));
             Assert.That(processor.TotalScore.Value, Is.Not.EqualTo(partial));
             processor.RevertResult(miss);
-            Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.X));
+            Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
             Assert.That(processor.TotalScore.Value, Is.EqualTo(partial));
         }
 

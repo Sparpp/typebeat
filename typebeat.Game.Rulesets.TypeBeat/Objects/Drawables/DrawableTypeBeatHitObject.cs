@@ -114,7 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
         /// the cell's whole combo consequence, which is why the seal applies the unfixed typo's hit
         /// combo-neutral (<see cref="Scoring.TypeBeatScoreProcessor.MarkComboNeutral"/>).</para>
         /// </summary>
-        public void ApplyCharJudgement(CharJudgement judgement)
+        public void ApplyCharJudgement(CharJudgement judgement, bool perfectJudgements = false)
         {
             if (TypeBeatResultMapping.CellResult(judgement.Type, TypoRule.Deferred) is not HitResult result)
                 return;
@@ -123,17 +123,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
                 return;
 
             charDrawable.ApplyEngineResult(result, judgement.Delta,
-                judgement.Inputs?.Select(i => TypeBeatResultMapping.CellResult(i.Type, TypoRule.Deferred) ?? HitResult.Miss).ToArray(), judgement.MeasuresOffset);
+                judgement.Inputs?.Select(i => TypeBeatScoreProcessor.InputGrade(i, TypoRule.Deferred, OffTimeRule.MehHit, perfectJudgements)).ToArray(), judgement.MeasuresOffset);
         }
 
         public void ApplyHoldTailJudgement(HoldTailJudgement judgement)
-            => ApplyHoldTailResult(judgement.CellIndex, TypeBeatResultMapping.TailResult(judgement.Type));
+            => ApplyHoldTailResult(judgement.CellIndex, TypeBeatResultMapping.TailResult(judgement.Type), judgement.ReleaseTime);
 
         /// <summary>Applies <paramref name="result"/> to a hold tail as given (the test play's grant).</summary>
-        public void ApplyHoldTailResult(int cellIndex, HitResult result)
+        public void ApplyHoldTailResult(int cellIndex, HitResult result, double? releaseTime = null)
         {
             if (tailDrawablesByCell.TryGetValue(cellIndex, out var tail))
-                tail.ApplyEngineResult(result);
+                tail.ApplyEngineResult(result, releaseTime - tail.HitObject.StartTime);
         }
 
         public void ApplyHoldTickJudgement(HoldTickJudgement judgement)

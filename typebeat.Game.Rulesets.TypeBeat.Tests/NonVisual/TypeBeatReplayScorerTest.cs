@@ -45,6 +45,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class TypeBeatReplayScorerTest
     {
+        [Test]
+        public void PerfectJudgementsReplay()
+        {
+            var map = beatmap();
+            var targets = lineZeroTargets(map);
+            var frames = word.Select((c, i) => new TypeBeatReplayFrame(targets[i], c)).ToList();
+            frames.Add(new TypeBeatReplayFrame(line_zero_end, 'z'));
+            var account = score(map, replay(frames), TypoRule.Deferred, new TypeBeatModPerfectJudgements());
+
+            Assert.That(count(account, HitResult.Perfect), Is.EqualTo(13));
+            Assert.That(account.MaxCombo, Is.EqualTo(13));
+            Assert.That(account.Accuracy, Is.EqualTo(1.01));
+            Assert.That(account.Rank, Is.EqualTo(ScoreRank.EX));
+            Assert.That(account.TotalScoreWithoutMods, Is.EqualTo(1000000));
+            Assert.That(account.TotalScore, Is.EqualTo(1010000));
+        }
+
         #region Fixture
 
         /// <summary>
@@ -509,7 +526,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(count(deferred, HitResult.Great), Is.EqualTo(13), "twelve cells on line 0 plus one on line 1");
                 Assert.That(count(deferred, HitResult.Miss), Is.Zero);
                 Assert.That(deferred.MaxCombo, Is.EqualTo(13));
-                Assert.That(deferred.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(deferred.Rank, Is.EqualTo(ScoreRank.SSS));
                 Assert.That(deferred.Completion, Is.EqualTo(1));
                 Assert.That(deferred.UnconsumedFrames, Is.Zero);
 
@@ -1273,7 +1290,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(count(deferred, HitResult.Miss), Is.Zero);
                 Assert.That(deferred.Mistypes, Is.EqualTo(1));
                 Assert.That(deferred.MaxCombo, Is.EqualTo(12), "combo broke on the rejected key");
-                Assert.That(deferred.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(deferred.Rank, Is.EqualTo(ScoreRank.SSS));
             });
         }
 
@@ -1380,7 +1397,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(account.TotalScore, Is.EqualTo(1000000));
                 Assert.That(account.MaxCombo, Is.EqualTo(4));
                 Assert.That(account.Completion, Is.EqualTo(1));
-                Assert.That(account.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(account.Rank, Is.EqualTo(ScoreRank.SSS));
                 Assert.That(account.UnconsumedFrames, Is.Zero);
             });
         }
@@ -1458,7 +1475,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(account.MaxCombo, Is.EqualTo(13));
                 Assert.That(account.TotalScore, Is.EqualTo(clean_run_total_score));
                 Assert.That(account.Completion, Is.EqualTo(1));
-                Assert.That(account.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(account.Rank, Is.EqualTo(ScoreRank.SSS));
                 Assert.That(account.UnconsumedFrames, Is.Zero);
             });
         }

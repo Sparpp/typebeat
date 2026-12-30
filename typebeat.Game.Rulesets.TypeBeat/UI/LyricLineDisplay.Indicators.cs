@@ -410,6 +410,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         private float judgementBarWidth(int index) => Math.Clamp(revealedPaceWidth - cellX[index], 0, advances[index]);
 
+        [Resolved(CanBeNull = true)]
+        private ScoreProcessor? judgementProcessor { get; set; }
+
         private void paintJudgementColourBar(JudgementColourBar bar, int index)
         {
             JudgementType? tier = judgementColouredBarsEnabled ? judgementBarTier(index) : null;
@@ -423,7 +426,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             float width = judgementBarWidth(index);
             bar.Position = new Vector2(cellX[index], sweepFill.Y);
             bar.Size = new Vector2(width, SWEEP_RAIL_HEIGHT * SizeRatio);
-            bar.Colour = JudgementBarColourFor(tier.Value);
+            var cell = Line.Cells[index];
+            bool perfect = judgementProcessor is TypeBeatScoreProcessor { PerfectJudgements: true }
+                           && tier == JudgementType.Great
+                           && TypeBeatScoreProcessor.Grade(HitResult.Great, cell.JudgedDelta, true) == HitResult.Perfect;
+            bar.Colour = perfect ? new Color4(255, 213, 95, 255) : JudgementBarColourFor(tier.Value);
             bar.Alpha = width > 0 ? sweepFill.Alpha * cells[index].Alpha : 0;
         }
 

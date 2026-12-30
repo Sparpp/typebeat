@@ -370,7 +370,7 @@ namespace typebeat.Game.Screens.Select
                                         Origin = Anchor.Centre,
                                         Spacing = new Vector2(-2),
                                         Colour = DrawableRank.GetRankLetterColour(displayRank),
-                                        Font = OsuFont.Numeric.With(size: 14),
+                                        Font = OsuFont.Numeric.With(size: displayRank == ScoreRank.SSS ? 11 : 14),
                                         Text = DrawableRank.GetRankLetter(displayRank),
                                         ShadowColour = Color4.Black.Opacity(0.3f),
                                         ShadowOffset = new Vector2(0, 0.08f),

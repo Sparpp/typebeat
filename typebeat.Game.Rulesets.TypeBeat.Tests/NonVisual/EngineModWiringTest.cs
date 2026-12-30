@@ -52,9 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// The same stacks with NO header fed to the rescore, which is what a bare or autoplay
         /// stream re-derives under. Every property no era bit carries still agrees with the live
         /// engine (the mods are the whole of it); every property an era bit carries is the engine's
-        /// documented default, except where a mod writes it first, and Gatekeeper's wrong-input
-        /// model is the only such write that differs from the default (Hard Rock's point targets
-        /// and Fletcher's pinned caret ARE the defaults).
+        /// documented default, except where a mod writes it first. Gatekeeper rejects wrong input,
+        /// and Typewriter requires explicit line breaks, flexible caret movement and strict spacing.
         /// </summary>
         [TestCaseSource(nameof(stacks))]
         public void AHeaderlessRescoreTakesTheModsAndTheEraDefaults(Func<Mod[]> stack)
@@ -76,6 +75,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     expected = property.GetValue(live);
                 else if (property.Name == nameof(TypingEngine.AllowWrongInput) && mods.Any(m => m is TypeBeatModGatekeeper))
                     expected = false;
+                else if (mods.Any(m => m is TypeBeatModTypewriter)
+                         && property.Name is nameof(TypingEngine.FletcherEnabled) or nameof(TypingEngine.ManualNewlines)
+                             or nameof(TypingEngine.PlayerClosesTheLine) or nameof(TypingEngine.StrictSpaces) or nameof(TypingEngine.WrongInputOnWordGaps))
+                    expected = true;
                 else
                     expected = property.GetValue(bare);
 

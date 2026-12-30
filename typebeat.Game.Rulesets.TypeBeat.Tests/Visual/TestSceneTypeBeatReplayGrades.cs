@@ -32,6 +32,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         protected override Ruleset CreateRuleset() => new TypeBeatRuleset();
 
+        [TestCase(ScoreRank.X, 1.0, 0, ScoreRank.SSS)]
         [TestCase(ScoreRank.X, 0.90, 0, ScoreRank.A)]
         [TestCase(ScoreRank.A, 0.99, 0, ScoreRank.X)]
         [TestCase(ScoreRank.S, 0.97, 3, ScoreRank.A)]
@@ -104,6 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 => Task.FromResult<StarDifficulty?>(new StarDifficulty(new TypeBeatDifficultyAttributes(System.Array.Empty<Mod>(), 4, 400, canCalculatePerformance: rated), new PerformanceAttributes()));
         }
 
+        [TestCase(ScoreRank.X, 1.0, 0, ScoreRank.SSS)]
         [TestCase(ScoreRank.X, 0.90, 0, ScoreRank.A)]
         [TestCase(ScoreRank.A, 0.99, 0, ScoreRank.X)]
         [TestCase(ScoreRank.S, 0.97, 3, ScoreRank.A)]

@@ -302,13 +302,15 @@ namespace typebeat.Game.Rulesets.Scoring
             }
         }
 
+        protected virtual HitResult GetEventResult(JudgementResult result) => Ruleset.GetDisplayResultFor(result.Type);
+
         /// <summary>
         /// Creates the <see cref="HitEvent"/> that describes a <see cref="JudgementResult"/>.
         /// </summary>
         /// <param name="result">The <see cref="JudgementResult"/> to describe.</param>
         /// <returns>The <see cref="HitEvent"/>.</returns>
         protected virtual HitEvent CreateHitEvent(JudgementResult result)
-            => new HitEvent(result.TimeOffset, result.GameplayRate, Ruleset.GetDisplayResultFor(result.Type), result.HitObject, lastHitObject, null, result.MeasuresOffset);
+            => new HitEvent(result.TimeOffset, result.GameplayRate, GetEventResult(result), result.HitObject, lastHitObject, null, result.MeasuresOffset);
 
         protected sealed override void RevertResultInternal(JudgementResult result)
         {
@@ -444,7 +446,7 @@ namespace typebeat.Game.Rulesets.Scoring
         {
             Accuracy.Value = currentMaximumBaseScore > 0 ? currentBaseScore / currentMaximumBaseScore : 1;
             MinimumAccuracy.Value = maximumBaseScore > 0 ? currentBaseScore / maximumBaseScore : 0;
-            MaximumAccuracy.Value = maximumBaseScore > 0 ? (currentBaseScore + (maximumBaseScore - currentMaximumBaseScore)) / maximumBaseScore : 1;
+            MaximumAccuracy.Value = maximumBaseScore > 0 ? (currentBaseScore + (maximumBaseScore - currentMaximumBaseScore) * Accuracy.MaxValue) / maximumBaseScore : Accuracy.MaxValue;
 
             double comboProgress = maximumComboPortion > 0 ? currentComboPortion / maximumComboPortion : 1;
             double accuracyProgress = maximumAccuracyJudgementCount > 0 ? (double)currentAccuracyJudgementCount / maximumAccuracyJudgementCount : 1;

@@ -43,7 +43,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         bool RetypeSelection,
         bool IsLineComplete,
         bool ManualNewlines,
-        bool NewlineOnTypedLetter)
+        bool NewlineOnTypedLetter,
+        bool Typewriter = false)
     {
         /// <summary><paramref name="engine"/> as it stands at <paramref name="time"/>, which it must already have been advanced to.</summary>
         public static TypeBeatKeyLine Of(TypingEngine engine, double time, bool retypeSelection)
@@ -56,7 +57,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 RetypeSelection: retypeSelection,
                 IsLineComplete: engine.IsLineComplete,
                 ManualNewlines: engine.PlayerClosesTheLine,
-                NewlineOnTypedLetter: engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine);
+                NewlineOnTypedLetter: engine.NewlineOnTypedLetter || engine.CaretStaysOnFinishedLine,
+                Typewriter: engine.Typewriter);
     }
 
     /// <summary>What the key handler does with a press (see <see cref="TypeBeatKeyGate"/>).</summary>
@@ -288,6 +290,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 return TypeBeatKeyOutcome.SelectBackToTypo;
 
             // One press gives up one line: held down, it would go on through the lines after it.
+            if (line.Typewriter)
+            {
+                if (route.Press.Key is Key.Enter or Key.KeypadEnter)
+                    return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.NewLine;
+                if (route.Gesture == TypeBeatAction.SkipLine || (line.IsLineComplete && route.Press.Key == Key.Space))
+                    return TypeBeatKeyOutcome.Swallow;
+            }
+
             if (route.Gesture == TypeBeatAction.SkipLine)
                 return route.Press.Repeat ? TypeBeatKeyOutcome.Swallow : TypeBeatKeyOutcome.SkipLine;
 

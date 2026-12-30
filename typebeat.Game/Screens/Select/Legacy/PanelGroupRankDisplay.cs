@@ -163,6 +163,8 @@ namespace typebeat.Game.Screens.Select.Legacy
                     iconContainer.Colour = colourProvider.Background5;
                     break;
 
+                case ScoreRank.EX:
+                case ScoreRank.SSS:
                 case ScoreRank.X:
                 case ScoreRank.S:
                     starRatingText.Colour = DrawableRank.GetRankLetterColour(rank);

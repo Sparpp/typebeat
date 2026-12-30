@@ -15,6 +15,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.Break;
+using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Utils;
 
 namespace typebeat.Game.Screens.Play
@@ -40,6 +41,7 @@ namespace typebeat.Game.Screens.Play
         private readonly RemainingTimeCounter remainingTimeCounter;
         private readonly BreakArrows breakArrows;
         private readonly ScoreProcessor scoreProcessor;
+        private readonly IBindable<ScoreRank> liveRank = new Bindable<ScoreRank>();
         private readonly BreakInfo info;
 
         private readonly IBindable<Period?> currentPeriod = new Bindable<Period?>();
@@ -121,7 +123,8 @@ namespace typebeat.Game.Screens.Play
             base.LoadComplete();
 
             info.AccuracyDisplay.Current.BindTo(scoreProcessor.Accuracy);
-            ((IBindable<ScoreRank>)info.GradeDisplay.Current).BindTo(scoreProcessor.Rank);
+            liveRank.BindTo(scoreProcessor.Rank);
+            liveRank.BindValueChanged(change => info.GradeDisplay.Current.Value = DefaultRankDisplay.DuringPlay(change.NewValue), true);
 
             currentPeriod.BindTo(BreakTracker.CurrentPeriod);
             currentPeriod.BindValueChanged(updateDisplay, true);

@@ -548,7 +548,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.AreEqual(0, count(account.Statistics, HitResult.Miss));
             Assert.AreEqual(6, account.MaxCombo);
             Assert.AreEqual(1.0, account.Accuracy, 1e-12);
-            Assert.AreEqual(ScoreRank.X, account.Rank);
+            Assert.AreEqual(ScoreRank.SSS, account.Rank);
 
             // And the control: without the stamp autoplay still types the space.
             var plain = new TypeBeatAutoGenerator(replayBeatmap(spaceless: false)).Generate();

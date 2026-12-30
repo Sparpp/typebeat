@@ -541,9 +541,11 @@ namespace typebeat.Game.Rulesets
         /// <returns>
         /// All relevant <see cref="HitResult"/>s along with a display-friendly name.
         /// </returns>
-        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay()
+        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay() => GetHitResultsForDisplay(Array.Empty<Mod>());
+
+        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay(IReadOnlyList<Mod> mods)
         {
-            var validResults = GetValidHitResults();
+            var validResults = GetHitResultsForMods(mods);
 
             // enumerate over ordered list to guarantee return order is stable.
             foreach (var result in EnumExtensions.GetValuesInOrder<HitResult>())
@@ -572,6 +574,8 @@ namespace typebeat.Game.Rulesets
         /// (except <see cref="HitResult.None"/> and obsolete types).
         /// </summary>
         public virtual IEnumerable<HitResult> GetValidHitResults() => EnumExtensions.GetValuesInOrder<HitResult>();
+
+        protected virtual IEnumerable<HitResult> GetHitResultsForMods(IReadOnlyList<Mod> mods) => GetValidHitResults();
 
         /// <summary>
         /// Get a display friendly name for the specified result type.

@@ -82,6 +82,12 @@ namespace typebeat.Game.Graphics
         {
             switch (rank)
             {
+                case ScoreRank.EX:
+                    return Color4Extensions.FromHex(@"452582");
+
+                case ScoreRank.SSS:
+                    return Color4Extensions.FromHex(@"7041c8");
+
                 case ScoreRank.XH:
                 case ScoreRank.X:
                     return Color4Extensions.FromHex(@"de31ae");

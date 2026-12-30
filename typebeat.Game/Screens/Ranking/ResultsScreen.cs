@@ -327,6 +327,8 @@ namespace typebeat.Game.Screens.Ranking
 
                 case ScoreRank.S:
                 case ScoreRank.SH:
+                case ScoreRank.EX:
+                case ScoreRank.SSS:
                 case ScoreRank.X:
                 case ScoreRank.XH:
                     applauseSamples.Add(@"Results/applause-s");

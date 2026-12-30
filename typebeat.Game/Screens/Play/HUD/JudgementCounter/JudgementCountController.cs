@@ -33,7 +33,7 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
 
             // Due to weirdness in judgements, some results have the same name and should be aggregated for display purposes.
             // There's only one case of this right now ("slider end").
-            foreach (var group in rulesetInstance.GetHitResultsForDisplay().GroupBy(r => r.displayName))
+            foreach (var group in rulesetInstance.GetHitResultsForDisplay(scoreProcessor.Mods.Value).GroupBy(r => r.displayName))
             {
                 var judgementCount = new JudgementCount
                 {

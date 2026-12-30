@@ -7,6 +7,8 @@ using System.Linq;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.Judgements;
 using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Scoring;
 
@@ -53,9 +55,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// </summary>
         protected override double ComputeTotalScore(double comboProgress, double accuracyProgress, double bonusPortion)
         {
-            return COMBO_PORTION_MAX * Accuracy.Value * comboProgress
-                   + ACCURACY_PORTION_MAX * Math.Pow(Accuracy.Value, ACCURACY_PORTION_EXPONENT) * accuracyProgress
-                   + bonusPortion;
+            double accuracy = Accuracy.Value;
+            double precisionBonus = 0;
+            if (PerfectJudgements && !storingMaximum)
+            {
+                int perfect = ScoreResultCounts.GetValueOrDefault(HitResult.Perfect);
+                double judgedWeight = ScoreResultCounts.Where(pair => pair.Key.AffectsAccuracy()).Sum(pair => (double)pair.Value * GetBaseScoreForResult(HitResult.Great));
+                double totalWeight = MaximumResultCounts.Where(pair => pair.Key.AffectsAccuracy()).Sum(pair => (double)pair.Value * GetBaseScoreForResult(pair.Key));
+                if (judgedWeight > 0)
+                    accuracy = Math.Clamp(accuracy - (PERFECT_POINTS - 300.0) * perfect / judgedWeight, 0, 1);
+                if (totalWeight > 0)
+                    precisionBonus = 1_000_000.0 * (PERFECT_POINTS - 300) * perfect / totalWeight;
+            }
+            return COMBO_PORTION_MAX * accuracy * comboProgress
+                   + ACCURACY_PORTION_MAX * Math.Pow(accuracy, ACCURACY_PORTION_EXPONENT) * accuracyProgress
+                   + bonusPortion + precisionBonus;
         }
 
         /// <summary>
@@ -93,9 +107,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <summary>Hold tails (tick -1) and ticks that leave combo where they find it, like <see cref="comboNeutralCells"/>.</summary>
         private readonly HashSet<(int Line, int Cell, int Tick)> comboNeutralHoldParts = new HashSet<(int, int, int)>();
 
+        private const int PERFECT_POINTS = 303;
+        private const double PERFECT_ACCURACY = PERFECT_POINTS / 300d;
+        private static readonly HitResult[] perfectResult = { HitResult.Perfect };
+
+        private bool storingMaximum;
+
+        protected override HitResult GetEventResult(JudgementResult result)
+            => Grade(base.GetEventResult(result), result.JudgedTimeOffset, PerfectJudgements);
+
+        internal bool PerfectJudgements { get; private set; }
+
+        internal static HitResult Grade(HitResult result, double? delta, bool enabled)
+            => enabled && result == HitResult.Great && delta is double offset && Math.Abs(offset) <= TypeBeatModPerfectJudgements.WINDOW_MS
+                ? HitResult.Perfect
+                : result;
+
+        internal static HitResult InputGrade(JapaneseInputJudgement input, TypoRule rule, OffTimeRule offTime, bool enabled)
+            => Grade(TypeBeatResultMapping.CellResult(input.Type, rule, offTime) ?? HitResult.Miss, input.Delta, enabled);
+
         public TypeBeatScoreProcessor(TypeBeatRuleset ruleset)
             : base(ruleset)
         {
+            Mods.BindValueChanged(change =>
+            {
+                PerfectJudgements = change.NewValue.Any(m => m is TypeBeatModPerfectJudgements);
+                Accuracy.MaxValue = MinimumAccuracy.MaxValue = MaximumAccuracy.MaxValue = PerfectJudgements ? PERFECT_ACCURACY : 1;
+            }, true);
+
             // A revert subtracts the result's own combo move from a combo that hand-written moves (see
             // TypeBeatComboFeed) have changed since. Reverts run strictly backwards, so what the result found
             // is what stood before it, and the HUD reads that while a seek walks back.
@@ -251,10 +290,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
         protected override IReadOnlyList<HitResult>? GetScoringResults(JudgementResult result)
         {
-            if (result.HitObject is not TypeBeatCharObject { JapaneseInputScoring: true } cell)
-                return null;
-            return (result as TypeBeatJapaneseJudgementResult)?.InputResults
-                   ?? Enumerable.Repeat(result.Type, cell.MinimumRomajiInputs).ToArray();
+            // Great remains the maximum for the denominator, combo, health and autoplay simulation.
+            var grade = Grade(result.Type, result.JudgedTimeOffset, PerfectJudgements && !IsSimulating);
+            if (result.HitObject is TypeBeatCharObject { JapaneseInputScoring: true } cell)
+                return (result as TypeBeatJapaneseJudgementResult)?.InputResults
+                       ?? Enumerable.Repeat(grade, cell.MinimumRomajiInputs).ToArray();
+
+            return grade == HitResult.Perfect ? perfectResult : null;
         }
 
         protected override int GetComboIncrease(JudgementResult result)
@@ -419,13 +461,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// accuracy from the same dictionaries, and by <c>typebeat-core.js</c>.</para>
         /// </summary>
         public override int GetBaseScoreForResult(HitResult result)
-            => result == TypeBeatResultMapping.UNFIXED_TYPO
+        {
+            if (PerfectJudgements && result == HitResult.Perfect)
+                return PERFECT_POINTS;
+
+            return result == TypeBeatResultMapping.UNFIXED_TYPO
                 ? base.GetBaseScoreForResult(TypeBeatResultMapping.UnfixedTypoIsWorthNothing(UnfixedTypoWorth) ? HitResult.Miss : HitResult.Meh)
                 : base.GetBaseScoreForResult(result);
+        }
 
         protected override void Reset(bool storeResults)
         {
+            // The initial autoplay simulation carries Great maxima without measured offsets.
+            storingMaximum = storeResults;
             base.Reset(storeResults);
+            storingMaximum = false;
+            if (PerfectJudgements)
+                MaximumAccuracy.Value = PERFECT_ACCURACY;
             comboNeutralCells.Clear();
             awardedCells.Clear();
             ComboNotesJudged = 0;
@@ -441,9 +493,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             => score.Statistics.TryGetValue(MISTYPE_RESULT, out int mistypes) ? mistypes : null;
 
         public override ScoreRank RankFromScore(double accuracy, IReadOnlyDictionary<HitResult, int> results)
-            => RankFromStatistics(accuracy, results);
+            => RankFromStatistics(accuracy, results, PerfectJudgements);
 
-        public static ScoreRank RankFromStatistics(double accuracy, IReadOnlyDictionary<HitResult, int> results)
+        public static ScoreRank RankFromStatistics(double accuracy, IReadOnlyDictionary<HitResult, int> results, bool perfectJudgements = false)
         {
             var counts = PerformancePoints.CountNotes(results);
             double missedFraction = counts.Notes > 0 ? (double)counts.Misses / counts.Notes : 0;
@@ -453,6 +505,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         public override double AccuracyCutoffFromRank(ScoreRank rank)
             => rank switch
             {
+                ScoreRank.EX => PERFECT_ACCURACY,
+                ScoreRank.SSS => 1,
                 ScoreRank.X or ScoreRank.XH => ACCURACY_CUTOFF_X,
                 ScoreRank.S or ScoreRank.SH => ACCURACY_CUTOFF_S,
                 ScoreRank.A => ACCURACY_CUTOFF_A,
@@ -535,6 +589,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <summary>Accuracy bands, with missed-cell conditions applied before falling back to A.</summary>
         public static ScoreRank RankFromAccuracy(double accuracy, double missedFraction)
         {
+            if (double.IsFinite(accuracy))
+            {
+                if (accuracy >= PERFECT_ACCURACY - 1e-12)
+                    return ScoreRank.EX;
+                if (accuracy >= 1 - 1e-12)
+                    return ScoreRank.SSS;
+            }
+
             accuracy = double.IsFinite(accuracy) ? Math.Clamp(accuracy, 0, 1) : 0;
             missedFraction = double.IsFinite(missedFraction) ? Math.Clamp(missedFraction, 0, 1) : 1;
 

@@ -49,6 +49,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         /// </summary>
         public bool ProcessKey(char c, double time)
         {
+            if (ModFailed || (Typewriter && typewriterExpired(time)))
+                return false;
+
             using var keyInput = beginKeyInput(new TypedKey(TypedKeyKind.Character, c));
 
             string pending = PendingInput;
@@ -165,6 +168,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             if (caretIndex >= press.Line.Cells.Count)
             {
+                if (Typewriter)
+                    return true; // Finished TW lines only accept ProcessEnter.
+
                 // MANUAL NEWLINES: on a finished line the SPACEBAR is the newline (see
                 // ManualNewlines), so it hands the caret on instead of being inert, and a space
                 // outside the next line's entry window is refused exactly as one pressed mid-word

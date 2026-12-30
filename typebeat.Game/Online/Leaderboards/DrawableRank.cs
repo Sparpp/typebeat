@@ -50,10 +50,10 @@ namespace typebeat.Game.Online.Leaderboards
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
-                            Spacing = new Vector2(-3, 0),
-                            Padding = new MarginPadding { Top = 5 },
+                            Spacing = new Vector2(rank == ScoreRank.SSS ? -2 : -3, 0),
+                            Padding = new MarginPadding { Top = rank == ScoreRank.SSS ? 3 : 5 },
                             Colour = GetRankLetterColour(rank),
-                            Font = OsuFont.Numeric.With(size: 25),
+                            Font = OsuFont.Numeric.With(size: rank == ScoreRank.SSS ? 18 : 25),
                             Text = GetRankLetter(rank),
                             ShadowColour = Color4.Black.Opacity(0.3f),
                             ShadowOffset = new Vector2(0, 0.08f),
@@ -71,6 +71,9 @@ namespace typebeat.Game.Online.Leaderboards
         {
             switch (rank)
             {
+                case ScoreRank.EX:
+                    return @"X";
+
                 case ScoreRank.SH:
                     return @"S";
 
@@ -90,6 +93,15 @@ namespace typebeat.Game.Online.Leaderboards
         {
             switch (rank)
             {
+                case ScoreRank.EX:
+                    var spectrum = ColourInfo.GradientVertical(Color4Extensions.FromHex("ff88d9"), Color4Extensions.FromHex("89efff"));
+                    spectrum.TopRight = Color4Extensions.FromHex("ffe772");
+                    spectrum.BottomLeft = Color4Extensions.FromHex("9affaa");
+                    return spectrum;
+
+                case ScoreRank.SSS:
+                    return ColourInfo.GradientVertical(Color4Extensions.FromHex("8fffff"), Color4Extensions.FromHex("ffd5ff"));
+
                 case ScoreRank.XH:
                 case ScoreRank.SH:
                     return ColourInfo.GradientVertical(Color4.White, Color4Extensions.FromHex("afdff0"));
@@ -126,6 +138,8 @@ namespace typebeat.Game.Online.Leaderboards
                 case ScoreRank.SH:
                     return "ranking-SH";
 
+                case ScoreRank.EX:
+                case ScoreRank.SSS:
                 case ScoreRank.X:
                     return "ranking-X";
 

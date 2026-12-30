@@ -8,6 +8,7 @@ using System.Linq;
 using osu.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
@@ -35,6 +36,7 @@ using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Storyboards;
 using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat
 {
@@ -103,6 +105,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 new TypeBeatModFlashlight(),
                 new TypeBeatModLiterate(),
                 new TypeBeatModRecite(),
+                new TypeBeatModTypewriter(),
             },
             ModType.Conversion => new Mod[]
             {
@@ -110,6 +113,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 new TypeBeatModGatekeeper(),
                 new TypeBeatModDyslexia(),
                 new TypeBeatModPolyglot(),
+                new TypeBeatModPerfectJudgements(),
             },
             ModType.Automation => new Mod[]
             {
@@ -290,7 +294,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override ScoreProcessor CreateScoreProcessor() => new TypeBeatScoreProcessor(this);
 
         /// <summary>
-        /// type!beat only ever awards Great/Ok/Meh and the implicit Miss. Restricting the
+        /// The default grades are Great/Ok/Meh and the implicit Miss. PF adds Perfect. Restricting the
         /// valid results keeps the base ruleset from surfacing spurious rows on the results card,
         /// notably the obsolete <see cref="HitResult.LegacyComboIncrease"/>, which the base "all
         /// enum values" default would otherwise emit at count 0.
@@ -317,6 +321,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
             HitResult.Ok,
             HitResult.Meh,
         };
+
+        protected override IEnumerable<HitResult> GetHitResultsForMods(IReadOnlyList<Mod> mods)
+            => mods.Any(m => m is TypeBeatModPerfectJudgements) ? GetValidHitResults().Prepend(HitResult.Perfect) : GetValidHitResults();
 
         /// <summary>
         /// <see cref="TypeBeatResultMapping.UNFIXED_TYPO"/> is a borrowed enum member, not a grade:
@@ -377,7 +384,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
             if (!score.Passed || score.Rank == ScoreRank.F)
                 return ScoreRank.F;
 
-            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics);
+            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics, score.Mods.Any(m => m is TypeBeatModPerfectJudgements));
             foreach (var mod in score.Mods.OfType<IApplicableToScoreProcessor>())
                 rank = mod.AdjustRank(rank, score.Accuracy);
             return rank;
@@ -566,6 +573,22 @@ namespace typebeat.Game.Rulesets.TypeBeat
             new KeyBinding(InputKey.Enter, TypeBeatAction.SkipLine),
             new KeyBinding(InputKey.KeypadEnter, TypeBeatAction.SkipLine),
         };
+
+        /// <summary>
+        /// Rendered in the toolbar ruleset button and the intro's ruleset flow. Deliberately
+        /// glyphless; the label rendered poorly at toolbar size.
+        /// </summary>
+        public partial class Icon : CompositeDrawable
+        {
+            public Icon()
+            {
+                InternalChild = new Circle
+                {
+                    Size = new Vector2(20),
+                    Colour = Color4.White,
+                };
+            }
+        }
 
         // Leave this line intact. It will bake the correct version into the ruleset on each build/release.
         public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;

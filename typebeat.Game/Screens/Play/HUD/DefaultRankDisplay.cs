@@ -67,14 +67,14 @@ namespace typebeat.Game.Screens.Play.HUD
         {
             base.LoadComplete();
 
-            updateRank(scoreProcessor.Rank.Value);
+            updateRank(DuringPlay(scoreProcessor.Rank.Value));
         }
 
         protected override void Update()
         {
             base.Update();
 
-            var currentRank = scoreProcessor.Rank.Value;
+            var currentRank = DuringPlay(scoreProcessor.Rank.Value);
 
             if (currentRank == displayedRank)
                 return;
@@ -82,6 +82,10 @@ namespace typebeat.Game.Screens.Play.HUD
             if (Time.Current - lastChangeTime >= time_between_changes || scoreProcessor.HasCompleted.Value || currentRank == ScoreRank.F)
                 updateRank(currentRank);
         }
+
+        // An unfinished run can have perfect accuracy after just one key.
+        internal static ScoreRank DuringPlay(ScoreRank rank)
+            => rank is ScoreRank.SSS or ScoreRank.EX ? ScoreRank.X : rank;
 
         private void updateRank(ScoreRank rank)
         {

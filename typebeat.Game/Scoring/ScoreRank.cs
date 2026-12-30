@@ -36,5 +36,10 @@ namespace typebeat.Game.Scoring
         [LocalisableDescription(typeof(BeatmapsStrings), nameof(BeatmapsStrings.RankXH))]
         // ReSharper disable once InconsistentNaming
         XH,
+
+        SSS,
+
+        // Append to preserve stored grades. X and XH are the legacy SS grades.
+        EX,
     }
 }

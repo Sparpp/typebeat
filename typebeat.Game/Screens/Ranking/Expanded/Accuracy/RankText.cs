@@ -46,9 +46,10 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                     GlowColour = OsuColour.ForRank(rank),
-                    Spacing = new Vector2(-15, 0),
+                    TextColour = rank == ScoreRank.EX ? DrawableRank.GetRankLetterColour(rank) : Color4.White,
+                    Spacing = new Vector2(rank == ScoreRank.SSS ? -9 : -15, 0),
                     Text = DrawableRank.GetRankLetter(rank),
-                    Font = OsuFont.Numeric.With(size: 76),
+                    Font = OsuFont.Numeric.With(size: rank == ScoreRank.SSS ? 54 : 76),
                     UseFullGlyphHeight = false
                 },
                 superFlash = new BufferedContainer(cachedFrameBuffer: true)
@@ -86,9 +87,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
-                            Spacing = new Vector2(-15, 0),
+                            Spacing = new Vector2(rank == ScoreRank.SSS ? -9 : -15, 0),
                             Text = DrawableRank.GetRankLetter(rank),
-                            Font = OsuFont.Numeric.With(size: 76),
+                            Font = OsuFont.Numeric.With(size: rank == ScoreRank.SSS ? 54 : 76),
                             UseFullGlyphHeight = false,
                             Shadow = false
                         },
