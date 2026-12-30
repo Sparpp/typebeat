@@ -10,7 +10,7 @@ using typebeat.Game.Screens.Select;
 namespace typebeat.Game.Overlays
 {
     [Cached]
-    internal interface IOverlayManager
+    public interface IOverlayManager
     {
         /// <summary>
         /// Whether overlays should be able to be opened game-wide. Value is sourced from the current active screen.

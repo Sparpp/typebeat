@@ -148,7 +148,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             if (said.Focus == TutorialFocus.Mods)
                 songSelect?.ShowHint();
-            else
+            else if (said.Focus != TutorialFocus.AllMods)
                 moveOn();
         }
 
@@ -157,6 +157,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// </summary>
         private void moveOn()
         {
+            if (said?.Focus == TutorialFocus.AllMods)
+                hideSongSelect();
+
             var current = sections[section];
 
             if (++caption < current.Captions.Count)
@@ -179,7 +182,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             timingExplained |= next.Focus == TutorialFocus.Accuracy;
 
-            captions.Say(next);
+            if (next.Focus == TutorialFocus.AllMods && songSelect != null)
+                captions.Say(next, songSelect.ShowMods());
+            else
+                captions.Say(next);
 
             // The game asks before it opens a website.
             OverlayActivationMode.Value = next.Link == null ? OverlayActivation.Disabled : OverlayActivation.UserTriggered;
@@ -189,7 +195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 stopRun();
                 showSongSelect();
             }
-            else if (next.Alone)
+            else if (next.Alone || next.Focus == TutorialFocus.AllMods)
                 stopRun();
             else if (run?.ByTheGame != true)
                 letGamePlay(sections[section].Practice!);
@@ -208,19 +214,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             LoadComponentAsync(songSelect = new TutorialSongSelect(Beatmap, Ruleset.Value)
             {
-                ModsClicked = () =>
-                {
-                    songSelect?.FadeOut(run_fade_duration).Expire();
-                    songSelect = null;
-                    BackButtonVisibility.Value = true;
-
-                    moveOn();
-                },
+                ModsClicked = moveOn,
             }, loaded =>
             {
                 songSelectPlace.Add(loaded);
                 loaded.FadeInFromZero(run_fade_duration);
             });
+        }
+
+        private void hideSongSelect()
+        {
+            songSelect?.FadeOut(run_fade_duration).Expire();
+            songSelect = null;
+            BackButtonVisibility.Value = true;
         }
 
         private void letGamePlay(TutorialPractice practice)

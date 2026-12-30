@@ -12,10 +12,14 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
+using osu.Framework.Input;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Containers;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens;
@@ -29,6 +33,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 {
     /// <summary>
     /// The player's own song select, to look at. All but its button for the mods is darkened, and that button is all there is to click.
+    /// The mods it opens are to look at too.
     /// </summary>
     internal partial class TutorialSongSelect : CompositeDrawable
     {
@@ -43,11 +48,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public Action? ModsClicked { get; init; }
 
         private readonly Preview preview;
+        private readonly Container aroundButton;
         private readonly Box[] shade;
         private readonly ModsTarget target;
         private readonly Container<TutorialHint> hintPlace;
 
         private bool hintShown;
+        private bool modsShown;
 
         // Where the button is, and for how long it has been there (ms).
         private RectangleF buttonPlace;
@@ -62,18 +69,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             InternalChildren = new Drawable[]
             {
                 preview = new Preview(beatmap, ruleset),
-                new Container
+                aroundButton = new Container
                 {
                     RelativeSizeAxes = Axes.Both,
-                    // Above, below, left and right of the button.
-                    Children = shade = Enumerable.Range(0, 4).Select(_ => new Box { Colour = Color4.Black.Opacity(0.7f) }).ToArray(),
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            // Above, below, left and right of the button.
+                            Children = shade = Enumerable.Range(0, 4).Select(_ => new Box { Colour = Color4.Black.Opacity(0.7f) }).ToArray(),
+                        },
+                        target = new ModsTarget
+                        {
+                            Alpha = 0,
+                            Action = () => ModsClicked?.Invoke(),
+                        },
+                        hintPlace = new Container<TutorialHint> { RelativeSizeAxes = Axes.Both },
+                    }
                 },
-                target = new ModsTarget
-                {
-                    Alpha = 0,
-                    Action = () => ModsClicked?.Invoke(),
-                },
-                hintPlace = new Container<TutorialHint> { RelativeSizeAxes = Axes.Both },
             };
         }
 
@@ -82,9 +96,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// </summary>
         public void ShowHint() => hintShown = true;
 
+        /// <summary>
+        /// Opens the mods.
+        /// </summary>
+        /// <returns>How far from the top of the screen there is room for a line of text, beside their search box.</returns>
+        public float ShowMods()
+        {
+            modsShown = true;
+            aroundButton.FadeOut(200, Easing.OutQuint);
+
+            return preview.ShowMods();
+        }
+
         protected override void UpdateAfterChildren()
         {
             base.UpdateAfterChildren();
+
+            if (modsShown)
+                return;
 
             var button = findButton();
 
@@ -176,7 +205,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// <summary>
         /// Song select itself. What it does stays in here: the map, the mods and the footer are its own, and it takes no input.
         /// </summary>
-        private partial class Preview : CompositeDrawable
+        private partial class Preview : CompositeDrawable, IFocusManager
         {
             [Cached]
             [Cached(typeof(IBindable<RulesetInfo>))]
@@ -191,6 +220,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             private readonly Bindable<IReadOnlyList<Mod>> mods = new Bindable<IReadOnlyList<Mod>>(Array.Empty<Mod>());
 
             private readonly SongSelectToLookAt songSelect = new SongSelectToLookAt();
+            private readonly Container modsPlace = new Container();
 
             /// <summary>
             /// Its button for the mods, once there is one.
@@ -228,10 +258,45 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 InternalChildren = new Drawable[]
                 {
                     stack,
+                    modsPlace,
                     new PopoverContainer { RelativeSizeAxes = Axes.Both, Child = footer },
                 };
 
+                songSelect.OnLoadComplete += _ => modsPlace.Add(songSelect.ModSelect);
                 stack.PushSynchronously(songSelect);
+            }
+
+            public float ShowMods()
+            {
+                fitMods();
+                songSelect.ModSelect.Show();
+
+                return modsPlace.Scale.Y * (ShearedOverlayHeader.HEIGHT + songSelect.ModSelect.SearchTextBox.DrawHeight / 2);
+            }
+
+            protected override void Update()
+            {
+                base.Update();
+                fitMods();
+            }
+
+            /// <summary>
+            /// Makes the mods as small as it takes to have all of them on the screen, as they cannot be scrolled here.
+            /// </summary>
+            private void fitMods()
+            {
+                float scale = Math.Clamp((DrawWidth - ScreenFooterButtonRow.UP_DEPTH) / Math.Max(1, songSelect.ModSelect.FullWidth), 0.4f, 1);
+
+                modsPlace.Scale = new Vector2(scale);
+                // What they leave free for the footer has to stay as high as it is.
+                modsPlace.Size = new Vector2(DrawWidth, DrawHeight - ScreenFooter.HEIGHT * (1 - scale)) / scale;
+            }
+
+            // The search box of the mods would take the keyboard.
+            bool IFocusManager.ChangeFocus(Drawable? potentialFocusTarget) => false;
+
+            void IFocusManager.TriggerFocusContention(Drawable? triggerSource)
+            {
             }
         }
 
@@ -239,15 +304,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         {
             public override bool? ApplyModTrackAdjustments => null;
 
+            public readonly ModsToLookAt ModSelect = new ModsToLookAt();
+
             public SongSelectToLookAt()
             {
                 ControlGlobalMusic = false;
                 UsesTopBar = false;
             }
+
+            protected override ModSelectOverlay CreateModSelectOverlay() => ModSelect;
+        }
+
+        private partial class ModsToLookAt : UserModSelectOverlay
+        {
+            private readonly List<ModColumn> columns = new List<ModColumn>();
+
+            /// <summary>
+            /// How wide all of its columns are together, with the space before them.
+            /// </summary>
+            public float FullWidth => 70 + columns.Where(c => c.IsPresent).Sum(c => c.DrawWidth + c.Margin.Right);
+
+            protected override ModColumn CreateModColumn(ModType modType)
+            {
+                var column = base.CreateModColumn(modType);
+                columns.Add(column);
+                return column;
+            }
         }
 
         /// <summary>
-        /// Everything a screen has around it but the game and its logo, which it would change.
+        /// Everything a screen has around it but the game, its logo and its overlays, which it would change.
         /// </summary>
         private class WithoutTheGame : IReadOnlyDependencyContainer
         {
@@ -258,7 +344,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 this.parent = parent;
             }
 
-            private static bool kept(Type type) => type != typeof(OsuGame) && type != typeof(OsuLogo);
+            private static bool kept(Type type) => type != typeof(OsuGame) && type != typeof(OsuLogo) && type != typeof(IOverlayManager);
 
             public object? Get(Type type) => kept(type) ? parent.Get(type) : null;
 

@@ -37,6 +37,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                     Focus = TutorialFocus.Mods,
                     Mods = new Mod[] { new TypeBeatModHardRock(), new TypeBeatModEasy() },
                 },
+                new TutorialCaption("These are all the mods!") { Focus = TutorialFocus.AllMods },
             }, new TutorialPractice
             {
                 Words = new[]
@@ -164,5 +165,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// Song select's button for them, which the player has to click to go on.
         /// </summary>
         Mods,
+
+        /// <summary>
+        /// The mods that button opens, for the player to look at until they click.
+        /// </summary>
+        AllMods,
     }
 }

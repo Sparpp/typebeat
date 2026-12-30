@@ -48,7 +48,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             RelativeSizeAxes = Axes.Both;
         }
 
-        public void Say(TutorialCaption caption)
+        /// <param name="caption">What to say.</param>
+        /// <param name="fromTop">How far from the top of the screen it goes, if it has a place of its own there.</param>
+        public void Say(TutorialCaption caption, float? fromTop = null)
         {
             Text = caption.Text;
 
@@ -70,7 +72,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             text.AddText(rest);
 
-            if (caption.Focus == TutorialFocus.Mods)
+            if (fromTop is float y)
+                show(text, Anchor.Centre, y - DrawHeight / 2);
+            else if (caption.Focus == TutorialFocus.Mods)
                 show(text, Anchor.Centre, below_details);
             else
                 show(text, !caption.Alone);

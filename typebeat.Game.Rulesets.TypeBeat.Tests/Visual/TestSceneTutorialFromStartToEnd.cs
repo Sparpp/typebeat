@@ -4,9 +4,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Graphics.Containers;
 using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Tutorial;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;
@@ -46,6 +48,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                     if (caption.Focus == TutorialFocus.Mods)
                         clickMods();
+                    else if (caption.Focus == TutorialFocus.AllMods)
+                        lookAtMods();
                     else if (section.Practice != null)
                         AddRepeatStep("move on", () => InputManager.Key(Key.Enter), 1);
                 }
@@ -67,6 +71,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("did not move on", () => screen.ChildrenOfType<TutorialSongSelect>().Any() && !screen.ChildrenOfType<TutorialRun>().Any());
             AddUntilStep("click the button for the mods", () =>
             {
+                if (modSelect()?.State.Value == Visibility.Visible)
+                    return true;
+
                 // It can still change places on a busy computer.
                 if (button() is { IsPresent: true, Parent.Alpha: 1 } mods)
                 {
@@ -74,10 +81,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     InputManager.Click(MouseButton.Left);
                 }
 
-                return !screen.ChildrenOfType<TutorialSongSelect>().Any();
+                return false;
             });
             AddAssert("no overlay opened", () => Game.OverlayActivationMode.Value, () => Is.EqualTo(OverlayActivation.Disabled));
         }
+
+        private void lookAtMods()
+        {
+            AddUntilStep("every mod on the screen", () => modSelect()!.ChildrenOfType<ModPanel>().Where(p => p.IsPresent).All(p =>
+                Game.ScreenSpaceDrawQuad.Contains(p.ScreenSpaceDrawQuad.TopLeft) && Game.ScreenSpaceDrawQuad.Contains(p.ScreenSpaceDrawQuad.BottomRight)));
+            AddAssert("search box does not have the keyboard", () => modSelect()!.SearchTextBox.HasFocus, () => Is.False);
+            AddUntilStep("click on a mod", () =>
+            {
+                if (modSelect()?.ChildrenOfType<ModPanel>().FirstOrDefault(p => p.IsPresent) is { } panel)
+                {
+                    InputManager.MoveMouseTo(panel);
+                    InputManager.Click(MouseButton.Left);
+                }
+
+                return !screen.ChildrenOfType<TutorialSongSelect>().Any();
+            });
+            AddAssert("no mod selected", () => Game.SelectedMods.Value, () => Is.Empty);
+            AddAssert("back button there again", () => screen!.BackButtonVisibility.Value);
+        }
+
+        private ModSelectOverlay? modSelect() => screen.ChildrenOfType<ModSelectOverlay>().SingleOrDefault();
 
         protected override void Update()
         {
