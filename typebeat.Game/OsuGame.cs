@@ -1215,17 +1215,6 @@ namespace typebeat.Game
                 Margin = new MarginPadding(5),
             }, topMostOverlayContent.Add);
 
-            // For testing the new sounds, in development and Tactile builds and never in Linear: always show which sound effect played last.
-            if (!IsDeployedBuild || ReleaseStreams.OfBuild(Version) == ReleaseStream.Tactile)
-            {
-                loadComponentSingleFile(new LastSoundPlayedDisplay
-                {
-                    Anchor = Anchor.BottomLeft,
-                    Origin = Anchor.BottomLeft,
-                    Margin = new MarginPadding(5),
-                }, topMostOverlayContent.Add);
-            }
-
             if (!IsDeployedBuild)
                 loadComponentSingleFile(devBuildBanner = new DevBuildBanner(), ScreenContainer.Add);
 

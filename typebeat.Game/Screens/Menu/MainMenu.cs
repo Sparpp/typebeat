@@ -93,6 +93,7 @@ namespace typebeat.Game.Screens.Menu
         private MenuSky sky;
         private ParallaxContainer buttonsContainer;
         private TutorialCorner tutorialCorner;
+        private MenuDiscordButton discordButton;
         private Bindable<bool> classicMenu;
         private SongTicker songTicker;
         private Container logoTarget;
@@ -139,6 +140,11 @@ namespace typebeat.Game.Screens.Menu
                             Anchor = Anchor.BottomRight,
                             Origin = Anchor.BottomRight,
                             Action = openTutorial,
+                        },
+                        discordButton = new MenuDiscordButton
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
                         },
                     },
                 },
@@ -224,7 +230,7 @@ namespace typebeat.Game.Screens.Menu
                     break;
             }
 
-            tutorialCorner.State.Value = !classicMenu.Value && state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
+            tutorialCorner.State.Value = discordButton.State.Value = !classicMenu.Value && state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
 
             if (state == ButtonSystemState.TopLevel)
                 showMobileDisclaimerIfNeeded();
