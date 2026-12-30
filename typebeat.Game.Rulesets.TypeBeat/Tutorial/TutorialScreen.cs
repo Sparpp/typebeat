@@ -18,12 +18,13 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Menu;
+using osuTK.Input;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 {
     /// <summary>
     /// Teaches how to play. For each thing it says what it is while the game plays a line that has it, then the player plays the line,
-    /// over and over until they get it right. Nothing of it is saved.
+    /// over and over until they get it right. A click goes on and a right click goes back. Nothing of it is saved.
     /// </summary>
     public partial class TutorialScreen : OsuScreen, IKeyBindingHandler<GlobalAction>
     {
@@ -54,11 +55,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         private readonly IReadOnlyList<TutorialSection> sections = TutorialScript.Sections;
 
         private int section;
+
+        // As many as the section has while the player plays.
         private int caption = -1;
+
+        // The furthest section they have got to. What is before it they have got right.
+        private int furthestSection;
 
         // What is being said. Null while the player plays.
         private TutorialCaption? said;
         private double saidFor;
+
+        // Whether the mods are to be opened as soon as song select is there.
+        private bool modsDue;
 
         // Whether it has been said by now that timing is judged.
         private bool timingExplained;
@@ -138,6 +147,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             if (run != null)
                 run.Held = held;
 
+            if (modsDue)
+                openMods();
+
             if (held || said == null)
                 return;
 
@@ -157,9 +169,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         /// </summary>
         private void moveOn()
         {
-            if (said?.Focus == TutorialFocus.AllMods)
-                hideSongSelect();
-
             var current = sections[section];
 
             if (++caption < current.Captions.Count)
@@ -175,6 +184,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }
         }
 
+        /// <summary>
+        /// Goes back to what was before this, the opposite of <see cref="moveOn"/>.
+        /// </summary>
+        private void moveBack()
+        {
+            if (caption > 0)
+                say(sections[section].Captions[--caption]);
+            else if (section > 0)
+            {
+                var previous = sections[--section];
+
+                caption = previous.Captions.Count;
+                letPlayerPlay(previous.Practice!, false);
+            }
+        }
+
+        private void moveToNextSection()
+        {
+            section++;
+            furthestSection = Math.Max(furthestSection, section);
+            caption = -1;
+
+            moveOn();
+        }
+
         private void say(TutorialCaption next)
         {
             said = next;
@@ -182,10 +216,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             timingExplained |= next.Focus == TutorialFocus.Accuracy;
 
-            if (next.Focus == TutorialFocus.AllMods && songSelect != null)
-                captions.Say(next, songSelect.ShowMods());
+            if (next.Focus is not (TutorialFocus.Mods or TutorialFocus.AllMods))
+                hideSongSelect();
+
+            if (next.Focus == TutorialFocus.AllMods)
+            {
+                showSongSelect();
+                modsDue = true;
+                openMods();
+            }
             else
+            {
+                modsDue = false;
                 captions.Say(next);
+            }
 
             // The game asks before it opens a website.
             OverlayActivationMode.Value = next.Link == null ? OverlayActivation.Disabled : OverlayActivation.UserTriggered;
@@ -194,6 +238,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             {
                 stopRun();
                 showSongSelect();
+                songSelect?.HideMods();
             }
             else if (next.Alone || next.Focus == TutorialFocus.AllMods)
                 stopRun();
@@ -207,8 +252,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }
         }
 
+        private void openMods()
+        {
+            if (songSelect?.CanShowMods != true)
+            {
+                captions.Clear();
+                return;
+            }
+
+            modsDue = false;
+            captions.Say(said!, songSelect.ShowMods());
+        }
+
         private void showSongSelect()
         {
+            if (songSelect != null)
+                return;
+
             // Only the button for the mods stands out here. Escape still leaves.
             BackButtonVisibility.Value = false;
 
@@ -217,6 +277,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 ModsClicked = moveOn,
             }, loaded =>
             {
+                // Something else is on by now.
+                if (songSelect != loaded)
+                {
+                    loaded.Dispose();
+                    return;
+                }
+
                 songSelectPlace.Add(loaded);
                 loaded.FadeInFromZero(run_fade_duration);
             });
@@ -224,7 +291,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
         private void hideSongSelect()
         {
-            songSelect?.FadeOut(run_fade_duration).Expire();
+            modsDue = false;
+
+            if (songSelect == null)
+                return;
+
+            if (songSelect.Parent != null)
+                songSelect.FadeOut(run_fade_duration).Expire();
+
             songSelect = null;
             BackButtonVisibility.Value = true;
         }
@@ -242,6 +316,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         private void letPlayerPlay(TutorialPractice practice, bool again)
         {
             said = null;
+            hideSongSelect();
 
             if (again)
                 captions.Prompt(TutorialScript.TRY_AGAIN);
@@ -263,11 +338,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             player.Ended += () =>
             {
                 if (player.Passed == true)
-                {
-                    section++;
-                    caption = -1;
-                    moveOn();
-                }
+                    moveToNextSection();
                 else
                     letPlayerPlay(practice, true);
             };
@@ -323,7 +394,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             return true;
         }
 
-        protected override bool OnClick(ClickEvent e) => skipCaption();
+        protected override bool OnClick(ClickEvent e)
+        {
+            // They have got it right before, and went back.
+            if (said == null && section < furthestSection)
+            {
+                moveToNextSection();
+                return true;
+            }
+
+            return skipCaption();
+        }
+
+        public override bool OnBackButton()
+        {
+            // As it closes them everywhere else.
+            if (said?.Focus == TutorialFocus.AllMods)
+                return skipCaption();
+
+            return base.OnBackButton();
+        }
+
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (e.Button != MouseButton.Right)
+                return base.OnMouseDown(e);
+
+            moveBack();
+            return true;
+        }
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {

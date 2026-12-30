@@ -97,6 +97,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public void ShowHint() => hintShown = true;
 
         /// <summary>
+        /// Whether the button for the mods is there, for them to be opened.
+        /// </summary>
+        public bool CanShowMods => target.Alpha > 0;
+
+        /// <summary>
         /// Opens the mods.
         /// </summary>
         /// <returns>How far from the top of the screen there is room for a line of text, beside their search box.</returns>
@@ -106,6 +111,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             aroundButton.FadeOut(200, Easing.OutQuint);
 
             return preview.ShowMods();
+        }
+
+        /// <summary>
+        /// Closes the mods, for their button to be clicked again.
+        /// </summary>
+        public void HideMods()
+        {
+            if (!modsShown)
+                return;
+
+            modsShown = false;
+            aroundButton.FadeIn(200, Easing.OutQuint);
+            preview.HideMods();
         }
 
         protected override void UpdateAfterChildren()
@@ -265,6 +283,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 songSelect.OnLoadComplete += _ => modsPlace.Add(songSelect.ModSelect);
                 stack.PushSynchronously(songSelect);
             }
+
+            public void HideMods() => songSelect.ModSelect.Hide();
 
             public float ShowMods()
             {

@@ -31,32 +31,116 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestFromStartToEnd()
         {
-            AddStep("open the tutorial", () =>
-            {
-                shown.Clear();
-                tries = 0;
-
-                typist = new TutorialTypist(InputManager, ruleset);
-                Game.ScreenStack.Push(screen = new TutorialScreen(ruleset));
-            });
+            open();
 
             foreach (var section in TutorialScript.Sections)
             {
                 foreach (var caption in section.Captions)
                 {
-                    AddUntilStep($"\"{caption.Text}\"", () => shown.LastOrDefault() == caption.Text);
+                    says(caption);
 
                     if (caption.Focus == TutorialFocus.Mods)
                         clickMods();
                     else if (caption.Focus == TutorialFocus.AllMods)
                         lookAtMods();
                     else if (section.Practice != null)
-                        AddRepeatStep("move on", () => InputManager.Key(Key.Enter), 1);
+                        goOn();
                 }
             }
 
             AddAssert("the game can ask about the link", () => screen!.OverlayActivationMode.Value, () => Is.Not.EqualTo(OverlayActivation.Disabled));
         }
+
+        [Test]
+        public void TestThereAndBack()
+        {
+            var first = TutorialScript.Sections[0].Captions;
+
+            open();
+            says(first[0]);
+            rightClick();
+            AddAssert("still at the first", () => shown.LastOrDefault(), () => Is.EqualTo(first[0].Text));
+
+            for (int i = 1; i < first.Count - 1; i++)
+            {
+                goOn();
+                says(first[i]);
+            }
+
+            rightClick();
+            says(first[^3]);
+            AddUntilStep("song select gone", () => !screen.ChildrenOfType<TutorialSongSelect>().Any());
+            AddUntilStep("the game plays", () => screen.ChildrenOfType<TutorialRun>().LastOrDefault()?.ByTheGame, () => Is.True);
+
+            goOn();
+            says(first[^2]);
+            clickMods();
+            says(first[^1]);
+
+            rightClick();
+            says(first[^2]);
+            AddUntilStep("mods closed", () => modSelect()?.State.Value, () => Is.EqualTo(Visibility.Hidden));
+            clickMods();
+            says(first[^1]);
+
+            aMoment();
+            AddStep("escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("went on", () => playersTurn(0));
+
+            rightClick();
+            says(first[^1]);
+            AddUntilStep("mods open", () => modSelect()?.State.Value, () => Is.EqualTo(Visibility.Visible));
+            aMoment();
+            AddStep("click", () => InputManager.Click(MouseButton.Left));
+            AddUntilStep("went on", () => playersTurn(0));
+
+            AddStep("click", () => InputManager.Click(MouseButton.Left));
+            aMoment();
+            AddAssert("has to be got right", () => playersTurn(0));
+
+            AddStep("get it right", () => tries = 1);
+            says(TutorialScript.Sections[1].Captions[0]);
+
+            rightClick();
+            AddUntilStep("back at the line before", () => playersTurn(0));
+            AddStep("click", () => InputManager.Click(MouseButton.Left));
+            says(TutorialScript.Sections[1].Captions[0]);
+
+            AddStep("escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("left", () => !screen!.IsCurrentScreen());
+        }
+
+        private bool playersTurn(int section) => screen!.IsCurrentScreen()
+                                                 && screen.ChildrenOfType<TutorialRun>().LastOrDefault() is { IsLoaded: true, ByTheGame: false } run
+                                                 && run.Practice == TutorialScript.Sections[section].Practice;
+
+        private void says(TutorialCaption caption) => AddUntilStep($"\"{caption.Text}\"", () => screen is { IsLoaded: true } && shown.LastOrDefault() == caption.Text);
+
+        private void goOn() => AddRepeatStep("move on", () => InputManager.Key(Key.Enter), 1);
+
+        private void rightClick() => AddStep("right click", () =>
+        {
+            InputManager.MoveMouseTo(screen!);
+            InputManager.Click(MouseButton.Right);
+        });
+
+        // A press right after something came up is not for it.
+        private void aMoment()
+        {
+            double start = 0;
+
+            AddStep("wait a moment", () => start = Time.Current);
+            AddUntilStep("a moment later", () => Time.Current > start + 600);
+        }
+
+        private void open() => AddStep("open the tutorial", () =>
+        {
+            shown.Clear();
+            tries = 0;
+
+            typist = new TutorialTypist(InputManager, ruleset);
+            Game.ScreenStack.Push(screen = new TutorialScreen(ruleset));
+        });
 
         private void clickMods()
         {
