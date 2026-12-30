@@ -13,6 +13,7 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Graphics;
 using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 
@@ -28,7 +29,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         private const float distance = 45;
 
-        private const float icon_size = 36;
+        private const float icon_size = 40;
         private const float rest_alpha = 0.6f;
 
         private static readonly Color4 blurple = Color4Extensions.FromHex(@"5865f2");
@@ -52,7 +53,7 @@ namespace typebeat.Game.Screens.Menu
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 Size = new Vector2(icon_size),
-                Icon = FontAwesome.Brands.Discord,
+                Icon = OsuIcon.Discord,
                 Alpha = rest_alpha,
             };
         }

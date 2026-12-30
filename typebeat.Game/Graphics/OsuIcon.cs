@@ -26,6 +26,7 @@ namespace typebeat.Game.Graphics
         public static IconUsage Chat => get(OsuIconMapping.Chat);
         public static IconUsage Clock => get(OsuIconMapping.Clock);
         public static IconUsage CrossCircle => get(OsuIconMapping.CrossCircle);
+        public static IconUsage Discord => get(OsuIconMapping.Discord);
         public static IconUsage GameplayC => get(OsuIconMapping.GameplayC);
         public static IconUsage Global => get(OsuIconMapping.Global);
         public static IconUsage GraduationCap => get(OsuIconMapping.GraduationCap);
@@ -106,6 +107,9 @@ namespace typebeat.Game.Graphics
 
             [Description(@"cross-circle")]
             CrossCircle,
+
+            [Description(@"discord")]
+            Discord,
 
             [Description(@"gameplay-c")]
             GameplayC,
