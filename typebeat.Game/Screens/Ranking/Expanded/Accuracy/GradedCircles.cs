@@ -26,63 +26,69 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             }
         }
 
-        private readonly Container<GradedCircle> circles;
+        private readonly GradedCircle[] circles;
 
         public GradedCircles(double accuracyC, double accuracyB, double accuracyA, double accuracyS, double accuracyX)
         {
-            InternalChild = circles = new Container<GradedCircle>
+            circles = new[]
             {
-                RelativeSizeAxes = Axes.Both,
-                Children = new[]
-                {
-                    new GradedCircle(0.0, accuracyC)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.D),
-                    },
-                    new GradedCircle(accuracyC, accuracyB)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.C),
-                    },
-                    new GradedCircle(accuracyB, accuracyA)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.B),
-                    },
-                    new GradedCircle(accuracyA, accuracyS)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.A),
-                    },
-                    new GradedCircle(accuracyS, accuracyX - AccuracyCircle.VIRTUAL_SS_PERCENTAGE)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.S),
-                    },
-                    new GradedCircle(accuracyX - AccuracyCircle.VIRTUAL_SS_PERCENTAGE, 1.0)
-                    {
-                        Colour = OsuColour.ForRank(ScoreRank.X)
-                    }
-                }
+                new GradedCircle(ScoreRank.D),
+                new GradedCircle(ScoreRank.C),
+                new GradedCircle(ScoreRank.B),
+                new GradedCircle(ScoreRank.A),
+                new GradedCircle(ScoreRank.S),
+                new GradedCircle(ScoreRank.X), // SS
+                new GradedCircle(ScoreRank.SSS),
+                new GradedCircle(ScoreRank.EX), // X
             };
+
+            InternalChildren = circles;
+            SetBoundaries(accuracyC, accuracyB, accuracyA, accuracyS, accuracyX - AccuracyCircle.VIRTUAL_SS_PERCENTAGE, 1, 1);
+        }
+
+        internal void ReplaceSS(double duration)
+            => circles[5].FadeColour(OsuColour.ForRank(ScoreRank.SSS), duration, Easing.OutQuint);
+
+        // Visual boundaries only. The scoring cutoffs stay fixed.
+        internal void SetBoundaries(double c, double b, double a, double s, double ss, double sss, double x)
+        {
+            circles[0].SetRange(0, c, progress);
+            circles[1].SetRange(c, b, progress);
+            circles[2].SetRange(b, a, progress);
+            circles[3].SetRange(a, s, progress);
+            circles[4].SetRange(s, ss, progress);
+            circles[5].SetRange(ss, sss, progress);
+            circles[6].SetRange(sss, x, progress);
+            circles[7].SetRange(x, 1, progress);
         }
 
         private partial class GradedCircle : CircularProgress
         {
+            private double startProgress;
+            private double endProgress;
+
             public double RevealProgress
             {
                 set => Progress = Math.Clamp(value, startProgress, endProgress) - startProgress;
             }
 
-            private readonly double startProgress;
-            private readonly double endProgress;
-
-            public GradedCircle(double startProgress, double endProgress)
+            public GradedCircle(ScoreRank rank)
             {
-                this.startProgress = startProgress + AccuracyCircle.GRADE_SPACING_PERCENTAGE * 0.5;
-                this.endProgress = endProgress - AccuracyCircle.GRADE_SPACING_PERCENTAGE * 0.5;
-
+                Colour = OsuColour.ForRank(rank);
                 Anchor = Anchor.Centre;
                 Origin = Anchor.Centre;
                 RelativeSizeAxes = Axes.Both;
                 InnerRadius = AccuracyCircle.RANK_CIRCLE_RADIUS;
-                Rotation = (float)this.startProgress * 360;
+            }
+
+            public void SetRange(double start, double end, double reveal)
+            {
+                // Collapse a new segment until it is wide enough for the two half-gaps.
+                const double half_gap = AccuracyCircle.GRADE_SPACING_PERCENTAGE * 0.5;
+                startProgress = Math.Min(1, start + half_gap);
+                endProgress = Math.Max(startProgress, end - half_gap);
+                Rotation = (float)startProgress * 360;
+                RevealProgress = reveal;
             }
         }
     }

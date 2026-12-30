@@ -38,6 +38,7 @@ namespace typebeat.Game.Overlays.Settings.Sections
         private void load(RulesetStore rulesets)
         {
             Add(new SongSelectExperimentalSettings());
+            Add(new SecretSettings());
 
             foreach (Ruleset ruleset in rulesets.AvailableRulesets.Select(info => info.CreateInstance()))
             {

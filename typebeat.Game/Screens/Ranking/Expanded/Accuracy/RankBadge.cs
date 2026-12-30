@@ -38,6 +38,8 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
         public readonly ScoreRank Rank;
 
+        public float RadialOffset { get; init; }
+
         private Drawable rankContainer = null!;
         private Drawable overlay = null!;
 
@@ -92,9 +94,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// <summary>
         /// Shows this <see cref="RankBadge"/>.
         /// </summary>
-        public void Appear()
+        public void Appear(double fadeDuration = 50)
         {
-            this.FadeIn(50);
+            this.FadeIn(fadeDuration);
             overlay.FadeIn().FadeOut(500, Easing.In);
         }
 
@@ -107,6 +109,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         }
 
         private Vector2 circlePosition(float t)
-            => DrawSize / 2 + new Vector2(MathF.Cos(t), MathF.Sin(t)) * DrawSize / 2;
+        {
+            var radius = DrawSize / 2 + new Vector2(RadialOffset);
+            return DrawSize / 2 + new Vector2(MathF.Cos(t), MathF.Sin(t)) * radius;
+        }
     }
 }
