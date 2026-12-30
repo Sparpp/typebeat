@@ -58,8 +58,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(account.MaxCombo, Is.EqualTo(13));
             Assert.That(account.Accuracy, Is.EqualTo(1.01));
             Assert.That(account.Rank, Is.EqualTo(ScoreRank.EX));
-            Assert.That(account.TotalScoreWithoutMods, Is.EqualTo(1000000));
-            Assert.That(account.TotalScore, Is.EqualTo(1010000));
+            // The precision bonus is earned before the 1.00x mod multiplier.
+            Assert.That(account.TotalScoreWithoutMods, Is.EqualTo(1_010_000));
+            Assert.That(account.TotalScore, Is.EqualTo(1_010_000));
         }
 
         #region Fixture

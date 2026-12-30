@@ -108,7 +108,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         private readonly bool swapPreludesInPlace;
         private RankText? sssPrelude;
         private const double sss_reveal_delay = 1000;
-        private double xRevealDelay;
+        private const double x_reveal_delay = 500;
         private const double first_lap_duration = 800;
         private const double second_lap_duration = 1000;
 
@@ -118,11 +118,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         private PoolableSkinnableSample? swooshUpSound;
         private PoolableSkinnableSample? rankImpactSound;
         private PoolableSkinnableSample? sssChime;
-        private const double sss_chime_volume = 0.70;
+        private const double sss_chime_volume = 0.75;
         private const int sss_semitones = 7;
         private const double sss_step_delay = 25;
-        private double takeoverDuration;
-        private double badgeDropoutDelay;
+        private const double takeover_duration = 350;
+        private const double badge_dropout_delay = 350;
         private readonly Bindable<double> rankLayout = new Bindable<double>();
 
         private PoolableSkinnableSample? xRankImpactSound;
@@ -141,8 +141,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         private readonly double accuracyD;
         private readonly bool withFlair;
 
-        private readonly bool isFailedSDueToMisses;
-        private RankText failedSRankText = null!;
+        private readonly ScoreRank? missedRank;
+        private RankText? missedRankText;
+        private RankBadge? missedBadge;
 
         /// <summary>
         /// The 0..1 value the gauge fills to: the metric the rank is graded on
@@ -153,13 +154,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// </summary>
         private readonly double gradeProgress;
         private readonly bool usePrecisionWheel;
-        private bool completeTakeover;
         private const double precision_start = 0.06;
         private const double standard_sss_width = 0.02;
         private const double sss_sliver = 0.01;
         private const double precision_limit = 1 - sss_sliver;
         private readonly double bonusProgress;
         private readonly bool showPrecisionRanks;
+        private bool replaceSS;
         private CircularProgress? precisionRing;
         private RankBadge? precisionBadge;
 
@@ -213,16 +214,24 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             if (usePrecisionWheel)
                 bonusProgress = Math.Clamp((score.Accuracy - 1) * 100, 0, 1);
 
-            isFailedSDueToMisses = gradeProgress >= accuracyS && displayRank == ScoreRank.A;
+            // Use the unrounded accuracy for the preview. The ruleset owns the final grade.
+            if (displayRank is ScoreRank.S or ScoreRank.SH or ScoreRank.A)
+            {
+                if (gradeProgress >= 1)
+                    missedRank = ScoreRank.SSS;
+                else if (gradeProgress >= accuracyX)
+                    missedRank = getRank(ScoreRank.X);
+                else if (displayRank == ScoreRank.A && gradeProgress >= accuracyS)
+                    missedRank = getRank(ScoreRank.S);
+            }
         }
 
         [BackgroundDependencyLoader]
         private void load(IRenderer renderer, OsuConfigManager config)
         {
-            xRevealDelay = config.Get<double>(OsuSetting.XRevealDelay);
-            takeoverDuration = config.Get<double>(OsuSetting.RankTakeoverDuration);
-            badgeDropoutDelay = config.Get<double>(OsuSetting.BadgeDropoutDelay);
-            completeTakeover = !usePrecisionWheel && displayRank == ScoreRank.SSS && config.Get<bool>(OsuSetting.CompleteTakeover);
+            replaceSS = displayRank == ScoreRank.SSS && score.Accuracy >= 1
+                        && !score.Mods.Any(m => m.Acronym == "PF")
+                        && config.Get<bool>(OsuSetting.SSSTakeover);
 
             InternalChildren = new Drawable[]
             {
@@ -286,9 +295,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
             if (showPrecisionRanks)
             {
-                // Start at twelve o'clock unless SSS takes the SS badge's place.
-                double sssPosition = completeTakeover ? accuracyX : 1.0;
-                badges.Add(new RankBadge(1, sssPosition, ScoreRank.SSS));
+                badges.Add(new RankBadge(1, replaceSS ? accuracyX : 1, ScoreRank.SSS));
             }
 
             if (usePrecisionWheel)
@@ -308,7 +315,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             if (displayRank == ScoreRank.EX)
                 badges.Add(precisionBadge = new RankBadge(1.01, 1, ScoreRank.EX));
 
-            if (showPrecisionRanks && !completeTakeover)
+            if (showPrecisionRanks && !replaceSS)
             {
                 var sss = badges.Single(b => b.Rank == ScoreRank.SSS);
                 var originalBadges = badges.Where(b => b != sss && b != precisionBadge)
@@ -362,8 +369,14 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                 });
             }
 
-            if (isFailedSDueToMisses)
-                AddInternal(failedSRankText = new RankText(ScoreRank.S));
+            if (missedRank is ScoreRank preview)
+            {
+                AddInternal(missedRankText = new RankText(preview));
+                if (preview == ScoreRank.SSS)
+                    badges.Add(missedBadge = new RankBadge(1, 1, preview));
+                else
+                    missedBadge = badges.Single(b => b.Rank == preview);
+            }
 
             if (withFlair)
             {
@@ -425,8 +438,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     }
                 }
 
-                // The final gap between 99.999...% (S) and 100% (SS) is exaggerated by `virtual_ss_percentage`. We don't want to land there either.
-                if (usePrecisionWheel || displayRank is ScoreRank.X or ScoreRank.XH or ScoreRank.SSS or ScoreRank.EX)
+                // Fill through the SS region before rolling an unearned SS or SSS back.
+                if (displayRank is ScoreRank.X or ScoreRank.XH or ScoreRank.SSS or ScoreRank.EX
+                    || missedRank is ScoreRank.X or ScoreRank.XH or ScoreRank.SSS)
                     targetAccuracy = 1;
                 else
                     targetAccuracy = Math.Min(accuracyX - VIRTUAL_SS_PERCENTAGE - GRADE_SPACING_PERCENTAGE / 2, targetAccuracy);
@@ -526,7 +540,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
                 // The delay starts when the gauge finishes. A saved X without PF has only one lap.
                 double remainingFill = usePrecisionWheel ? second_lap_duration : Math.Max(0, ACCURACY_TRANSFORM_DURATION - revealTime);
-                double finalRankDelay = remainingFill + xRevealDelay;
+                double finalRankDelay = remainingFill + x_reveal_delay;
 
                 using (BeginDelayedSequence(revealTime))
                 {
@@ -534,7 +548,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     if (ssPrelude != null)
                     {
                         dismissPrelude(ssPrelude);
-                        revealSSSBadge(finalRankDelay);
+                        revealSSSBadge();
                     }
 
                     if (withFlair)
@@ -554,19 +568,19 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                         using (BeginDelayedSequence(finalRankDelay))
                         {
                             rankText.Appear();
-                            sssPrelude.RotateTo(10, takeoverDuration, Easing.Out)
-                                .MoveToY(100, takeoverDuration, Easing.In)
-                                .FadeOut(takeoverDuration * 0.8, Easing.Out);
+                            sssPrelude.RotateTo(10, takeover_duration, Easing.Out)
+                                .MoveToY(100, takeover_duration, Easing.In)
+                                .FadeOut(takeover_duration, Easing.Out);
 
                             // Saved X results without PF still show the lower badges until now.
                             if (!usePrecisionWheel)
                                 fadeLowerBadges();
 
-                            this.TransformBindableTo(rankLayout, 2.0, takeoverDuration, Easing.OutQuint);
+                            this.TransformBindableTo(rankLayout, 2.0, takeover_duration, Easing.OutQuint);
                             // Keep the SSS arc, but drop its badge straight down as X takes its place.
                             var outgoingBadge = badges.Single(b => b.Rank == ScoreRank.SSS);
-                            dropBadge(outgoingBadge, rotate: false);
-                            precisionBadge?.Appear(Math.Min(50, takeoverDuration));
+                            dropBadge(outgoingBadge);
+                            precisionBadge?.Appear(Math.Min(50, takeover_duration));
                             if (withFlair)
                                 Schedule(playXRankSound);
                         }
@@ -579,28 +593,28 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     }
                 }
 
-                if (isFailedSDueToMisses)
+                if (missedRankText != null && missedBadge != null)
                 {
-                    const double adjust_duration = 200;
+                    const double preview_duration = 200;
+                    const double rollback_duration = 70;
+                    double boundary = displayRank == ScoreRank.A ? accuracyS : accuracyX - VIRTUAL_SS_PERCENTAGE;
 
-                    using (BeginDelayedSequence(TEXT_APPEAR_DELAY - adjust_duration))
+                    using (BeginDelayedSequence(revealTime - preview_duration))
                     {
-                        failedSRankText.FadeIn(adjust_duration);
+                        missedRankText.FadeIn(preview_duration);
+                        missedBadge.Appear();
+                    }
 
-                        using (BeginDelayedSequence(adjust_duration))
-                        {
-                            failedSRankText
-                                .FadeColour(Color4.Red, 800, Easing.Out)
-                                .RotateTo(10, 1000, Easing.Out)
-                                .MoveToY(100, 1000, Easing.In)
-                                .FadeOut(800, Easing.Out);
+                    using (BeginDelayedSequence(revealTime))
+                    {
+                        missedRankText.FadeColour(Color4.Red, 800, Easing.Out)
+                                      .RotateTo(10, 1000, Easing.Out)
+                                      .MoveToY(100, 1000, Easing.In)
+                                      .FadeOut(800, Easing.Out);
 
-                            accuracyCircle
-                                .ProgressTo(accuracyS - GRADE_SPACING_PERCENTAGE / 2 - visual_alignment_offset, 70, Easing.OutQuint);
-
-                            badges.Single(b => b.Rank == getRank(ScoreRank.S))
-                                  .FadeOut(70, Easing.OutQuint);
-                        }
+                        accuracyCircle.ProgressTo(boundary - GRADE_SPACING_PERCENTAGE / 2 - visual_alignment_offset,
+                            rollback_duration, Easing.OutQuint);
+                        missedBadge.FadeOut(rollback_duration, Easing.OutQuint);
                     }
                 }
             }
@@ -625,43 +639,39 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                 return;
             }
 
-            outgoing.RotateTo(10, 1000, Easing.Out)
-                    .MoveToY(100, 1000, Easing.In)
-                    .FadeOut(800, Easing.Out);
+            outgoing.RotateTo(10, takeover_duration, Easing.Out)
+                    .MoveToY(100, takeover_duration, Easing.In)
+                    .FadeOut(takeover_duration, Easing.Out);
         }
 
-        private void revealSSSBadge(double finalRankDelay)
+        private void revealSSSBadge()
         {
             var sss = badges.Single(b => b.Rank == ScoreRank.SSS);
-
-            if (completeTakeover)
+            if (replaceSS)
             {
                 var ss = badges.Single(b => b.Rank == getRank(ScoreRank.X));
-                dropBadge(ss, rotate: true);
-                gradedCircles.ReplaceSS(takeoverDuration);
+                ss.MoveToY(42, takeover_duration, Easing.In)
+                  .FadeOut(takeover_duration, Easing.Out);
+                gradedCircles.ReplaceSSWithSSS(takeover_duration);
             }
             else
             {
                 if (usePrecisionWheel)
                     fadeLowerBadges();
 
-                double duration = sssPrelude == null ? takeoverDuration : Math.Min(takeoverDuration, finalRankDelay);
-                this.TransformBindableTo(rankLayout, 1.0, duration, Easing.OutQuint);
+                this.TransformBindableTo(rankLayout, 1.0, takeover_duration, Easing.OutQuint);
             }
 
-            sss.Appear(Math.Min(50, takeoverDuration));
+            sss.Appear(Math.Min(50, takeover_duration));
         }
 
-        private void dropBadge(RankBadge badge, bool rotate)
+        private void dropBadge(RankBadge badge)
         {
             // Delay only the outgoing badge, relative to its rank reveal.
-            using (BeginDelayedSequence(badgeDropoutDelay))
+            using (BeginDelayedSequence(badge_dropout_delay))
             {
-                if (rotate)
-                    badge.RotateTo(10, takeoverDuration, Easing.Out);
-
-                badge.MoveToY(42, takeoverDuration, Easing.In)
-                     .FadeOut(takeoverDuration, Easing.Out);
+                badge.MoveToY(42, takeover_duration, Easing.In)
+                     .FadeOut(takeover_duration, Easing.Out);
             }
         }
 
@@ -670,7 +680,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             foreach (var badge in badges)
             {
                 if (badge.Rank != ScoreRank.SSS && badge != precisionBadge)
-                    badge.FadeOut(takeoverDuration / 2, Easing.Out);
+                    badge.FadeOut(takeover_duration / 2, Easing.Out);
             }
         }
 

@@ -40,6 +40,12 @@ namespace typebeat.Game.Scoring
         SSS,
 
         // Append to preserve stored grades. X and XH are the legacy SS grades.
+        [LocalisableDescription(typeof(ScoreRankLabels), nameof(ScoreRankLabels.PrecisionX))]
         EX,
+    }
+
+    public static class ScoreRankLabels
+    {
+        public static LocalisableString PrecisionX => "X";
     }
 }

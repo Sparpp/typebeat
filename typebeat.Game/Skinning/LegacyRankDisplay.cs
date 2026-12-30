@@ -12,6 +12,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Overlays.SkinEditor;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Play.HUD;
 using osuTK;
 
 namespace typebeat.Game.Skinning
@@ -71,14 +72,14 @@ namespace typebeat.Game.Skinning
         {
             base.LoadComplete();
 
-            updateRank(scoreProcessor.Rank.Value);
+            updateRank(DefaultRankDisplay.DuringPlay(scoreProcessor.Rank.Value));
         }
 
         protected override void Update()
         {
             base.Update();
 
-            var currentRank = scoreProcessor.Rank.Value;
+            var currentRank = DefaultRankDisplay.DuringPlay(scoreProcessor.Rank.Value);
 
             if (currentRank == displayedRank)
                 return;

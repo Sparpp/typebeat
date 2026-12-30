@@ -46,7 +46,8 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             SetBoundaries(accuracyC, accuracyB, accuracyA, accuracyS, accuracyX - AccuracyCircle.VIRTUAL_SS_PERCENTAGE, 1, 1);
         }
 
-        internal void ReplaceSS(double duration)
+        // Recolour the existing SS arc so the lower boundaries stay in place.
+        internal void ReplaceSSWithSSS(double duration)
             => circles[5].FadeColour(OsuColour.ForRank(ScoreRank.SSS), duration, Easing.OutQuint);
 
         // Visual boundaries only. The scoring cutoffs stay fixed.

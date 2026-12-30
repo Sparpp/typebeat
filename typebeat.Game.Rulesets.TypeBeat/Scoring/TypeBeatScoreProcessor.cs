@@ -60,7 +60,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             if (PerfectJudgements && !storingMaximum)
             {
                 int perfect = ScoreResultCounts.GetValueOrDefault(HitResult.Perfect);
-                double judgedWeight = ScoreResultCounts.Where(pair => pair.Key.AffectsAccuracy()).Sum(pair => (double)pair.Value * GetBaseScoreForResult(HitResult.Great));
+                double judgedWeight = ScoreResultCounts.Where(pair => pair.Key.AffectsAccuracy())
+                                                       .Sum(pair => (double)pair.Value * GetBaseScoreForResult(pair.Key switch
+                                                       {
+                                                           HitResult.LargeTickHit or HitResult.LargeTickMiss => HitResult.LargeTickHit,
+                                                           HitResult.SmallTickHit or HitResult.SmallTickMiss => HitResult.SmallTickHit,
+                                                           _ => HitResult.Great,
+                                                       }));
                 double totalWeight = MaximumResultCounts.Where(pair => pair.Key.AffectsAccuracy()).Sum(pair => (double)pair.Value * GetBaseScoreForResult(pair.Key));
                 if (judgedWeight > 0)
                     accuracy = Math.Clamp(accuracy - (PERFECT_POINTS - 300.0) * perfect / judgedWeight, 0, 1);
@@ -498,6 +504,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         public static ScoreRank RankFromStatistics(double accuracy, IReadOnlyDictionary<HitResult, int> results, bool perfectJudgements = false)
         {
             var counts = PerformancePoints.CountNotes(results);
+            // CountNotes includes graded cells and hold tails, never hold ticks. Ticks can
+            // lower raw accuracy below 101% even when every eligible judgement is Perfect.
+            if (perfectJudgements && counts.Notes > 0 && counts.Misses == 0
+                && results.GetValueOrDefault(HitResult.Perfect) == counts.Notes
+                && double.IsFinite(accuracy) && accuracy >= 1)
+                return ScoreRank.EX;
+
             double missedFraction = counts.Notes > 0 ? (double)counts.Misses / counts.Notes : 0;
             return RankFromAccuracy(accuracy, missedFraction);
         }
@@ -589,17 +602,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         /// <summary>Accuracy bands, with missed-cell conditions applied before falling back to A.</summary>
         public static ScoreRank RankFromAccuracy(double accuracy, double missedFraction)
         {
-            if (double.IsFinite(accuracy))
-            {
-                if (accuracy >= PERFECT_ACCURACY - 1e-12)
-                    return ScoreRank.EX;
-                if (accuracy >= 1 - 1e-12)
-                    return ScoreRank.SSS;
-            }
-
             accuracy = double.IsFinite(accuracy) ? Math.Clamp(accuracy, 0, 1) : 0;
             missedFraction = double.IsFinite(missedFraction) ? Math.Clamp(missedFraction, 0, 1) : 1;
 
+            if (accuracy >= 1 && missedFraction == 0)
+                return ScoreRank.SSS;
             if (accuracy >= ACCURACY_CUTOFF_X && missedFraction == 0)
                 return ScoreRank.X;
             if (accuracy >= ACCURACY_CUTOFF_S && missedFraction < S_MISS_LIMIT)

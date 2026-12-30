@@ -13,7 +13,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Name => "Perfect Judgements";
         public override string Acronym => "PF";
-        public override LocalisableString Description => "Now you can get 101% just like in maimai and CHUNITHM!";
+        public override LocalisableString Description => "Remember maimai's and CHUNITHM's scoring system?";
         public override ModType Type => ModType.Conversion;
         public override bool Ranked => false;
         public override bool LocalOnly => true;

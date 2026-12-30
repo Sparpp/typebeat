@@ -1,4 +1,4 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -154,10 +154,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.ClassicSongSelect, false);
             SetDefault(OsuSetting.SongSelectRing, false);
-            SetDefault(OsuSetting.CompleteTakeover, false);
-            SetDefault(OsuSetting.XRevealDelay, 200.0, 0.0, 1000.0, 1.0);
-            SetDefault(OsuSetting.RankTakeoverDuration, 200.0, 0.0, 1000.0, 1.0);
-            SetDefault(OsuSetting.BadgeDropoutDelay, 200.0, 0.0, 1000.0, 1.0);
+            SetDefault(OsuSetting.SSSTakeover, false);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -234,7 +231,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.StarFountains, true);
 
             SetDefault(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always);
-            SetDefault(OsuSetting.PFAccuracyBasedScoreDisplay, false);
             SetDefault(OsuSetting.ShowHealthDisplayWhenCantFail, true);
             SetDefault(OsuSetting.ReplaySettingsOverlay, true);
             SetDefault(OsuSetting.ReplayPlaybackControlsExpanded, true);
@@ -461,7 +457,6 @@ namespace typebeat.Game.Configuration
         ShowStoryboard,
         GameplayLeaderboard,
         HUDVisibilityMode,
-        PFAccuracyBasedScoreDisplay,
 
         ShowHealthDisplayWhenCantFail,
 
@@ -657,11 +652,8 @@ namespace typebeat.Game.Configuration
         /// </summary>
         UpdateStream,
 
-        /// <summary>Replace SS with SSS on the standard results wheel.</summary>
-        CompleteTakeover,
-        XRevealDelay,
-        RankTakeoverDuration,
-        BadgeDropoutDelay,
+        /// <summary>Replace the SS badge and segment when earning SSS without PF.</summary>
+        SSSTakeover,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

@@ -11,6 +11,7 @@ using osu.Framework.Testing;
 using osuTK;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
@@ -66,20 +67,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddUntilStep("rank is visible", () => wheel.ChildrenOfType<RankText>().Any(r => r.Alpha > 0));
             AddUntilStep("base circle fills", () => wheel.ChildrenOfType<CircularProgress>().Single(c => c.Name == "Accuracy circle").Progress > 0.9999);
-            AddAssert("correct bonus arc", () =>
+            if (pf)
             {
-                var ring = wheel.ChildrenOfType<CircularProgress>().SingleOrDefault(c => c.Name == "Precision ring");
-                return perfect == 0 ? ring == null : ring != null && Math.Abs(ring.Progress - perfect / 100d) < 0.00001;
-            });
-            AddUntilStep("SSS earned from 100%", () => wheel.ChildrenOfType<RankBadge>().Single(b => b.Rank == ScoreRank.SSS).Alpha == 1);
-            AddUntilStep("X lights only at 101%", () =>
+                double expectedProgress = perfect == 100 ? 1 : 0.06 + 0.93 * perfect / 100d;
+                AddUntilStep("precision ring reaches the expected arc", () =>
+                    wheel.ChildrenOfType<CircularProgress>().Any(c => c.Name == "Precision ring"
+                        && c.Alpha > 0 && Math.Abs(c.Progress - expectedProgress) < 0.00001));
+            }
+            else
+                AddAssert("no precision ring without PF", () => !wheel.ChildrenOfType<CircularProgress>().Any(c => c.Name == "Precision ring"));
+
+            var expected = perfect == 100 ? ScoreRank.EX : ScoreRank.SSS;
+            AddUntilStep("final badge appears", () => wheel.ChildrenOfType<RankBadge>().Any(b => b.Rank == expected && b.Alpha == 1));
+            if (expected == ScoreRank.EX)
+                AddUntilStep("X replaces SSS", () => wheel.ChildrenOfType<RankBadge>().Single(b => b.Rank == ScoreRank.SSS).Alpha == 0);
+            else
+                AddAssert("X stays hidden", () => !wheel.ChildrenOfType<RankBadge>().Any(b => b.Rank == ScoreRank.EX));
+
+            AddUntilStep("final rank fits inside the wheel", () =>
             {
-                var badge = wheel.ChildrenOfType<RankBadge>().SingleOrDefault(b => b.Rank == ScoreRank.EX);
-                return perfect == 100 ? badge?.Alpha == 1 : badge == null;
+                var visible = wheel.ChildrenOfType<RankText>().Where(r => r.Alpha > 0).ToArray();
+                return visible.Length == 1 && visible[0].ChildrenOfType<GlowingSpriteText>().Any(text =>
+                    text.Text.ToString() == DrawableRank.GetRankLetter(expected) && text.DrawWidth > 0 && text.DrawWidth < 172);
             });
-            AddAssert("flash only on X", () => wheel.ChildrenOfType<CircularProgress>().Any(c => c.Name == "Precision flash") == (perfect == 100));
-            AddAssert("letters fit inside the wheel", () =>
-                wheel.ChildrenOfType<RankText>().Single().ChildrenOfType<GlowingSpriteText>().Single().DrawWidth < 172);
         }
     }
 }

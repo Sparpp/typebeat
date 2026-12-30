@@ -9,6 +9,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.UserInterface;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
@@ -17,6 +18,7 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.Difficulty;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
+using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Ranking.Contracted;
@@ -31,6 +33,44 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Purple);
 
         protected override Ruleset CreateRuleset() => new TypeBeatRuleset();
+
+        [TestCase(100, 3, false, ScoreRank.S, ScoreRank.A)]
+        [TestCase(100, 2, false, ScoreRank.X, ScoreRank.S)]
+        [TestCase(101, 1, true, ScoreRank.SSS, ScoreRank.S)]
+        [TestCase(102, 1, true, ScoreRank.SSS, ScoreRank.S)]
+        public void MissedRankRollsBack(int total, int misses, bool perfect, ScoreRank preview, ScoreRank earned)
+        {
+            AccuracyCircle wheel = null!;
+            int hits = total - misses;
+            double accuracy = hits * (perfect ? 101d : 100d) / (total * 100);
+            var score = new ScoreInfo(ruleset: new TypeBeatRuleset().RulesetInfo)
+            {
+                Accuracy = accuracy,
+                Rank = preview,
+                Statistics = new Dictionary<HitResult, int>
+                {
+                    [perfect ? HitResult.Perfect : HitResult.Great] = hits,
+                    [HitResult.Miss] = misses,
+                },
+            };
+            if (perfect)
+                score.Mods = new[] { new TypeBeatModPerfectJudgements() };
+
+            AddStep("show missed rank", () => Child = wheel = new AccuracyCircle(score) { Width = 230, Height = 230 });
+            AddUntilStep("wheel reaches the denied grade", () => wheel.ChildrenOfType<CircularProgress>()
+                .Any(c => c.Name == "Accuracy circle" && c.Progress > (preview == ScoreRank.S ? 0.92 : 0.97)));
+            AddUntilStep("earned grade remains after rollback", () =>
+            {
+                var gauge = wheel.ChildrenOfType<CircularProgress>().Single(c => c.Name == "Accuracy circle");
+                var visible = wheel.ChildrenOfType<RankText>().Where(r => r.Alpha > 0).ToArray();
+                return gauge.Progress > (earned == ScoreRank.A ? 0.85 : 0.92)
+                       && gauge.Progress < (earned == ScoreRank.A ? 0.92 : 0.97)
+                       && visible.Length == 1 && visible[0].ChildrenOfType<GlowingSpriteText>()
+                           .Any(t => t.Text.ToString() == DrawableRank.GetRankLetter(earned));
+            });
+            AddAssert("preview badge disappears", () => wheel.ChildrenOfType<RankBadge>().Single(b => b.Rank == preview).Alpha == 0);
+            AddAssert("accuracy stays unchanged", () => score.Accuracy == accuracy);
+        }
 
         [TestCase(ScoreRank.X, 1.0, 0, ScoreRank.SSS)]
         [TestCase(ScoreRank.X, 0.90, 0, ScoreRank.A)]

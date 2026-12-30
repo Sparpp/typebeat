@@ -8,7 +8,6 @@ using System.Linq;
 using osu.Framework;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
@@ -36,7 +35,6 @@ using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Storyboards;
 using osuTK;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Rulesets.TypeBeat
 {
@@ -573,22 +571,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
             new KeyBinding(InputKey.Enter, TypeBeatAction.SkipLine),
             new KeyBinding(InputKey.KeypadEnter, TypeBeatAction.SkipLine),
         };
-
-        /// <summary>
-        /// Rendered in the toolbar ruleset button and the intro's ruleset flow. Deliberately
-        /// glyphless; the label rendered poorly at toolbar size.
-        /// </summary>
-        public partial class Icon : CompositeDrawable
-        {
-            public Icon()
-            {
-                InternalChild = new Circle
-                {
-                    Size = new Vector2(20),
-                    Colour = Color4.White,
-                };
-            }
-        }
 
         // Leave this line intact. It will bake the correct version into the ruleset on each build/release.
         public override string RulesetAPIVersionSupported => CURRENT_RULESET_API_VERSION;

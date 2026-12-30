@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Extensions;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.ControlPoints;
 using typebeat.Game.Online.Spectator;
@@ -48,8 +49,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(processor.Accuracy.Value, Is.EqualTo(1.005).Within(1e-9));
             Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
-            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, processor.Statistics, true), Is.EqualTo(ScoreRank.EX));
-            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, new Dictionary<HitResult, int>(), true), Is.EqualTo(ScoreRank.EX));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, processor.Statistics, true), Is.EqualTo(ScoreRank.SSS));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, new Dictionary<HitResult, int>(), true), Is.Not.EqualTo(ScoreRank.EX));
         }
 
         [Test]
@@ -57,7 +58,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var results = new Dictionary<HitResult, int> { [HitResult.Perfect] = 4999, [HitResult.Great] = 1 };
             Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.009998, results, true), Is.EqualTo(ScoreRank.SSS));
-            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, results, true), Is.EqualTo(ScoreRank.EX));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, results, true), Is.EqualTo(ScoreRank.SSS));
+            Assert.That(ScoreRank.EX.GetLocalisableDescription().ToString(), Is.EqualTo("X"));
             Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.EX), Is.EqualTo("X"));
             Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.X), Is.EqualTo("SS"));
             Assert.That(global::typebeat.Game.Online.Leaderboards.DrawableRank.GetRankLetter(ScoreRank.XH), Is.EqualTo("SS"));
@@ -82,6 +84,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void PerfectHoldTicksAreNotRequiredForX()
+        {
+            var results = new Dictionary<HitResult, int>
+            {
+                [HitResult.Perfect] = 2,
+                [HitResult.LargeTickHit] = 10,
+            };
+
+            // The two Perfect judgements contribute 606 points and ticks contribute 300.
+            const double accuracy = 906d / 900;
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(accuracy, results, true), Is.EqualTo(ScoreRank.EX));
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(accuracy, results), Is.EqualTo(ScoreRank.SSS));
+
+            results[HitResult.Great] = 1;
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(accuracy, results, true), Is.EqualTo(ScoreRank.SSS));
+            results.Remove(HitResult.Perfect);
+            results.Remove(HitResult.Great);
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1, results, true), Is.Not.EqualTo(ScoreRank.EX));
+        }
+
+        [TestCase(HitResult.Miss)]
+        [TestCase(TypeBeatResultMapping.UNFIXED_TYPO)]
+        public void PrecisionBonusCannotHideAMiss(HitResult miss)
+        {
+            var results = new Dictionary<HitResult, int> { [HitResult.Perfect] = 1000, [miss] = 1 };
+            Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1010d / 1001, results, true), Is.EqualTo(ScoreRank.S));
+        }
+
+        [Test]
         public void PerfectJudgementsSavedRanks()
         {
             var ruleset = new TypeBeatRuleset();
@@ -96,7 +127,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.EX));
             score.Statistics[HitResult.Miss] = 1;
             score.Accuracy = 1010d / 1001;
-            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.SSS));
+            Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.S));
             score.Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 1 };
             score.Accuracy = 1;
             Assert.That(ruleset.GetDisplayRankForScore(score), Is.EqualTo(ScoreRank.SSS));
@@ -120,11 +151,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(1, 0, ScoreRank.SSS)]
-        [TestCase(1.005, 0.001, ScoreRank.SSS)]
-        [TestCase(1.01, 0, ScoreRank.EX)]
+        [TestCase(1.005, 0, ScoreRank.SSS)]
+        [TestCase(1.005, 0.001, ScoreRank.S)]
+        [TestCase(0.999999, 0, ScoreRank.X)]
         [TestCase(0.98, 0, ScoreRank.X)]
         [TestCase(0.979999, 0, ScoreRank.S)]
-        [TestCase(1, 0.001, ScoreRank.SSS)]
+        [TestCase(1, 0.001, ScoreRank.S)]
         [TestCase(0.92, 0.029999, ScoreRank.S)]
         [TestCase(0.92, 0.03, ScoreRank.A)]
         [TestCase(0.99, 0.03, ScoreRank.A)]
