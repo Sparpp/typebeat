@@ -110,7 +110,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var ruleset = new TypeBeatRuleset();
             var mod = ruleset.AllMods.Single(m => m.Acronym == "PF");
             Assert.That(mod, Is.TypeOf<TypeBeatModPerfectJudgements>());
-            Assert.That(mod.HasImplementation, Is.True);
+            Assert.That(((TypeBeatModPerfectJudgements)mod).HasImplementation, Is.True);
             Assert.That(ruleset.GetHitResultsForDisplay().Any(r => r.result == HitResult.Perfect), Is.False);
             Assert.That(ruleset.GetHitResultsForDisplay(new[] { (TypeBeatModPerfectJudgements)mod }).Any(r => r.result == HitResult.Perfect), Is.True);
             var (processor, cells) = setup("a");
