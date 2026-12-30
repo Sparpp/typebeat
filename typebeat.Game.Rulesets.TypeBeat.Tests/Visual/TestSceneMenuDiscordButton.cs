@@ -32,7 +32,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("asked about the invite", () => Game.ChildrenOfType<DialogOverlay>().Single().CurrentDialog is ExternalLinkOpener.ExternalLinkDialog dialog
-                                                         && dialog.BodyText.ToString().Contains(MenuTipDisplay.DISCORD_URL));
+                                                         && dialog.BodyText.ToString().Contains(MenuDiscordButton.URL));
         }
     }
 }

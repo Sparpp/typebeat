@@ -97,7 +97,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 new TutorialCaption("Thank you for checking out type!beat! We're on Discord if you have any questions or need help.", "thanks")
                 {
                     Alone = true,
-                    Link = ("Discord", MenuTipDisplay.DISCORD_URL),
+                    Link = ("Discord", MenuDiscordButton.URL),
                 },
             }),
         };

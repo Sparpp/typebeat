@@ -192,7 +192,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.HitsoundVolumeSeeded, false);
 
             SetDefault(OsuSetting.MenuMusic, true);
-            SetDefault(OsuSetting.MenuTips, true);
 
             SetDefault(OsuSetting.AudioOffset, 0, -500.0, 500.0, 1);
 
@@ -473,7 +472,6 @@ namespace typebeat.Game.Configuration
 
         VolumeInactive,
         MenuMusic,
-        MenuTips,
         CursorRotation,
 
         MenuParallaxScale,

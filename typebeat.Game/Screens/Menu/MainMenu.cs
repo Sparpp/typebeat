@@ -97,8 +97,6 @@ namespace typebeat.Game.Screens.Menu
         private Bindable<bool> classicMenu;
         private SongTicker songTicker;
         private Container logoTarget;
-        private MenuTipDisplay menuTipDisplay;
-        private FillFlowContainer bottomElementsFlow;
 
         private Sample reappearSampleSwoosh;
 
@@ -155,22 +153,6 @@ namespace typebeat.Game.Screens.Menu
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
                     Margin = new MarginPadding { Right = 15, Top = 5 }
-                },
-                bottomElementsFlow = new FillFlowContainer
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Anchor = Anchor.BottomCentre,
-                    Origin = Anchor.BottomCentre,
-                    Spacing = new Vector2(5),
-                    Children = new Drawable[]
-                    {
-                        menuTipDisplay = new MenuTipDisplay
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                        }
-                    }
                 },
                 holdToExitGameOverlay?.CreateProxy() ?? Empty()
             });
@@ -368,11 +350,6 @@ namespace typebeat.Game.Screens.Menu
             this.FadeOut(FADE_OUT_DURATION, Easing.InSine);
 
             sideFlashes.FadeOut(64, Easing.OutQuint);
-
-            bottomElementsFlow
-                .ScaleTo(0.9f, 1000, Easing.OutQuint)
-                .FadeOut(500, Easing.OutQuint);
-
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -386,14 +363,6 @@ namespace typebeat.Game.Screens.Menu
             ApplyToBackground(b => (b as BackgroundScreenDefault)?.Next());
 
             musicController.EnsurePlayingSomething();
-
-            // Cycle tip on resuming
-            menuTipDisplay.ShowNextTip();
-
-            bottomElementsFlow
-                .ScaleTo(1, 1000, Easing.OutQuint)
-                .FadeIn(1000, Easing.OutQuint);
-
         }
 
         public override bool OnExiting(ScreenExitEvent e)
@@ -437,9 +406,6 @@ namespace typebeat.Game.Screens.Menu
             songTicker.Hide();
 
             this.FadeOut(3000);
-
-            bottomElementsFlow
-                .FadeOut(500, Easing.OutQuint);
 
             return base.OnExiting(e);
         }

@@ -25,6 +25,11 @@ namespace typebeat.Game.Screens.Menu
     public partial class MenuDiscordButton : VisibilityContainer, IHasTooltip
     {
         /// <summary>
+        /// The type!beat Discord invite.
+        /// </summary>
+        public const string URL = @"https://discord.gg/yAR2PDPgBB";
+
+        /// <summary>
         /// From the corner to the middle of the icon, the same as for the cap in the other corner.
         /// </summary>
         private const float distance = 45;
@@ -85,7 +90,7 @@ namespace typebeat.Game.Screens.Menu
         protected override bool OnClick(ClickEvent e)
         {
             sampleClick?.Play();
-            linkHandler?.HandleLink(MenuTipDisplay.DISCORD_URL);
+            linkHandler?.HandleLink(URL);
             return true;
         }
 
