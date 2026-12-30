@@ -147,7 +147,6 @@ namespace typebeat.Game.Rulesets
             var instance = rulesetInfo.CreateInstance();
 
             instance.CreateAllMods();
-            instance.CreateIcon();
             instance.CreateResourceStore();
 
             var beatmap = new Beatmap();

@@ -166,6 +166,8 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(new[] { InputKey.Shift, InputKey.MouseWheelDown }, GlobalAction.EditorScrollRight),
             new KeyBinding(new[] { EditorClipboardModifierFor(platform), InputKey.F }, GlobalAction.EditorFind),
             new KeyBinding(new[] { InputKey.G }, GlobalAction.EditorToggleSnapToGrid),
+            new KeyBinding(new[] { InputKey.Shift, InputKey.Comma }, GlobalAction.EditorDecreasePlaybackSpeed),
+            new KeyBinding(new[] { InputKey.Shift, InputKey.Period }, GlobalAction.EditorIncreasePlaybackSpeed),
             new KeyBinding(InputKey.None, GlobalAction.EditorToggleMoveControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.R }, GlobalAction.EditorToggleRotateControl),
             new KeyBinding(new[] { InputKey.Control, InputKey.E }, GlobalAction.EditorToggleScaleControl),
@@ -682,6 +684,12 @@ namespace typebeat.Game.Input.Bindings
 
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorToggleSnapToGrid))]
         EditorToggleSnapToGrid,
+
+        [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorDecreasePlaybackSpeed))]
+        EditorDecreasePlaybackSpeed,
+
+        [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorIncreasePlaybackSpeed))]
+        EditorIncreasePlaybackSpeed,
     }
 
     public enum GlobalActionCategory

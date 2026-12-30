@@ -24,12 +24,14 @@ using typebeat.Game.Graphics.Cursor;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Input.Bindings;
+using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Edit;
+using typebeat.Game.Screens.Edit.Compose.Components.Timeline;
 using typebeat.Game.Screens.Edit.Timing;
 using osuTK;
 
@@ -251,11 +253,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         private bool resizeHandleAt(Vector2 screenSpacePos)
         {
-            foreach (var block in blocks)
-            {
-                if (block.ResizesAt(screenSpacePos))
-                    return true;
-            }
+            if (wordEdgeAt(screenSpacePos))
+                return true;
 
             foreach (var region in holdRegions)
             {
@@ -270,6 +269,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             return backingResizeHandleAt(screenSpacePos);
+        }
+
+        private bool wordEdgeAt(Vector2 screenSpacePos)
+        {
+            foreach (var block in blocks)
+            {
+                if (block.ResizesAt(screenSpacePos))
+                    return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -479,13 +489,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// </summary>
         internal const float PHANTOM_PLAYHEAD_ALPHA = 0.35f;
 
-        internal static Box CreatePlayhead() => new Box
+        internal static Box CreatePlayhead() => new PlayheadBox
         {
             RelativeSizeAxes = Axes.Y,
             Width = 2,
-            Colour = TypeBeatStyle.TypedChar,
             Alpha = 0,
         };
+
+        /// <summary>In the colour of the marker on the waveform at the top of the editor (<see cref="CentreMarker"/>).</summary>
+        private partial class PlayheadBox : Box
+        {
+            [BackgroundDependencyLoader]
+            private void load(OverlayColourProvider colours) => Colour = colours.Highlight1;
+        }
 
         /// <summary>
         /// Draws a playhead at <paramref name="time"/> if that is in the window shown.
@@ -1362,12 +1378,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             protected override bool OnDoubleClick(DoubleClickEvent e)
             {
+                // A hold's line gives way to a word edge it sits on, so its double click, which removes the hold, arrives here.
+                if (holdOnEdge(grabAt(ToLocalSpace(e.ScreenSpaceMousePosition).X)) is int hold)
+                {
+                    if (!state.RefuseDuringTapPass())
+                        TypeBeatEditorOperations.RemoveHold(editorBeatmap, hitObject, index, hold);
+
+                    return true;
+                }
+
                 // Same jump the grey space between blocks gives: the caret goes exactly where the
                 // mouse is, and nothing plays. (This used to replay the word with a pre-roll and an
                 // auto-pause, which moved the caret somewhere the mapper had not pointed at; the R
                 // hotkey still replays a whole line.)
                 strip.SeekToScreenSpace(e.ScreenSpaceMousePosition);
                 return true;
+            }
+
+            /// <summary>The index of the word's hold whose line is drawn on this edge of the word, or null.</summary>
+            private int? holdOnEdge(Grab edge)
+            {
+                if (edge == Grab.Move || index < 0 || index >= hitObject.Line.Units.Count)
+                    return null;
+
+                float at = strip.PositionOf(edge == Grab.ResizeStart ? unit.StartTime : unit.EndTime);
+                var holds = unit.Objects.Holds;
+
+                for (int i = 0; i < holds.Count; i++)
+                {
+                    if (Math.Abs(strip.PositionOf(edge == Grab.ResizeStart ? holds[i].StartTime : holds[i].EndTime) - at) <= edge_px)
+                        return i;
+                }
+
+                return null;
             }
 
             protected override bool OnMouseDown(MouseDownEvent e)

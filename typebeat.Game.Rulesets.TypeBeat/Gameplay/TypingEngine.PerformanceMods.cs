@@ -19,6 +19,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             creditTicksDueBy(end);
             completeHoldsDueBy(end);
             tryCommitJapanesePending();
+            tryCommitPendingKeys();
             if (activeLineIndex == lines.Count - 1 && IsLineComplete && !holdOpenOn(activeLineIndex))
                 return false;
 

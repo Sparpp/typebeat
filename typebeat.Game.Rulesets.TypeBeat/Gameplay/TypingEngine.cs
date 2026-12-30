@@ -11,6 +11,7 @@
 using System;
 using System.Collections.Generic;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay.PolyglotKeys;
 
 using System.Linq;
 
@@ -518,6 +519,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         // scoring objects were built from (TypeBeatHitObject.LegacyJapaneseSpaces).
         public TypingEngine(LyricBeatmap beatmap, bool literate = false, bool polyglot = false, string? polyglotLanguage = null, bool legacyJapaneseSpaces = false, bool shorthand = false,
                             bool spaceless = false, bool legacyJapaneseAlignment = false, bool legacyJapaneseSyllables = false)
+            : this(beatmap, polyglot && !JapaneseReading.IsJapanese(polyglotLanguage) ? PolyglotKeyMethod.For(polyglotLanguage) : null, literate, polyglot, polyglotLanguage,
+                legacyJapaneseSpaces, shorthand, spaceless, legacyJapaneseAlignment, legacyJapaneseSyllables)
+        {
+        }
+
+        internal TypingEngine(LyricBeatmap beatmap, PolyglotKeyMethod? keyMethod, bool literate = false, bool polyglot = false, string? polyglotLanguage = null, bool legacyJapaneseSpaces = false, bool shorthand = false,
+                              bool spaceless = false, bool legacyJapaneseAlignment = false, bool legacyJapaneseSyllables = false)
         {
             Beatmap = beatmap ?? throw new ArgumentNullException(nameof(beatmap));
 
@@ -540,6 +548,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             foreach (var line in beatmap.Lines)
                 lines.Add(TypingLine.ForMods(line, literate, polyglot, polyglotLanguage, japaneseCharacterTiming: true, legacyJapaneseSpaces: legacyJapaneseSpaces, shorthand: shorthand,
                     spaceless: spaceless, legacyJapaneseAlignment: legacyJapaneseAlignment, legacyJapaneseSyllables: legacyJapaneseSyllables));
+
+            this.keyMethod = keyMethod;
+            keyPlans = createKeyPlans(keyMethod, beatmap, lines, literate);
+            PolyglotKeys = UsesPolyglotKeys;
 
             lineSealed = new bool[lines.Count];
             lineAbandoned = new bool[lines.Count];
@@ -726,7 +738,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             // A final n is already a complete reading. If no confirmation key arrives before the
             // line ends, resolve it at its typed timestamp before sealing can turn it into a miss.
             if (activeLineIndex >= 0 && time >= lines[activeLineIndex].EndTime)
+            {
                 tryCommitJapanesePending();
+                tryCommitPendingKeys();
+            }
 
             // Whether the caret ends this update on a line it was not on when the update started.
             // Four things can move it (a hold completing under a caret that waited on it, a drag
@@ -746,6 +761,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             //     early the moment nothing is left to type, so the next line isn't held up.
             while (nextSealIndex < lines.Count && (Typewriter || canSeal(nextSealIndex, time) || finishedEarly(nextSealIndex)) && sealPermitted(nextSealIndex, time))
             {
+                // Only now, not at the line's end: a player running late may still press the rest of the keys.
+                if (nextSealIndex == activeLineIndex)
+                    finishPendingKeys();
+
                 if (sealLine(nextSealIndex, time))
                     pendingActivation = true;
             }

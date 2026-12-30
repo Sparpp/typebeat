@@ -15,12 +15,14 @@ using osu.Framework.Graphics.Cursor;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using osu.Framework.Utils;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Input.Bindings;
 using typebeat.Game.Localisation;
 using typebeat.Game.Overlays;
 using osuTK.Input;
@@ -35,7 +37,7 @@ namespace typebeat.Game.Screens.Edit.Components
     /// Space (and the existing transport shortcuts) is the only way to start/stop playback now; the
     /// old play/pause <see cref="IconButton"/> is gone, so the bottom bar shows no running state at all.
     /// </summary>
-    public partial class PlaybackControl : BottomBarContainer
+    public partial class PlaybackControl : BottomBarContainer, IKeyBindingHandler<GlobalAction>
     {
         /// <summary>
         /// The lowest playback speed the audio backend accepts for a tempo (time-stretch) adjustment.
@@ -217,8 +219,8 @@ namespace typebeat.Game.Screens.Edit.Components
             base.Dispose(isDisposing);
         }
 
-        /// <summary>How far one wheel notch moves the speed while the mouse is over this section.</summary>
-        public const double SCROLL_STEP = 0.05;
+        /// <summary>How far one wheel notch over this section, or one press of the speed shortcuts, moves the speed.</summary>
+        public const double SPEED_STEP = 0.05;
 
         private double scrollAccumulation;
 
@@ -233,7 +235,7 @@ namespace typebeat.Game.Screens.Edit.Components
             if (e.ControlPressed || e.AltPressed || e.SuperPressed || tempoAdjustment.Disabled)
                 return false;
 
-            scrollAccumulation += (e.ScrollDelta.Y + e.ScrollDelta.X) * SCROLL_STEP;
+            scrollAccumulation += (e.ScrollDelta.Y + e.ScrollDelta.X) * SPEED_STEP;
             // Rounded before truncating: 0.05 / 0.01 is 4.999... in floating point, which would lose a step.
             double whole = Math.Truncate(Math.Round(scrollAccumulation / TEMPO_PRECISION, 6)) * TEMPO_PRECISION;
 
@@ -243,6 +245,34 @@ namespace typebeat.Game.Screens.Edit.Components
                 scrollAccumulation -= whole;
             }
 
+            return true;
+        }
+
+        /// <summary>The speed shortcuts, from anywhere in the editor but a text box, where the same keys type. Holding one keeps going.</summary>
+        public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
+        {
+            switch (e.Action)
+            {
+                case GlobalAction.EditorDecreasePlaybackSpeed:
+                    return stepSpeed(-SPEED_STEP);
+
+                case GlobalAction.EditorIncreasePlaybackSpeed:
+                    return stepSpeed(SPEED_STEP);
+            }
+
+            return false;
+        }
+
+        public void OnReleased(KeyBindingReleaseEvent<GlobalAction> e)
+        {
+        }
+
+        private bool stepSpeed(double step)
+        {
+            if (tempoAdjustment.Disabled || GetContainingInputManager()?.FocusedDrawable is TextBox)
+                return false;
+
+            tempoAdjustment.Value += step;
             return true;
         }
 

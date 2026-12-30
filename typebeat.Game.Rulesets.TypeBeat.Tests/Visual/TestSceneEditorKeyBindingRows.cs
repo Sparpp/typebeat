@@ -66,13 +66,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The timing point seeks are in no menu, and submitting is only in one with a server to submit to.
+        /// The timing point seeks and the playback speed are in no menu, and submitting is only in one with a server to submit to.
         /// </summary>
         [Test]
         public void TestShortcutsOutsideTheMenusHaveARow()
         {
             AddAssert("previous timing point", () => rowFor(GlobalAction.EditorSeekToPreviousTimingPoint) != null);
             AddAssert("next timing point", () => rowFor(GlobalAction.EditorSeekToNextTimingPoint) != null);
+            AddAssert("slower playback", () => rowFor(GlobalAction.EditorDecreasePlaybackSpeed) != null);
+            AddAssert("faster playback", () => rowFor(GlobalAction.EditorIncreasePlaybackSpeed) != null);
             AddAssert("submit", () => rowFor(GlobalAction.EditorSubmitBeatmap) != null);
         }
 

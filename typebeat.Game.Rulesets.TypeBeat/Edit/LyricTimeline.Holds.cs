@@ -183,13 +183,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
                 Alpha = 1;
 
-                var hold = hitObject.Line.Units[unitIndex].Objects.Holds[holdIndex];
+                var unit = hitObject.Line.Units[unitIndex];
+                var hold = unit.Objects.Holds[holdIndex];
                 float x = parent.PositionOf(hold.StartTime);
                 X = x;
                 Width = Math.Max(2, parent.PositionOf(hold.EndTime) - x);
 
-                startEdge.X = 0;
-                endEdge.X = Width;
+                // Kept inside the word, whose own edge zones win: a hold edge on or beside one is grabbed just inside it.
+                startEdge.X = Math.Max(0, parent.PositionOf(unit.StartTime) - x + startEdge.Width / 2);
+                startEdge.LineX = -startEdge.X;
+                endEdge.X = Math.Min(Width, parent.PositionOf(unit.EndTime) - x - endEdge.Width / 2);
+                endEdge.LineX = Width - endEdge.X;
 
                 if (hold.EndTime - hold.StartTime != shownDuration)
                 {
@@ -264,6 +268,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             public override bool HandlePositionalInput => true;
 
+            // The word's own edges win where they overlap.
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+                => base.ReceivePositionalInputAt(screenSpacePos) && !Strip.wordEdgeAt(screenSpacePos);
+
             /// <summary>Whether a press at this point grabs this handle (see <see cref="resizeHandleAt"/>).</summary>
             public bool ResizesAt(Vector2 screenSpacePos) => Strip.takesInputAt(this, screenSpacePos);
 
@@ -280,7 +288,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             protected override void OnHoverLost(HoverLostEvent e)
             {
                 SetHovered(false);
-                Strip.SetEdgeHovered(false);
+                // This arrives after the move onto a word's edge, which has its own resize cursor.
+                Strip.SetEdgeHovered(Strip.wordEdgeAt(e.ScreenSpaceMousePosition));
             }
 
             // Owning the press makes the double click reachable.
@@ -374,12 +383,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private partial class HoldEdgeHandle : HoldHandle
         {
             private readonly bool start;
+            private readonly bool startsWord;
             private readonly Box line;
 
+            /// <summary>Where the line is drawn, from the middle of the grab zone.</summary>
+            public float LineX { set => line.X = value; }
+
             public HoldEdgeHandle(LyricTimeline strip, TypeBeatHitObject hitObject, int unitIndex, int holdChar, bool start)
-                : base(strip, hitObject, unitIndex, holdChar, grabWidth: 16)
+                // Reaches past the word's 7 px edge zone, but no further than it must, or it covers ticks.
+                : base(strip, hitObject, unitIndex, holdChar, grabWidth: 13)
             {
                 this.start = start;
+                startsWord = start && holdChar == 0;
 
                 InternalChild = line = new Box
                 {
@@ -390,6 +405,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     Colour = TypeBeatStyle.TypedChar,
                 };
             }
+
+            // A first-letter hold starts with its word, so only the word's edge moves its start.
+            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
+                => !startsWord && base.ReceivePositionalInputAt(screenSpacePos);
 
             protected override void SetHovered(bool hovered) => line.Width = hovered ? 4 : 2;
 

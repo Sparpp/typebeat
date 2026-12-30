@@ -229,7 +229,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             playheadTo(1000);
             AddStep("clone", () => Editor.Clone());
-            AddAssert("a line starts there already", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
+            AddAssert("another line starts there already", () => EditorBeatmap.HitObjects.Count == 2 && lineAt(1).Line.RawText == "red apple pie");
 
             playheadTo(2500);
             AddStep("clone", () => Editor.Clone());
@@ -239,6 +239,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             pressCtrlZ();
             AddUntilStep("one undo takes it out", () => EditorBeatmap.HitObjects.Count == 2);
+        }
+
+        [Test]
+        public void TestCloningAPickedLinePutsCopiesBehindIt()
+        {
+            AddStep("pick line 1 in the list", () =>
+            {
+                // Beside its text: a click in that is for typing.
+                var row = Editor.ChildrenOfType<LineListPanel.LineRow>().Single(r => r.HitObject == lineAt(1));
+                InputManager.MoveMouseTo(row.ToScreenSpace(new Vector2(12, 14)));
+                InputManager.Click(MouseButton.Left);
+            });
+            AddUntilStep("it is active, the playhead at its start", () => state().ActiveLine.Value == lineAt(1) && !EditorClock.IsSeeking && EditorClock.CurrentTime == 3000);
+
+            // Its words end at 4600, and a beat is a second.
+            pressCtrlD();
+            AddUntilStep("a copy is behind it", () => EditorBeatmap.HitObjects.Count == 3 && state().SelectedLine.Value == lineAt(2));
+            AddAssert("on the beat, its words as they were", () => timesOf(2), () => Is.EqualTo(new[] { 5000d, 5040, 5400, 6000, 6000, 6600 }));
+            AddAssert("the line itself is as it was", () => timesOf(1), () => Is.EqualTo(new[] { 3000d, 3040, 3400, 4000, 4000, 4600 }));
+
+            pressCtrlD();
+            AddUntilStep("the next is behind the copy", () => EditorBeatmap.HitObjects.Count == 4 && state().SelectedLine.Value == lineAt(3) && lineAt(3).StartTime == 7000);
+            AddUntilStep("the playhead is there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == 7000);
+
+            pressCtrlZ();
+            AddUntilStep("one undo takes out one copy", () => EditorBeatmap.HitObjects.Count == 3);
+        }
+
+        [Test]
+        public void TestCloningALineWithTheNextRightBehindItChangesNothing()
+        {
+            selectLine(0);
+            playheadTo(1000);
+            pressCtrlD();
+            AddWaitStep("settle", 2);
+            AddAssert("no line was added", () => EditorBeatmap.HitObjects.Count == 2 && timesOf(1).First() == 3000);
         }
 
         /// <summary>An undo replaces every line, the one worked on included: T goes on with the selected word, not with the line's first.</summary>
@@ -1044,6 +1080,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep($"playhead to {time}", () => EditorClock.Seek(time));
             AddUntilStep("there", () => !EditorClock.IsSeeking && EditorClock.CurrentTime == time);
         }
+
+        private void pressCtrlD() => AddStep("press ctrl+d", () =>
+        {
+            InputManager.PressKey(Key.ControlLeft);
+            InputManager.Key(Key.D);
+            InputManager.ReleaseKey(Key.ControlLeft);
+        });
 
         private void pressCtrlZ() => AddStep("press ctrl+z", () =>
         {

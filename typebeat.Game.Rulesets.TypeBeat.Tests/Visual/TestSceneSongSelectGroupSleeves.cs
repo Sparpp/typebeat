@@ -44,6 +44,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Resolved]
         private OsuConfigManager config { get; set; } = null!;
 
+        [Resolved]
+        private BeatmapManager beatmaps { get; set; } = null!;
+
         // OsuGame provides this to song select's carousel; the test browser's game base does not.
         [Cached(typeof(BeatmapStore))]
         private readonly RealmDetachedBeatmapStore beatmapStore = new RealmDetachedBeatmapStore();
@@ -270,6 +273,125 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             openGroupsAre("it is open", () => new[] { groups[0] });
             AddUntilStep("each of its songs is there once", () => allSongCards().Count(c => c.IsPresent), () => Is.EqualTo(cardsOf(groups[0])));
             AddUntilStep("they are out of the pocket", () => songCards().All(c => c.ScreenSpaceDrawQuad.TopLeft.X > sleeveOf(groups[0]).ScreenSpaceDrawQuad.TopRight.X));
+        }
+
+        [Test]
+        public void TestOnlyTheNewSongsGroupIsOpenWhenTheSongChangesOnEntering()
+        {
+            BeatmapInfo first = null!;
+            BeatmapInfo last = null!;
+            bool changed = false;
+
+            AddStep("leave", () =>
+            {
+                first = songsOf(groupsInListOrder().First()).First();
+                last = songsOf(groupsInListOrder().Last()).First();
+                songSelect.Exit();
+            });
+            AddUntilStep("left", () => !songSelect.IsCurrentScreen());
+
+            AddStep("enter on a song of the first group, changing to one of the last", () =>
+            {
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(first);
+                songSelect = new SoloSongSelect();
+                songSelect.OnUpdate += _ =>
+                {
+                    if (changed || !songSelect.IsCurrentScreen() || !songSelect.IsFiltering || !first.Equals(carousel.CurrentBeatmap))
+                        return;
+
+                    changed = true;
+                    Beatmap.Value = beatmaps.GetWorkingBeatmap(last);
+                };
+                LoadScreen(songSelect);
+            });
+            AddUntilStep("list is there", () => songSelect.CarouselItemsPresented);
+            AddAssert("the song changed before that", () => changed);
+            AddUntilStep("the new song is selected", () => carousel.CurrentGroupedBeatmap?.Group != null && last.Equals(carousel.CurrentBeatmap));
+            openGroupsAre("only its group is open", () => new[] { groupsInListOrder().Last() });
+        }
+
+        [Test]
+        public void TestOnlyTheNewSongsGroupIsOpenWhenTheSongChangesWhileRegrouping()
+        {
+            BeatmapInfo last = null!;
+
+            AddStep("select a song of the first group", () =>
+            {
+                last = songsOf(groupsInListOrder().Last()).First();
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(songsOf(groupsInListOrder().First()).First());
+            });
+            AddStep("stop grouping", () => config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.None));
+            AddUntilStep("not grouped", () => !songSelect.IsFiltering && !groupsInListOrder().Any());
+
+            AddStep("group again, changing to a song of the last group", () =>
+            {
+                config.SetValue(OsuSetting.SongSelectGroupMode, GroupMode.Artist);
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(last);
+            });
+            AddUntilStep("the new song is selected", () => carousel.CurrentGroupedBeatmap?.Group != null && last.Equals(carousel.CurrentBeatmap));
+            openGroupsAre("only its group is open", () => new[] { groupsInListOrder().Last() });
+        }
+
+        [Test]
+        public void TestDifficultyChangedWhileFilteringASingleMapsetIsKept()
+        {
+            BeatmapInfo[] difficulties = null!;
+
+            AddStep("search for one mapset", () => songSelect.ChildrenOfType<FilterControl>().Single().Search("title=apple"));
+            AddUntilStep("only it is listed, selected", () => !songSelect.IsFiltering && carousel.MatchedBeatmapsCount == 2
+                                                              && carousel.CurrentGroupedBeatmap?.Group != null
+                                                              && Beatmap.Value.BeatmapInfo.Equals(carousel.CurrentBeatmap));
+            AddStep("select its first difficulty", () =>
+            {
+                difficulties = songsOf(groupsInListOrder().Single()).ToArray();
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(difficulties[0]);
+            });
+
+            AddStep("filter again, changing to its last", () =>
+            {
+                carousel.Filter(carousel.Criteria!);
+                Assert.That(carousel.IsFiltering);
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(difficulties[^1]);
+            });
+            AddUntilStep("it is selected in its group", () => !songSelect.IsFiltering && carousel.CurrentGroupedBeatmap?.Group != null);
+            // Longer than the debounce of a selection.
+            AddWaitStep("wait", 5);
+            AddAssert("the last difficulty is kept", () => Beatmap.Value.BeatmapInfo, () => Is.EqualTo(difficulties[^1]));
+            AddAssert("in the carousel too", () => carousel.CurrentBeatmap, () => Is.EqualTo(difficulties[^1]));
+        }
+
+        [Test]
+        public void TestClosedGroupsStayClosedWhenTheSongChangesToAHiddenOneWhileFiltering()
+        {
+            BeatmapInfo hidden = null!;
+
+            AddStep("select a song of the first group", () =>
+            {
+                hidden = songsOf(groupsInListOrder().Last()).First();
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(songsOf(groupsInListOrder().First()).First());
+            });
+            AddStep("search the last group's first song away", () => songSelect.ChildrenOfType<FilterControl>().Single().Search("title!=cherry"));
+            AddUntilStep("it is not in the list", () => !songSelect.IsFiltering && carousel.MatchedBeatmapsCount == 8);
+            AddStep("close every group", () =>
+            {
+                foreach (var item in carousel.GetCarouselItems()!.Where(i => i.Model is GroupDefinition && i.IsExpanded).ToArray())
+                    carousel.Activate(item);
+            });
+            openGroupsAre("none is open", Array.Empty<GroupDefinition>);
+
+            AddStep("filter again, changing to the hidden song", () =>
+            {
+                carousel.Filter(carousel.Criteria!);
+                Assert.That(carousel.IsFiltering);
+                Beatmap.Value = beatmaps.GetWorkingBeatmap(hidden);
+            });
+            AddUntilStep("filtered", () => !songSelect.IsFiltering);
+            AddWaitStep("wait", 5);
+            openGroupsAre("still none is open", Array.Empty<GroupDefinition>);
+
+            AddStep("clear the search", () => songSelect.ChildrenOfType<FilterControl>().Single().Search(string.Empty));
+            AddUntilStep("the song is selected in its group", () => carousel.CurrentGroupedBeatmap?.Group != null && hidden.Equals(carousel.CurrentBeatmap));
+            openGroupsAre("only its group is open", () => new[] { groupsInListOrder().Last() });
         }
 
         [Test]

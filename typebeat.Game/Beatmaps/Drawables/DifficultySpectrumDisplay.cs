@@ -7,10 +7,8 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using typebeat.Game.Rulesets;
 using osuTK;
 
 namespace typebeat.Game.Beatmaps.Drawables
@@ -123,19 +121,11 @@ namespace typebeat.Game.Beatmaps.Drawables
             }
 
             [BackgroundDependencyLoader]
-            private void load(RulesetStore rulesets)
+            private void load()
             {
                 AutoSizeAxes = Axes.Both;
                 Spacing = new Vector2(1, 0);
                 Direction = FillDirection.Horizontal;
-
-                var ruleset = rulesets.GetRuleset(RulesetId);
-                var icon = ruleset != null ? DifficultyIcon.CreateRulesetGlyph(ruleset, rulesets) : new SpriteIcon { Icon = FontAwesome.Regular.QuestionCircle };
-                Add(icon.With(i =>
-                {
-                    i.Size = new Vector2(14);
-                    i.Anchor = i.Origin = Anchor.Centre;
-                }));
 
                 for (int i = 0; i < max_difficulties_before_collapsing; i++)
                     Add(new DifficultyDot());

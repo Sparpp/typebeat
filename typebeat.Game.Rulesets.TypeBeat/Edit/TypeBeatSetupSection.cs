@@ -1050,7 +1050,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// The language non-Latin lyrics are romanised under (backlog 330): the map's own when the
         /// mapper has set one, else the one the lyrics' script says.
         /// </summary>
-        private string? romanisationLanguage(string lyrics) => LyricOriginals.RomanisationLanguage(Beatmap.Metadata.Language, new[] { lyrics });
+        private string? romanisationLanguage(string lyrics) => LyricOriginals.WritingLanguage(Beatmap.Metadata.Language, new[] { lyrics });
 
         private bool freestyleColourPending;
 

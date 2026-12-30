@@ -62,7 +62,6 @@ namespace typebeat.Game.Screens.Select.Legacy
         private PanelUpdateBeatmapButton updateButton = null!;
         private BeatmapSetOnlineStatusPill statusPill = null!;
 
-        private ConstrainedIconContainer difficultyIcon = null!;
         private StarRatingDisplay starRatingDisplay = null!;
         private PanelLocalRankDisplay localRank = null!;
         private OsuSpriteText keyCountText = null!;
@@ -84,12 +83,8 @@ namespace typebeat.Game.Screens.Select.Legacy
         {
             Height = HEIGHT;
 
-            Icon = difficultyIcon = new ConstrainedIconContainer
-            {
-                Size = new Vector2(12),
-                Margin = new MarginPadding { Left = 4f, Right = 3f },
-                Colour = colourProvider.Background5,
-            };
+            // No icon, only the strip of the difficulty's colour.
+            Icon = new Container { Width = 19 };
 
             Background = backgroundBorder = new Box
             {
@@ -226,9 +221,6 @@ namespace typebeat.Game.Screens.Select.Legacy
             updateButton.BeatmapSet = beatmapSet;
             statusPill.Status = beatmap.Status;
 
-            difficultyIcon.Icon = beatmap.Ruleset.CreateInstance().CreateIcon();
-            difficultyIcon.Show();
-
             localRank.Beatmap = beatmap;
             difficultyText.Text = beatmap.DifficultyName;
             authorText.Text = BeatmapsetsStrings.ShowDetailsMappedBy(beatmap.Metadata.Author.Username);
@@ -282,7 +274,6 @@ namespace typebeat.Game.Screens.Select.Legacy
             AccentColour = diffColour;
 
             backgroundBorder.Colour = diffColour;
-            difficultyIcon.Colour = starRatingDisplay.DisplayedDifficultyTextColour;
         }
 
         private void updateKeyCount()

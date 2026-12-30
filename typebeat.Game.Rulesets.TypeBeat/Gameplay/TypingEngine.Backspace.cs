@@ -188,6 +188,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
                 consumed = true;
                 return true;
             }
+            if (tryErasePendingKey())
+                return consumed = true;
             clearJapanesePending();
             consumed = false;
 

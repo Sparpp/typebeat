@@ -12,6 +12,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using osu.Framework.Logging;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Import
 {
@@ -22,9 +23,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
     /// </summary>
     public static class TimingJsonPostProcess
     {
-        /// <summary>The passes an import runs over the aligner's answer before it cuts the syllables, in their order.</summary>
-        public static string AfterAligner(string timingJson, string? language)
-            => RomaniseLines(PlaceUntimedWords(FlagFreestyleLines(timingJson)), language);
+        /// <summary>
+        /// The passes an import runs over the aligner's answer before it cuts the syllables, in their order.
+        /// <paramref name="sent"/> is the lyrics the aligner was given, when some of them were romanised for it.
+        /// </summary>
+        public static string AfterAligner(string timingJson, string? language, AlignerLyrics? sent = null)
+            => RomaniseLines(PlaceUntimedWords(FlagFreestyleLines(timingJson)), language, sent);
 
         /// <summary>
         /// Marks every line of an ALIGNER-produced timing.json whose text carries a '&amp;' with
@@ -77,8 +81,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         }
 
         /// <summary>
-        /// Gives a time to every word the ALIGNER could not hear in its a-z alphabet and left <c>"untimed"</c> (hangul,
-        /// kana, han, Cyrillic, a freestyle "&amp;&amp;&amp;"). It writes such a word as one point at the end of the word
+        /// Gives a time to every word the ALIGNER could not hear in its a-z alphabet and left <c>"untimed"</c> (a character
+        /// <see cref="AlignerLyrics"/> has no reading for, a freestyle "&amp;&amp;&amp;"). It writes such a word as one point at the end of the word
         /// before it, and a line of nothing else at 0 ms, where the line before that one had no time to be typed in.
         ///
         /// <para>A line starts at its own stamp (<c>ref_ms</c>) where that falls between its timed neighbours. The words
@@ -298,8 +302,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// <para>A word with nothing to type or romanise (a lone music note, a heart) leaves words[] on every line,
         /// romanised or not: the line text loses it on decode, and one entry too many there costs the whole line its
         /// aligned times.</para>
+        ///
+        /// <para>A line that <paramref name="sent"/> romanised for the aligner gets its original text back beside the
+        /// words and the times the aligner found for them.</para>
         /// </summary>
-        public static string RomaniseLines(string timingJson, string? language)
+        public static string RomaniseLines(string timingJson, string? language, AlignerLyrics? sent = null)
         {
             if (string.IsNullOrEmpty(timingJson))
                 return timingJson;
@@ -310,6 +317,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     return timingJson;
 
                 bool changed = false;
+                int nextSent = 0;
 
                 foreach (JsonNode? node in lines)
                 {
@@ -322,7 +330,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     bool freestyle = line["freestyle"] is JsonValue flag && flag.TryGetValue(out bool on) && on;
 
-                    if (!needs(text) && (words == null || !words.OfType<JsonObject>().Any(w => w["text"] is JsonValue v && v.TryGetValue(out string? t) && needs(t))))
+                    var given = words != null && words.All(w => w is JsonObject) ? sent?.Take(text, words.Count, ref nextSent) : null;
+
+                    if (given == null && !needs(text) && (words == null || !words.OfType<JsonObject>().Any(w => w["text"] is JsonValue v && v.TryGetValue(out string? t) && needs(t))))
                     {
                         if (words != null && dropEmptyWords(line, text, words, freestyle))
                             changed = true;
@@ -341,10 +351,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         if (romanisedLine.Original != null)
                             setAfterText(line, romanisedLine.Original);
 
+                        // Keep each original syllable even if the aligner only returned a line interval.
+                        if (romanisedLine.Words.Any(w => !w.Flagged && ChineseImport.IsSyllable(w.Original, language))
+                            && readMs(line["start_ms"], out double from) && readMs(line["end_ms"], out double to) && to > from)
+                        {
+                            var tokens = romanisedLine.Words.Where(w => w.Flagged || w.Text.Length > 0).ToArray();
+                            var (units, pending) = LrcParser.InterpolateWords(tokens.Select(w => (w.Text, w.Flagged, w.Source, w.Original)).ToList(), from, to);
+                            var entries = new JsonArray();
+                            int u = 0, p = 0;
+                            foreach (var token in tokens)
+                            {
+                                double start = token.Flagged ? pending[p].StartTime : units[u].StartTime;
+                                double end = token.Flagged ? pending[p++].EndTime : units[u++].EndTime;
+                                var entry = new JsonObject { ["text"] = token.Text, ["start_ms"] = start, ["end_ms"] = end };
+                                if (token.Original != null)
+                                    entry["original"] = token.Original;
+                                entries.Add(entry);
+                            }
+
+                            line["words"] = entries;
+                        }
+
                         continue;
                     }
 
-                    bool byLineTokens = words.Count == sourceTokens.Length;
+                    bool byLineTokens = given == null && words.Count == sourceTokens.Length;
                     var expanded = new List<JsonObject>();
                     var following = new List<string?>();
 
@@ -357,7 +388,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                             ? sourceTokens[i]
                             : sourceWord["text"] is JsonValue value && value.TryGetValue(out string? raw) ? raw ?? string.Empty : string.Empty;
 
-                        var parts = splitJapaneseTimedWord(sourceWord, source, language);
+                        var parts = given != null ? new[] { (JsonObject)sourceWord.DeepClone() } : splitTimedWord(sourceWord, source, language);
 
                         for (int p = 0; p < parts.Count; p++)
                         {
@@ -371,13 +402,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                     var typed = new List<string>();
                     bool anyFlagged = false;
 
+                    var chinese = ChineseImport.ForLine(language, expanded.Select(w => w["text"]!.GetValue<string>()));
                     for (int i = 0; i < expanded.Count; i++)
                     {
                         var word = expanded[i];
                         string source = word["text"] is JsonValue wv && wv.TryGetValue(out string? wt) ? wt ?? string.Empty : string.Empty;
 
                         // A word that needs no romanising keeps its authoring marks, the ampersands only on a freestyle line.
-                        var romanised = JapaneseImport.Romanise(source, following[i], language, keepMarkers: true);
+                        var romanised = given?.Words[i].Romanised ?? ChineseImport.Read(chinese, source, following[i], language, keepMarkers: true);
                         string spelled = freestyle ? romanised.Text : romanised.Text.Replace(Typeability.FREESTYLE_MARKER.ToString(), string.Empty);
 
                         if (romanised.Flagged)
@@ -400,8 +432,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
                         if (romanised.Original != null)
                             setAfterText(word, romanised.Original);
 
+                        if (given?.Words[i].Respelled == true)
+                            matchSyllables(word, given.Words[i], language);
+
                         // A word that stays as it was written keeps its syllables as they are.
-                        if (spelled != source)
+                        else if (spelled != source)
                             carrySyllables(word, romanised);
 
                         if (spelled.Length > 0)
@@ -410,7 +445,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
 
                     line["text"] = string.Join(' ', typed);
 
-                    string collapsed = LyricOriginals.CollapseWhitespace(text);
+                    string collapsed = given?.Source ?? LyricOriginals.CollapseWhitespace(text);
 
                     if ((anyFlagged || LyricOriginals.CarriesOriginal(collapsed)) && collapsed != string.Join(' ', typed))
                         setAfterText(line, collapsed);
@@ -460,9 +495,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
         /// syllable times are retained inside each new word; a boundary inside a timed piece is
         /// interpolated across that piece.
         /// </summary>
-        private static IReadOnlyList<JsonObject> splitJapaneseTimedWord(JsonObject word, string source, string? language)
+        private static IReadOnlyList<JsonObject> splitTimedWord(JsonObject word, string source, string? language)
         {
-            IReadOnlyList<string> parts = JapaneseImport.Words(source, language);
+            IReadOnlyList<string> parts = ChineseImport.Words(source, language);
 
             if (parts.Count == 1)
             {
@@ -658,6 +693,59 @@ namespace typebeat.Game.Rulesets.TypeBeat.Import
             {
                 word.Remove("split_chars");
             }
+        }
+
+        /// <summary>
+        /// The syllables the aligner timed in a word that was romanised for it, kept where they also cut the original.
+        /// A word left without any gets the import's own, as one the aligner heard no syllables in does.
+        /// </summary>
+        private static void matchSyllables(JsonObject word, AlignerLyrics.Word given, string? language)
+        {
+            var syllables = (word["syllables"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? Array.Empty<JsonObject>();
+            word.Remove("syllables");
+
+            string text = given.Romanised.Text;
+
+            if (syllables.Length < 2 || syllables.Any(s => string.IsNullOrEmpty(s["text"]?.ToString())) || ChineseImport.IsSyllable(given.Romanised.Original, language)
+                || !readMs(word["start_ms"], out double start) || !readMs(word["end_ms"], out double end))
+                return;
+
+            var cuts = given.Cuts ?? cutsBetween(text, syllables.Select(s => s["text"]!.ToString()).ToArray());
+            double[] boundaries = syllables.Skip(1).Select(s => readMs(s["start_ms"], out double ms) ? ms : double.NaN).ToArray();
+
+            if (cuts == null || cuts.Count != boundaries.Length || !SyllableSegments.IsAuthoredValid(text, cuts.Count + 1, cuts)
+                || boundaries.Append(end).Zip(boundaries.Prepend(start)).Any(b => !(b.First > b.Second)))
+                return;
+
+            var unit = OriginalLyricSubdivisions.AlignAutomaticCuts(JapaneseImport.WithOriginalCuts(new TimedUnit
+            {
+                Text = text, Original = given.Romanised.Original, StartTime = start, EndTime = end, SyllableBoundaries = boundaries, SyllableSplits = cuts,
+            }), language ?? LyricOriginals.DetectLanguage(new[] { given.Romanised.Source }));
+
+            if (unit.SyllableBoundaries.Count == 0)
+                return;
+
+            ImportSyllables.Write(word, text, start, end, unit.SyllableBoundaries, unit.SyllableSplits);
+
+            if (unit.OriginalSplits.Count > 0)
+                word["original_splits"] = SynthesizedTimingJson.OriginalSplits(unit.OriginalSplits);
+        }
+
+        /// <summary>Where the aligner's syllables, which hold the letters of <paramref name="text"/> alone, meet in it. Null when they spell something else (a number).</summary>
+        private static List<int>? cutsBetween(string text, IReadOnlyList<string> syllables)
+        {
+            int[] letters = Enumerable.Range(0, text.Length).Where(i => char.IsAsciiLetter(text[i]) || text[i] == '\'').ToArray();
+
+            if (!string.Concat(letters.Select(i => text[i])).Equals(string.Concat(syllables), StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            var cuts = new List<int>();
+            int at = 0;
+
+            foreach (string syllable in syllables.SkipLast(1))
+                cuts.Add(letters[at += syllable.Length]);
+
+            return cuts;
         }
 
         /// <summary>
