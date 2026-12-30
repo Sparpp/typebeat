@@ -19,7 +19,7 @@ namespace typebeat.Game.Screens.Menu
         /// <summary>
         /// How much larger it gets.
         /// </summary>
-        public const float GROWTH = 1.12f;
+        public const float GROWTH = 1.04f;
 
         private const double beat_duration = 550;
 

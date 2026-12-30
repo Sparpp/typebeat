@@ -21,7 +21,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
     /// </summary>
     internal partial class TutorialModIcon : CompositeDrawable, IHasLineBaseHeight
     {
-        private const float width = 78;
+        private const float width = 50;
 
         // As wide and high as the picture of the hexagon.
         private const float height = width * 100 / 135;
@@ -56,8 +56,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Y = -6.5f,
-                    Size = new Vector2(48, 34),
+                    Y = -4.2f,
+                    Size = new Vector2(31, 22),
                     Icon = mod.Icon ?? FontAwesome.Solid.Question,
                     Colour = dark,
                 },
@@ -65,8 +65,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    Y = 16,
-                    Size = new Vector2(30, 12.5f),
+                    Y = 10.2f,
+                    Size = new Vector2(21, 9),
                     Masking = true,
                     Children = new Drawable[]
                     {
@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
                             Text = mod.Acronym,
-                            Font = OsuFont.GetFont(size: 12, weight: FontWeight.Black),
+                            Font = OsuFont.GetFont(size: 8.5f, weight: FontWeight.Black),
                             UseFullGlyphHeight = false,
                             Shadow = false,
                             Colour = light,
