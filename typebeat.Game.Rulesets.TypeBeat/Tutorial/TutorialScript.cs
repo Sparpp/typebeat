@@ -80,7 +80,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             new TutorialSection(new[]
             {
                 new TutorialCaption("You can go back and fix a typo with Backspace, Ctrl+Backspace or Ctrl+A.", "typos"),
-                new TutorialCaption("Fixing it brings back your combo and erases the miss. It still costs some accuracy, but less than leaving the typo there.", "typo-cost"),
+                new TutorialCaption("Fixing it brings back your combo and erases the miss. It still costs some accuracy, but less than leaving the typo uncorrected.", "typo-cost"),
             }, new TutorialPractice
             {
                 Words = new[]
