@@ -83,6 +83,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("over", () => run.Passed, () => Is.EqualTo(right));
         }
 
+        [Test]
+        public void TestEverythingSaidIsSpoken()
+        {
+            TutorialVoice voice = null!;
+
+            AddStep("get the voice", () => Child = voice = new TutorialVoice());
+
+            foreach (var caption in TutorialScript.Sections.SelectMany(s => s.Captions))
+                AddUntilStep($"\"{caption.Text}\"", () => voice.LengthOf(caption), () => Is.GreaterThan(1000));
+        }
+
+        [Test]
+        public void TestTheVoiceWaits()
+        {
+            TutorialVoice voice = null!;
+
+            AddStep("get the voice", () => Child = voice = new TutorialVoice());
+            AddUntilStep("loaded", () => voice.IsLoaded);
+
+            AddStep("say something", () => voice.Say(TutorialScript.Sections[0].Captions[3]));
+            AddUntilStep("speaks", () => voice.Speaking);
+            AddStep("hold", () => voice.Held = true);
+            AddUntilStep("doesn't speak", () => !voice.Speaking);
+            AddStep("say something else", () => voice.Say(TutorialScript.Sections[0].Captions[2]));
+            AddWaitStep("wait", 3);
+            AddAssert("doesn't speak", () => !voice.Speaking);
+            AddStep("let go", () => voice.Held = false);
+            AddUntilStep("speaks", () => voice.Speaking);
+        }
+
         protected override void Update()
         {
             base.Update();

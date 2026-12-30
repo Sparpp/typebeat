@@ -65,6 +65,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public bool Held { get; set; }
 
         /// <summary>
+        /// How loud the ticks are. Something is being said while the game plays.
+        /// </summary>
+        public double TickVolume => ByTheGame ? 0.25 : 1;
+
+        /// <summary>
         /// Whether the line was got right. Null until it is over.
         /// </summary>
         public bool? Passed { get; private set; }
@@ -217,6 +222,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 drawableRuleset.SetReplayScore(played);
         }
 
+        private void playTick()
+        {
+            if (tick?.GetChannel() is not SampleChannel channel)
+                return;
+
+            channel.Volume.Value = TickVolume;
+            channel.Play();
+        }
+
         protected override void Update()
         {
             base.Update();
@@ -228,7 +242,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             clock.CurrentTime += Time.Elapsed;
 
             for (; nextTick < tickTimes.Length && clock.CurrentTime >= tickTimes[nextTick]; nextTick++)
-                tick?.Play();
+                playTick();
 
             if (handOverAt <= clock.CurrentTime)
             {

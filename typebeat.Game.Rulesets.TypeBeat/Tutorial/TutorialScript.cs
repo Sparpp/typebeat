@@ -26,18 +26,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         {
             new TutorialSection(new[]
             {
-                new TutorialCaption("Hello! Welcome to type!beat.") { Alone = true },
-                new TutorialCaption("type!beat is a rhythm typing game where you type out the lyrics to a song as they're sung."),
-                new TutorialCaption("You earn score by building a high combo and following the singing closely, which puts you up on the leaderboards.") { Focus = TutorialFocus.Score },
-                new TutorialCaption("pp (performance points) is awarded by a different formula, based on how difficult your play was to type, and it decides your ranking compared to other players!") { Focus = TutorialFocus.PerformancePoints },
-                new TutorialCaption("As you play, you're judged on how well your typing matches the timing of the singer. This is your \"Accuracy\".") { Focus = TutorialFocus.Accuracy },
-                new TutorialCaption("It's checked on the first character of each syllable (±150ms for a Great). The rest of that syllable only needs to be typed while it's still being sung."),
-                new TutorialCaption("The Hard Rock mod checks every character instead, and the Easy mod makes the timing window wider. You can find mods here.")
+                new TutorialCaption("Hello! Welcome to type!beat.", "welcome") { Alone = true },
+                new TutorialCaption("type!beat is a rhythm typing game where you type out the lyrics to a song as they're sung.", "game"),
+                new TutorialCaption("You earn score by building a high combo and following the singing closely, which puts you up on the leaderboards.", "score") { Focus = TutorialFocus.Score },
+                new TutorialCaption("pp (performance points) is awarded by a different formula, based on how difficult your play was to type, and it decides your ranking compared to other players!", "pp") { Focus = TutorialFocus.PerformancePoints },
+                new TutorialCaption("As you play, you're judged on how well your typing matches the timing of the singer. This is your \"Accuracy\".", "accuracy") { Focus = TutorialFocus.Accuracy },
+                new TutorialCaption("It's checked on the first character of each syllable (±150ms for a Great). The rest of that syllable only needs to be typed while it's still being sung.", "timing"),
+                new TutorialCaption("The Hard Rock mod checks every character instead, and the Easy mod makes the timing window wider. You can find mods here.", "mods")
                 {
                     Focus = TutorialFocus.Mods,
                     Mods = new Mod[] { new TypeBeatModHardRock(), new TypeBeatModEasy() },
                 },
-                new TutorialCaption("These are all the mods!") { Focus = TutorialFocus.AllMods },
+                new TutorialCaption("These are all the mods!", "all-mods") { Focus = TutorialFocus.AllMods },
             }, new TutorialPractice
             {
                 Words = new[]
@@ -52,8 +52,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }),
             new TutorialSection(new[]
             {
-                new TutorialCaption("Hold notes are marked with a dash after them. Press and hold the character until the dash fills to the end."),
-                new TutorialCaption("Letting go early, pressing another key or missing the timing can break your combo."),
+                new TutorialCaption("Hold notes are marked with a dash after them. Press and hold the character until the dash fills to the end.", "holds"),
+                new TutorialCaption("Letting go early, pressing another key or missing the timing can break your combo.", "hold-mistakes"),
             }, new TutorialPractice
             {
                 Words = new[]
@@ -66,8 +66,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }),
             new TutorialSection(new[]
             {
-                new TutorialCaption("Freestyle characters let you type anything for them. They generally make a map easier, or allow more free expression."),
-                new TutorialCaption("If you find the glitching animation distracting, you can turn it off in settings."),
+                new TutorialCaption("Freestyle characters let you type anything for them. They generally make a map easier, or allow more free expression.", "freestyle"),
+                new TutorialCaption("If you find the glitching animation distracting, you can turn it off in settings.", "freestyle-animation"),
             }, new TutorialPractice
             {
                 Words = new[]
@@ -79,8 +79,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }),
             new TutorialSection(new[]
             {
-                new TutorialCaption("You can go back and fix a typo with Backspace, Ctrl+Backspace or Ctrl+A."),
-                new TutorialCaption("Fixing it brings back your combo and erases the miss. It still costs some accuracy, but less than leaving the typo there."),
+                new TutorialCaption("You can go back and fix a typo with Backspace, Ctrl+Backspace or Ctrl+A.", "typos"),
+                new TutorialCaption("Fixing it brings back your combo and erases the miss. It still costs some accuracy, but less than leaving the typo there.", "typo-cost"),
             }, new TutorialPractice
             {
                 Words = new[]
@@ -94,7 +94,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             }),
             new TutorialSection(new[]
             {
-                new TutorialCaption("Thank you for checking out type!beat! We're on Discord if you have any questions or need help.")
+                new TutorialCaption("Thank you for checking out type!beat! We're on Discord if you have any questions or need help.", "thanks")
                 {
                     Alone = true,
                     Link = ("Discord", MenuTipDisplay.DISCORD_URL),
@@ -124,9 +124,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
     internal sealed record TutorialSection(IReadOnlyList<TutorialCaption> Captions, TutorialPractice? Practice = null);
 
     /// <summary>
-    /// Something the tutorial says, on the screen for as long as it takes to read.
+    /// Something the tutorial says, on the screen for as long as that takes.
     /// </summary>
-    internal sealed record TutorialCaption(string Text)
+    /// <param name="Text">What it says.</param>
+    /// <param name="Voice">The name of the clip in which it is spoken.</param>
+    internal sealed record TutorialCaption(string Text, string Voice)
     {
         /// <summary>
         /// What of the game it is about.
@@ -149,9 +151,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public (string Text, string Url)? Link { get; init; }
 
         /// <summary>
-        /// How long it takes to read (ms).
+        /// How long it stays (ms).
         /// </summary>
-        public double ReadingTime => Math.Max(2500, 700 + Text.Length * 62) + (Link == null ? 0 : 4000);
+        /// <param name="voiceLength">How long the clip is (ms), 0 without one. Then it stays for as long as it takes to read.</param>
+        public double TimeShown(double voiceLength)
+            => (voiceLength > 0 ? voiceLength + 700 : Math.Max(2500, 700 + Text.Length * 62)) + (Link == null ? 0 : 4000);
     }
 
     internal enum TutorialFocus

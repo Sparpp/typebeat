@@ -74,6 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
         private Container runs = null!;
         private TutorialCaptionDisplay captions = null!;
+        private TutorialVoice voice = null!;
         private Container songSelectPlace = null!;
 
         private TutorialRun? run;
@@ -105,6 +106,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                         captions = new TutorialCaptionDisplay(),
                     }
                 },
+                voice = new TutorialVoice(),
             };
         }
 
@@ -120,15 +122,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 DuckDuration = 500,
                 RestoreDuration = 500,
             });
-            musicStop = Scheduler.AddDelayed(() => music.Stop(), 500);
 
-            moveOn();
+            // Nothing is said over it.
+            musicStop = Scheduler.AddDelayed(() =>
+            {
+                music.Stop();
+                moveOn();
+            }, 500);
         }
 
         public override bool OnExiting(ScreenExitEvent e)
         {
             this.FadeOut(300, Easing.OutQuint);
             stopRun();
+            voice.Silence();
 
             // The menu goes on with it.
             musicStop?.Cancel();
@@ -147,6 +154,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             if (run != null)
                 run.Held = held;
 
+            voice.Held = held;
+
             if (modsDue)
                 openMods();
 
@@ -155,7 +164,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             saidFor += Time.Elapsed;
 
-            if (saidFor < said.ReadingTime)
+            if (saidFor < said.TimeShown(voice.LengthOf(said)))
                 return;
 
             if (said.Focus == TutorialFocus.Mods)
@@ -223,12 +232,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             {
                 showSongSelect();
                 modsDue = true;
+                voice.Silence();
                 openMods();
             }
             else
             {
                 modsDue = false;
                 captions.Say(next);
+                voice.Say(next);
             }
 
             // The game asks before it opens a website.
@@ -262,6 +273,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             modsDue = false;
             captions.Say(said!, songSelect.ShowMods());
+            voice.Say(said!);
         }
 
         private void showSongSelect()
@@ -316,6 +328,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         private void letPlayerPlay(TutorialPractice practice, bool again)
         {
             said = null;
+            voice.Silence();
             hideSongSelect();
 
             if (again)

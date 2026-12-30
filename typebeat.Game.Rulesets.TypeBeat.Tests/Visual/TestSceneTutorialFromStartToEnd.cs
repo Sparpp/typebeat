@@ -84,8 +84,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             says(first[^1]);
 
             aMoment();
+            AddAssert("spoken", () => screen.ChildrenOfType<TutorialVoice>().Single().Speaking);
             AddStep("escape", () => InputManager.Key(Key.Escape));
             AddUntilStep("went on", () => playersTurn(0));
+            AddAssert("quiet for the player", () => !screen.ChildrenOfType<TutorialVoice>().Single().Speaking);
 
             rightClick();
             says(first[^1]);
