@@ -93,7 +93,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
         public TutorialFocus Focus
         {
-            set => counters.Focus = value;
+            set
+            {
+                focus = value;
+
+                if (IsLoaded)
+                    counters.Focus = value;
+            }
         }
 
         /// <summary>
@@ -102,7 +108,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         public bool ShowsTiming { get; set; }
 
         private readonly ManualClock clock = new ManualClock { CurrentTime = -lead_in, Rate = 1, IsRunning = true };
-        private readonly TutorialCounters counters = new TutorialCounters();
+        private TutorialGreyable line = null!;
+        private TutorialCounters counters = null!;
+        private TutorialFocus focus;
 
         private DependencyContainer dependencies = null!;
         private DrawableTypeBeatRuleset drawableRuleset = null!;
@@ -181,20 +189,28 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             InternalChildren = new Drawable[]
             {
                 scoreProcessor,
-                new Container
+                line = new TutorialGreyable(played != null)
                 {
-                    RelativeSizeAxes = Axes.Both,
-                    Clock = new FramedClock(clock),
-                    Child = drawableRuleset,
+                    Children = new Drawable[]
+                    {
+                        new Container
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Clock = new FramedClock(clock),
+                            Child = drawableRuleset,
+                        },
+                        words = new Container { RelativeSizeAxes = Axes.Both },
+                    }
                 },
-                words = new Container { RelativeSizeAxes = Axes.Both },
-                counters,
+                counters = new TutorialCounters(played != null),
             };
         }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            counters.Focus = focus;
 
             // Before the play completes its own load, for it to know from the start who plays.
             if (played != null)
@@ -218,6 +234,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
             {
                 handOverAt = null;
                 drawableRuleset.SetReplayScore(null!);
+                line.BringBack();
+                counters.BringBack();
                 HandedOver?.Invoke();
             }
 

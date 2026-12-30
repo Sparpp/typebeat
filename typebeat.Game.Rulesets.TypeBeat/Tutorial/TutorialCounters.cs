@@ -10,7 +10,7 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 {
     /// <summary>
-    /// The counters of a play where they are in the game, with an outline around the ones that are being talked about.
+    /// The counters of a play where they are in the game, with an outline around the ones that are being talked about, which are never grey.
     /// </summary>
     internal partial class TutorialCounters : CompositeDrawable
     {
@@ -19,11 +19,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         private readonly Outlined pp;
         private readonly Outlined accuracy;
 
-        public TutorialCounters()
+        private readonly TutorialGreyable others;
+        private readonly Container talkedAbout;
+
+        /// <param name="greyed">Whether they are grey until <see cref="BringBack"/>.</param>
+        public TutorialCounters(bool greyed)
         {
             RelativeSizeAxes = Axes.Both;
 
             InternalChildren = new Drawable[]
+            {
+                others = new TutorialGreyable(greyed),
+                talkedAbout = new Container { RelativeSizeAxes = Axes.Both },
+            };
+
+            others.Children = new Drawable[]
             {
                 new ArgonWedgePiece
                 {
@@ -72,16 +82,34 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         {
             set
             {
-                score.Shown = value == TutorialFocus.Score;
-                combo.Shown = value == TutorialFocus.Score;
-                pp.Shown = value == TutorialFocus.PerformancePoints;
-                accuracy.Shown = value == TutorialFocus.Accuracy;
+                talkAbout(score, value == TutorialFocus.Score);
+                talkAbout(combo, value == TutorialFocus.Score);
+                talkAbout(pp, value == TutorialFocus.PerformancePoints);
+                talkAbout(accuracy, value == TutorialFocus.Accuracy);
             }
+        }
+
+        /// <inheritdoc cref="TutorialGreyable.BringBack"/>
+        public void BringBack() => others.BringBack();
+
+        private void talkAbout(Outlined counter, bool talkedAboutNow)
+        {
+            if (counter.Shown == talkedAboutNow)
+                return;
+
+            counter.Shown = talkedAboutNow;
+
+            Container before = talkedAboutNow ? others : talkedAbout;
+            Container now = talkedAboutNow ? talkedAbout : others;
+
+            before.Remove(counter, false);
+            now.Add(counter);
         }
 
         private partial class Outlined : Container
         {
             private readonly TutorialOutline outline = new TutorialOutline();
+            private bool shown;
 
             public Outlined(Drawable content)
             {
@@ -91,7 +119,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             public bool Shown
             {
-                set => outline.Shown = value;
+                get => shown;
+                set => outline.Shown = shown = value;
             }
         }
     }

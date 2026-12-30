@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Testing;
 using typebeat.Game.Rulesets.TypeBeat.Tutorial;
@@ -18,6 +20,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TutorialRun run = null!;
 
         private TutorialTypist? typist;
+        private bool handedOver;
+
+        private IEnumerable<bool> greyed => run.ChildrenOfType<TutorialGreyable>().Select(g => g.Greyed);
 
         [SetUpSteps]
         public void SetUpSteps() => AddStep("get a player", () =>
@@ -34,6 +39,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddStep("let the game play", () => Child = run = new TutorialRun(ruleset, TutorialScript.Sections[section].Practice!, true));
             AddUntilStep("got it right", () => run.Passed, () => Is.True);
+            AddAssert("grey", () => greyed, () => Is.All.True);
+        }
+
+        [Test]
+        public void TestGreyUntilThePlayerGoesOnFromTheTypo()
+        {
+            bool greyBefore = false;
+
+            AddStep("let the player play", () =>
+            {
+                Child = run = new TutorialRun(ruleset, TutorialScript.Sections[3].Practice!, false);
+                run.HandedOver += () => handedOver = true;
+                handedOver = false;
+            });
+            AddUntilStep("handed over", () =>
+            {
+                if (!handedOver && run.IsLoaded)
+                    greyBefore = greyed.All(g => g);
+
+                return handedOver;
+            });
+            AddAssert("was grey", () => greyBefore);
+            AddAssert("not grey any more", () => greyed, () => Is.All.False);
         }
 
         [TestCase(0, TutorialPlayer.GetsItRight, true)]
@@ -50,6 +78,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             AddStep("let the player play", () => Child = run = new TutorialRun(ruleset, TutorialScript.Sections[section].Practice!, false));
             AddUntilStep("loaded", () => run.IsLoaded);
+            AddAssert("grey only where the game starts it", () => greyed, () => Is.All.EqualTo(run.Practice.Typo != null));
             AddStep("play", () => typist!.Type(run, player));
             AddUntilStep("over", () => run.Passed, () => Is.EqualTo(right));
         }
