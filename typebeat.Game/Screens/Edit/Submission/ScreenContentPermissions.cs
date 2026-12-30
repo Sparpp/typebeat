@@ -15,7 +15,7 @@ namespace typebeat.Game.Screens.Edit.Submission
     public partial class ScreenContentPermissions : WizardScreen
     {
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuColour colours)
         {
             Content.Add(new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
             {
@@ -24,6 +24,14 @@ namespace typebeat.Game.Screens.Edit.Submission
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
                 Text = BeatmapSubmissionStrings.ContentPermissionsDisclaimer,
+            });
+
+            Content.Add(new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: 24, weight: FontWeight.Bold))
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Text = LocalisableString.Interpolate($"{BeatmapSubmissionStrings.TimingDisclaimer} {BeatmapSubmissionStrings.TimingReviewDisclaimer}"),
+                Colour = colours.Red1,
             });
         }
 
