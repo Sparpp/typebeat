@@ -127,9 +127,6 @@ namespace typebeat.Game.Screens.Menu
             // When it began, and when it was stopped if it was.
             private (double Start, double? Stop, Vector2 ScreenSpacePlace)? whirl;
 
-            // How far the stars that are caught in it are behind the others on their ways.
-            private double lag, lagAtStop;
-
             public Stars(MenuSkyStars stars)
             {
                 this.stars = stars;
@@ -144,10 +141,7 @@ namespace typebeat.Game.Screens.Menu
             public void StopWhirl()
             {
                 if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.DURATION * 1000)
-                {
                     whirl = running with { Stop = Time.Current };
-                    lagAtStop = lag;
-                }
             }
 
             [BackgroundDependencyLoader]
@@ -187,23 +181,14 @@ namespace typebeat.Game.Screens.Menu
                     double left = 1 - progress;
 
                     passed = Math.Min(MenuSkyStars.Whirl.DURATION, left * left * (passed * (1 + 2 * progress) + duration * progress));
-                    lag = lagAtStop * left * left * (1 + 2 * progress);
                     over = progress >= 1;
                 }
-                else
-                {
-                    // They soon stay where they are on their ways, so that none comes or goes where it takes them.
-                    lag += Time.Elapsed / 1000 * speed * Math.Min(1, passed / 0.1);
-                }
 
-                var current = new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), lag);
+                var current = new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace));
 
                 // Its end is never left out, however long a frame takes, for all of the stars to have fallen.
                 if (over)
-                {
                     whirl = null;
-                    lag = 0;
-                }
 
                 return current;
             }

@@ -112,10 +112,9 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         public Vector2 ScreenSpaceMiddle => ToScreenSpace(middle);
 
-        // How far the picture is from its row to the middle, how far the rest is from the picture to its place, and the size of the picture next to its usual one.
+        // How far the picture is from its row to the middle, and how far the rest is from the picture to its place.
         private readonly BindableFloat pictureProgress = new BindableFloat();
         private readonly BindableFloat restProgress = new BindableFloat();
-        private readonly BindableFloat pictureScale = new BindableFloat(1);
 
         // Whether the build-up is still to come, once the picture is in the middle.
         private bool buildsUpNext;
@@ -400,7 +399,6 @@ namespace typebeat.Game.Screens.Ranking
             {
                 this.FadeIn(fromRow ? 0 : swap_duration, Easing.OutQuint);
                 this.TransformBindableTo(pictureProgress, 1, 220, Easing.OutCubic);
-                this.TransformBindableTo(pictureScale, 1, 220, Easing.OutCubic);
                 this.TransformBindableTo(restProgress, 1, pop_duration, Easing.OutExpo);
                 shade.FadeIn(fromRow ? 300 : 0);
                 return;
@@ -409,7 +407,7 @@ namespace typebeat.Game.Screens.Ranking
             // The same picture is under it, unless that had not loaded.
             this.FadeIn(100);
 
-            this.Delay(150).TransformBindableTo(pictureProgress, 1, 650, Easing.InOutCubic);
+            this.Delay(200).TransformBindableTo(pictureProgress, 1, 350, Easing.InOutCubic);
 
             // Not in the way of the stars as they fall.
             shade.FadeOut();
@@ -418,14 +416,8 @@ namespace typebeat.Game.Screens.Ranking
         private void startBuildUp()
         {
             const double burst = MenuSkyStars.Whirl.DURATION * 1000;
-            const double contraction = 450;
 
             buildsUpNext = false;
-
-            this.Delay(burst - contraction)
-                .TransformBindableTo(pictureScale, 0.88f, contraction, Easing.InQuad)
-                .Then()
-                .TransformBindableTo(pictureScale, 1, 800, Easing.OutElasticHalf);
 
             this.Delay(burst).TransformBindableTo(restProgress, 1, pop_duration, Easing.OutExpo);
 
@@ -450,7 +442,6 @@ namespace typebeat.Game.Screens.Ranking
 
             this.FadeIn().Delay(duration).FadeOut();
             this.TransformBindableTo(restProgress, 0, 200, Easing.InCubic);
-            this.TransformBindableTo(pictureScale, 1, 200, Easing.OutQuint);
             this.TransformBindableTo(pictureProgress, 0, duration, Easing.OutQuint);
             shade.FadeOut(200);
         }
@@ -492,7 +483,7 @@ namespace typebeat.Game.Screens.Ranking
             float scale = layoutScale;
 
             var inRow = ToLocalSpace(pictureInRow()).AABBFloat;
-            float size = Interpolation.ValueAt(pictureProgress.Value, inRow.Width, picture_size * scale, 0f, 1f) * pictureScale.Value;
+            float size = Interpolation.ValueAt(pictureProgress.Value, inRow.Width, picture_size * scale, 0f, 1f);
 
             picture.Position = Vector2.Lerp(inRow.Centre, middle, pictureProgress.Value);
             picture.Scale = new Vector2(size / row_picture_size);

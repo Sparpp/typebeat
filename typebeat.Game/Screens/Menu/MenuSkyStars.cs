@@ -36,6 +36,9 @@ namespace typebeat.Game.Screens.Menu
         private HashSet<int> caught = new HashSet<int>(), fallen = new HashSet<int>();
         private int caughtIn;
 
+        // Those of the ones that are caught that a whirl takes along, each with the time around the loop that it is from.
+        private readonly List<(int Star, int Loop)> takenAlong = new List<(int, int)>();
+
         /// <param name="source">The shapes and ways of the stars, in the format its first lines tell.</param>
         public MenuSkyStars(TextReader source)
         {
@@ -84,7 +87,10 @@ namespace typebeat.Game.Screens.Menu
                     continue;
 
                 var end = stars[i].PlaceAt(LOOP).Position;
-                starting.MinBy(s => (s.Position - end).LengthSquared).Star.Before = i;
+                var next = starting.MinBy(s => (s.Position - end).LengthSquared).Star;
+
+                next.Before = i;
+                stars[i].After = stars.IndexOf(next);
             }
         }
 
@@ -126,6 +132,24 @@ namespace typebeat.Game.Screens.Menu
             float furthest = share >= 1 ? float.PositiveInfinity : count > 0 ? seen[count - 1] : float.NegativeInfinity;
 
             caught = Enumerable.Range(0, stars.Count).Where(i => places[i].Orbit <= furthest).ToHashSet();
+
+            takenAlong.Clear();
+
+            foreach (int i in caught)
+            {
+                addIfThere(i, 0);
+
+                // Where the loop starts over, some come in, and others only go on.
+                if (stars[i].Before == null)
+                    addIfThere(i, 1);
+            }
+
+            // Also those that come into the sky before a whirl is over, or before they are all back if it is stopped.
+            void addIfThere(int star, int later)
+            {
+                if (stars[star].From + later * LOOP <= time + 2 * Whirl.DURATION && stars[star].To + later * LOOP > time)
+                    takenAlong.Add((star, loop + later));
+            }
         }
 
         private static int loopOf(double time) => (int)Math.Floor(time / LOOP);
@@ -162,34 +186,42 @@ namespace typebeat.Game.Screens.Menu
             if (whirl == null)
                 return;
 
-            // They are behind, so the loop can start over later for them.
-            time -= whirl.Value.Lag;
-            loop = loopOf(time);
-
-            for (int i = 0; i < stars.Count; i++)
+            foreach (var (caughtAs, caughtLoop) in takenAlong)
             {
-                if (isOneOf(fallen, i, loop) || !isOneOf(caught, i, loop) || stars[i].GetMove(time - loop * LOOP, (double)i / stars.Count, pixel) == null)
+                if (fallen.Contains(caughtAs))
                     continue;
 
-                if (stars[i].GetMove(time - loop * LOOP, pixel, whirl.Value) is Move move)
+                int i = caughtAs;
+                double starTime = time - caughtLoop * LOOP;
+
+                while (starTime >= LOOP && stars[i].After is int after)
+                {
+                    i = after;
+                    starTime -= LOOP;
+                }
+
+                // Those that come or go meanwhile wait where they do that, for none to do it where the whirl takes them.
+                starTime = Math.Clamp(starTime, stars[i].From, stars[i].To - 0.001);
+                stars[i].GetMove(starTime, (double)i / stars.Count, pixel);
+
+                if (stars[i].GetMove(starTime, pixel, whirl.Value, stars[caughtAs].Lot) is Move move)
                     moves.Add(move);
                 else
-                    fallen.Add(whenCaught(i, loop));
+                    fallen.Add(caughtAs);
             }
         }
 
         /// <summary>
-        /// Some of the stars go round faster and faster and fall into one place, which they do not come out of again. The others go on as they would without this.
+        /// Some of the stars go round faster and faster from how they already do, and fall into one place, which they do not come out of again. The others go on as they would without this.
         /// </summary>
         /// <param name="Time">The seconds since it began.</param>
         /// <param name="Place">What they fall into.</param>
-        /// <param name="Lag">How far those that fall are behind the others on their ways, in seconds of the loop.</param>
-        public readonly record struct Whirl(float Time, Vector2 Place, double Lag = 0)
+        public readonly record struct Whirl(float Time, Vector2 Place)
         {
             /// <summary>
             /// When all of those that fall are there, in seconds.
             /// </summary>
-            public const float DURATION = 1.35f;
+            public const float DURATION = 1.95f;
         }
 
         /// <summary>
@@ -251,6 +283,11 @@ namespace typebeat.Game.Screens.Menu
             /// The star that ends the loop where this one starts it, if this one does.
             /// </summary>
             public int? Before;
+
+            /// <summary>
+            /// The star that starts the loop where this one ends it, if this one does.
+            /// </summary>
+            public int? After;
 
             private readonly bool dim;
 
@@ -338,11 +375,12 @@ namespace typebeat.Game.Screens.Menu
             /// <param name="time">In seconds of the loop.</param>
             /// <param name="pixel">The size of a pixel of the screen.</param>
             /// <param name="whirl">The whirl.</param>
-            public Move? GetMove(double time, float pixel, Whirl whirl)
+            /// <param name="lot">The <see cref="Lot"/> that it was caught with.</param>
+            public Move? GetMove(double time, float pixel, Whirl whirl, float lot)
             {
                 float progress = (float)((time - move!.From) / (move.To - move.From));
                 var middle = outlineBefore.Middle.To(outlineAfter.Middle, progress);
-                var way = new WhirledWay(whirl, Lot, middle.Orbit);
+                var way = new WhirledWay(whirl, lot, middle.Orbit);
 
                 var places = new Place[outlineBefore.Points.Length];
                 var outline = new Vector2[places.Length];
@@ -487,7 +525,7 @@ namespace typebeat.Game.Screens.Menu
                 float distance = Math.Min(1, orbit / 600);
                 float chance = lot * 7 % 1;
 
-                start = Whirl.DURATION * (0.05f + 0.22f * distance + 0.1f * chance);
+                start = Whirl.DURATION * (0.05f + 0.6f * distance + 0.1f * chance);
                 end = Whirl.DURATION * (0.88f + 0.07f * distance + 0.05f * chance);
             }
 
@@ -502,7 +540,7 @@ namespace typebeat.Game.Screens.Menu
                 float distance = 1 - progress * progress * MathF.Sqrt(progress);
                 float ellipse = 1 - progress * progress;
 
-                float angle = place.Angle + MathF.Tau * (0.55f * passed * passed * MathF.Sqrt(passed) + 0.9f * progress * progress);
+                float angle = place.Angle + MathF.Tau * (0.3f * MathF.Pow(passed, 8) + 0.35f * progress * progress);
 
                 return Vector2.Lerp(whirl.Place, new Vector2((inner_width * ellipse + place.Orbit) * MathF.Cos(angle), (inner_height * ellipse + place.Orbit) * MathF.Sin(angle)), distance);
             }
