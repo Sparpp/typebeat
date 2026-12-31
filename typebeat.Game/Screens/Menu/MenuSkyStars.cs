@@ -53,6 +53,8 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
+            drawLots();
+
             static double number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 
             static IEnumerable<(double First, double Second)> pairs(string[] parts, int from)
@@ -63,19 +65,94 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
+        /// Gives every star its lot. Where the loop starts over, others are in the places of those it ends with, and they get the same one.
+        /// </summary>
+        private void drawLots()
+        {
+            var starting = stars.Where(s => s.From <= 0).Select(s => (Star: s, s.PlaceAt(0).Position)).ToArray();
+            int[] groups = Enumerable.Range(0, stars.Count).ToArray();
+
+            for (int i = 0; i < stars.Count; i++)
+            {
+                if (stars[i].To < LOOP)
+                    continue;
+
+                var end = stars[i].PlaceAt(LOOP).Position;
+                int next = groups[stars.IndexOf(starting.MinBy(s => (s.Position - end).LengthSquared).Star)];
+
+                for (int j = 0; j < groups.Length; j++)
+                {
+                    if (groups[j] == next)
+                        groups[j] = groups[i];
+                }
+            }
+
+            var order = groups.Distinct().ToList();
+
+            // Steps of the golden ratio, for any number of them to be spread evenly.
+            for (int i = 0; i < stars.Count; i++)
+                stars[i].Lot = order.IndexOf(groups[i]) * 0.618034f % 1;
+        }
+
+        /// <summary>
         /// Gets the stars that are in the sky.
         /// </summary>
         /// <param name="time">In seconds of the loop.</param>
         /// <param name="pixel">The size of a pixel of the screen.</param>
         /// <param name="moves">What each of them does around this time. Cleared first.</param>
-        public void GetMoves(double time, float pixel, List<Move> moves)
+        /// <param name="whirl">The whirl they are in, if any.</param>
+        public void GetMoves(double time, float pixel, List<Move> moves, Whirl? whirl = null)
         {
             moves.Clear();
 
             for (int i = 0; i < stars.Count; i++)
             {
-                if (stars[i].GetMove(time, (double)i / stars.Count, pixel) is Move move)
+                var move = stars[i].GetMove(time, (double)i / stars.Count, pixel);
+
+                if (move != null && whirl != null)
+                    move = stars[i].GetMove(time, pixel, whirl.Value);
+
+                if (move != null)
                     moves.Add(move);
+            }
+        }
+
+        /// <summary>
+        /// The stars go round faster and faster while some of them fall into one place. They burst out of it, and all of them slow down to where they would be without this.
+        /// </summary>
+        /// <param name="Time">The seconds since it began.</param>
+        /// <param name="Place">What they fall into.</param>
+        /// <param name="Share">How many of the stars fall, from 0 for none to 1 for all.</param>
+        public readonly record struct Whirl(float Time, Vector2 Place, float Share)
+        {
+            /// <summary>
+            /// When they burst out, in seconds.
+            /// </summary>
+            public const float BURST = 1.35f;
+
+            /// <summary>
+            /// When it is over, in seconds.
+            /// </summary>
+            public const float DURATION = BURST + after_burst;
+
+            private const float after_burst = 1.3f;
+
+            /// <summary>
+            /// How far everything has been turned after a time. It is one turn in all, for everything to be back in its place.
+            /// </summary>
+            public static float TurnAt(float time)
+            {
+                // As fast right after the burst as right before it.
+                const float at_burst = MathF.Tau * (3 / after_burst) / (2.5f / BURST + 3 / after_burst);
+
+                if (time < BURST)
+                {
+                    float passed = Math.Max(0, time / BURST);
+                    return at_burst * passed * passed * MathF.Sqrt(passed);
+                }
+
+                float left = Math.Max(0, 1 - (time - BURST) / after_burst);
+                return MathF.Tau - (MathF.Tau - at_burst) * left * left * left;
             }
         }
 
@@ -95,6 +172,24 @@ namespace typebeat.Game.Screens.Menu
         public readonly record struct MovePoint(Vector2 From, Vector2 To, float OpacityFrom, float OpacityTo);
 
         /// <summary>
+        /// A place in the sky by the orbit it is on and how far round that it is.
+        /// </summary>
+        private readonly record struct Place(float Orbit, float Angle)
+        {
+            public Vector2 Position => new Vector2((inner_width + Orbit) * MathF.Cos(Angle), (inner_height + Orbit) * MathF.Sin(Angle));
+
+            public Place To(Place other, float progress) => new Place(Orbit + (other.Orbit - Orbit) * progress, Angle + MathF.IEEERemainder(other.Angle - Angle, MathF.Tau) * progress);
+        }
+
+        /// <summary>
+        /// Where a star is, and where the points of its outline are.
+        /// </summary>
+        private record Outline(Place Middle, Place[] Points)
+        {
+            public Point[] Soften(float pixel) => soften(Array.ConvertAll(Points, p => p.Position), pixel);
+        }
+
+        /// <summary>
         /// A point of an outline. The edge fades from <see cref="Inner"/>, where it is as opaque as <see cref="Opacity"/>, to nothing at <see cref="Outer"/>.
         /// </summary>
         private readonly record struct Point(Vector2 Position, Vector2 Inner, Vector2 Outer, float Opacity);
@@ -106,8 +201,15 @@ namespace typebeat.Game.Screens.Menu
             /// </summary>
             private const int rate = 8;
 
-            // When it comes and goes, in seconds of the loop.
-            private readonly double from, to;
+            /// <summary>
+            /// When it comes and goes, in seconds of the loop.
+            /// </summary>
+            public readonly double From, To;
+
+            /// <summary>
+            /// From 0 to 1, other for every star. Those with the lowest ones fall in a <see cref="Whirl"/>.
+            /// </summary>
+            public float Lot;
 
             private readonly bool dim;
 
@@ -116,8 +218,8 @@ namespace typebeat.Game.Screens.Menu
 
             public Star(string name, Vector2[] first, Vector2[] last, float turn, double from, double to, (double Orbit, double Turns)[] way)
             {
-                this.from = from;
-                this.to = to;
+                From = from;
+                To = to;
                 this.way = way;
                 dim = name == "grey";
 
@@ -150,9 +252,11 @@ namespace typebeat.Game.Screens.Menu
             }
 
             private Move? move;
+            private Outline outlineBefore = null!, outlineAfter = null!;
             private Point[]? moveEnd;
             private float movePixel;
             private int[]? insides;
+            private int[] quads = Array.Empty<int>();
 
             /// <summary>
             /// What the star does around a time, or null if it is not there.
@@ -162,7 +266,7 @@ namespace typebeat.Game.Screens.Menu
             /// <param name="pixel">The size of a pixel of the screen.</param>
             public Move? GetMove(double time, double turn, float pixel)
             {
-                if (time < from || time >= to)
+                if (time < From || time >= To)
                     return null;
 
                 bool samePixel = Math.Abs(pixel - movePixel) < pixel * 0.01f;
@@ -171,15 +275,67 @@ namespace typebeat.Game.Screens.Menu
                     return move;
 
                 double step = Math.Floor(time * rate - turn);
-                double start = Math.Max(from, (step + turn) / rate), end = Math.Min(to, (step + 1 + turn) / rate);
+                double start = Math.Max(From, (step + turn) / rate), end = Math.Min(To, (step + 1 + turn) / rate);
 
                 // Mostly it goes on from where it was.
-                var before = move != null && samePixel && start == move.To ? moveEnd! : pointsAt(start, pixel);
-                var after = pointsAt(end, pixel);
+                bool goesOn = move != null && samePixel && start == move.To;
+
+                outlineBefore = goesOn ? outlineAfter : outlineAt(start);
+                outlineAfter = outlineAt(end);
+
+                var before = goesOn ? moveEnd! : outlineBefore.Soften(pixel);
+                var after = outlineAfter.Soften(pixel);
 
                 moveEnd = after;
                 movePixel = pixel;
                 return move = createMove(start, end, before, after);
+            }
+
+            /// <summary>
+            /// What the star does right now in a whirl, or null if it is in the place it falls into. Goes by what it would do without one.
+            /// </summary>
+            /// <param name="time">In seconds of the loop.</param>
+            /// <param name="pixel">The size of a pixel of the screen.</param>
+            /// <param name="whirl">The whirl.</param>
+            public Move? GetMove(double time, float pixel, Whirl whirl)
+            {
+                float progress = (float)((time - move!.From) / (move.To - move.From));
+                var middle = outlineBefore.Middle.To(outlineAfter.Middle, progress);
+                var way = new WhirledWay(whirl, Lot, middle.Orbit);
+
+                var places = new Place[outlineBefore.Points.Length];
+                var outline = new Vector2[places.Length];
+
+                for (int i = 0; i < places.Length; i++)
+                {
+                    places[i] = outlineBefore.Points[i].To(outlineAfter.Points[i], progress);
+                    outline[i] = way.At(places[i], whirl.Time);
+                }
+
+                // Drawn out along its way: what is ahead of its middle is where it gets to in a moment, and what is behind where it was a moment ago.
+                var here = way.At(middle, whirl.Time);
+                var direction = way.At(middle, whirl.Time + 0.001f) - here;
+                float length = 0;
+
+                if (direction.LengthSquared > 0)
+                {
+                    direction.Normalize();
+
+                    foreach (var point in outline)
+                        length = Math.Max(length, Math.Abs(Vector2.Dot(point - here, direction)));
+                }
+
+                if (length > 0)
+                {
+                    for (int i = 0; i < outline.Length; i++)
+                        outline[i] = way.At(places[i], whirl.Time + Vector2.Dot(outline[i] - here, direction) / length * WhirledWay.EXPOSURE / 2);
+                }
+
+                if (outline.All(point => (point - outline[0]).LengthSquared < pixel * pixel / 100))
+                    return null;
+
+                var points = soften(outline, pixel);
+                return createMove(time, time + 1, points, points);
             }
 
             private Move createMove(double start, double end, Point[] before, Point[] after)
@@ -194,10 +350,11 @@ namespace typebeat.Game.Screens.Menu
                 }
 
                 // The same ones do until one of them turns over.
-                if (insides == null || !areWithin(before, insides))
-                    insides = triangulate(before);
+                if (insides != null && areWithin(before, insides))
+                    return new Move(start, end, dim, points, quads);
 
-                int[] quads = new int[insides.Length / 3 * 4 + count * 4];
+                insides = triangulate(before);
+                quads = new int[insides.Length / 3 * 4 + count * 4];
                 int added = 0;
 
                 for (int i = 0; i < insides.Length; i += 3)
@@ -220,22 +377,34 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
-            private Point[] pointsAt(double time, float pixel)
+            /// <summary>
+            /// Where the middle of the star is.
+            /// </summary>
+            /// <param name="time">In seconds of the loop.</param>
+            public Place PlaceAt(double time)
             {
-                double progress = Math.Clamp((time - from) / (to - from), 0, 1);
-
+                double progress = progressAt(time);
                 float orbit = (float)along(progress, w => w.Orbit);
-                float angle = Orbits.AngleAt(orbit, along(progress, w => w.Turns));
-                var middle = flatAt(orbit, angle);
+
+                return new Place(orbit, Orbits.AngleAt(orbit, along(progress, w => w.Turns)));
+            }
+
+            private Outline outlineAt(double time)
+            {
+                double progress = progressAt(time);
+                var place = PlaceAt(time);
+                var middle = flatAt(place.Orbit, place.Angle);
 
                 float change = (float)(progress * progress * (3 - 2 * progress));
-                var outline = new Vector2[first.Length];
+                var points = new Place[first.Length];
 
-                for (int i = 0; i < outline.Length; i++)
-                    outline[i] = bend(middle + Vector2.Lerp(first[i], last[i], change), orbit);
+                for (int i = 0; i < points.Length; i++)
+                    points[i] = bend(middle + Vector2.Lerp(first[i], last[i], change), place.Orbit);
 
-                return soften(outline, pixel);
+                return new Outline(place, points);
             }
+
+            private double progressAt(double time) => Math.Clamp((time - From) / (To - From), 0, 1);
 
             /// <summary>
             /// A smooth curve through what <see cref="way"/> has at even times.
@@ -251,6 +420,70 @@ namespace typebeat.Game.Screens.Menu
                 double after = i + 2 < way.Length ? value(way[i + 2]) : 3 * b - 3 * a + value(way[i - 1]);
 
                 return a + t / 2 * (b - before + t * (2 * before - 5 * a + 4 * b - after + t * (3 * (a - b) + after - before)));
+            }
+        }
+
+        /// <summary>
+        /// Where a <see cref="Whirl"/> takes a star.
+        /// </summary>
+        private readonly struct WhirledWay
+        {
+            /// <summary>
+            /// The seconds of its way a star is drawn out over.
+            /// </summary>
+            public const float EXPOSURE = 0.05f;
+
+            private readonly Whirl whirl;
+            private readonly bool falls;
+
+            // When it starts to fall, when it is there, and how long it takes from there to its own place, in seconds.
+            private readonly float start, end, back;
+
+            public WhirledWay(Whirl whirl, float lot, float orbit)
+            {
+                this.whirl = whirl;
+                falls = lot < whirl.Share;
+
+                // The ones further out come later, and none quite when another does.
+                float distance = Math.Min(1, orbit / 600);
+                float chance = lot * 7 % 1;
+
+                start = Whirl.BURST * (0.05f + 0.22f * distance + 0.1f * chance);
+                end = Whirl.BURST * (0.88f + 0.07f * distance + 0.05f * chance);
+                back = (Whirl.DURATION - Whirl.BURST) * (0.75f + 0.25f * chance);
+            }
+
+            /// <param name="place">Where a point would be.</param>
+            /// <param name="time">The seconds since the whirl began.</param>
+            public Vector2 At(Place place, float time)
+            {
+                float angle = place.Angle + Whirl.TurnAt(time);
+
+                if (!falls)
+                    return (place with { Angle = angle }).Position;
+
+                // How much is left of its distance, and of the ellipse, which turns into a circle on the way in.
+                float distance, ellipse;
+
+                if (time < Whirl.BURST)
+                {
+                    float fallen = Math.Clamp((time - start) / (end - start), 0, 1);
+
+                    distance = 1 - fallen * fallen * MathF.Sqrt(fallen);
+                    ellipse = 1 - fallen * fallen;
+                    angle += 0.9f * MathF.Tau * fallen * fallen;
+                }
+                else
+                {
+                    float left = Math.Clamp(1 - (time - Whirl.BURST) / back, 0, 1);
+                    float cube = left * left * left;
+
+                    distance = 1 - cube * left;
+                    ellipse = 1 - cube;
+                    angle -= 0.7f * cube;
+                }
+
+                return Vector2.Lerp(whirl.Place, new Vector2((inner_width * ellipse + place.Orbit) * MathF.Cos(angle), (inner_height * ellipse + place.Orbit) * MathF.Sin(angle)), distance);
             }
         }
 
@@ -270,7 +503,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         /// <param name="flat">The point.</param>
         /// <param name="near">An orbit about as far out as the point.</param>
-        private static Vector2 bend(Vector2 flat, float near)
+        private static Place bend(Vector2 flat, float near)
         {
             // Finds the orbit it is on.
             float orbit = near;
@@ -292,9 +525,7 @@ namespace typebeat.Game.Screens.Menu
                     break;
             }
 
-            float angle = MathF.Atan2(flat.Y / Math.Max(1e-3f, flatHeight(orbit)), flat.X / flatWidth(orbit)) + twist(orbit);
-
-            return new Vector2((inner_width + orbit) * MathF.Cos(angle), (inner_height + orbit) * MathF.Sin(angle));
+            return new Place(orbit, MathF.Atan2(flat.Y / Math.Max(1e-3f, flatHeight(orbit)), flat.X / flatWidth(orbit)) + twist(orbit));
         }
 
         /// <summary>

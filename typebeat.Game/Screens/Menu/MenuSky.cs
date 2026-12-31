@@ -48,6 +48,7 @@ namespace typebeat.Game.Screens.Menu
         private static readonly Vector2 middle = new Vector2(968, 637);
 
         private Container content = null!;
+        private Stars stars = null!;
 
         [BackgroundDependencyLoader]
         private void load(OsuGameBase game, LargeTextureStore textures)
@@ -69,10 +70,22 @@ namespace typebeat.Game.Screens.Menu
                         RelativeSizeAxes = Axes.Both,
                         Texture = textures.Get(@"Menu/sky-clouds"),
                     },
-                    new Stars(new MenuSkyStars(reader)) { Position = middle },
+                    stars = new Stars(new MenuSkyStars(reader)) { Position = middle },
                 }
             };
         }
+
+        /// <summary>
+        /// Puts the stars in a <see cref="MenuSkyStars.Whirl"/>.
+        /// </summary>
+        /// <param name="screenSpacePlace">What they fall into.</param>
+        /// <param name="share">How many of them do, from 0 for none to 1 for all.</param>
+        public void Whirl(Vector2 screenSpacePlace, float share) => stars.Whirl(screenSpacePlace, share);
+
+        /// <summary>
+        /// Lets go of the stars if they have not burst out yet, and they go back the way they came.
+        /// </summary>
+        public void StopWhirl() => stars.StopWhirl();
 
         protected override void Update()
         {
@@ -111,9 +124,25 @@ namespace typebeat.Game.Screens.Menu
 
             private double time;
 
+            // When it began, and when it was stopped if it was.
+            private (double Start, double? Stop, Vector2 ScreenSpacePlace, float Share)? whirl;
+
             public Stars(MenuSkyStars stars)
             {
                 this.stars = stars;
+            }
+
+            public void Whirl(Vector2 screenSpacePlace, float share)
+            {
+                // The stars that are not caught stop for a while, which would be all there is to it.
+                if (share > 0)
+                    whirl = (Time.Current, null, screenSpacePlace, share);
+            }
+
+            public void StopWhirl()
+            {
+                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.BURST * 1000)
+                    whirl = running with { Stop = Time.Current };
             }
 
             [BackgroundDependencyLoader]
@@ -133,8 +162,34 @@ namespace typebeat.Game.Screens.Menu
                 followSong();
 
                 time = (time + Time.Elapsed / 1000 * speed) % MenuSkyStars.LOOP;
-                stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves);
+                stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves, currentWhirl());
                 Invalidate(Invalidation.DrawNode);
+            }
+
+            private MenuSkyStars.Whirl? currentWhirl()
+            {
+                if (whirl is not var (start, stop, screenSpacePlace, share))
+                    return null;
+
+                double passed = ((stop ?? Time.Current) - start) / 1000;
+                bool over = passed >= MenuSkyStars.Whirl.DURATION;
+
+                if (stop != null)
+                {
+                    // From full speed ahead at that time back to the beginning, where it comes to rest.
+                    double duration = Math.Max(0.5, passed);
+                    double progress = (Time.Current - stop.Value) / 1000 / duration;
+                    double left = 1 - progress;
+
+                    passed = Math.Min(MenuSkyStars.Whirl.BURST, left * left * (passed * (1 + 2 * progress) + duration * progress));
+                    over = progress >= 1;
+                }
+
+                if (!over)
+                    return new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), share);
+
+                whirl = null;
+                return null;
             }
 
             private void followSong()
@@ -151,7 +206,10 @@ namespace typebeat.Game.Screens.Menu
                 var energy = reading?.IsCompletedSuccessfully == true ? reading.GetResultSafely() : null;
                 double intensity = beatSyncSource.Clock.IsRunning ? energy?.IntensityAt(beatSyncSource.Clock.CurrentTime) ?? 0 : 0;
 
-                speed = Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * intensity, 200, Time.Elapsed);
+                // In a whirl they stay where they are on their ways, so that none comes or goes where it takes them.
+                speed = whirl == null
+                    ? Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * intensity, 200, Time.Elapsed)
+                    : Interpolation.DampContinuously(speed, 0, 50, Time.Elapsed);
             }
 
             private static async Task<SongEnergy?> read(WorkingBeatmap song)

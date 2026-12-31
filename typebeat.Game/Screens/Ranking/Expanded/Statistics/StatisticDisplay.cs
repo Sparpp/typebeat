@@ -1,98 +1,95 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
-using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using osuTK;
 using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
     /// <summary>
-    /// A statistic from the score to be displayed in the <see cref="ExpandedPanelContent"/>.
+    /// A statistic among the <see cref="ScoreDetails"/>, with its name above its value.
     /// </summary>
-    public abstract partial class StatisticDisplay : CompositeDrawable
+    public partial class StatisticDisplay : CompositeDrawable
     {
         public static readonly Color4 HEADER_COLOUR = Color4Extensions.FromHex(@"b8c7c9");
 
-        protected SpriteText HeaderText { get; private set; } = null!;
+        public LocalisableString Value
+        {
+            get => valueText.Text;
+            set => valueText.Text = value;
+        }
 
         /// <summary>
-        /// The least space between the value and the next one.
+        /// The most the value could be. It is smaller than the value and comes after it.
         /// </summary>
-        private const float content_padding = 6;
+        public int Maximum
+        {
+            set => maximumText.Text = $"/{value}";
+        }
 
-        private readonly LocalisableString header;
-        private Container contentContainer = null!;
-        private Drawable content = null!;
+        public Color4 HeaderColour
+        {
+            set => headerText.Colour = value;
+        }
+
+        private readonly OsuSpriteText headerText;
+        private readonly OsuSpriteText valueText;
+        private readonly OsuSpriteText maximumText;
 
         /// <summary>
         /// Creates a new <see cref="StatisticDisplay"/>.
         /// </summary>
         /// <param name="header">The name of the statistic.</param>
-        protected StatisticDisplay(LocalisableString header)
+        /// <param name="value">The value of the statistic, if it is known yet.</param>
+        public StatisticDisplay(LocalisableString header, LocalisableString value = default)
         {
-            this.header = header;
-            RelativeSizeAxes = Axes.X;
-            AutoSizeAxes = Axes.Y;
-        }
+            AutoSizeAxes = Axes.Both;
 
-        [BackgroundDependencyLoader]
-        private void load()
-        {
             InternalChild = new FillFlowContainer
             {
-                RelativeSizeAxes = Axes.X,
-                AutoSizeAxes = Axes.Y,
+                AutoSizeAxes = Axes.Both,
                 Direction = FillDirection.Vertical,
                 Children = new Drawable[]
                 {
-                    HeaderText = new OsuSpriteText
+                    headerText = new OsuSpriteText
                     {
-                        Font = OsuFont.Torus.With(size: 11, weight: FontWeight.SemiBold),
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Font = OsuFont.Torus.With(size: 18, weight: FontWeight.SemiBold),
                         Colour = HEADER_COLOUR,
                         Text = header.ToUpper(),
                     },
-                    contentContainer = new Container
+                    new FillFlowContainer
                     {
-                        AutoSizeAxes = Axes.X,
-                        Child = content = CreateContent().With(d =>
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        AutoSizeAxes = Axes.Both,
+                        Direction = FillDirection.Horizontal,
+                        Children = new Drawable[]
                         {
-                            d.Anchor = Anchor.CentreLeft;
-                            d.Origin = Anchor.CentreLeft;
-                            d.Alpha = 0;
-                            d.AlwaysPresent = true;
-                        }),
-                    }
-                }
+                            valueText = new OsuSpriteText
+                            {
+                                Font = OsuFont.Torus.With(size: 38),
+                                Text = value,
+                            },
+                            maximumText = new OsuSpriteText
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                // On the same line as the value.
+                                Margin = new MarginPadding { Bottom = 4 },
+                                Font = OsuFont.Torus.With(size: 20),
+                            },
+                        },
+                    },
+                },
             };
         }
-
-        protected override void Update()
-        {
-            base.Update();
-
-            // Such as a combo of four digits with the full one beside it.
-            content.Scale = new Vector2(content.DrawWidth > 0 ? Math.Min(1, (ChildSize.X - content_padding) / content.DrawWidth) : 1);
-            contentContainer.Height = content.DrawHeight;
-        }
-
-        /// <summary>
-        /// Shows the statistic value.
-        /// </summary>
-        public virtual void Appear() => content.FadeIn(100);
-
-        /// <summary>
-        /// Creates the content for this <see cref="StatisticDisplay"/>.
-        /// </summary>
-        protected abstract Drawable CreateContent();
     }
 }

@@ -9,6 +9,7 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
@@ -19,7 +20,7 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
-using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
+using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -110,9 +111,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void OpenedReplayResultsShowCurrentGrade(ScoreRank storedRank, double accuracy, int misses, ScoreRank expected)
         {
             ScoreInfo score = null!;
-            AccuracyCircle circle = null!;
+            ScoreDetails details = null!;
 
-            AddStep("open replay result panel", () =>
+            AddStep("open replay result details", () =>
             {
                 score = new ScoreInfo(ruleset: new TypeBeatRuleset().RulesetInfo)
                 {
@@ -120,13 +121,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     Accuracy = accuracy,
                     Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 - misses, [HitResult.Miss] = misses },
                 };
-                Child = circle = new AccuracyCircle(score) { Width = 200, Height = 200 };
+                Child = details = new ScoreDetails(score, () => new Quad(0, 0, 50, 50));
             });
-            AddUntilStep("result panel loaded", () => circle.IsLoaded);
+            AddUntilStep("result details loaded", () => details.IsLoaded);
 
             string letter = DrawableRank.GetRankLetter(expected);
-            AddUntilStep("results display current grade", () => circle.ChildrenOfType<RankText>().First()
-                .ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
+            AddUntilStep("results display current grade", () => details.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddAssert("opening results preserves the recorded grade", () => score.Rank == storedRank);
         }
     }

@@ -28,7 +28,6 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Play;
-using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using typebeat.Game.Skinning;
 using osuTK;
 
@@ -64,8 +63,6 @@ namespace typebeat.Game.Screens.Ranking
         private Player? player { get; set; }
 
         private bool skipExitTransition;
-
-        private bool shouldFlair;
 
         private Drawable bottomPanel = null!;
         private FillFlowContainer buttons = null!;
@@ -131,6 +128,8 @@ namespace typebeat.Game.Screens.Ranking
                                         RelativeSizeAxes = Axes.Both,
                                         SelectedScore = { BindTarget = SelectedScore },
                                         ShowReplay = game == null ? null : score => game.PresentScore(score, ScorePresentType.Gameplay),
+                                        DetailsBuildingUp = place => ApplyToBackground(b => (b as BackgroundScreenSky)?.Whirl(place, starShareOf(Score!.GetDisplayRank()))),
+                                        DetailsDismissed = () => ApplyToBackground(b => (b as BackgroundScreenSky)?.StopWhirl()),
                                     },
                                 }
                             },
@@ -172,16 +171,7 @@ namespace typebeat.Game.Screens.Ranking
             };
 
             if (Score != null)
-            {
-                // only show flair / animation when arriving after watching a play that isn't autoplay.
-                shouldFlair = player != null && !Score.User.IsBot;
-
                 Leaderboard.AddScores([Score]);
-                // this is mostly for medal display.
-                // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
-                // to give the results screen enough time to play the animation out before the medals can be shown.
-                Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, shouldFlair ? AccuracyCircle.TOTAL_DURATION + 1000 : 0);
-            }
 
             bool allowHotkeyRetry = false;
 
@@ -246,7 +236,60 @@ namespace typebeat.Game.Screens.Ranking
             else if (Leaderboard.IsScrolledToEnd)
                 fetchScores(1);
 
+            // this is mostly for medal display.
+            // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
+            // to give the results screen enough time to play the animation out before the medals can be shown.
+            if (Score != null && !overlaysActivated && (!isAfterOwnPlay || Leaderboard.IsAtRest))
+            {
+                overlaysActivated = true;
+                Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, isAfterOwnPlay ? 500 : 0);
+            }
+
             updateWideButtons();
+        }
+
+        private bool overlaysActivated;
+
+        /// <summary>
+        /// Whether the user has just made the score this is about, and has not only watched it.
+        /// </summary>
+        private bool isAfterOwnPlay => player != null && IsLocalPlay;
+
+        /// <summary>
+        /// Whether the details of the user's play take the place of the list once that has got to it.
+        /// </summary>
+        protected virtual bool ShowDetailsAfterPlay => true;
+
+        /// <summary>
+        /// How many of the stars get caught up in a play's details, from 0 for none to 1 for all.
+        /// </summary>
+        private static float starShareOf(ScoreRank rank)
+        {
+            switch (rank)
+            {
+                case ScoreRank.XH:
+                case ScoreRank.X:
+                    return 1;
+
+                case ScoreRank.SH:
+                case ScoreRank.S:
+                    return 0.8f;
+
+                case ScoreRank.A:
+                    return 0.6f;
+
+                case ScoreRank.B:
+                    return 0.4f;
+
+                case ScoreRank.C:
+                    return 0.2f;
+
+                case ScoreRank.D:
+                    return 0.06f;
+
+                default:
+                    return 0;
+            }
         }
 
         private const float wide_button_width = 300;
@@ -351,7 +394,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// After the user's own play, the list goes down to it from the top. Any other time, it starts there.
         /// </summary>
-        private void presentLeaderboard() => Leaderboard.Present(SelectedScore.Value, player != null && IsLocalPlay, shouldFlair);
+        private void presentLeaderboard() => Leaderboard.Present(SelectedScore.Value, isAfterOwnPlay, isAfterOwnPlay && ShowDetailsAfterPlay);
 
         /// <summary>
         /// Invoked after online scores are fetched and added to the list.
@@ -404,7 +447,7 @@ namespace typebeat.Game.Screens.Ranking
 
                 case GlobalAction.Select:
                     if (SelectedScore.Value != null)
-                        Leaderboard.Toggle(SelectedScore.Value);
+                        Leaderboard.ToggleDetails(SelectedScore.Value);
 
                     return true;
             }

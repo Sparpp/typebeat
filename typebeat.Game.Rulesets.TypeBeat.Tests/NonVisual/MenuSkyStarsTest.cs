@@ -62,10 +62,48 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             static bool isInPicture((Vector2 Min, Vector2 Max) star) => star.Max.X > -966 && star.Min.X < 950 && star.Max.Y > -635 && star.Min.Y < 641;
         }
 
-        private (Vector2 Min, Vector2 Max)[] bounds(double time)
+        [TestCase(1f)]
+        [TestCase(0.4f)]
+        [TestCase(0f)]
+        public void TestWhirlLeavesTheStarsWhereTheyWere(float share)
+        {
+            var without = bounds(20);
+
+            foreach (float time in new[] { 0, MenuSkyStars.Whirl.DURATION })
+            {
+                var with = bounds(20, new MenuSkyStars.Whirl(time, whirl_place, share));
+
+                Assert.That(with, Has.Length.EqualTo(without.Length));
+
+                for (int i = 0; i < with.Length; i++)
+                    Assert.That(Vector2.Distance(with[i].Min, without[i].Min) + Vector2.Distance(with[i].Max, without[i].Max), Is.LessThan(1));
+            }
+        }
+
+        [Test]
+        public void TestMoreStarsFallForAHigherShare()
+        {
+            int all = bounds(20).Length, last = 0;
+
+            foreach (float share in new[] { 0.06f, 0.2f, 0.4f, 0.6f, 0.8f, 1 })
+            {
+                // Those that fell are all in one place, where there is nothing to see of them.
+                int fallen = all - bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.BURST, whirl_place, share)).Length;
+
+                Assert.That(fallen, Is.GreaterThan(last));
+                Assert.That((float)fallen / all, Is.EqualTo(share).Within(0.1f));
+                last = fallen;
+            }
+
+            Assert.That(last, Is.EqualTo(all));
+        }
+
+        private static readonly Vector2 whirl_place = new Vector2(20, -10);
+
+        private (Vector2 Min, Vector2 Max)[] bounds(double time, MenuSkyStars.Whirl? whirl = null)
         {
             var moves = new List<MenuSkyStars.Move>();
-            stars.GetMoves(time, 1, moves);
+            stars.GetMoves(time, 1, moves, whirl);
 
             return moves.Select(move =>
             {

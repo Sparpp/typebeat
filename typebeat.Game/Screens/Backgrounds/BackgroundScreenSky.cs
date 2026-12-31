@@ -4,6 +4,7 @@
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Shapes;
+using osuTK;
 using osuTK.Graphics;
 using typebeat.Game.Screens.Menu;
 
@@ -14,6 +15,14 @@ namespace typebeat.Game.Screens.Backgrounds
     /// </summary>
     public partial class BackgroundScreenSky : BackgroundScreen
     {
+        private MenuSky sky = null!;
+
+        /// <inheritdoc cref="MenuSky.Whirl"/>
+        public void Whirl(Vector2 screenSpacePlace, float share) => sky.Whirl(screenSpacePlace, share);
+
+        /// <inheritdoc cref="MenuSky.StopWhirl"/>
+        public void StopWhirl() => sky.StopWhirl();
+
         [BackgroundDependencyLoader]
         private void load()
         {
@@ -24,7 +33,7 @@ namespace typebeat.Game.Screens.Backgrounds
                     RelativeSizeAxes = Axes.Both,
                     Colour = Color4.Black,
                 },
-                new MenuSky(),
+                sky = new MenuSky(),
             };
         }
     }

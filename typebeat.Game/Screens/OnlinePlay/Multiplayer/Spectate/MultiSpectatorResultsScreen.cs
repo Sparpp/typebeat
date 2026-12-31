@@ -23,7 +23,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
             Scheduler.AddDelayed(() =>
             {
                 if (SelectedScore.Value != null)
-                    Leaderboard.Open(SelectedScore.Value);
+                    Leaderboard.ShowDetails(SelectedScore.Value);
             }, 1000);
         }
 

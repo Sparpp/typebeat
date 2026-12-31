@@ -13,6 +13,7 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Primitives;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Threading;
@@ -35,7 +36,7 @@ using osuTK.Input;
 namespace typebeat.Game.Screens.Ranking
 {
     /// <summary>
-    /// Song select's leaderboard on the results screen. A click on a row drops that score's <see cref="ScorePanel"/> down under it.
+    /// Song select's leaderboard on the results screen. A click on a row shows that score's <see cref="ScoreDetails"/> instead of the list.
     /// </summary>
     public partial class ResultsLeaderboard : CompositeDrawable
     {
@@ -43,21 +44,6 @@ namespace typebeat.Game.Screens.Ranking
         /// How many scores are listed from the top. One from further down comes after a gap.
         /// </summary>
         public const int MAX_ROWS = 50;
-
-        /// <summary>
-        /// The width a panel is laid out in, before it is enlarged.
-        /// </summary>
-        private const float panel_width = 460;
-
-        /// <summary>
-        /// How much of the screen's width a panel is enlarged to. The rows are as wide as in song select.
-        /// </summary>
-        private const float panel_screen_portion = 0.7f;
-
-        /// <summary>
-        /// The most of the height a panel takes up, so that its row fits above it, also in the box of the user's best score.
-        /// </summary>
-        private const float max_panel_height_portion = 2 / 3f;
 
         private const float edge_padding = 15;
 
@@ -69,16 +55,13 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         private const float bottom_fade_length = row_height / 2;
 
-        private const double reveal_duration = 500;
-        private const Easing reveal_easing = Easing.OutQuint;
-
         /// <summary>
         /// The time between two of the sounds of a scroll, so that they stay apart where rows fly by.
         /// </summary>
         private const double scroll_sound_interval = 30;
 
         /// <summary>
-        /// The score the screen is about, or the one whose panel is open.
+        /// The score the screen is about, or the one whose details are shown.
         /// </summary>
         public readonly Bindable<ScoreInfo?> SelectedScore = new Bindable<ScoreInfo?>();
 
@@ -88,6 +71,16 @@ namespace typebeat.Game.Screens.Ranking
         public Action<ScoreInfo>? ShowReplay;
 
         /// <summary>
+        /// Called when the details of the user's play start to build up, with the place on the screen they are going to come out of.
+        /// </summary>
+        public Action<Vector2>? DetailsBuildingUp;
+
+        /// <summary>
+        /// Called when the list comes back after a score's details.
+        /// </summary>
+        public Action? DetailsDismissed;
+
+        /// <summary>
         /// The local user's best score and how many scores there are, for its title where it comes after the gap.
         /// </summary>
         public (ScoreInfo Score, int TotalScores)? PersonalBest { get; set; }
@@ -95,7 +88,12 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Whether scores are on show and settled, and the user can scroll them.
         /// </summary>
-        public bool IsSettled => presented && !introPending && motion == null && entries.Count > 0;
+        public bool IsSettled => presented && !introPending && motion == null && entries.Count > 0 && !detailsShown;
+
+        /// <summary>
+        /// Whether everything that happens on its own after <see cref="Present"/> is over.
+        /// </summary>
+        public bool IsAtRest => presented && !introPending && motion == null && (!detailsShown || ShownDetails?.IsAtRest == true);
 
         public bool IsScrolledToStart => IsSettled && scroll.ScrollableExtent > 0 && scroll.Current <= 100;
 
@@ -109,20 +107,14 @@ namespace typebeat.Game.Screens.Ranking
         public IReadOnlyList<ScoreInfo> Scores => scores;
 
         /// <summary>
-        /// The panel under the row that is open.
+        /// The details that are shown instead of the list.
         /// </summary>
-        public ScorePanel? OpenPanel => open?.Panel;
+        public ScoreDetails? ShownDetails => detailsShown ? detailed?.Details : null;
 
         private List<ScoreInfo> scores = new List<ScoreInfo>();
         private List<Entry> entries = new List<Entry>();
 
-        private Entry? open;
         private ScoreInfo? focus;
-
-        /// <summary>
-        /// A score whose panel plays its whole animation the first time it opens.
-        /// </summary>
-        private ScoreInfo? flairScore;
 
         /// <summary>
         /// The play the user has just made. Theirs without an account too.
@@ -136,6 +128,7 @@ namespace typebeat.Game.Screens.Ranking
         private MotionBlurContainer blur = null!;
         private ResultsScrollContainer scroll = null!;
         private EntryContainer content = null!;
+        private Container<ScoreDetails> detailsContainer = null!;
         private LoadingSpinner loading = null!;
 
         private Sample?[] appearSamples = Array.Empty<Sample?>();
@@ -165,16 +158,20 @@ namespace typebeat.Game.Screens.Ranking
                         {
                             RelativeSizeAxes = Axes.Both,
                             ScrollbarVisible = false,
-                            UserScrolled = stopMotion,
+                            UserScrolled = () =>
+                            {
+                                stopMotion();
+                                dismissDetails();
+                            },
                             Child = content = new EntryContainer
                             {
                                 Anchor = Anchor.TopCentre,
                                 Origin = Anchor.TopCentre,
-                                EntriesUpdated = placeEntries,
                             },
                         },
                     },
                 },
+                detailsContainer = new Container<ScoreDetails> { RelativeSizeAxes = Axes.Both },
                 loading = new LoadingSpinner(true)
                 {
                     Anchor = Anchor.Centre,
@@ -222,9 +219,9 @@ namespace typebeat.Game.Screens.Ranking
         /// Shows the scores, one row after the other.
         /// </summary>
         /// <param name="score">The score the screen is about.</param>
-        /// <param name="scrollToScore">Whether the user has just made the score, so that the list starts at the top, scrolls down to it and opens it. Otherwise, it starts there.</param>
-        /// <param name="withFlair">Whether the score's panel plays its whole animation the first time it opens.</param>
-        public void Present(ScoreInfo? score, bool scrollToScore, bool withFlair)
+        /// <param name="scrollToScore">Whether the user has just made the score, so that the list starts at the top and scrolls down to it. Otherwise, it starts there.</param>
+        /// <param name="showDetails">Whether the score's details take the place of the list once that has got to it.</param>
+        public void Present(ScoreInfo? score, bool scrollToScore, bool showDetails)
         {
             if (presented)
                 return;
@@ -232,11 +229,10 @@ namespace typebeat.Game.Screens.Ranking
             presented = true;
             introPending = true;
             focus = score;
-            flairScore = withFlair ? score : null;
             ownScore = scrollToScore ? score : null;
             loading.Hide();
 
-            addEntries(() => playIntro(scrollToScore));
+            addEntries(() => playIntro(scrollToScore, showDetails));
         }
 
         private void addEntries(Action? onLoaded)
@@ -247,8 +243,8 @@ namespace typebeat.Game.Screens.Ranking
             {
                 // What is at the top of the view stays there when something comes in above it.
                 float before = (float)scroll.Current;
-                var anchor = onLoaded == null ? entries.FirstOrDefault(e => topOf(e, true) + e.FinalHeight > before) : null;
-                float anchorBefore = anchor == null ? 0 : topOf(anchor, true);
+                var anchor = onLoaded == null ? entries.FirstOrDefault(e => topOf(e) + e.TotalHeight > before) : null;
+                float anchorBefore = anchor == null ? 0 : topOf(anchor);
 
                 entries = entries.Concat(loaded).OrderBy(e => scores.IndexOf(e.Score)).ToList();
                 content.AddRange(loaded);
@@ -271,7 +267,7 @@ namespace typebeat.Game.Screens.Ranking
 
                     if (anchor != null)
                     {
-                        float moved = topOf(anchor, true) - anchorBefore;
+                        float moved = topOf(anchor) - anchorBefore;
 
                         if (motion != null)
                             motion = motion with { From = motion.From + moved, To = motion.To + moved };
@@ -295,14 +291,14 @@ namespace typebeat.Game.Screens.Ranking
 
             return new Entry(score, highlight, boxed ? PersonalBest?.TotalScores : null, boxed)
             {
-                Clicked = toggle,
+                Clicked = e => showDetails(e, false),
                 ShowReplay = ShowReplay,
             };
         }
 
         #region Intro
 
-        private void playIntro(bool scrollToScore)
+        private void playIntro(bool scrollToScore, bool showDetailsOfScore)
         {
             updateLayout();
 
@@ -312,13 +308,17 @@ namespace typebeat.Game.Screens.Ranking
             if (target != null && !scrollToScore)
                 scroll.InstantScrollTarget = start = scrollTargetOf(target);
 
+            // All of it is there by the time it shows.
+            if (target != null && showDetailsOfScore)
+                loadDetails(target);
+
             double delay = 200;
             int visible = 0;
 
             foreach (var e in entries)
             {
-                float top = topOf(e, true);
-                bool inView = top + e.FinalHeight > start && top < start + viewHeight;
+                float top = topOf(e);
+                bool inView = top + e.TotalHeight > start && top < start + viewHeight;
 
                 e.FadeOut()
                  .MoveToX(-20)
@@ -341,15 +341,20 @@ namespace typebeat.Game.Screens.Ranking
                 introPending = false;
                 introDelegate = null;
 
-                if (target != null && scrollToScore)
-                    scrollToAndOpen(target);
+                if (target == null)
+                    return;
+
+                // Not if the user does something else before the scroll has got to it.
+                Action? landed = showDetailsOfScore ? () => showDetails(target, true) : null;
+
+                if (scrollToScore)
+                    scrollTo(target, landed);
+                else
+                    landed?.Invoke();
             }, delay + 30 * visible + 300 + pause);
         }
 
-        /// <summary>
-        /// Drops down the panel of the target once the scroll has got to it, but not if the user does something else before that.
-        /// </summary>
-        private void scrollToAndOpen(Entry target)
+        private void scrollTo(Entry target, Action? landed)
         {
             float to = scrollTargetOf(target);
             float distance = to - (float)scroll.Current;
@@ -357,86 +362,160 @@ namespace typebeat.Game.Screens.Ranking
             // Already at the middle or above it.
             if (distance <= 1)
             {
-                openEntry(target);
+                landed?.Invoke();
                 return;
             }
 
-            bool inView = topOf(target, true) + target.FinalHeight <= scroll.Current + viewHeight;
+            bool inView = topOf(target) + target.TotalHeight <= scroll.Current + viewHeight;
 
             if (inView)
-                move(to, 800 + distance * 1.5, Easing.InOutCubic, sounds: true, completed: () => openEntry(target));
+                move(to, 800 + distance * 1.5, false, landed);
             else
-                move(to, Math.Min(1900, 900 + distance * 0.45), Easing.InOutCubic, sounds: true, blurred: true, completed: () => openEntry(target));
+                move(to, Math.Min(1900, 900 + distance * 0.45), true, landed);
         }
 
         #endregion
 
-        #region Opening and closing
+        #region Details
 
-        private void toggle(Entry entry)
+        // The score whose details are shown, or were the last to be.
+        private Entry? detailed;
+        private bool detailsShown;
+
+        // Since when they are waited for, and whether they build up. Null once they appear.
+        private (double Since, bool BuildUp, bool FromRow)? detailsPending;
+
+        // How much there is to see of the other scores, and how far they are past the edges of the view, which they come back from.
+        private readonly BindableFloat othersShown = new BindableFloat(1);
+        private readonly BindableFloat othersAway = new BindableFloat();
+
+        // The score they come back around.
+        private Entry? returnedTo;
+
+        /// <summary>
+        /// Shows the details of a score instead of the list, or the list again.
+        /// </summary>
+        public void ToggleDetails(ScoreInfo score)
         {
-            if (open == entry)
-                close();
+            if (detailsShown)
+                dismissDetails();
             else
-                openEntry(entry);
+                ShowDetails(score);
         }
 
         /// <summary>
-        /// Drops down the panel of a score.
+        /// Shows the details of a score instead of the list.
         /// </summary>
-        public void Open(ScoreInfo score)
+        public void ShowDetails(ScoreInfo score)
         {
-            var entry = entries.FirstOrDefault(e => e.Score == score);
-
-            if (entry != null && open != entry)
-                openEntry(entry);
+            if (entries.FirstOrDefault(e => e.Score == score) is Entry entry)
+                showDetails(entry, false);
         }
 
-        /// <summary>
-        /// Drops down the panel of a score, or takes it back up.
-        /// </summary>
-        public void Toggle(ScoreInfo score)
+        /// <param name="entry">The entry of the score.</param>
+        /// <param name="buildUp">Whether they take a moment to come out. Otherwise, they are there right away.</param>
+        private void showDetails(Entry entry, bool buildUp)
         {
-            var entry = entries.FirstOrDefault(e => e.Score == score);
-
-            if (entry != null)
-                toggle(entry);
-        }
-
-        private void openEntry(Entry entry)
-        {
-            open?.HidePanel();
-            open = entry;
-
-            entry.ShowPanel(entry.Score == flairScore);
-            SelectedScore.Value = entry.Score;
-
-            move(scrollTargetOfPanel(entry), reveal_duration, reveal_easing);
-        }
-
-        private void close()
-        {
-            if (open == null)
+            if (detailsShown && detailed == entry)
                 return;
 
-            var closed = open;
-            float onScreen = topOf(closed, false) - (float)scroll.Current;
+            stopMotion();
 
-            closed.HidePanel();
-            open = null;
-            SelectedScore.Value = focus ?? closed.Score;
+            // From the details of one score straight to those of another, the list does not show.
+            bool fromRow = !detailsShown;
 
-            move(clampToContent(topOf(closed, true) - onScreen), reveal_duration, reveal_easing);
+            detailed = entry;
+            detailsShown = true;
+            detailsPending = (Time.Current, buildUp, fromRow);
+            SelectedScore.Value = entry.Score;
+
+            // The rows are still there, for the list to be scrolled.
+            content.BlockHover = true;
+
+            float top = topOf(entry) + entry.GapHeight - (float)scroll.Current;
+
+            // For the score to be there when the list comes back.
+            if (!fromRow || top < 0 || top + entry.HeadHeight > viewHeight)
+            {
+                scroll.InstantScrollTarget = scrollTargetOf(entry);
+                this.TransformBindableTo(othersShown, 0);
+            }
+
+            loadDetails(entry);
+        }
+
+        private void loadDetails(Entry entry)
+        {
+            if (entry.Details == null)
+                LoadComponentAsync(entry.Details = new ScoreDetails(entry.Score, () => entry.PictureScreenSpaceQuad) { Dismissed = dismissDetails }, detailsContainer.Add, loadCancellation.Token);
+        }
+
+        private void updatePendingDetails()
+        {
+            if (detailsPending is not var (since, buildUp, fromRow) || detailed?.Details is not ScoreDetails details)
+                return;
+
+            // The picture is mostly there at once, as the row has it too.
+            if (!details.IsLoaded || (!details.HasPicture && Time.Current - since < 100))
+                return;
+
+            detailsPending = null;
+            vanishOtherDetails();
+            details.Appear(buildUp, fromRow);
+            this.TransformBindableTo(othersShown, 0, buildUp ? 250 : 120);
+
+            if (buildUp)
+                DetailsBuildingUp?.Invoke(details.ScreenSpaceMiddle);
+        }
+
+        /// <summary>
+        /// Hides the details of any other score, which stay until there is something to take their place.
+        /// </summary>
+        private void vanishOtherDetails()
+        {
+            foreach (var details in detailsContainer)
+            {
+                if (details != detailed?.Details)
+                    details.Vanish();
+            }
+        }
+
+        /// <summary>
+        /// Puts the shown details back into their row. The rows above it come back from the top of the view, and those below from the bottom.
+        /// </summary>
+        private void dismissDetails()
+        {
+            if (!detailsShown)
+                return;
+
+            detailsShown = false;
+            detailsPending = null;
+            detailed?.Details?.Return();
+            vanishOtherDetails();
+            SelectedScore.Value = focus ?? SelectedScore.Value;
+            content.BlockHover = false;
+
+            // Not if they have not gone yet.
+            if (othersShown.Value > 0.01f)
+                this.TransformBindableTo(othersShown, 1, 150, Easing.OutQuint);
+            else
+            {
+                returnedTo = detailed;
+                this.TransformBindableTo(othersShown, 1);
+                this.TransformBindableTo(othersAway, 1).TransformBindableTo(othersAway, 0, 500, Easing.OutQuint);
+            }
+
+            DetailsDismissed?.Invoke();
         }
 
         protected override bool OnKeyDown(KeyDownEvent e)
         {
-            if (open != null && (e.Key == Key.Left || e.Key == Key.Right))
+            if (detailsShown && detailed != null && (e.Key == Key.Left || e.Key == Key.Right))
             {
-                var next = entries.ElementAtOrDefault(entries.IndexOf(open) + (e.Key == Key.Left ? -1 : 1));
+                var next = entries.ElementAtOrDefault(entries.IndexOf(detailed) + (e.Key == Key.Left ? -1 : 1));
 
                 if (next != null)
-                    openEntry(next);
+                    showDetails(next, false);
 
                 return true;
             }
@@ -451,64 +530,21 @@ namespace typebeat.Game.Screens.Ranking
         private float viewHeight => scroll.DrawHeight;
 
         /// <summary>
-        /// Where the list starts. Further down while a panel is open that would not get to the middle otherwise, as the first ones'.
-        /// </summary>
-        /// <param name="final">Whether for when nothing is opening or closing any more.</param>
-        private float listTop(bool final)
-        {
-            float y = edge_padding;
-            float room = 0;
-
-            foreach (var e in entries)
-            {
-                float shown = final ? e.FinalPanelShown : e.PanelShown;
-
-                if (shown > 0)
-                    room += shown * Math.Max(0, viewHeight / 2 - (y + e.PanelMiddle));
-
-                // As if closed, which all others are in the end when one is open.
-                y += e.GapHeight + e.HeadHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
-            }
-
-            return edge_padding + room;
-        }
-
-        /// <summary>
         /// Where an entry starts in the list.
         /// </summary>
-        /// <param name="entry">The entry.</param>
-        /// <param name="final">Whether for when nothing is opening or closing any more.</param>
-        private float topOf(Entry entry, bool final)
-        {
-            float y = listTop(final);
+        private float topOf(Entry entry) => edge_padding + entries.TakeWhile(e => e != entry).Sum(e => e.TotalHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES);
 
-            foreach (var e in entries)
-            {
-                if (e == entry)
-                    break;
-
-                y += (final ? e.FinalHeight : e.CurrentHeight) + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
-            }
-
-            return y;
-        }
-
-        private float contentHeight(bool final)
+        private float contentHeight()
         {
             if (entries.Count == 0)
                 return 0;
 
-            var last = entries[^1];
-            float height = topOf(last, final) + (final ? last.FinalHeight : last.CurrentHeight) + edge_padding;
+            float height = topOf(entries[^1]) + entries[^1].TotalHeight + edge_padding;
 
             // Room under the list for the user's score to get to the middle.
             // Nothing after a gap needs it: that is the end of the list.
             if (entries.FirstOrDefault(e => e.Score == focus) is { HasGap: false } focused)
-                height = Math.Max(height, topOf(focused, final) + focused.HeadHeight / 2 + viewHeight / 2);
-
-            // And for the open panel, wherever it is.
-            if (open != null)
-                height = Math.Max(height, scrollTargetOfPanel(open) + viewHeight);
+                height = Math.Max(height, topOf(focused) + focused.HeadHeight / 2 + viewHeight / 2);
 
             return height;
         }
@@ -516,49 +552,41 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Where to scroll for an entry's row to be in the middle, as far as the list goes.
         /// </summary>
-        private float scrollTargetOf(Entry entry) => clampToContent(topOf(entry, true) + entry.GapHeight + entry.HeadHeight / 2 - viewHeight / 2);
-
-        /// <summary>
-        /// Where to scroll for an entry's open panel to be in the middle, with its row in view above it.
-        /// </summary>
-        private float scrollTargetOfPanel(Entry entry)
-        {
-            float top = topOf(entry, true);
-
-            return Math.Max(0, Math.Min(top + entry.PanelMiddle - viewHeight / 2, top + entry.GapHeight - BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES));
-        }
-
-        private float clampToContent(float target) => Math.Clamp(target, 0, Math.Max(0, contentHeight(true) - viewHeight));
+        private float scrollTargetOf(Entry entry)
+            => Math.Clamp(topOf(entry) + entry.GapHeight + entry.HeadHeight / 2 - viewHeight / 2, 0, Math.Max(0, contentHeight() - viewHeight));
 
         private void updateLayout()
         {
-            float panelScale = Math.Max(1, Math.Min(DrawWidth * panel_screen_portion / panel_width, DrawHeight * max_panel_height_portion / ScorePanel.HEIGHT));
-            float rowWidth = SongSelect.LeaderboardWidthFor(DrawWidth);
+            content.Width = SongSelect.LeaderboardWidthFor(DrawWidth);
+            content.Height = contentHeight();
 
-            foreach (var e in entries)
+            float above = 0, below = 0;
+
+            // Just out of the view, from the row that they come back around.
+            if (returnedTo != null)
             {
-                e.PanelScale = panelScale;
-                e.RowWidth = rowWidth;
+                float top = topOf(returnedTo) + returnedTo.GapHeight - (float)scroll.Current;
+
+                above = -othersAway.Value * Math.Max(0, top);
+                below = othersAway.Value * Math.Max(0, viewHeight - top - returnedTo.HeadHeight);
             }
 
-            content.Width = Math.Min(panel_width * panelScale, DrawWidth - edge_padding * 2);
-            content.Height = Math.Max(contentHeight(true), contentHeight(false));
-
-            // An entry gets to the top on its own, wherever it is in the list.
-            if (motion != null)
-                content.Height = Math.Max(content.Height, Math.Max(motion.From, motion.To) + viewHeight);
-
-            placeEntries();
-        }
-
-        private void placeEntries()
-        {
-            float y = listTop(false);
+            float y = edge_padding;
+            bool isAbove = returnedTo != null;
 
             foreach (var e in entries)
             {
-                e.Y = y;
-                y += e.CurrentHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
+                bool isInPlace = e == returnedTo;
+
+                if (isInPlace)
+                    isAbove = false;
+
+                e.Y = y + (isInPlace ? 0 : isAbove ? above : below);
+                e.GapOffset = isInPlace ? above : 0;
+                e.RowAlpha = e == detailed && detailsPending?.FromRow != false ? 1 : othersShown.Value;
+                e.SurroundingsAlpha = othersShown.Value;
+
+                y += e.TotalHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
             }
         }
 
@@ -569,7 +597,7 @@ namespace typebeat.Game.Screens.Ranking
 
             float viewBottom = (float)scroll.Current + viewHeight;
             float fadeTop = viewBottom - bottom_fade_length;
-            float lastBottom = entries[^1].Y + entries[^1].CurrentHeight;
+            float lastBottom = entries[^1].Y + entries[^1].TotalHeight;
 
             // Nothing fades when the last score is all in view, and it comes in gradually as that leaves it.
             float strength = Math.Clamp((lastBottom - viewBottom) / bottom_fade_length, 0, 1);
@@ -592,23 +620,23 @@ namespace typebeat.Game.Screens.Ranking
 
         #region Scrolling
 
-        private record Motion(double Start, double Duration, float From, float To, Easing Easing, bool Sounds, bool Blurred, Action? Completed);
+        private record Motion(double Start, double Duration, float From, float To, bool Blurred, Action? Completed);
 
         private Motion? motion;
         private float lastPosition;
         private int lastRow;
         private double lastSoundTime;
 
-        private void move(float to, double duration, Easing easing, bool sounds = false, bool blurred = false, Action? completed = null)
+        private void move(float to, double duration, bool blurred, Action? completed)
         {
             stopMotion();
 
-            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, easing, sounds, blurred, completed);
+            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, blurred, completed);
             lastPosition = motion.From;
             lastRow = rowInMiddle(motion.From);
 
             // Rows going by under the mouse are not hovered.
-            content.BlockHover = sounds;
+            content.BlockHover = true;
         }
 
         private void stopMotion()
@@ -630,7 +658,7 @@ namespace typebeat.Game.Screens.Ranking
                 return;
 
             double progress = Math.Clamp((Time.Current - motion.Start) / motion.Duration, 0, 1);
-            float position = (float)Interpolation.ValueAt(progress, motion.From, motion.To, 0, 1, motion.Easing);
+            float position = (float)Interpolation.ValueAt(progress, motion.From, motion.To, 0, 1, Easing.InOutCubic);
 
             scroll.ScrollTo(position, false);
 
@@ -638,16 +666,13 @@ namespace typebeat.Game.Screens.Ranking
                 // The way of a sixtieth of a second, whatever the frame rate.
                 blur.Strength = Math.Abs(position - lastPosition) / (float)Time.Elapsed * (1000f / 60);
 
-            if (motion.Sounds)
-            {
-                int row = rowInMiddle(position);
+            int row = rowInMiddle(position);
 
-                if (row != lastRow && Time.Current - lastSoundTime >= scroll_sound_interval)
-                {
-                    SamplePlaybackHelper.PlayWithRandomPitch(hoverSample, 0.02);
-                    lastRow = row;
-                    lastSoundTime = Time.Current;
-                }
+            if (row != lastRow && Time.Current - lastSoundTime >= scroll_sound_interval)
+            {
+                SamplePlaybackHelper.PlayWithRandomPitch(hoverSample, 0.02);
+                lastRow = row;
+                lastSoundTime = Time.Current;
             }
 
             lastPosition = position;
@@ -667,6 +692,7 @@ namespace typebeat.Game.Screens.Ranking
             base.Update();
 
             updateMotion();
+            updatePendingDetails();
             updateLayout();
         }
 
@@ -674,6 +700,9 @@ namespace typebeat.Game.Screens.Ranking
         {
             base.UpdateAfterChildren();
             updateBottomFade();
+
+            foreach (var e in entries)
+                e.FollowPicture();
         }
 
         protected override void Dispose(bool isDisposing)
@@ -686,18 +715,7 @@ namespace typebeat.Game.Screens.Ranking
         {
             public bool BlockHover;
 
-            /// <summary>
-            /// Called once the entries have their heights for this frame, so that those below a panel move along with it.
-            /// </summary>
-            public Action? EntriesUpdated;
-
             public override bool PropagatePositionalInputSubTree => !BlockHover && base.PropagatePositionalInputSubTree;
-
-            protected override void UpdateAfterChildren()
-            {
-                base.UpdateAfterChildren();
-                EntriesUpdated?.Invoke();
-            }
         }
 
         /// <summary>
@@ -747,7 +765,7 @@ namespace typebeat.Game.Screens.Ranking
         }
 
         /// <summary>
-        /// A row, with what drops down under it and what comes before it.
+        /// A row, with what comes before it.
         /// </summary>
         private partial class Entry : CompositeDrawable
         {
@@ -758,87 +776,81 @@ namespace typebeat.Game.Screens.Ranking
             /// </summary>
             private const float box_height = 80;
 
-            private const float panel_top = BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
-
             public readonly ScoreInfo Score;
 
             public Action<Entry>? Clicked;
             public Action<ScoreInfo>? ShowReplay;
 
-            public ScorePanel? Panel { get; private set; }
+            /// <summary>
+            /// The details of the score, once they have been asked for.
+            /// </summary>
+            public ScoreDetails? Details;
 
             /// <summary>
             /// Whether there are other scores between this and the one before, which the list leaves out.
             /// </summary>
-            public bool HasGap
-            {
-                get => dots.Alpha > 0;
-                set => dots.Alpha = value ? 1 : 0;
-            }
+            public bool HasGap;
 
             public float GapHeight => HasGap ? gap_height : 0;
 
-            public float HeadHeight => boxed ? box_height : row_height;
+            public float HeadHeight => box == null ? row_height : box_height;
 
-            /// <summary>
-            /// The height of the panel with the space around it.
-            /// </summary>
-            public float PanelHeight => panel_top + ScorePanel.HEIGHT * PanelScale;
-
-            /// <summary>
-            /// How much larger than it is laid out the panel is shown.
-            /// </summary>
-            public float PanelScale
-            {
-                get => dropdown.Scale.X;
-                set
-                {
-                    dropdown.Scale = new Vector2(value);
-                    dropdown.Width = 1 / value;
-                }
-            }
-
-            public float RowWidth
-            {
-                set => head.Width = value;
-            }
-
-            /// <summary>
-            /// Where the middle of the panel is when it is open.
-            /// </summary>
-            public float PanelMiddle => GapHeight + HeadHeight + panel_top + ScorePanel.HEIGHT * PanelScale / 2;
-
-            /// <summary>
-            /// How much of the panel has dropped down, from 0 to 1.
-            /// </summary>
-            public float PanelShown => dropdown.Height / ScorePanel.HEIGHT;
-
-            /// <summary>
-            /// The same for when it is not opening or closing any more.
-            /// </summary>
-            public float FinalPanelShown => panelShown ? 1 : 0;
-
-            public float CurrentHeight => GapHeight + HeadHeight + PanelShown * PanelHeight;
-
-            public float FinalHeight => GapHeight + HeadHeight + FinalPanelShown * PanelHeight;
+            public float TotalHeight => GapHeight + HeadHeight;
 
             public ColourInfo HeadColour
             {
                 set => head.Colour = value;
             }
 
+            public float RowAlpha
+            {
+                set => rowArea.Alpha = value;
+            }
+
+            /// <summary>
+            /// How much there is to see of what is around the row.
+            /// </summary>
+            public float SurroundingsAlpha { get; set; }
+
+            /// <summary>
+            /// How far what stands for the scores that are left out is from its place.
+            /// </summary>
+            public float GapOffset
+            {
+                set => dots.Y = value;
+            }
+
+            /// <summary>
+            /// Where the player's picture is on the screen, or would be if it was not on its way.
+            /// </summary>
+            public Quad PictureScreenSpaceQuad
+            {
+                get
+                {
+                    // A new row has no size yet, and the one before it had the picture in the same place.
+                    if (row.Picture?.DrawWidth > 0)
+                        pictureArea = new RectangleF(row.Picture.ToSpaceOfOtherDrawable(Vector2.Zero, row), row.Picture.DrawSize);
+
+                    return rowArea.ToScreenSpace(pictureArea);
+                }
+            }
+
+            private RectangleF pictureArea = new RectangleF(0, 0, row_height, row_height);
+
             private readonly BeatmapLeaderboardScore.HighlightType? highlight;
             private readonly int? totalScores;
-            private readonly bool boxed;
 
+            private readonly Container dots;
             private readonly Container head;
+            private readonly Container? box;
+            private readonly OsuSpriteText? title;
+
+            // The place of the row, what there is to see of it, and all of it.
+            private readonly Container rowArea;
+            private readonly Container rowMask;
             private readonly Container rowContainer;
             private BeatmapLeaderboardScore row = null!;
-            private readonly OsuSpriteText? title;
-            private readonly Container dropdown;
-            private readonly Container dots;
 
-            private bool panelShown;
             private bool rowCreated;
             private int? shownRank;
 
@@ -848,7 +860,6 @@ namespace typebeat.Game.Screens.Ranking
 
                 this.highlight = highlight;
                 this.totalScores = totalScores;
-                this.boxed = boxed;
 
                 RelativeSizeAxes = Axes.X;
 
@@ -858,7 +869,6 @@ namespace typebeat.Game.Screens.Ranking
                     {
                         RelativeSizeAxes = Axes.X,
                         Height = gap_height,
-                        Alpha = 0,
                         ChildrenEnumerable = Enumerable.Range(-1, 3).Select(i => new Circle
                         {
                             Anchor = Anchor.Centre,
@@ -867,41 +877,47 @@ namespace typebeat.Game.Screens.Ranking
                             Y = i * 30,
                         }),
                     },
-                    dropdown = new Container { RelativeSizeAxes = Axes.X, Masking = true },
-                    head = new Container
-                    {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Height = HeadHeight,
-                    },
+                    head = new Container { RelativeSizeAxes = Axes.X },
                 };
 
-                rowContainer = new Container { RelativeSizeAxes = Axes.X, Height = row_height };
-
-                if (!boxed)
+                if (boxed)
                 {
-                    head.Child = rowContainer;
-                    return;
-                }
-
-                head.Masking = true;
-                head.CornerRadius = 10;
-                rowContainer.Margin = new MarginPadding { Top = 20 };
-
-                head.Children = new Drawable[]
-                {
-                    new BoxBackground { RelativeSizeAxes = Axes.Both },
-                    new Container
+                    head.Add(box = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Padding = new MarginPadding { Vertical = 5, Horizontal = 10 },
+                        Masking = true,
+                        CornerRadius = 10,
                         Children = new Drawable[]
                         {
-                            title = new OsuSpriteText { Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold) },
-                            rowContainer,
+                            new BoxBackground { RelativeSizeAxes = Axes.Both },
+                            title = new OsuSpriteText
+                            {
+                                Position = new Vector2(10, 5),
+                                Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold),
+                            },
+                        },
+                    });
+                }
+
+                head.Add(new Container
+                {
+                    RelativeSizeAxes = Axes.X,
+                    Height = row_height,
+                    Y = boxed ? 25 : 0,
+                    Padding = new MarginPadding { Horizontal = boxed ? 10 : 0 },
+                    Child = rowArea = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Child = rowMask = new Container
+                        {
+                            Height = row_height,
+                            CornerRadius = 10,
+                            Child = rowContainer = new Container { Height = row_height },
                         },
                     },
-                };
+                });
+
+                head.Height = HeadHeight;
             }
 
             [BackgroundDependencyLoader]
@@ -934,8 +950,6 @@ namespace typebeat.Game.Screens.Ranking
                     IsValidMod = _ => false,
                 };
 
-                updateTooltip();
-
                 if (title != null)
                 {
                     title.Text = totalScores != null && Score.Position != null
@@ -944,46 +958,50 @@ namespace typebeat.Game.Screens.Ranking
                 }
             }
 
-            public void ShowPanel(bool withFlair)
-            {
-                panelShown = true;
-                updateTooltip();
-
-                if (Panel == null)
-                {
-                    dropdown.Add(Panel = new ScorePanel(Score, withFlair));
-                }
-                else
-                    Panel.PlayFocusSample();
-
-                resize(ScorePanel.HEIGHT);
-            }
-
-            public void HidePanel()
-            {
-                panelShown = false;
-                updateTooltip();
-                resize(0);
-            }
-
             /// <summary>
-            /// It would be over the panel, which has all of it.
+            /// Closes the row in on the player's picture as that leaves it for the details, and goes along with it.
             /// </summary>
-            private void updateTooltip() => row.ShowTooltip = !panelShown;
-
-            private void resize(float height)
+            public void FollowPicture()
             {
-                dropdown.FadeIn();
-                dropdown.ResizeHeightTo(height, reveal_duration, reveal_easing).Then().FadeTo(panelShown ? 1 : 0);
+                float closed = Details?.PictureProgress ?? 0;
+
+                dots.Alpha = HasGap ? SurroundingsAlpha : 0;
+
+                if (box != null)
+                    box.Alpha = SurroundingsAlpha * (1 - closed);
+
+                float width = rowArea.DrawWidth;
+                float left = 0, right = width, y = 0;
+
+                if (closed > 0)
+                {
+                    var picture = rowArea.ToLocalSpace(Details!.PictureScreenSpaceCentre);
+
+                    left = picture.X * closed;
+                    right = width + (picture.X - width) * closed;
+                    y = picture.Y - row_height / 2;
+                }
+
+                rowMask.Masking = closed > 0;
+                rowMask.Position = new Vector2(left, y);
+                rowMask.Width = right - left;
+                rowContainer.X = -left;
+                rowContainer.Width = width;
+
+                if (row.Picture != null)
+                {
+                    // Its place in the row stays free.
+                    row.Picture.AlwaysPresent = true;
+                    row.Picture.Alpha = closed > 0 ? 0 : 1;
+                }
             }
 
             protected override void Update()
             {
                 base.Update();
 
-                head.Y = dots.Alpha > 0 ? gap_height : 0;
-                dropdown.Y = head.Y + head.Height + panel_top;
-                Height = CurrentHeight;
+                head.Y = GapHeight;
+                Height = TotalHeight;
             }
 
             /// <summary>
