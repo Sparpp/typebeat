@@ -8,7 +8,6 @@ using osu.Framework.Audio;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
@@ -26,7 +25,8 @@ using osuTK.Graphics;
 namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 {
     /// <summary>
-    /// The letter of the rank on the results screen, which fills from the bottom up to the player's accuracy.
+    /// The letter of the rank on the results screen, which fills from the bottom up to the player's accuracy,
+    /// in the colour of the rank it has got to.
     /// </summary>
     public partial class AccuracyLetter : CompositeDrawable
     {
@@ -155,11 +155,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                         RelativeSizeAxes = Axes.Both,
                         Height = 0,
                         Masking = true,
+                        Colour = OsuColour.ForRank(ScoreRank.D),
                         Child = create().With(s =>
                         {
                             s.Anchor = Anchor.BottomLeft;
                             s.Origin = Anchor.BottomLeft;
-                            s.Colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#7CF6FF"), Color4Extensions.FromHex("#BAFFA9"));
                         }),
                     },
                     flash = createGlow(25, 1),
@@ -223,9 +223,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     });
                 }
 
-                if (withFlair && displayRank != ScoreRank.F)
+                if (displayRank != ScoreRank.F)
                 {
-                    // One sound for each rank the fill passes.
+                    // A colour and a sound for each rank the fill passes.
                     int passed = 0;
 
                     foreach (var rank in new[] { ScoreRank.D, ScoreRank.C, ScoreRank.B, ScoreRank.A, ScoreRank.S, ScoreRank.X })
@@ -237,6 +237,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
                         using (BeginDelayedSequence(inverseEasing(ACCURACY_TRANSFORM_EASING, share) * ACCURACY_TRANSFORM_DURATION))
                         {
+                            fill.FadeColour(OsuColour.ForRank(getRank(rank)), 80);
+
+                            if (!withFlair)
+                                continue;
+
                             Schedule(() =>
                             {
                                 var dink = rank == ScoreRank.X ? badgeMaxSound : badgeTickSound;
