@@ -22,8 +22,11 @@ namespace typebeat.Game.Skinning
 {
     public class ArgonSkin : Skin
     {
-        /// <summary>Where the health display is by default: its top is level with that of the WPM counter's number, and it is as far from its side as the accuracy is from the other.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 56.25f);
+        /// <summary>Where the health display is by default: its middle is level with that of the accuracy's number, and it is as far from its side as that is from the other.</summary>
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 36.7f);
+
+        /// <summary>Where the leaderboard is by default: under the health display.</summary>
+        public static readonly Vector2 LEADERBOARD_POSITION = new Vector2(36, 95.45f);
 
         /// <summary>How wide the health display is by default. Its keys fill this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
         public const float HEALTH_WIDTH = 238;
@@ -124,7 +127,7 @@ namespace typebeat.Game.Skinning
                                     var hitError = container.OfType<HitErrorMeter>().FirstOrDefault();
                                     var hitError2 = container.OfType<HitErrorMeter>().LastOrDefault();
 
-                                    leaderboard?.Position = new Vector2(36, 115);
+                                    leaderboard?.Position = LEADERBOARD_POSITION;
 
                                     Vector2 pos = new Vector2(36, -66);
 

@@ -6,6 +6,7 @@ using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using osu.Framework.Utils;
+using osuTK;
 
 namespace typebeat.Game.Skinning
 {
@@ -17,6 +18,7 @@ namespace typebeat.Game.Skinning
     {
         private const string score_counter = @"typebeat.Game.Screens.Play.HUD.ArgonScoreCounter";
         private const string health_display = @"typebeat.Game.Screens.Play.HUD.ArgonHealthDisplay";
+        private const string leaderboard = @"typebeat.Game.Screens.Play.HUD.DrawableGameplayLeaderboard";
         private const string wedge_piece = @"typebeat.Game.Screens.Play.HUD.ArgonWedgePiece";
         private const string box_element = @"typebeat.Game.Skinning.Components.BoxElement";
 
@@ -64,17 +66,26 @@ namespace typebeat.Game.Skinning
                 if (components.Any(c => c.Parent == health.Parent && isType(c, score_counter)))
                     continue;
 
-                health[@"Position"]![@"x"] = ArgonSkin.HEALTH_POSITION.X;
-                health[@"Position"]![@"y"] = ArgonSkin.HEALTH_POSITION.Y;
+                moveTo(health, ArgonSkin.HEALTH_POSITION);
                 health[@"Width"] = ArgonSkin.HEALTH_WIDTH;
 
                 if (health[@"Settings"] is JObject settings)
                     settings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
 
+                // The leaderboard is under the health, so it goes along. It is saved with the ruleset's components.
+                foreach (var component in components.Where(c => isAt(c, leaderboard, 36, 115)))
+                    moveTo(component, ArgonSkin.LEADERBOARD_POSITION);
+
                 changed = true;
             }
 
             return changed ? root.ToString(Formatting.None) : json;
+        }
+
+        private static void moveTo(JObject component, Vector2 position)
+        {
+            component[@"Position"]![@"x"] = position.X;
+            component[@"Position"]![@"y"] = position.Y;
         }
 
         private static bool isType(JObject component, string type) => ((string)component[@"Type"]!).Split(',')[0].Trim() == type;

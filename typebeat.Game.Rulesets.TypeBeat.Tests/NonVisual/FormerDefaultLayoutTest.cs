@@ -36,11 +36,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestHealthFollows()
+        public void TestHealthAndLeaderboardFollow()
         {
             var savedHealth = new ArgonHealthDisplay { Position = new Vector2(50, 20), Width = 300, BarHeight = { Value = 30 } };
 
-            string updated = FormerDefaultLayout.Update(layout(component(typeof(ArgonScoreCounter), 250, 50), JsonConvert.SerializeObject(savedHealth.CreateSerialisedInfo(), new Vector2Converter())));
+            string updated = FormerDefaultLayout.Update(layout(component(typeof(ArgonScoreCounter), 250, 50), JsonConvert.SerializeObject(savedHealth.CreateSerialisedInfo(), new Vector2Converter()))
+                .Replace("\"global\":", $"\"typebeat\":[{component(typeof(DrawableGameplayLeaderboard), 36, 115)}],\"global\":"));
+
+            Assert.That(JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["typebeat"].Single().Position, Is.EqualTo(ArgonSkin.LEADERBOARD_POSITION));
 
             var health = (ArgonHealthDisplay)JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"].Single().CreateInstance();
             Assert.That((health.Position, health.Width, health.BarHeight.Value), Is.EqualTo((ArgonSkin.HEALTH_POSITION, ArgonSkin.HEALTH_WIDTH, ArgonSkin.HEALTH_BAR_HEIGHT)));
@@ -51,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TestHealthStaysIfThePlayerMovedItOrTheScore()
         {
-            string movedHealth = layout(component(typeof(ArgonHealthDisplay), 50, 400, 300));
+            string movedHealth = layout(component(typeof(ArgonHealthDisplay), 50, 400, 300), component(typeof(DrawableGameplayLeaderboard), 36, 115));
             string movedScore = layout(component(typeof(ArgonScoreCounter), 260, 60), component(typeof(ArgonHealthDisplay), 50, 20, 300));
 
             Assert.That(FormerDefaultLayout.Update(movedHealth), Is.SameAs(movedHealth));
