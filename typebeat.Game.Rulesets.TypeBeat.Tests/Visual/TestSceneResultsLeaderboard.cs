@@ -214,14 +214,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TheBuildUpStartsOnceThePictureIsInTheMiddle()
+        {
+            var startedAt = new List<float?>();
+
+            create(50);
+            AddStep("present after the play", () =>
+            {
+                startedAt.Clear();
+                leaderboard.DetailsBuildingUp = _ => startedAt.Add(leaderboard.ShownDetails?.PictureProgress);
+                leaderboard.Present(scores[29], true, true);
+            });
+            AddUntilStep("its details show", () => leaderboard.ShownDetails?.IsAtRest == true);
+            AddAssert("started once, there", () => startedAt.SequenceEqual(new float?[] { 1 }));
+        }
+
+        [Test]
         public void ScrollingEndsTheBuildUp()
         {
+            int started = 0;
             int dismissed = 0;
 
             create(50);
             AddStep("present after the play", () =>
             {
-                dismissed = 0;
+                started = dismissed = 0;
+                leaderboard.DetailsBuildingUp = _ => started++;
                 leaderboard.DetailsDismissed = () => dismissed++;
                 leaderboard.Present(scores[29], true, true);
             });
@@ -234,7 +252,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the list is back", () => leaderboard.IsSettled && dismissed == 1);
             assertListIsBack(30);
             AddWaitStep("wait", 10);
-            AddAssert("and stays", () => leaderboard.IsSettled && dismissed == 1);
+            AddAssert("and stays", () => leaderboard.IsSettled && started == 0 && dismissed == 1);
         }
 
         /// <param name="rank">The one whose details were shown.</param>

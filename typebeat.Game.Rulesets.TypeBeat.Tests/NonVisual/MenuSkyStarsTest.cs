@@ -62,17 +62,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             static bool isInPicture((Vector2 Min, Vector2 Max) star) => star.Max.X > -966 && star.Min.X < 950 && star.Max.Y > -635 && star.Min.Y < 641;
         }
 
-        [TestCase(1f)]
-        [TestCase(0.4f)]
-        [TestCase(0f)]
-        public void TestWhirlLeavesTheOtherStarsWhereTheyWere(float share)
+        [Test]
+        public void TestWhirlLeavesTheOtherStarsAlone()
         {
             var without = bounds(20);
+            var during = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place, 0.4f, 0.5));
+            var others = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, 0.4f, 0.5));
 
-            Assert.That(bounds(20, new MenuSkyStars.Whirl(0, whirl_place, share)), Has.Length.EqualTo(without.Length));
+            Assert.That(others, Is.Not.Empty);
+            Assert.That(others, Is.SubsetOf(without));
+            Assert.That(others, Is.SubsetOf(during));
+            Assert.That(during.Intersect(without), Is.EquivalentTo(others));
+        }
 
-            foreach (var star in bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, share)))
-                Assert.That(without.Min(other => Vector2.Distance(star.Min, other.Min) + Vector2.Distance(star.Max, other.Max)), Is.LessThan(1));
+        [TestCase(20)]
+        [TestCase(1)]
+        public void TestStarsThatFallCanBeBehind(double time)
+        {
+            var before = bounds((time - 2 + MenuSkyStars.LOOP) % MenuSkyStars.LOOP);
+            var now = bounds(time, new MenuSkyStars.Whirl(0, whirl_place, 1, 2));
+
+            Assert.That(now, Has.Length.EqualTo(before.Length));
+
+            foreach (var star in now)
+                Assert.That(before.Min(other => Vector2.Distance(star.Min, other.Min) + Vector2.Distance(star.Max, other.Max)), Is.LessThan(1));
         }
 
         [Test]
@@ -82,11 +95,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             int[] before = times.Select(t => bounds(t).Length).ToArray();
 
             // Stopped before any was there.
-            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.FALL_DURATION / 2, whirl_place, 1));
+            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place, 1));
             Assert.That(times.Select(t => bounds(t).Length), Is.EqualTo(before));
 
             // Stopped when some were.
-            int left = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.FALL_DURATION * 0.95f, whirl_place, 1)).Length;
+            int left = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION * 0.95f, whirl_place, 1)).Length;
             Assert.That(left, Is.GreaterThan(0).And.LessThan(before[10]));
             Assert.That(bounds(20), Has.Length.EqualTo(left));
 
@@ -101,7 +114,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             foreach (float share in new[] { 0.06f, 0.2f, 0.4f, 0.6f, 0.8f, 1 })
             {
-                int fallen = all - bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.FALL_DURATION, whirl_place, share)).Length;
+                int fallen = all - bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, share)).Length;
 
                 Assert.That(fallen, Is.GreaterThan(last));
                 Assert.That((float)fallen / all, Is.EqualTo(share).Within(0.1f));

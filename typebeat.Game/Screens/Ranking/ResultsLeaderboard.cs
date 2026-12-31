@@ -71,7 +71,7 @@ namespace typebeat.Game.Screens.Ranking
         public Action<ScoreInfo>? ShowReplay;
 
         /// <summary>
-        /// Called when the details of the user's play start to build up, with the place on the screen they are going to come out of.
+        /// Called when the details of the user's play start to build up in the middle of the screen, with the place on the screen they are going to come out of.
         /// </summary>
         public Action<Vector2>? DetailsBuildingUp;
 
@@ -447,7 +447,12 @@ namespace typebeat.Game.Screens.Ranking
         private void loadDetails(Entry entry)
         {
             if (entry.Details == null)
-                LoadComponentAsync(entry.Details = new ScoreDetails(entry.Score, () => entry.PictureScreenSpaceQuad) { Dismissed = dismissDetails }, detailsContainer.Add, loadCancellation.Token);
+            {
+                var details = entry.Details = new ScoreDetails(entry.Score, () => entry.PictureScreenSpaceQuad) { Dismissed = dismissDetails };
+                details.BuildingUp = () => DetailsBuildingUp?.Invoke(details.ScreenSpaceMiddle);
+
+                LoadComponentAsync(details, detailsContainer.Add, loadCancellation.Token);
+            }
         }
 
         private void updatePendingDetails()
@@ -463,9 +468,6 @@ namespace typebeat.Game.Screens.Ranking
             vanishOtherDetails();
             details.Appear(buildUp, fromRow);
             this.TransformBindableTo(othersShown, 0, buildUp ? 250 : 120);
-
-            if (buildUp)
-                DetailsBuildingUp?.Invoke(details.ScreenSpaceMiddle);
         }
 
         /// <summary>

@@ -76,7 +76,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Puts the stars in a <see cref="MenuSkyStars.Whirl"/>.
+        /// Puts some of the stars in a <see cref="MenuSkyStars.Whirl"/>.
         /// </summary>
         /// <param name="screenSpacePlace">What they fall into.</param>
         /// <param name="share">How many of them do, from 0 for none to 1 for all.</param>
@@ -127,6 +127,9 @@ namespace typebeat.Game.Screens.Menu
             // When it began, and when it was stopped if it was.
             private (double Start, double? Stop, Vector2 ScreenSpacePlace, float Share)? whirl;
 
+            // How far the stars that are caught in it are behind the others on their ways.
+            private double lag, lagAtStop;
+
             public Stars(MenuSkyStars stars)
             {
                 this.stars = stars;
@@ -134,15 +137,16 @@ namespace typebeat.Game.Screens.Menu
 
             public void Whirl(Vector2 screenSpacePlace, float share)
             {
-                // The stars that are not caught stop for a while, which would be all there is to it.
-                if (share > 0)
-                    whirl = (Time.Current, null, screenSpacePlace, share);
+                whirl = (Time.Current, null, screenSpacePlace, share);
             }
 
             public void StopWhirl()
             {
-                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.FALL_DURATION * 1000)
+                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.DURATION * 1000)
+                {
                     whirl = running with { Stop = Time.Current };
+                    lagAtStop = lag;
+                }
             }
 
             [BackgroundDependencyLoader]
@@ -181,15 +185,26 @@ namespace typebeat.Game.Screens.Menu
                     double progress = Math.Min(1, (Time.Current - stop.Value) / 1000 / duration);
                     double left = 1 - progress;
 
-                    passed = Math.Min(MenuSkyStars.Whirl.FALL_DURATION, left * left * (passed * (1 + 2 * progress) + duration * progress));
+                    passed = Math.Min(MenuSkyStars.Whirl.DURATION, left * left * (passed * (1 + 2 * progress) + duration * progress));
+                    lag = lagAtStop * left * left * (1 + 2 * progress);
                     over = progress >= 1;
                 }
+                else
+                {
+                    // They soon stay where they are on their ways, so that none comes or goes where it takes them.
+                    lag += Time.Elapsed / 1000 * speed * Math.Min(1, passed / 0.1);
+                }
+
+                var current = new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), share, lag);
 
                 // Its end is never left out, however long a frame takes, for all of the stars to have fallen.
                 if (over)
+                {
                     whirl = null;
+                    lag = 0;
+                }
 
-                return new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), share);
+                return current;
             }
 
             private void followSong()
@@ -206,10 +221,7 @@ namespace typebeat.Game.Screens.Menu
                 var energy = reading?.IsCompletedSuccessfully == true ? reading.GetResultSafely() : null;
                 double intensity = beatSyncSource.Clock.IsRunning ? energy?.IntensityAt(beatSyncSource.Clock.CurrentTime) ?? 0 : 0;
 
-                // In a whirl they stay where they are on their ways, so that none comes or goes where it takes them.
-                speed = whirl == null
-                    ? Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * intensity, 200, Time.Elapsed)
-                    : Interpolation.DampContinuously(speed, 0, 50, Time.Elapsed);
+                speed = Interpolation.DampContinuously(speed, 1 + (max_speed - 1) * intensity, 200, Time.Elapsed);
             }
 
             private static async Task<SongEnergy?> read(WorkingBeatmap song)

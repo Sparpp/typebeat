@@ -114,19 +114,20 @@ namespace typebeat.Game.Screens.Menu
                 bool falls = lot < whirl?.Share;
 
                 // Those that are not in the sky right now do not come into it later on either.
-                if (falls && whirl!.Value.Time >= Whirl.FALL_DURATION)
+                if (falls && whirl!.Value.Time >= Whirl.DURATION)
                     fallen.Add(lot);
 
                 if (fallen.Contains(lot))
                     continue;
 
-                var move = stars[i].GetMove(time, (double)i / stars.Count, pixel);
+                double starTime = falls ? (time - whirl!.Value.Lag % LOOP + LOOP) % LOOP : time;
+                var move = stars[i].GetMove(starTime, (double)i / stars.Count, pixel);
 
-                if (move != null && whirl != null)
+                if (move != null && falls)
                 {
-                    move = stars[i].GetMove(time, pixel, whirl.Value);
+                    move = stars[i].GetMove(starTime, pixel, whirl!.Value);
 
-                    if (move == null && falls)
+                    if (move == null)
                         fallen.Add(lot);
                 }
 
@@ -136,42 +137,18 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The stars go round faster and faster while some of them fall into one place, which they do not come out of again. The others then slow down to where they would be without this.
+        /// Some of the stars go round faster and faster and fall into one place, which they do not come out of again. The others go on as they would without this.
         /// </summary>
         /// <param name="Time">The seconds since it began.</param>
         /// <param name="Place">What they fall into.</param>
         /// <param name="Share">How many of the stars fall, from 0 for none to 1 for all.</param>
-        public readonly record struct Whirl(float Time, Vector2 Place, float Share)
+        /// <param name="Lag">How far those that fall are behind the others on their ways, in seconds of the loop.</param>
+        public readonly record struct Whirl(float Time, Vector2 Place, float Share, double Lag = 0)
         {
             /// <summary>
             /// When all of those that fall are there, in seconds.
             /// </summary>
-            public const float FALL_DURATION = 1.35f;
-
-            /// <summary>
-            /// When it is over, in seconds.
-            /// </summary>
-            public const float DURATION = FALL_DURATION + slowdown;
-
-            private const float slowdown = 1.3f;
-
-            /// <summary>
-            /// How far everything has been turned after a time. It is one turn in all, for everything to be back in its place.
-            /// </summary>
-            public static float TurnAt(float time)
-            {
-                // Where it is the fastest, as it starts to slow down.
-                const float fastest = MathF.Tau * (3 / slowdown) / (2.5f / FALL_DURATION + 3 / slowdown);
-
-                if (time < FALL_DURATION)
-                {
-                    float passed = Math.Max(0, time / FALL_DURATION);
-                    return fastest * passed * passed * MathF.Sqrt(passed);
-                }
-
-                float left = Math.Max(0, 1 - (time - FALL_DURATION) / slowdown);
-                return MathF.Tau - (MathF.Tau - fastest) * left * left * left;
-            }
+            public const float DURATION = 1.35f;
         }
 
         /// <summary>
@@ -310,7 +287,7 @@ namespace typebeat.Game.Screens.Menu
             }
 
             /// <summary>
-            /// What the star does right now in a whirl, or null if it is in the place it falls into. Goes by what it would do without one.
+            /// What the star does right now as it falls in a whirl, or null if it is there. Goes by what it would do without one.
             /// </summary>
             /// <param name="time">In seconds of the loop.</param>
             /// <param name="pixel">The size of a pixel of the screen.</param>
@@ -442,7 +419,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Where a <see cref="Whirl"/> takes a star.
+        /// Where a <see cref="Whirl"/> takes a star that falls.
         /// </summary>
         private readonly struct WhirledWay
         {
@@ -452,7 +429,6 @@ namespace typebeat.Game.Screens.Menu
             public const float EXPOSURE = 0.05f;
 
             private readonly Whirl whirl;
-            private readonly bool falls;
 
             // When it starts to fall, and when it is there, in seconds.
             private readonly float start, end;
@@ -460,32 +436,27 @@ namespace typebeat.Game.Screens.Menu
             public WhirledWay(Whirl whirl, float lot, float orbit)
             {
                 this.whirl = whirl;
-                falls = lot < whirl.Share;
 
                 // The ones further out come later, and none quite when another does.
                 float distance = Math.Min(1, orbit / 600);
                 float chance = lot * 7 % 1;
 
-                start = Whirl.FALL_DURATION * (0.05f + 0.22f * distance + 0.1f * chance);
-                end = Whirl.FALL_DURATION * (0.88f + 0.07f * distance + 0.05f * chance);
+                start = Whirl.DURATION * (0.05f + 0.22f * distance + 0.1f * chance);
+                end = Whirl.DURATION * (0.88f + 0.07f * distance + 0.05f * chance);
             }
 
             /// <param name="place">Where a point would be.</param>
             /// <param name="time">The seconds since the whirl began.</param>
             public Vector2 At(Place place, float time)
             {
-                float angle = place.Angle + Whirl.TurnAt(time);
-
-                if (!falls)
-                    return (place with { Angle = angle }).Position;
-
+                float passed = Math.Max(0, time / Whirl.DURATION);
                 float progress = Math.Clamp((time - start) / (end - start), 0, 1);
 
                 // How much is left of its distance, and of the ellipse, which turns into a circle on the way in.
                 float distance = 1 - progress * progress * MathF.Sqrt(progress);
                 float ellipse = 1 - progress * progress;
 
-                angle += 0.9f * MathF.Tau * progress * progress;
+                float angle = place.Angle + MathF.Tau * (0.55f * passed * passed * MathF.Sqrt(passed) + 0.9f * progress * progress);
 
                 return Vector2.Lerp(whirl.Place, new Vector2((inner_width * ellipse + place.Orbit) * MathF.Cos(angle), (inner_height * ellipse + place.Orbit) * MathF.Sin(angle)), distance);
             }

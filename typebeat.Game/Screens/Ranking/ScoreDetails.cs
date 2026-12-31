@@ -81,6 +81,11 @@ namespace typebeat.Game.Screens.Ranking
         public Action? Dismissed;
 
         /// <summary>
+        /// Called when the picture is in the middle and starts to hold the rest back, for <see cref="MenuSkyStars.Whirl.DURATION"/>.
+        /// </summary>
+        public Action? BuildingUp;
+
+        /// <summary>
         /// Whether this is shown, and not on its way back.
         /// </summary>
         public bool IsShown { get; private set; }
@@ -88,7 +93,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Whether everything has come to where it belongs.
         /// </summary>
-        public bool IsAtRest => IsShown && LatestTransformEndTime <= Time.Current;
+        public bool IsAtRest => IsShown && !buildsUpNext && LatestTransformEndTime <= Time.Current;
 
         /// <summary>
         /// Whether the player's picture has loaded.
@@ -111,6 +116,9 @@ namespace typebeat.Game.Screens.Ranking
         private readonly BindableFloat pictureProgress = new BindableFloat();
         private readonly BindableFloat restProgress = new BindableFloat();
         private readonly BindableFloat pictureScale = new BindableFloat(1);
+
+        // Whether the build-up is still to come, once the picture is in the middle.
+        private bool buildsUpNext;
 
         private readonly Func<Quad> pictureInRow;
 
@@ -377,11 +385,12 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Takes the picture out of its row to the middle of the screen, and the rest out of the picture.
         /// </summary>
-        /// <param name="buildUp">Whether the picture holds the rest back until <see cref="MenuSkyStars.Whirl.FALL_DURATION"/>. Otherwise, everything comes out right away.</param>
+        /// <param name="buildUp">Whether the picture gets to the middle first, and holds the rest back for a while there. Otherwise, everything comes out right away.</param>
         /// <param name="fromRow">Whether the picture comes out of its row. Otherwise, it starts in the middle.</param>
         public void Appear(bool buildUp, bool fromRow)
         {
             IsShown = true;
+            buildsUpNext = buildUp;
             ClearTransforms();
 
             if (!fromRow)
@@ -397,13 +406,21 @@ namespace typebeat.Game.Screens.Ranking
                 return;
             }
 
-            const double burst = MenuSkyStars.Whirl.FALL_DURATION * 1000;
-            const double contraction = 450;
-
             // The same picture is under it, unless that had not loaded.
             this.FadeIn(100);
 
             this.Delay(150).TransformBindableTo(pictureProgress, 1, 650, Easing.InOutCubic);
+
+            // Not in the way of the stars as they fall.
+            shade.FadeOut();
+        }
+
+        private void startBuildUp()
+        {
+            const double burst = MenuSkyStars.Whirl.DURATION * 1000;
+            const double contraction = 450;
+
+            buildsUpNext = false;
 
             this.Delay(burst - contraction)
                 .TransformBindableTo(pictureScale, 0.88f, contraction, Easing.InQuad)
@@ -412,8 +429,9 @@ namespace typebeat.Game.Screens.Ranking
 
             this.Delay(burst).TransformBindableTo(restProgress, 1, pop_duration, Easing.OutExpo);
 
-            // Not in the way of the stars as they fall.
-            shade.FadeOut().Delay(burst).FadeIn(300);
+            shade.Delay(burst).FadeIn(300);
+
+            BuildingUp?.Invoke();
         }
 
         /// <summary>
@@ -425,6 +443,7 @@ namespace typebeat.Game.Screens.Ranking
                 return;
 
             IsShown = false;
+            buildsUpNext = false;
             ClearTransforms();
 
             const double duration = 450;
@@ -442,6 +461,7 @@ namespace typebeat.Game.Screens.Ranking
         public void Vanish()
         {
             IsShown = false;
+            buildsUpNext = false;
             ClearTransforms();
 
             // Not before the other ones are there.
@@ -465,6 +485,9 @@ namespace typebeat.Game.Screens.Ranking
         protected override void Update()
         {
             base.Update();
+
+            if (buildsUpNext && pictureProgress.Value >= 1)
+                startBuildUp();
 
             float scale = layoutScale;
 
