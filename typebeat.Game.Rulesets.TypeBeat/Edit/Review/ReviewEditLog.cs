@@ -38,7 +38,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
         public static void Quantized(EditorBeatmap beatmap, IReadOnlyCollection<TypeBeatHitObject> lines, int grid) => note(beatmap, all =>
         {
             var sheet = sheetOf(all, Enumerable.Range(0, all.Count).Where(i => lines.Contains(all[i])).ToArray());
-            return sheet == null ? null : new ReviewQuantize(grid, sheet.On == null ? null : sheet);
+            return sheet == null ? null : new ReviewQuantize(grid, sheet.On == null ? null : sheet, lines.SequenceEqual(all));
         });
 
         /// <summary>Notes that the map was given new timing: all of it, or only <paramref name="lines"/>.</summary>
@@ -226,6 +226,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                 case ReviewQuantize quantize:
                     json.WriteNumber("quantize", quantize.Grid);
 
+                    if (quantize.LineStarts)
+                        json.WriteBoolean("line_starts", true);
+
                     if (quantize.Sheet != null)
                         writeSheet(json, quantize.Sheet, withWords: false);
 
@@ -285,7 +288,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
                     return null;
 
                 if (!edit.TryGetProperty("lines", out _))
-                    return new ReviewQuantize(grid, null);
+                    return new ReviewQuantize(grid, null, edit.TryGetProperty("line_starts", out var starts) && starts.GetBoolean());
 
                 return readSheet(edit, TimingGranularity.Line) is ReviewSheet snapped ? new ReviewQuantize(grid, snapped) : null;
             }
