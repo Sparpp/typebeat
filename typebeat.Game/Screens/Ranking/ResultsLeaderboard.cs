@@ -49,7 +49,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// How much of the screen's width the list takes up, by being shown larger than in song select.
         /// </summary>
-        private const float screen_portion = 0.8f;
+        private const float screen_portion = 0.7f;
 
         /// <summary>
         /// The least height to show, so that a row fits with its panel, also in the box of the user's best score.
