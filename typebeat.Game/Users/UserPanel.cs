@@ -179,6 +179,9 @@ namespace typebeat.Game.Users
 
                 if (isUserOnline())
                 {
+                    if (multiplayerClient != null)
+                        items.AddRange(multiplayerClient.CreateVersusInviteItems(User.Id));
+
                     if (canInviteUser())
                     {
                         items.Add(new OsuMenuItem(ContextMenuStrings.InvitePlayer, MenuItemType.Standard, () =>

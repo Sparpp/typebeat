@@ -35,5 +35,11 @@ namespace typebeat.Game.Online.RankedPlay
         /// </summary>
         /// <param name="card">The card played.</param>
         Task RankedPlayCardPlayed(RankedPlayCardItem card);
+
+        /// <summary>
+        /// Indicates that the server closed the room of a match from the queue, or could not open it, before the match began.
+        /// </summary>
+        /// <param name="message">The reason, for the player to read.</param>
+        Task RankedPlayRoomClosed(string message);
     }
 }

@@ -11,6 +11,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Resources.Localisation.Web;
@@ -25,6 +26,7 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
 
         private readonly Dictionary<ScoreRank, ScoreRankInfo> scoreRankInfos = new Dictionary<ScoreRank, ScoreRankInfo>();
         private ProfileValueDisplay ppInfo = null!;
+        private ProfileValueDisplay versusInfo = null!;
         private GlobalRankDisplay detailGlobalRank = null!;
         private ProfileValueDisplay detailCountryRank = null!;
 
@@ -104,6 +106,10 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                                     {
                                         User = { BindTarget = User }
                                     },
+                                    versusInfo = new ProfileValueDisplay
+                                    {
+                                        Title = UserProfileOverlayStrings.Versus,
+                                    },
                                 }
                             },
                             grades = new FillFlowContainer
@@ -152,6 +158,10 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
             var user = data?.User;
 
             ppInfo.Content.Text = user?.Statistics?.PP?.ToLocalisableString("#,##0") ?? (LocalisableString)"0";
+
+            var versus = user?.VersusStatistics;
+            versusInfo.Alpha = versus == null ? 0 : 1;
+            versusInfo.Content.Text = UserProfileOverlayStrings.VersusRecord(versus?.Wins ?? 0, versus?.Losses ?? 0);
 
             foreach (var scoreRankInfo in scoreRankInfos)
                 scoreRankInfo.Value.RankCount = user?.Statistics?.GradesCount[scoreRankInfo.Key] ?? 0;

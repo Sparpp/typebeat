@@ -74,8 +74,18 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         protected virtual bool UnderlayInRing => false;
 
+        /// <summary>
+        /// The brightness of a card with nothing to choose on it (see <see cref="ISongSelect.CanChoose"/>).
+        /// </summary>
+        private const float unavailable_brightness = 0.3f;
+
+        private bool unavailable;
+
         [Resolved]
         private BeatmapCarousel? carousel { get; set; }
+
+        [Resolved]
+        private ISongSelect? chooser { get; set; }
 
         protected HandCard()
         {
@@ -310,7 +320,7 @@ namespace typebeat.Game.Screens.Select
 
             Vector2 position = pose.Position;
             Vector2 scale = Vector2.One;
-            float brightness = 1;
+            float brightness = unavailable ? unavailable_brightness : 1;
             float opacity = 1;
 
             if (ringBlend > 0)
@@ -323,7 +333,7 @@ namespace typebeat.Game.Screens.Select
 
                 position = Vector2.Lerp(position, ringPose.Position, ringBlend);
                 scale = Vector2.Lerp(scale, ringPose.Scale, ringBlend);
-                brightness += (ringPose.Brightness - 1) * ringBlend;
+                brightness *= 1 + (ringPose.Brightness - 1) * ringBlend;
                 opacity += (ringPose.Opacity - 1) * ringBlend;
             }
 
@@ -445,6 +455,13 @@ namespace typebeat.Game.Screens.Select
         protected override void PrepareForUse()
         {
             base.PrepareForUse();
+
+            unavailable = chooser != null && item?.Model switch
+            {
+                GroupedBeatmap grouped => !chooser.CanChoose(grouped.Beatmap),
+                GroupedBeatmapSet grouped => !grouped.BeatmapSet.Beatmaps.Any(chooser.CanChoose),
+                _ => false,
+            };
 
             if (appearAtOnce)
             {

@@ -30,6 +30,11 @@ namespace typebeat.Game.Screens.Play.HUD
 
         public bool AlwaysShown { get; init; }
 
+        /// <summary>
+        /// Whether the scores are against the right edge rather than the left one.
+        /// </summary>
+        public bool AlignRight { get; init; }
+
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.CollapseDuringGameplay), nameof(SkinnableComponentStrings.CollapseDuringGameplayDescription))]
         public Bindable<bool> CollapseDuringGameplay { get; } = new BindableBool(true);
 
@@ -82,6 +87,10 @@ namespace typebeat.Game.Screens.Play.HUD
         private void load(OsuConfigManager config, GameplayState? gameplayState, HUDOverlay? hudOverlay)
         {
             config.BindWith(OsuSetting.GameplayLeaderboard, configVisibility);
+
+            // The offset is room on the left, which would cut the scores off on the right.
+            if (AlignRight)
+                Flow.X = 0;
 
             if (gameplayState != null)
                 userPlayingState.BindTo(gameplayState.PlayingState);
@@ -149,7 +158,7 @@ namespace typebeat.Game.Screens.Play.HUD
         }
 
         protected virtual DrawableGameplayLeaderboardScore CreateLeaderboardScoreDrawable(GameplayLeaderboardScore score) =>
-            new DrawableGameplayLeaderboardScore(score);
+            new DrawableGameplayLeaderboardScore(score) { AlignRight = AlignRight };
 
         protected override void Update()
         {

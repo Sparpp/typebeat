@@ -11,6 +11,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Play.HUD
 {
@@ -21,6 +22,21 @@ namespace typebeat.Game.Screens.Play.HUD
 
         public BindableLong Team1Score = new BindableLong();
         public BindableLong Team2Score = new BindableLong();
+
+        /// <summary>
+        /// Red if not set.
+        /// </summary>
+        public Color4? Team1Colour { get; init; }
+
+        /// <summary>
+        /// Blue if not set.
+        /// </summary>
+        public Color4? Team2Colour { get; init; }
+
+        /// <summary>
+        /// The lead that makes the bar as long as it gets.
+        /// </summary>
+        public long FullBarLead { get; init; } = 960_000;
 
         protected MatchScoreCounter Score1Text = null!;
         protected MatchScoreCounter Score2Text = null!;
@@ -36,6 +52,9 @@ namespace typebeat.Game.Screens.Play.HUD
             RelativeSizeAxes = Axes.X;
             AutoSizeAxes = Axes.Y;
 
+            var team1Colour = Team1Colour ?? colours.TeamColourRed;
+            var team2Colour = Team2Colour ?? colours.TeamColourBlue;
+
             InternalChildren = new[]
             {
                 new Box
@@ -44,7 +63,7 @@ namespace typebeat.Game.Screens.Play.HUD
                     RelativeSizeAxes = Axes.X,
                     Height = bar_height / 4,
                     Width = 0.5f,
-                    Colour = colours.TeamColourRed,
+                    Colour = team1Colour,
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopRight
                 },
@@ -54,7 +73,7 @@ namespace typebeat.Game.Screens.Play.HUD
                     RelativeSizeAxes = Axes.X,
                     Height = bar_height / 4,
                     Width = 0.5f,
-                    Colour = colours.TeamColourBlue,
+                    Colour = team2Colour,
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopLeft
                 },
@@ -64,7 +83,7 @@ namespace typebeat.Game.Screens.Play.HUD
                     RelativeSizeAxes = Axes.X,
                     Height = bar_height,
                     Width = 0,
-                    Colour = colours.TeamColourRed,
+                    Colour = team1Colour,
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopRight
                 },
@@ -74,7 +93,7 @@ namespace typebeat.Game.Screens.Play.HUD
                     RelativeSizeAxes = Axes.X,
                     Height = bar_height,
                     Width = 0,
-                    Colour = colours.TeamColourBlue,
+                    Colour = team2Colour,
                     Anchor = Anchor.TopCentre,
                     Origin = Anchor.TopLeft
                 },
@@ -148,7 +167,7 @@ namespace typebeat.Game.Screens.Play.HUD
             long diff = Math.Max(Team1Score.Value, Team2Score.Value) - Math.Min(Team1Score.Value, Team2Score.Value);
 
             losingBar.ResizeWidthTo(0, 400, Easing.OutQuint);
-            winningBar.ResizeWidthTo(Math.Min(0.4f, MathF.Pow(diff / 1500000f, 0.5f) / 2), 400, Easing.OutQuint);
+            winningBar.ResizeWidthTo(0.4f * Math.Min(1, MathF.Sqrt((float)diff / FullBarLead)), 400, Easing.OutQuint);
 
             scoreDiffText.Alpha = diff != 0 ? 1 : 0;
             scoreDiffText.Current.Value = -diff;

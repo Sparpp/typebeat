@@ -16,7 +16,7 @@ using osuTK.Input;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The main menu's play submenu offers multiplayer next to solo: one "multi" button (M) straight into the lounge, with
+    /// The main menu's play submenu offers multiplayer next to solo: one "multi" button (M) straight into the lounge and one "versus" button (V), with
     /// none of upstream's multi submenu (quick play, ranked play), playlists or daily challenge.
     /// </summary>
     public partial class TestSceneMainMenuMultiplayerButton : OsuManualInputManagerTestScene
@@ -59,8 +59,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("at the top level", () => buttons.State == ButtonSystemState.TopLevel);
             AddStep("press M for play", () => InputManager.Key(Key.M));
             AddAssert("in the play submenu", () => buttons.State == ButtonSystemState.Play);
-            AddAssert("which holds only back, solo and multi", () => buttons.ChildrenOfType<MainMenuButton>()
-                                                                             .Count(b => b.VisibleStateMin == ButtonSystemState.Play && b.VisibleStateMax == ButtonSystemState.Play), () => Is.EqualTo(3));
+            AddAssert("which holds only back, solo, multi and versus", () => buttons.ChildrenOfType<MainMenuButton>()
+                                                                             .Count(b => b.VisibleStateMin == ButtonSystemState.Play && b.VisibleStateMax == ButtonSystemState.Play), () => Is.EqualTo(4));
             AddStep("press M for multi", () => InputManager.Key(Key.M));
             AddAssert("multiplayer opened once", () => multiplayerCount == 1 && soloCount == 0);
         }

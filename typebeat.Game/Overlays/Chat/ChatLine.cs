@@ -52,6 +52,11 @@ namespace typebeat.Game.Overlays.Chat
 
         protected virtual float UsernameWidth => 150;
 
+        /// <summary>
+        /// Whether the username is only as wide as it needs (up to <see cref="UsernameWidth"/>), instead of all messages lining up.
+        /// </summary>
+        protected virtual bool FitUsername => false;
+
         [Resolved]
         private Bindable<Channel?>? currentChannel { get; set; }
 
@@ -169,7 +174,7 @@ namespace typebeat.Game.Overlays.Chat
                     ColumnDimensions = new[]
                     {
                         new Dimension(GridSizeMode.Absolute, 45),
-                        new Dimension(GridSizeMode.Absolute, Spacing + UsernameWidth + Spacing),
+                        FitUsername ? new Dimension(GridSizeMode.AutoSize) : new Dimension(GridSizeMode.Absolute, Spacing + UsernameWidth + Spacing),
                         new Dimension(),
                     },
                     Content = new[]
@@ -189,7 +194,7 @@ namespace typebeat.Game.Overlays.Chat
                             {
                                 Width = UsernameWidth,
                                 FontSize = font_size,
-                                AutoSizeAxes = Axes.Y,
+                                AutoSizeAxes = FitUsername ? Axes.Both : Axes.Y,
                                 Origin = Anchor.TopRight,
                                 Anchor = Anchor.TopRight,
                                 Margin = new MarginPadding { Horizontal = Spacing },

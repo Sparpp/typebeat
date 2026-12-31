@@ -306,7 +306,7 @@ namespace typebeat.Game.Users
 
                     case MatchType.RankedPlay:
                         RoomID = -1;
-                        RoomName = "Ranked Play";
+                        RoomName = "Versus";
                         break;
 
                     default:

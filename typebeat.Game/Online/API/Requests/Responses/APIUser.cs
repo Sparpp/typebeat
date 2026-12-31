@@ -303,6 +303,13 @@ namespace typebeat.Game.Online.API.Requests.Responses
         [JsonProperty("matchmaking_stats")]
         public APIUserMatchmakingStatistics[] MatchmakingStatistics = [];
 
+        /// <summary>
+        /// The user's Versus matches from the queue, or null if there are none.
+        /// </summary>
+        [JsonProperty("versus_stats")]
+        [CanBeNull]
+        public APIUserVersusStatistics VersusStatistics;
+
         public override string ToString() => Username;
 
         /// <summary>

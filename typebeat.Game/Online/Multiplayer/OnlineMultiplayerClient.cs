@@ -92,6 +92,7 @@ namespace typebeat.Game.Online.Multiplayer
                     connection.On<int, RankedPlayCardItem>(nameof(IRankedPlayClient.RankedPlayCardRemoved), ((IRankedPlayClient)this).RankedPlayCardRemoved);
                     connection.On<RankedPlayCardItem, MultiplayerPlaylistItem>(nameof(IRankedPlayClient.RankedPlayCardRevealed), ((IRankedPlayClient)this).RankedPlayCardRevealed);
                     connection.On<RankedPlayCardItem>(nameof(IRankedPlayClient.RankedPlayCardPlayed), ((IRankedPlayClient)this).RankedPlayCardPlayed);
+                    connection.On<string>(nameof(IRankedPlayClient.RankedPlayRoomClosed), ((IRankedPlayClient)this).RankedPlayRoomClosed);
 
                     connection.On(nameof(IStatefulUserHubClient.DisconnectRequested), ((IStatefulUserHubClient)this).DisconnectRequested);
                     connection.On(nameof(IStatefulUserHubClient.ServerShuttingDown), ((IStatefulUserHubClient)this).ServerShuttingDown);
@@ -161,7 +162,11 @@ namespace typebeat.Game.Online.Multiplayer
             return connection.InvokeAsync(nameof(IMultiplayerServer.LeaveRoom));
         }
 
-        public override async Task InvitePlayer(int userId)
+        public override Task InvitePlayer(int userId) => invite(nameof(IMultiplayerServer.InvitePlayer), userId);
+
+        public override Task InviteToTeam(int userId, bool teammate) => invite(nameof(IRankedPlayServer.InviteToTeam), userId, teammate);
+
+        private async Task invite(string method, params object?[] args)
         {
             if (!IsConnected.Value)
                 return;
@@ -170,7 +175,7 @@ namespace typebeat.Game.Online.Multiplayer
 
             try
             {
-                await connection.InvokeAsync(nameof(IMultiplayerServer.InvitePlayer), userId).ConfigureAwait(false);
+                await connection.InvokeCoreAsync(method, args).ConfigureAwait(false);
             }
             catch (HubException exception)
             {
@@ -348,6 +353,16 @@ namespace typebeat.Game.Online.Multiplayer
             return connection.InvokeAsync(nameof(IMultiplayerServer.VoteToSkipIntro));
         }
 
+        public override Task<VersusStatus> GetVersusStatus(string[] languages)
+        {
+            if (!IsConnected.Value)
+                return Task.FromResult(new VersusStatus());
+
+            Debug.Assert(connection != null);
+
+            return connection.InvokeAsync<VersusStatus>(nameof(IRankedPlayServer.GetVersusStatus), languages);
+        }
+
         public override Task DiscardCards(RankedPlayCardItem[] cards)
         {
             if (!IsConnected.Value)
@@ -366,6 +381,36 @@ namespace typebeat.Game.Online.Multiplayer
             Debug.Assert(connection != null);
 
             return connection.InvokeAsync(nameof(IRankedPlayServer.PlayCard), card);
+        }
+
+        public override Task Forfeit()
+        {
+            if (!IsConnected.Value)
+                return Task.CompletedTask;
+
+            Debug.Assert(connection != null);
+
+            return connection.InvokeAsync(nameof(IRankedPlayServer.Forfeit));
+        }
+
+        public override Task SetOwnMaps(bool ownMaps)
+        {
+            if (!IsConnected.Value)
+                return Task.CompletedTask;
+
+            Debug.Assert(connection != null);
+
+            return connection.InvokeAsync(nameof(IRankedPlayServer.SetOwnMaps), ownMaps);
+        }
+
+        public override Task PickSong(int beatmapId, string checksum, bool play)
+        {
+            if (!IsConnected.Value)
+                return Task.CompletedTask;
+
+            Debug.Assert(connection != null);
+
+            return connection.InvokeAsync(nameof(IRankedPlayServer.PickSong), beatmapId, checksum, play);
         }
 
         public override Task<MatchmakingPool[]> GetMatchmakingPoolsOfType(MatchmakingPoolType type)

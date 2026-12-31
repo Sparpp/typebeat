@@ -25,6 +25,16 @@ namespace typebeat.Game.Localisation
         public static LocalisableString InvitePlayer => new TranslatableString(getKey(@"invite_player"), @"Invite to room");
 
         /// <summary>
+        /// "Invite as rival"
+        /// </summary>
+        public static LocalisableString InviteAsRival => new TranslatableString(getKey(@"invite_as_rival"), @"Invite as rival");
+
+        /// <summary>
+        /// "Invite as teammate"
+        /// </summary>
+        public static LocalisableString InviteAsTeammate => new TranslatableString(getKey(@"invite_as_teammate"), @"Invite as teammate");
+
+        /// <summary>
         /// "Spectate"
         /// </summary>
         public static LocalisableString SpectatePlayer => new TranslatableString(getKey(@"spectate_player"), @"Spectate");

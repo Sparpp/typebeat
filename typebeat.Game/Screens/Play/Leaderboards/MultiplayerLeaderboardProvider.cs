@@ -27,7 +27,7 @@ namespace typebeat.Game.Screens.Play.Leaderboards
     [LongRunningLoad]
     public partial class MultiplayerLeaderboardProvider : CompositeComponent, IGameplayLeaderboardProvider
     {
-        public IBindableList<GameplayLeaderboardScore> Scores => scores;
+        public virtual IBindableList<GameplayLeaderboardScore> Scores => scores;
         private readonly BindableList<GameplayLeaderboardScore> scores = new BindableList<GameplayLeaderboardScore>();
 
         protected readonly Dictionary<int, TrackedUserData> UserScores = new Dictionary<int, TrackedUserData>();
@@ -72,7 +72,7 @@ namespace typebeat.Game.Screens.Play.Leaderboards
                 scoreProcessor.TotalScore.BindValueChanged(_ => Scheduler.AddOnce(updateTotals));
                 AddInternal(scoreProcessor);
 
-                var trackedUser = new TrackedUserData(user, scoreProcessor);
+                var trackedUser = new TrackedUserData(user, scoreProcessor, GetTeam(user));
                 UserScores[user.UserID] = trackedUser;
 
                 if (trackedUser.Team is int team && !TeamScores.ContainsKey(team))
@@ -99,7 +99,7 @@ namespace typebeat.Game.Screens.Play.Leaderboards
                                            GameplayLeaderboardScore.ComboDisplayMode.Current)
                                        {
                                            HasQuit = { BindTarget = trackedUser.UserQuit },
-                                           TeamColour = UserScores[user.OnlineID].Team is int team ? getTeamColour(team) : null,
+                                           TeamColour = UserScores[user.OnlineID].Team is int team ? GetTeamColour(team) : null,
                                        };
                                        leaderboardScore.TotalScore.BindValueChanged(_ => sorting.Invalidate());
                                        leaderboardScore.DisplayOrder.BindValueChanged(_ => sorting.Invalidate(), true);
@@ -172,7 +172,9 @@ namespace typebeat.Game.Screens.Play.Leaderboards
             }
         }
 
-        private Color4 getTeamColour(int team)
+        protected virtual int? GetTeam(MultiplayerRoomUser user) => (user.MatchState as TeamVersusUserState)?.TeamID;
+
+        protected virtual Color4 GetTeamColour(int team)
         {
             switch (team)
             {
@@ -227,11 +229,11 @@ namespace typebeat.Game.Screens.Play.Leaderboards
             /// </summary>
             public readonly int? Team;
 
-            public TrackedUserData(MultiplayerRoomUser user, SpectatorScoreProcessor scoreProcessor)
+            public TrackedUserData(MultiplayerRoomUser user, SpectatorScoreProcessor scoreProcessor, int? team)
             {
                 User = user;
                 ScoreProcessor = scoreProcessor;
-                Team = (user.MatchState as TeamVersusUserState)?.TeamID;
+                Team = team;
             }
 
             public void MarkUserQuit() => UserQuit.Value = true;

@@ -25,6 +25,7 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Multiplayer;
+using typebeat.Game.Online.Rooms;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Play;
@@ -195,7 +196,10 @@ namespace typebeat.Game.Overlays.Chat
                         performer?.PerformFromScreen(s => s.Push(new SoloSpectatorScreen(user)));
                     }));
 
-                    if (multiplayerClient?.Room?.Users.All(u => u.UserID != user.Id) == true)
+                    if (multiplayerClient != null)
+                        items.AddRange(multiplayerClient.CreateVersusInviteItems(user.Id));
+
+                    if (multiplayerClient?.Room?.Users.All(u => u.UserID != user.Id) == true && !multiplayerClient.Room.Settings.MatchType.IsMatchmakingType())
                     {
                         items.Add(new OsuMenuItem(ContextMenuStrings.InvitePlayer, MenuItemType.Standard, () => multiplayerClient.InvitePlayer(user.Id)));
                     }

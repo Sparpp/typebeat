@@ -45,6 +45,7 @@ namespace typebeat.Game.Screens.Menu
         public Action? OnBrowse;
         public Action? OnSolo;
         public Action? OnMultiplayer;
+        public Action? OnVersus;
         public Action? OnSettings;
 
         private readonly IBindable<bool> isIdle = new BindableBool();
@@ -147,7 +148,10 @@ namespace typebeat.Game.Screens.Menu
                 Padding = new MarginPadding { Left = WEDGE_WIDTH },
             });
             // Realtime rooms only: upstream's multi submenu (quick play, ranked play) and playlists are not offered, so this opens the lounge directly.
-            buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), onMultiplayer, Key.M));
+            buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Multi, @"button-default-select", OsuIcon.Online, new Color4(94, 63, 186, 255), (_, _) => invokeIfOnline(OnMultiplayer), Key.M));
+            // Installed desktop builds only: false on phones and in the browser.
+            if (RuntimeInfo.IsDesktop)
+                buttonsPlay.Add(new MainMenuButton(ButtonSystemStrings.Versus, @"button-default-select", OsuIcon.Global, new Color4(82, 56, 168, 255), (_, _) => invokeIfOnline(OnVersus), Key.V));
             buttonsPlay.ForEach(b => b.VisibleState = ButtonSystemState.Play);
 
             buttonsTopLevel.Add(new MainMenuButton(ButtonSystemStrings.Play, @"button-play-select", OsuIcon.Logo, new Color4(102, 68, 204, 255), (_, _) => State = ButtonSystemState.Play, Key.P, Key.M,
@@ -184,7 +188,7 @@ namespace typebeat.Game.Screens.Menu
             sampleLogoSwoosh = audio.Samples.Get(@"Menu/osu-logo-swoosh");
         }
 
-        private void onMultiplayer(MainMenuButton mainMenuButton, UIEvent uiEvent)
+        private void invokeIfOnline(Action? action)
         {
             if (api.State.Value != APIState.Online)
             {
@@ -192,7 +196,7 @@ namespace typebeat.Game.Screens.Menu
                 return;
             }
 
-            OnMultiplayer?.Invoke();
+            action?.Invoke();
         }
 
         private void updateIdleState(bool isIdle)

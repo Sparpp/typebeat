@@ -29,6 +29,16 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString RecentPlaysTitle => new TranslatableString(getKey(@"recent_plays_title"), @"Recent Plays");
 
+        /// <summary>
+        /// "Versus"
+        /// </summary>
+        public static LocalisableString Versus => new TranslatableString(getKey(@"versus"), @"Versus");
+
+        /// <summary>
+        /// "{0} won, {1} lost"
+        /// </summary>
+        public static LocalisableString VersusRecord(int wins, int losses) => new TranslatableString(getKey(@"versus_record"), @"{0} won, {1} lost", wins, losses);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
