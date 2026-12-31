@@ -17,8 +17,10 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Screens.Select;
+using typebeat.Game.Skinning;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -230,6 +232,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TheRankIsHeardOnceTheBuildUpIsOver()
+        {
+            create(50);
+            AddStep("present after the play", () => leaderboard.Present(scores[29], true, true));
+            AddUntilStep("the picture is in the middle", () => leaderboard.ShownDetails?.PictureProgress == 1);
+            AddAssert("not heard yet", () => !isRankHeard(29));
+            AddUntilStep("its details show", () => leaderboard.ShownDetails?.IsAtRest == true);
+            AddAssert("heard", () => isRankHeard(29));
+
+            AddStep("press right", () => InputManager.Key(Key.Right));
+            AddUntilStep("the next one's show", () => leaderboard.ShownDetails?.IsAtRest == true && leaderboard.ShownDetails.Score == scores[30]);
+            AddAssert("without the sound", () => !isRankHeard(30));
+
+            bool isRankHeard(int index) => leaderboard.ChildrenOfType<ScoreDetails>().Single(d => d.Score == scores[index]).ChildrenOfType<PoolableSkinnableSample>().Single().Played;
+        }
+
+        [Test]
         public void ScrollingEndsTheBuildUp()
         {
             int started = 0;
@@ -253,6 +272,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             assertListIsBack(30);
             AddWaitStep("wait", 10);
             AddAssert("and stays", () => leaderboard.IsSettled && started == 0 && dismissed == 1);
+        }
+
+        [Test]
+        public void ScrollingDuringTheBuildUpKeepsTheRankQuiet()
+        {
+            double scrolledAt = 0;
+
+            create(50);
+            AddStep("present after the play", () => leaderboard.Present(scores[29], true, true));
+            AddUntilStep("the picture is in the middle", () => leaderboard.ShownDetails?.PictureProgress == 1);
+            AddStep("scroll", () =>
+            {
+                scrolledAt = leaderboard.Time.Current;
+                InputManager.MoveMouseTo(leaderboard);
+                InputManager.ScrollVerticalBy(1);
+            });
+            AddUntilStep("wait for when it would be over", () => leaderboard.Time.Current - scrolledAt > MenuSkyStars.Whirl.DURATION * 1000 + 200);
+            AddAssert("nothing was heard", () => leaderboard.ChildrenOfType<ScoreDetails>().SelectMany(d => d.ChildrenOfType<PoolableSkinnableSample>()).All(s => !s.Played));
         }
 
         /// <param name="rank">The one whose details were shown.</param>

@@ -14,7 +14,9 @@ using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Primitives;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
+using osu.Framework.Threading;
 using osu.Framework.Utils;
+using typebeat.Game.Audio;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Database;
@@ -32,6 +34,7 @@ using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Ranking.Expanded;
 using typebeat.Game.Screens.Ranking.Expanded.Statistics;
 using typebeat.Game.Screens.Select;
+using typebeat.Game.Skinning;
 using typebeat.Game.Users.Drawables;
 using osuTK;
 using osuTK.Graphics;
@@ -129,6 +132,9 @@ namespace typebeat.Game.Screens.Ranking
         private Container picture = null!;
         private AvatarWithFlag avatar = null!;
 
+        private PoolableSkinnableSample rankSound = null!;
+        private ScheduledDelegate? rankSoundPlayback;
+
         private TruncatingSpriteText title = null!;
         private TruncatingSpriteText artist = null!;
         private TruncatingSpriteText difficultyName = null!;
@@ -161,6 +167,8 @@ namespace typebeat.Game.Screens.Ranking
         {
             var ruleset = Score.Ruleset.CreateInstance();
             var rank = Score.GetDisplayRank();
+
+            AddInternal(rankSound = new PoolableSkinnableSample(new SampleInfo(rankSoundOf(rank))));
 
             var maxCombo = new StatisticDisplay(BeatmapsetsStrings.ShowScoreboardHeadersCombo, Score.MaxCombo.ToString())
             {
@@ -388,9 +396,10 @@ namespace typebeat.Game.Screens.Ranking
         /// <param name="fromRow">Whether the picture comes out of its row. Otherwise, it starts in the middle.</param>
         public void Appear(bool buildUp, bool fromRow)
         {
+            stopAnimation();
+
             IsShown = true;
             buildsUpNext = buildUp;
-            ClearTransforms();
 
             if (!fromRow)
                 pictureProgress.Value = 1;
@@ -420,6 +429,7 @@ namespace typebeat.Game.Screens.Ranking
             buildsUpNext = false;
 
             this.Delay(burst).TransformBindableTo(restProgress, 1, pop_duration, Easing.OutExpo);
+            rankSoundPlayback = Scheduler.AddDelayed(() => rankSound.Play(), burst);
 
             shade.Delay(burst).FadeIn(300);
 
@@ -434,9 +444,8 @@ namespace typebeat.Game.Screens.Ranking
             if (!IsShown)
                 return;
 
+            stopAnimation();
             IsShown = false;
-            buildsUpNext = false;
-            ClearTransforms();
 
             const double duration = 450;
 
@@ -451,14 +460,42 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         public void Vanish()
         {
+            stopAnimation();
             IsShown = false;
-            buildsUpNext = false;
-            ClearTransforms();
 
             // Not before the other ones are there.
             this.FadeOut(swap_duration, Easing.InQuint);
             this.Delay(swap_duration).TransformBindableTo(pictureProgress, 0);
             this.Delay(swap_duration).TransformBindableTo(restProgress, 0);
+        }
+
+        private void stopAnimation()
+        {
+            buildsUpNext = false;
+            rankSoundPlayback?.Cancel();
+            ClearTransforms();
+        }
+
+        private static string rankSoundOf(ScoreRank rank)
+        {
+            switch (rank)
+            {
+                case ScoreRank.XH:
+                case ScoreRank.X:
+                    return @"Results/rank-impact-pass-ss";
+
+                case ScoreRank.SH:
+                case ScoreRank.S:
+                case ScoreRank.A:
+                    return @"Results/rank-impact-pass";
+
+                case ScoreRank.B:
+                case ScoreRank.C:
+                    return @"Results/rank-impact-fail";
+
+                default:
+                    return @"Results/rank-impact-fail-d";
+            }
         }
 
         // Nothing here is in the way of the leaderboard when that is shown.

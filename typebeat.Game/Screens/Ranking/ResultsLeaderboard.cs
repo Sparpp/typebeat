@@ -914,6 +914,8 @@ namespace typebeat.Game.Screens.Ranking
                         {
                             Height = row_height,
                             CornerRadius = 10,
+                            // For the picture's place in it.
+                            AlwaysPresent = true,
                             Child = rowContainer = new Container { Height = row_height },
                         },
                     },
@@ -961,7 +963,7 @@ namespace typebeat.Game.Screens.Ranking
             }
 
             /// <summary>
-            /// Closes the row in on the player's picture as that leaves it for the details, and goes along with it.
+            /// Takes the row away from its right end as the player's picture leaves it for the details, and goes up or down along with that.
             /// </summary>
             public void FollowPicture()
             {
@@ -972,23 +974,12 @@ namespace typebeat.Game.Screens.Ranking
                 if (box != null)
                     box.Alpha = SurroundingsAlpha * (1 - closed);
 
-                float width = rowArea.DrawWidth;
-                float left = 0, right = width, y = 0;
-
-                if (closed > 0)
-                {
-                    var picture = rowArea.ToLocalSpace(Details!.PictureScreenSpaceCentre);
-
-                    left = picture.X * closed;
-                    right = width + (picture.X - width) * closed;
-                    y = picture.Y - row_height / 2;
-                }
-
                 rowMask.Masking = closed > 0;
-                rowMask.Position = new Vector2(left, y);
-                rowMask.Width = right - left;
-                rowContainer.X = -left;
-                rowContainer.Width = width;
+                rowMask.Y = closed > 0 ? rowArea.ToLocalSpace(Details!.PictureScreenSpaceCentre).Y - row_height / 2 : 0;
+                rowMask.Width = rowArea.DrawWidth * (1 - closed);
+                // The smooth edge of a mask shows even where there is nothing in it.
+                rowMask.Alpha = closed < 1 ? 1 : 0;
+                rowContainer.Width = rowArea.DrawWidth;
 
                 if (row.Picture != null)
                 {
