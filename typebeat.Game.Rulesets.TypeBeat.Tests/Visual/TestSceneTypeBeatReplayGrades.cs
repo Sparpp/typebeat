@@ -19,7 +19,6 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
-using typebeat.Game.Screens.Ranking.Contracted;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using typebeat.Game.Tests.Visual;
 
@@ -112,9 +111,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         {
             ScoreInfo score = null!;
             AccuracyCircle circle = null!;
-            ContractedPanelMiddleContent contracted = null!;
 
-            AddStep("open replay result panels", () =>
+            AddStep("open replay result panel", () =>
             {
                 score = new ScoreInfo(ruleset: new TypeBeatRuleset().RulesetInfo)
                 {
@@ -122,29 +120,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     Accuracy = accuracy,
                     Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 - misses, [HitResult.Miss] = misses },
                 };
-                Child = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Children = new Drawable[]
-                    {
-                        circle = new AccuracyCircle(score) { Width = 200, Height = 200 },
-                        new Container
-                        {
-                            X = 220,
-                            Width = 200,
-                            Height = 400,
-                            Child = contracted = new ContractedPanelMiddleContent(score),
-                        },
-                    },
-                };
+                Child = circle = new AccuracyCircle(score) { Width = 200, Height = 200 };
             });
-            AddUntilStep("result panels loaded", () => circle.IsLoaded && contracted.IsLoaded);
+            AddUntilStep("result panel loaded", () => circle.IsLoaded);
 
             string letter = DrawableRank.GetRankLetter(expected);
-            AddUntilStep("expanded results display current grade", () => circle.ChildrenOfType<RankText>().First()
+            AddUntilStep("results display current grade", () => circle.ChildrenOfType<RankText>().First()
                 .ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
-            AddUntilStep("contracted results display current grade", () => contracted.ChildrenOfType<DrawableRank>()
-                .Single().ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddAssert("opening results preserves the recorded grade", () => score.Rank == storedRank);
         }
     }

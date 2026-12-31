@@ -88,6 +88,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// </summary>
         public static readonly Easing ACCURACY_TRANSFORM_EASING = Easing.OutPow10;
 
+        /// <summary>
+        /// The size of the badges around the circle, to keep them readable where it is scaled down.
+        /// </summary>
+        public float BadgeScale { get; init; } = 1;
+
         private readonly ScoreInfo score;
         private readonly ScoreRank displayRank;
 
@@ -191,13 +196,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     Padding = new MarginPadding { Vertical = -15, Horizontal = -20 },
                     Children = new[]
                     {
-                        new RankBadge(accuracyD, Interpolation.Lerp(accuracyD, accuracyC, 0.5), getRank(ScoreRank.D)),
-                        new RankBadge(accuracyC, Interpolation.Lerp(accuracyC, accuracyB, 0.5), getRank(ScoreRank.C)),
-                        new RankBadge(accuracyB, Interpolation.Lerp(accuracyB, accuracyA, 0.5), getRank(ScoreRank.B)),
+                        new RankBadge(accuracyD, Interpolation.Lerp(accuracyD, accuracyC, 0.5), getRank(ScoreRank.D)) { BadgeScale = BadgeScale },
+                        new RankBadge(accuracyC, Interpolation.Lerp(accuracyC, accuracyB, 0.5), getRank(ScoreRank.C)) { BadgeScale = BadgeScale },
+                        new RankBadge(accuracyB, Interpolation.Lerp(accuracyB, accuracyA, 0.5), getRank(ScoreRank.B)) { BadgeScale = BadgeScale },
                         // The S and A badges are moved down slightly to prevent collision with the SS badge.
-                        new RankBadge(accuracyA, Interpolation.Lerp(accuracyA, accuracyS, 0.25), getRank(ScoreRank.A)),
-                        new RankBadge(accuracyS, Interpolation.Lerp(accuracyS, (accuracyX - VIRTUAL_SS_PERCENTAGE), 0.25), getRank(ScoreRank.S)),
-                        new RankBadge(accuracyX, accuracyX, getRank(ScoreRank.X)),
+                        new RankBadge(accuracyA, Interpolation.Lerp(accuracyA, accuracyS, 0.25), getRank(ScoreRank.A)) { BadgeScale = BadgeScale },
+                        new RankBadge(accuracyS, Interpolation.Lerp(accuracyS, (accuracyX - VIRTUAL_SS_PERCENTAGE), 0.25), getRank(ScoreRank.S)) { BadgeScale = BadgeScale },
+                        new RankBadge(accuracyX, accuracyX, getRank(ScoreRank.X)) { BadgeScale = BadgeScale },
                     }
                 },
                 rankText = new RankText(displayRank)

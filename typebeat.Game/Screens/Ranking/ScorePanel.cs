@@ -15,7 +15,6 @@ using osu.Framework.Graphics.Shapes;
 using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Ranking.Contracted;
 using typebeat.Game.Screens.Ranking.Expanded;
 using typebeat.Game.Users;
 using osuTK;
@@ -23,74 +22,26 @@ using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Ranking
 {
-    public partial class ScorePanel : CompositeDrawable, IStateful<PanelState>
+    public partial class ScorePanel : CompositeDrawable
     {
-        /// <summary>
-        /// Width of the panel when contracted.
-        /// </summary>
-        public const float CONTRACTED_WIDTH = 130;
+        public const float HEIGHT = 194;
 
         /// <summary>
-        /// Height of the panel when contracted.
+        /// Time for the panel to come into view before its contents do.
         /// </summary>
-        public const float CONTRACTED_HEIGHT = 385;
-
-        /// <summary>
-        /// Width of the panel when expanded.
-        /// </summary>
-        public const float EXPANDED_WIDTH = 360;
-
-        /// <summary>
-        /// Height of the panel when expanded.
-        /// </summary>
-        private const float expanded_height = 586;
-
-        /// <summary>
-        /// Height of the top layer when the panel is expanded.
-        /// </summary>
-        public const float EXPANDED_TOP_LAYER_HEIGHT = 53;
-
-        /// <summary>
-        /// Height of the top layer when the panel is contracted.
-        /// </summary>
-        private const float contracted_top_layer_height = 30;
-
-        /// <summary>
-        /// Duration for the panel to resize into its expanded/contracted size.
-        /// </summary>
-        public const double RESIZE_DURATION = 200;
-
-        /// <summary>
-        /// Delay after <see cref="RESIZE_DURATION"/> before the top layer is expanded.
-        /// </summary>
-        public const double TOP_LAYER_EXPAND_DELAY = 100;
-
-        /// <summary>
-        /// Duration for the top layer expansion.
-        /// </summary>
-        private const double top_layer_expand_duration = 200;
+        private const double content_delay = 200;
 
         /// <summary>
         /// Duration for the panel contents to fade in.
         /// </summary>
         private const double content_fade_duration = 50;
 
-        private static readonly ColourInfo expanded_top_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#444"), Color4Extensions.FromHex("#333"));
-        private static readonly ColourInfo expanded_middle_layer_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#555"), Color4Extensions.FromHex("#333"));
-        private static readonly Color4 contracted_top_layer_colour = Color4Extensions.FromHex("#353535");
-        private static readonly Color4 contracted_middle_layer_colour = Color4Extensions.FromHex("#353535");
-
-        public event Action<PanelState>? StateChanged;
+        private static readonly ColourInfo background_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#555"), Color4Extensions.FromHex("#333"));
 
         /// <summary>
-        /// The position of the score in the rankings.
+        /// Invoked on a click on this <see cref="ScorePanel"/>.
         /// </summary>
-        public readonly Bindable<int?> ScorePosition = new Bindable<int?>();
-
-        /// <summary>
-        /// An action to be invoked if this <see cref="ScorePanel"/> is clicked while in an expanded state.
-        /// </summary>
-        public Action? PostExpandAction;
+        public Action? Clicked;
 
         public readonly ScoreInfo Score;
 
@@ -99,19 +50,7 @@ namespace typebeat.Game.Screens.Ranking
 
         private AudioContainer audioContent = null!;
 
-        private bool displayWithFlair;
-
-        private Container topLayerContainer = null!;
-        private Drawable topLayerBackground = null!;
-        private Container topLayerContentContainer = null!;
-        private Drawable? topLayerContent;
-
-        private Container middleLayerContainer = null!;
-        private Drawable middleLayerBackground = null!;
-        private Container middleLayerContentContainer = null!;
-        private Drawable? middleLayerContent;
-
-        private ScorePanelTrackingContainer? trackingContainer;
+        private readonly bool displayWithFlair;
 
         private DrawableSample? samplePanelFocus;
 
@@ -120,67 +59,32 @@ namespace typebeat.Game.Screens.Ranking
             Score = score;
             displayWithFlair = isNewLocalScore;
 
-            ScorePosition.Value = score.Position;
+            RelativeSizeAxes = Axes.X;
+            Height = HEIGHT;
         }
 
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
         {
-            // ScorePanel doesn't include the top extruding area in its own size.
-            // Adding a manual offset here allows the expanded version to take on an "acceptable" vertical centre when at 100% UI scale.
-            const float vertical_fudge = 20;
-
             InternalChild = audioContent = new AudioContainer
             {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Size = new Vector2(40),
-                Y = vertical_fudge,
+                RelativeSizeAxes = Axes.Both,
                 Children = new Drawable[]
                 {
-                    topLayerContainer = new Container
+                    new Container
                     {
-                        Name = "Top layer",
-                        RelativeSizeAxes = Axes.X,
-                        Alpha = 0,
-                        Height = 120,
-                        Children = new Drawable[]
-                        {
-                            new Container
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                CornerRadius = 20,
-                                CornerExponent = 2.5f,
-                                Masking = true,
-                                Child = topLayerBackground = new Box { RelativeSizeAxes = Axes.Both }
-                            },
-                            topLayerContentContainer = new Container { RelativeSizeAxes = Axes.Both }
-                        }
-                    },
-                    middleLayerContainer = new Container
-                    {
-                        Name = "Middle layer",
                         RelativeSizeAxes = Axes.Both,
+                        CornerRadius = 10,
+                        Masking = true,
                         Children = new Drawable[]
                         {
-                            new Container
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = background_colour },
+                            new CoverBackground
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                CornerRadius = 20,
-                                CornerExponent = 2.5f,
-                                Masking = true,
-                                Children = new[]
-                                {
-                                    middleLayerBackground = new Box { RelativeSizeAxes = Axes.Both },
-                                    new CoverBackground
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Model = Score.User,
-                                        Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.5f), Color4Extensions.FromHex("#444").Opacity(0))
-                                    }
-                                }
+                                Model = Score.User,
+                                Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.5f), Color4Extensions.FromHex("#444").Opacity(0))
                             },
-                            middleLayerContentContainer = new Container { RelativeSizeAxes = Axes.Both }
                         }
                     },
                     samplePanelFocus = new DrawableSample(audio.Samples.Get(@"Results/score-panel-focus"))
@@ -192,34 +96,12 @@ namespace typebeat.Game.Screens.Ranking
         {
             base.LoadComplete();
 
-            updateState();
+            if (!displayWithFlair)
+                PlayFocusSample();
 
-            topLayerBackground.FinishTransforms(false, nameof(Colour));
-            middleLayerBackground.FinishTransforms(false, nameof(Colour));
-        }
-
-        private PanelState state = PanelState.Contracted;
-
-        public PanelState State
-        {
-            get => state;
-            set
-            {
-                if (state == value)
-                    return;
-
-                state = value;
-
-                if (IsLoaded)
-                {
-                    updateState();
-
-                    if (value == PanelState.Expanded)
-                        playAppearSample();
-                }
-
-                StateChanged?.Invoke(value);
-            }
+            var content = new ExpandedPanelContent(Score, displayWithFlair) { Alpha = 0 };
+            audioContent.Add(content);
+            content.Delay(content_delay).FadeIn(content_fade_duration);
         }
 
         protected override void Update()
@@ -228,7 +110,7 @@ namespace typebeat.Game.Screens.Ranking
             audioContent.Balance.Value = (Math.Clamp(ScreenSpaceDrawQuad.Centre.X / game.ScreenSpaceDrawQuad.Width, -1, 1) * 2 - 1) * OsuGameBase.SFX_STEREO_STRENGTH;
         }
 
-        private void playAppearSample()
+        public void PlayFocusSample()
         {
             var channel = samplePanelFocus?.GetChannel();
             if (channel == null) return;
@@ -237,115 +119,10 @@ namespace typebeat.Game.Screens.Ranking
             channel.Play();
         }
 
-        private void updateState()
-        {
-            topLayerContent?.FadeOut(content_fade_duration).Expire();
-            middleLayerContent?.FadeOut(content_fade_duration).Expire();
-
-            switch (state)
-            {
-                case PanelState.Expanded:
-                    Size = new Vector2(EXPANDED_WIDTH, expanded_height);
-
-                    topLayerBackground.FadeColour(expanded_top_layer_colour, RESIZE_DURATION, Easing.OutQuint);
-                    middleLayerBackground.FadeColour(expanded_middle_layer_colour, RESIZE_DURATION, Easing.OutQuint);
-
-                    bool firstLoad = topLayerContent == null;
-                    topLayerContentContainer.Add(topLayerContent = new ExpandedPanelTopContent(Score.User, firstLoad) { Alpha = 0 });
-                    middleLayerContentContainer.Add(middleLayerContent = new ExpandedPanelMiddleContent(Score, displayWithFlair) { Alpha = 0 });
-
-                    // only the first expanded display should happen with flair.
-                    displayWithFlair = false;
-                    break;
-
-                case PanelState.Contracted:
-                    Size = new Vector2(CONTRACTED_WIDTH, CONTRACTED_HEIGHT);
-
-                    topLayerBackground.FadeColour(contracted_top_layer_colour, RESIZE_DURATION, Easing.OutQuint);
-                    middleLayerBackground.FadeColour(contracted_middle_layer_colour, RESIZE_DURATION, Easing.OutQuint);
-
-                    topLayerContentContainer.Add(topLayerContent = new ContractedPanelTopContent
-                    {
-                        ScorePosition = { BindTarget = ScorePosition },
-                        Alpha = 0
-                    });
-
-                    middleLayerContentContainer.Add(middleLayerContent = new ContractedPanelMiddleContent(Score) { Alpha = 0 });
-                    break;
-            }
-
-            audioContent.ResizeTo(Size, RESIZE_DURATION, Easing.OutQuint);
-
-            bool topLayerExpanded = topLayerContainer.Y < 0;
-
-            // If the top layer was already expanded, then we don't need to wait for the resize and can instead transform immediately. This looks better when changing the panel state.
-            using (BeginDelayedSequence(topLayerExpanded ? 0 : RESIZE_DURATION + TOP_LAYER_EXPAND_DELAY))
-            {
-                topLayerContainer.FadeIn();
-
-                switch (state)
-                {
-                    case PanelState.Expanded:
-                        topLayerContainer.MoveToY(-EXPANDED_TOP_LAYER_HEIGHT / 2, top_layer_expand_duration, Easing.OutQuint);
-                        middleLayerContainer.MoveToY(EXPANDED_TOP_LAYER_HEIGHT / 2, top_layer_expand_duration, Easing.OutQuint);
-                        break;
-
-                    case PanelState.Contracted:
-                        topLayerContainer.MoveToY(-contracted_top_layer_height / 2, top_layer_expand_duration, Easing.OutQuint);
-                        middleLayerContainer.MoveToY(contracted_top_layer_height / 2, top_layer_expand_duration, Easing.OutQuint);
-                        break;
-                }
-
-                topLayerContent?.FadeIn(content_fade_duration);
-                middleLayerContent?.FadeIn(content_fade_duration);
-            }
-        }
-
-        public override Vector2 Size
-        {
-            get => base.Size;
-            set
-            {
-                base.Size = value;
-
-                // Auto-size isn't used to avoid 1-frame issues and because the score panel is removed/re-added to the container.
-                trackingContainer?.Size = value;
-            }
-        }
-
         protected override bool OnClick(ClickEvent e)
         {
-            if (State == PanelState.Contracted)
-            {
-                State = PanelState.Expanded;
-                return true;
-            }
-
-            PostExpandAction?.Invoke();
-
+            Clicked?.Invoke();
             return true;
-        }
-
-        public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-            => base.ReceivePositionalInputAt(screenSpacePos)
-               || topLayerContainer.ReceivePositionalInputAt(screenSpacePos)
-               || middleLayerContainer.ReceivePositionalInputAt(screenSpacePos);
-
-        /// <summary>
-        /// Creates a <see cref="ScorePanelTrackingContainer"/> which this <see cref="ScorePanel"/> can reside inside.
-        /// The <see cref="ScorePanelTrackingContainer"/> will track the size of this <see cref="ScorePanel"/>.
-        /// </summary>
-        /// <remarks>
-        /// This <see cref="ScorePanel"/> is immediately added as a child of the <see cref="ScorePanelTrackingContainer"/>.
-        /// </remarks>
-        /// <returns>The <see cref="ScorePanelTrackingContainer"/>.</returns>
-        /// <exception cref="InvalidOperationException">If a <see cref="ScorePanelTrackingContainer"/> already exists.</exception>
-        public ScorePanelTrackingContainer CreateTrackingContainer()
-        {
-            if (trackingContainer != null)
-                throw new InvalidOperationException("A score panel container has already been created.");
-
-            return trackingContainer = new ScorePanelTrackingContainer(this);
         }
     }
 }

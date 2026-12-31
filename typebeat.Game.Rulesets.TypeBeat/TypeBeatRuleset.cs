@@ -382,9 +382,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         ///
         /// <para>Read by <c>ScoreInfo.GetStatisticsForDisplay</c> (the results panels, the
         /// leaderboard tooltips, the beatmap-set score table) and by the live judgement counter, so
-        /// it is the one place the fold is implemented for every surface at once.
-        /// <see cref="CreateCompletionStatistics"/>'s "Missed characters" row folds the same way,
-        /// and cannot come through here because it reads the score directly.</para>
+        /// it is the one place the fold is implemented for every surface at once.</para>
         /// </summary>
         public override HitResult GetDisplayResultFor(HitResult result)
             => result == TypeBeatResultMapping.UNFIXED_TYPO ? HitResult.Miss : result;
@@ -437,7 +435,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
-            new StatisticItem("Completion", () => new SimpleStatisticTable(2, CreateCompletionStatistics(score, playableBeatmap))),
+            new StatisticItem("Completion", () => new SimpleStatisticTable(2, CreateCompletionStatistics(score))),
         };
 
         /// <summary>
@@ -446,23 +444,11 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// list the results screen renders, rather than a second copy of the rule.
         /// </summary>
         /// <param name="score">The score being shown.</param>
-        /// <param name="playableBeatmap">
-        /// The map it was set on, converted with its mods, which is what the pp row is priced from.
-        /// Null is the honest reading of "no map to price against", and shows pp as ineligible.
-        /// </param>
-        public static SimpleStatisticItem[] CreateCompletionStatistics(ScoreInfo score, IBeatmap? playableBeatmap = null)
+        public static SimpleStatisticItem[] CreateCompletionStatistics(ScoreInfo score)
         {
             var items = new List<SimpleStatisticItem>
             {
                 new CompletionStatistic(TypeBeatScoreProcessor.ComputeCompletion(score)),
-                new SimpleStatisticItem<int>("Missed characters")
-                {
-                    // Backlog 213: a character left holding the WRONG letter is a missed character
-                    // too. Folded here rather than at the seal, exactly as in
-                    // GetDisplayResultFor, and it reaches old rows for the same reason.
-                    Value = score.Statistics.GetValueOrDefault(HitResult.Miss)
-                            + score.Statistics.GetValueOrDefault(TypeBeatResultMapping.UNFIXED_TYPO),
-                },
             };
 
             if (TypeBeatScoreProcessor.MistypesOf(score) is int typos)
@@ -472,8 +458,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
                     Value = typos,
                 });
             }
-
-            items.Add(new PerformanceStatistic(PerformancePointsDisplay.ForScore(score, playableBeatmap)));
 
             return items.ToArray();
         }
@@ -488,23 +472,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
             }
 
             protected override LocalisableString DisplayValue(double value) => value.ToString("0.0%", CultureInfo.InvariantCulture);
-        }
-
-        /// <summary>
-        /// The play's performance points, or <see cref="PerformancePointsDisplay.INELIGIBLE_TEXT"/>
-        /// when it could never have earned any. Nullable rather than a plain double precisely so
-        /// those two stay apart: 0 is a real price (a give-up run is worth 0 and still counts),
-        /// while "ineligible" is the absence of a price.
-        /// </summary>
-        private partial class PerformanceStatistic : SimpleStatisticItem<double?>
-        {
-            public PerformanceStatistic(double? pp)
-                : base("pp")
-            {
-                Value = pp;
-            }
-
-            protected override LocalisableString DisplayValue(double? value) => PerformancePointsDisplay.Format(value);
         }
 
         /// <summary>

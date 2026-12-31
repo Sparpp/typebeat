@@ -18,7 +18,7 @@ using osuTK;
 namespace typebeat.Game.Screens.Ranking.Expanded
 {
     /// <summary>
-    /// A counter for the player's total score to be displayed in the <see cref="ExpandedPanelMiddleContent"/>.
+    /// A counter for the player's total score to be displayed in the <see cref="ExpandedPanelContent"/>.
     /// </summary>
     public partial class TotalScoreCounter : RollingCounter<long>
     {

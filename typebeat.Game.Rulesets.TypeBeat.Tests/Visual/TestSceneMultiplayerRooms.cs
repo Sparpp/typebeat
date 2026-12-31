@@ -428,7 +428,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("other player finishes", () => client.ChangeUserState(other_user_id, MultiplayerUserState.FinishedPlay));
 
             AddUntilStep("results shown", () => components.CurrentScreen is MultiplayerResultsScreen);
-            AddUntilStep("results show the local play", () => ((ResultsScreen)components.CurrentScreen).ChildrenOfType<ScorePanel>()
+            AddUntilStep("results show the local play", () => ((ResultsScreen)components.CurrentScreen).ChildrenOfType<BeatmapLeaderboardScore>()
                                                                                                        .Any(p => p.Score.User.OnlineID == API.LocalUser.Value.Id));
 
             AddStep("leave results", () => components.CurrentScreen.Exit());
@@ -550,11 +550,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("results list all three players", () =>
             {
                 var results = this.ChildrenOfType<MultiplayerResultsScreen>().SingleOrDefault();
-                return results?.ChildrenOfType<ScorePanel>().Select(p => p.Score.User.OnlineID).Distinct().OrderBy(id => id)
+                return results?.ChildrenOfType<BeatmapLeaderboardScore>().Select(p => p.Score.User.OnlineID).Distinct().OrderBy(id => id)
                               .SequenceEqual(new[] { API.LocalUser.Value.Id, other_user_id, third_user_id }.OrderBy(id => id)) == true;
             });
-            AddUntilStep("ranked by score", () => this.ChildrenOfType<MultiplayerResultsScreen>().Single().ChildrenOfType<ScorePanel>()
-                                                      .Single(p => p.Score.User.OnlineID == API.LocalUser.Value.Id).ScorePosition.Value == 2);
+            AddUntilStep("ranked by score", () => this.ChildrenOfType<MultiplayerResultsScreen>().Single().ChildrenOfType<BeatmapLeaderboardScore>()
+                                                      .Single(p => p.Score.User.OnlineID == API.LocalUser.Value.Id).Rank == 2);
         }
 
         /// <summary>
@@ -582,10 +582,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("results list all three players", () =>
             {
                 var results = this.ChildrenOfType<MultiplayerResultsScreen>().SingleOrDefault();
-                return results?.ChildrenOfType<ScorePanel>().Select(p => p.Score.User.OnlineID).OrderBy(id => id)
+                return results?.ChildrenOfType<BeatmapLeaderboardScore>().Select(p => p.Score.User.OnlineID).OrderBy(id => id)
                               .SequenceEqual(new[] { API.LocalUser.Value.Id, other_user_id, third_user_id }.OrderBy(id => id)) == true;
             });
-            AddAssert("the others have their places", () => new[] { other_user_id, third_user_id }.Select(id => this.ChildrenOfType<ScorePanel>().Single(p => p.Score.User.OnlineID == id).ScorePosition.Value),
+            AddAssert("the others have their places", () => new[] { other_user_id, third_user_id }.Select(id => this.ChildrenOfType<BeatmapLeaderboardScore>().Single(p => p.Score.User.OnlineID == id).Rank),
                 () => Is.EqualTo(new int?[] { 1, 2 }));
         }
 

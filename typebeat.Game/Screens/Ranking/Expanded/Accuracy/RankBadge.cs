@@ -32,6 +32,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
         public readonly ScoreRank Rank;
 
+        /// <summary>
+        /// The size of this badge, for a circle that is shown smaller than it is.
+        /// </summary>
+        public float BadgeScale { get; init; } = 1;
+
         private Drawable rankContainer = null!;
         private Drawable overlay = null!;
 
@@ -58,6 +63,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             {
                 Origin = Anchor.Centre,
                 Size = new Vector2(28, 14),
+                Scale = new Vector2(BadgeScale),
                 Children = new[]
                 {
                     new DrawableRank(Rank),

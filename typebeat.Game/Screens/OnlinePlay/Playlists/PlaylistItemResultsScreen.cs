@@ -29,9 +29,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
         protected readonly long RoomId;
         protected readonly PlaylistItem PlaylistItem;
 
-        protected LoadingSpinner LeftSpinner { get; private set; } = null!;
-        protected LoadingSpinner CentreSpinner { get; private set; } = null!;
-        protected LoadingSpinner RightSpinner { get; private set; } = null!;
+        protected LoadingSpinner TopSpinner { get; private set; } = null!;
+        protected LoadingSpinner BottomSpinner { get; private set; } = null!;
 
         private MultiplayerScores? higherScores;
         private MultiplayerScores? lowerScores;
@@ -71,21 +70,17 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
                 Padding = new MarginPadding { Bottom = TwoLayerButton.SIZE_EXTENDED.Y },
                 Children = new Drawable[]
                 {
-                    LeftSpinner = new PanelListLoadingSpinner(ScorePanelList)
+                    TopSpinner = new LoadingSpinner(true)
                     {
-                        Anchor = Anchor.CentreLeft,
-                        Origin = Anchor.Centre,
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Y = 15,
                     },
-                    CentreSpinner = new PanelListLoadingSpinner(ScorePanelList)
+                    BottomSpinner = new LoadingSpinner(true)
                     {
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        State = { Value = Score == null ? Visibility.Visible : Visibility.Hidden },
-                    },
-                    RightSpinner = new PanelListLoadingSpinner(ScorePanelList)
-                    {
-                        Anchor = Anchor.CentreRight,
-                        Origin = Anchor.Centre,
+                        Anchor = Anchor.BottomCentre,
+                        Origin = Anchor.BottomCentre,
+                        Y = -15,
                     },
                 }
             });
@@ -112,10 +107,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
 
                 // Other scores could have arrived between score submission and entering the results screen. Ensure the local player score position is up to date.
                 if (Score != null)
-                {
                     Score.Position = userScore.Position;
-                    ScorePanelList.GetPanelForScore(Score).ScorePosition.Value = userScore.Position;
-                }
 
                 if (userScore.ScoresAround?.Higher != null)
                 {
@@ -159,9 +151,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
             Schedule(() =>
             {
                 if (pivot == higherScores)
-                    LeftSpinner.Show();
+                    TopSpinner.Show();
                 else
-                    RightSpinner.Show();
+                    BottomSpinner.Show();
             });
 
             return await fetchScoresAround(pivot).ConfigureAwait(false);
@@ -207,8 +199,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
                     {
                         int offset = 1 - smallestPosition;
 
-                        foreach (var scorePanel in ScorePanelList.GetScorePanels())
-                            scorePanel.ScorePosition.Value += offset;
+                        foreach (var score in Leaderboard.Scores)
+                            score.Position += offset;
 
                         foreach (var score in index.Scores)
                             score.Position += offset;
@@ -288,9 +280,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
         {
             base.OnScoresAdded(scores);
 
-            CentreSpinner.Hide();
-            RightSpinner.Hide();
-            LeftSpinner.Hide();
+            TopSpinner.Hide();
+            BottomSpinner.Hide();
         }
 
         /// <summary>
@@ -318,33 +309,5 @@ namespace typebeat.Game.Screens.OnlinePlay.Playlists
         }
 
         protected override BackgroundScreen CreateBackground() => new BackgroundScreenBeatmap(itemBeatmap);
-
-        private partial class PanelListLoadingSpinner : LoadingSpinner
-        {
-            private readonly ScorePanelList list;
-
-            /// <summary>
-            /// Creates a new <see cref="PanelListLoadingSpinner"/>.
-            /// </summary>
-            /// <param name="list">The list to track.</param>
-            /// <param name="withBox">Whether the spinner should have a surrounding black box for visibility.</param>
-            public PanelListLoadingSpinner(ScorePanelList list, bool withBox = true)
-                : base(withBox)
-            {
-                this.list = list;
-            }
-
-            protected override void Update()
-            {
-                base.Update();
-
-                float panelOffset = list.DrawWidth / 2 - ScorePanel.EXPANDED_WIDTH;
-
-                if ((Anchor & Anchor.x0) > 0)
-                    X = (float)(panelOffset - list.Current);
-                else if ((Anchor & Anchor.x2) > 0)
-                    X = (float)(list.ScrollableExtent - list.Current - panelOffset);
-            }
-        }
     }
 }

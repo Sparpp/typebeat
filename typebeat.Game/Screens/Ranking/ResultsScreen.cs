@@ -51,7 +51,12 @@ namespace typebeat.Game.Screens.Ranking
 
         public readonly ScoreInfo? Score;
 
-        protected ScorePanelList ScorePanelList { get; private set; } = null!;
+        /// <summary>
+        /// Everything above the buttons.
+        /// </summary>
+        protected Container MainContent { get; private set; } = null!;
+
+        protected ResultsLeaderboard Leaderboard { get; private set; } = null!;
 
         protected VerticalScrollContainer VerticalScrollContent { get; private set; } = null!;
 
@@ -60,12 +65,13 @@ namespace typebeat.Game.Screens.Ranking
 
         private bool skipExitTransition;
 
+        private bool shouldFlair;
+
         protected StatisticsPanel StatisticsPanel { get; private set; } = null!;
 
         private Drawable bottomPanel = null!;
         private FillFlowContainer buttons = null!;
         private readonly List<Drawable> wideButtons = new List<Drawable>();
-        private Container<ScorePanel> detachedPanelContainer = null!;
 
         private Task lastFetchTask = Task.CompletedTask;
 
@@ -98,9 +104,8 @@ namespace typebeat.Game.Screens.Ranking
         }
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load(AudioManager audio, OsuGame? game)
         {
-
             popInSample = audio.Samples.Get(@"UI/overlay-pop-in");
 
             InternalChild = new PopoverContainer
@@ -113,32 +118,35 @@ namespace typebeat.Game.Screens.Ranking
                     {
                         new Drawable[]
                         {
-                            VerticalScrollContent = new VerticalScrollContainer
+                            MainContent = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                ScrollbarVisible = false,
-                                Child = new Container
+                                Children = new Drawable[]
                                 {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Children = new Drawable[]
+                                    VerticalScrollContent = new VerticalScrollContainer
                                     {
-                                        StatisticsPanel = new StatisticsPanel
+                                        RelativeSizeAxes = Axes.Both,
+                                        ScrollbarVisible = false,
+                                        Child = new Container
                                         {
                                             RelativeSizeAxes = Axes.Both,
-                                            Score = { BindTarget = SelectedScore },
-                                            AchievedScore = IsLocalPlay && Score != null ? Score : null,
-                                        },
-                                        ScorePanelList = new ScorePanelList
-                                        {
-                                            RelativeSizeAxes = Axes.Both,
-                                            SelectedScore = { BindTarget = SelectedScore },
-                                            PostExpandAction = () => StatisticsPanel.ToggleVisibility()
-                                        },
-                                        detachedPanelContainer = new Container<ScorePanel>
-                                        {
-                                            RelativeSizeAxes = Axes.Both
-                                        },
-                                    }
+                                            Children = new Drawable[]
+                                            {
+                                                StatisticsPanel = new StatisticsPanel
+                                                {
+                                                    RelativeSizeAxes = Axes.Both,
+                                                    Score = { BindTarget = SelectedScore },
+                                                },
+                                            }
+                                        }
+                                    },
+                                    Leaderboard = new ResultsLeaderboard
+                                    {
+                                        RelativeSizeAxes = Axes.Both,
+                                        SelectedScore = { BindTarget = SelectedScore },
+                                        PanelClicked = () => StatisticsPanel.ToggleVisibility(),
+                                        ShowReplay = game == null ? null : score => game.PresentScore(score, ScorePresentType.Gameplay),
+                                    },
                                 }
                             },
                         },
@@ -181,9 +189,9 @@ namespace typebeat.Game.Screens.Ranking
             if (Score != null)
             {
                 // only show flair / animation when arriving after watching a play that isn't autoplay.
-                bool shouldFlair = player != null && !Score.User.IsBot;
+                shouldFlair = player != null && !Score.User.IsBot;
 
-                ScorePanelList.AddScore(Score, shouldFlair);
+                Leaderboard.AddScores([Score]);
                 // this is mostly for medal display.
                 // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
                 // to give the results screen enough time to play the animation out before the medals can be shown.
@@ -240,15 +248,21 @@ namespace typebeat.Game.Screens.Ranking
             StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
 
             fetchScores(null);
+
+            // A play is not held back for long by a slow connection. The others get around it when they arrive.
+            if (Score != null)
+                Scheduler.AddDelayed(presentLeaderboard, 5000);
         }
 
         protected override void Update()
         {
             base.Update();
 
-            if (ScorePanelList.IsScrolledToStart)
+            StatisticsPanel.TopSpace = Leaderboard.IsolatedHeight;
+
+            if (Leaderboard.IsScrolledToStart)
                 fetchScores(-1);
-            else if (ScorePanelList.IsScrolledToEnd)
+            else if (Leaderboard.IsScrolledToEnd)
                 fetchScores(1);
 
             updateWideButtons();
@@ -335,27 +349,28 @@ namespace typebeat.Game.Screens.Ranking
 
             Schedule(() =>
             {
-                foreach (var s in scores)
-                {
-                    var panel = ScorePanelList.AddScore(s);
-                    if (detachedPanel != null)
-                        panel.Alpha = 0;
-                }
+                Leaderboard.AddScores(scores);
 
                 // allow a frame for scroll container to adjust its dimensions with the added scores before fetching again.
                 Schedule(tcs.SetResult);
 
-                if (ScorePanelList.IsEmpty)
+                if (Leaderboard.IsEmpty)
                 {
                     // This can happen if for example a beatmap that is part of a playlist hasn't been played yet.
                     VerticalScrollContent.Add(new MessagePlaceholder(LeaderboardStrings.NoRecordsYet));
                 }
 
                 OnScoresAdded(scores);
+                presentLeaderboard();
             });
 
             return tcs.Task;
         }
+
+        /// <summary>
+        /// After the user's own play, the list goes down to it from the top. Any other time, it starts there.
+        /// </summary>
+        private void presentLeaderboard() => Leaderboard.Present(SelectedScore.Value, player != null && IsLocalPlay, shouldFlair);
 
         /// <summary>
         /// Invoked after online scores are fetched and added to the list.
@@ -407,60 +422,21 @@ namespace typebeat.Game.Screens.Ranking
             return false;
         }
 
-        private ScorePanel? detachedPanel;
-
         private void onStatisticsStateChanged(ValueChangedEvent<Visibility> state)
         {
             if (state.NewValue == Visibility.Visible)
             {
-                Debug.Assert(SelectedScore.Value != null);
-                // Detach the panel in its original location, and move into the desired location in the local container.
-                var expandedPanel = ScorePanelList.GetPanelForScore(SelectedScore.Value);
-                var screenSpacePos = expandedPanel.ScreenSpaceDrawQuad.TopLeft;
-
-                // Detach and move into the local container.
-                ScorePanelList.Detach(expandedPanel);
-                detachedPanelContainer.Add(expandedPanel);
-
-                // Move into its original location in the local container first, then to the final location.
-                float origLocation = detachedPanelContainer.ToLocalSpace(screenSpacePos).X;
-                expandedPanel.MoveToX(origLocation)
-                             .Then()
-                             .MoveToX(StatisticsPanel.SIDE_PADDING, 400, Easing.OutElasticQuarter);
-
-                // Hide contracted panels.
-                foreach (var contracted in ScorePanelList.GetScorePanels().Where(p => p.State == PanelState.Contracted))
-                    contracted.FadeOut(150, Easing.OutQuint);
-                ScorePanelList.HandleInput = false;
+                Leaderboard.Isolate();
 
                 // Dim background.
                 ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.4f), 400, Easing.OutQuint));
-
-                detachedPanel = expandedPanel;
             }
-            else if (detachedPanel != null)
+            else if (state.OldValue == Visibility.Visible)
             {
-                var screenSpacePos = detachedPanel.ScreenSpaceDrawQuad.TopLeft;
-
-                // Remove from the local container and re-attach.
-                detachedPanelContainer.Remove(detachedPanel, false);
-                ScorePanelList.Attach(detachedPanel);
-
-                // Move into its original location in the attached container first, then to the final location.
-                float origLocation = detachedPanel.Parent!.ToLocalSpace(screenSpacePos).X;
-                detachedPanel.MoveToX(origLocation)
-                             .Then()
-                             .MoveToX(0, 250, Easing.OutElasticQuarter);
-
-                // Show contracted panels.
-                foreach (var contracted in ScorePanelList.GetScorePanels().Where(p => p.State == PanelState.Contracted))
-                    contracted.FadeIn(150, Easing.OutQuint);
-                ScorePanelList.HandleInput = true;
+                Leaderboard.Restore();
 
                 // Un-dim background.
                 ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.5f), 250, Easing.OutQuint));
-
-                detachedPanel = null;
             }
         }
 
@@ -481,8 +457,12 @@ namespace typebeat.Game.Screens.Ranking
                     break;
 
                 case GlobalAction.Select:
-                    if (SelectedScore.Value != null)
+                    // The statistics are for the open panel, so that comes first.
+                    if (Leaderboard.OpenPanel != null)
                         StatisticsPanel.ToggleVisibility();
+                    else if (SelectedScore.Value != null)
+                        Leaderboard.Open(SelectedScore.Value);
+
                     return true;
             }
 

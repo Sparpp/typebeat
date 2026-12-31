@@ -15,7 +15,7 @@ using typebeat.Game.Graphics.Sprites;
 namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
     /// <summary>
-    /// A statistic from the score to be displayed in the <see cref="ExpandedPanelMiddleContent"/>.
+    /// A statistic from the score to be displayed in the <see cref="ExpandedPanelContent"/>.
     /// </summary>
     public abstract partial class StatisticDisplay : CompositeDrawable
     {

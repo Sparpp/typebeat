@@ -323,26 +323,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// The fold reaches OLD rows and new ones alike, which is the point of doing it on the
-        /// reading rather than at the seal: the data did not move, so a row stored years ago is
-        /// re-read under today's rule with no migration at all.
+        /// TYPOS on the results screen counts wrong KEYPRESSES as events, including the ones the
+        /// player went back and fixed, where MISS counts CELLS, so the fold leaves it alone.
         /// </summary>
         [Test]
-        public void TheResultsScreenMissedCharacterRowCountsUncorrectedTypos()
+        public void TheResultsScreenTyposRowIsUntouchedByTheFold()
         {
             var rows = TypeBeatRuleset.CreateCompletionStatistics(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
-            var missed = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Missed characters");
-            var typos = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Typos");
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(missed.Value, Is.EqualTo(10), "7 dropped plus 3 left holding a wrong character");
-
-                // TYPOS is untouched, and is a different statement: it counts wrong KEYPRESSES as
-                // events, including the ones the player went back and fixed, where the row above
-                // counts CELLS.
-                Assert.That(typos.Value, Is.EqualTo(4));
-            });
+            Assert.That(rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Typos").Value, Is.EqualTo(4));
         }
 
         // -----------------------------------------------------------------------------------------

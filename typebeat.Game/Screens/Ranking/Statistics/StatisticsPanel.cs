@@ -12,21 +12,15 @@ using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Effects;
 using osu.Framework.Input.Events;
 using typebeat.Game.Beatmaps;
-using typebeat.Game.Database;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
-using typebeat.Game.Online.API;
 using typebeat.Game.Online.Placeholders;
-using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Ranking.Statistics.User;
 using osuTK;
-using Realms;
 
 namespace typebeat.Game.Screens.Ranking.Statistics
 {
@@ -37,23 +31,19 @@ namespace typebeat.Game.Screens.Ranking.Statistics
         public readonly Bindable<ScoreInfo?> Score = new Bindable<ScoreInfo?>();
 
         /// <summary>
-        /// The score which was achieved by the local user.
-        /// If this is set to a non-null score, an <see cref="OverallRanking"/> component will be displayed showing changes to the local user's ranking and statistics
-        /// when a statistics update related to this score is received from spectator server.
+        /// The room to leave at the top for the score that the statistics are of.
         /// </summary>
-        public ScoreInfo? AchievedScore { get; init; }
+        public float TopSpace
+        {
+            set => padded.Padding = new MarginPadding { Top = value, Horizontal = SIDE_PADDING };
+        }
 
         protected override bool StartHidden => true;
 
         [Resolved]
         private BeatmapManager beatmapManager { get; set; } = null!;
 
-        [Resolved]
-        private RealmAccess realm { get; set; } = null!;
-
-        [Resolved]
-        private IAPIProvider api { get; set; } = null!;
-
+        private readonly Container padded;
         private readonly Container content;
         private readonly LoadingSpinner spinner;
 
@@ -64,14 +54,10 @@ namespace typebeat.Game.Screens.Ranking.Statistics
 
         public StatisticsPanel()
         {
-            InternalChild = new Container
+            InternalChild = padded = new Container
             {
                 RelativeSizeAxes = Axes.Both,
-                Padding = new MarginPadding
-                {
-                    Left = ScorePanel.EXPANDED_WIDTH + SIDE_PADDING * 2,
-                    Right = SIDE_PADDING,
-                },
+                Padding = new MarginPadding { Horizontal = SIDE_PADDING },
                 Children = new Drawable[]
                 {
                     content = new Container { RelativeSizeAxes = Axes.Both },
@@ -144,14 +130,18 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                 else
                 {
                     FillFlowContainer flow;
-                    container = flow = new FillFlowContainer
+                    container = new OsuScrollContainer
                     {
                         Alpha = 0,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                        Direction = FillDirection.Full,
+                        RelativeSizeAxes = Axes.Both,
+                        ScrollbarVisible = false,
+                        Child = flow = new FillFlowContainer
+                        {
+                            RelativeSizeAxes = Axes.X,
+                            AutoSizeAxes = Axes.Y,
+                            Direction = FillDirection.Full,
+                            Padding = new MarginPadding { Vertical = 10 },
+                        },
                     };
 
                     bool anyRequiredHitEvents = false;
@@ -215,96 +205,6 @@ namespace typebeat.Game.Screens.Ranking.Statistics
         {
             foreach (var statistic in newScore.Ruleset.CreateInstance().CreateStatisticsForScore(newScore, playableBeatmap))
                 yield return statistic;
-
-            if (AchievedScore != null
-                && newScore.UserID > 1
-                && newScore.UserID == AchievedScore.UserID
-                && newScore.OnlineID > 0
-                && newScore.OnlineID == AchievedScore.OnlineID)
-            {
-                yield return new StatisticItem("Overall Ranking", () => new OverallRanking(newScore)
-                {
-                    RelativeSizeAxes = Axes.X,
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                });
-            }
-
-            if (newScore.BeatmapInfo!.OnlineID > 0
-                && api.IsLoggedIn)
-            {
-                string? preventTaggingReason = null;
-
-                // We may want to iterate on the following conditions further in the future
-
-                var localUserScore = AchievedScore ?? realm.Run(r =>
-                    r.GetAllLocalScoresForUser(api.LocalUser.Value.Id)
-                     .Filter($@"{nameof(ScoreInfo.BeatmapInfo)}.{nameof(BeatmapInfo.ID)} == $0", newScore.BeatmapInfo.ID)
-                     .AsEnumerable()
-                     .OrderByDescending(score => score.Ruleset.MatchesOnlineID(newScore.BeatmapInfo.Ruleset))
-                     .ThenByDescending(score => score.Rank)
-                     .FirstOrDefault());
-
-                if (localUserScore == null)
-                    preventTaggingReason = "Play the beatmap to contribute to beatmap tags!";
-                else if (localUserScore.Ruleset.OnlineID != newScore.BeatmapInfo!.Ruleset.OnlineID)
-                    preventTaggingReason = "Play the beatmap in its original ruleset to contribute to beatmap tags!";
-                else if (localUserScore.Rank < ScoreRank.C)
-                    preventTaggingReason = "Set a better score to contribute to beatmap tags!";
-                else if (localUserScore.Mods.Any(m => (m.Type == ModType.Conversion) && !(m is ModClassic)))
-                    preventTaggingReason = "Play this beatmap without conversion mods to contribute to beatmap tags!";
-
-                if (preventTaggingReason == null)
-                {
-                    yield return new StatisticItem("Beatmap tags", () => new UserTagControl(newScore.BeatmapInfo)
-                    {
-                        Writable = true,
-                        RelativeSizeAxes = Axes.X,
-                        Anchor = Anchor.Centre,
-                        Origin = Anchor.Centre,
-                    });
-                }
-                else
-                {
-                    yield return new StatisticItem("Beatmap tags", () => new Container
-                    {
-                        Children = new Drawable[]
-                        {
-                            new UserTagControl(newScore.BeatmapInfo)
-                            {
-                                Writable = false,
-                                RelativeSizeAxes = Axes.X,
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
-                            },
-                            new Container
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                AutoSizeAxes = Axes.Both,
-                                Masking = true,
-                                EdgeEffect = new EdgeEffectParameters
-                                {
-                                    Radius = 60,
-                                    Roundness = 8,
-                                    Colour = OsuColour.Gray(0.18f),
-                                    Type = EdgeEffectType.Shadow,
-                                },
-                                Children = new Drawable[]
-                                {
-                                    new OsuTextFlowContainer(cp => cp.Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.SemiBold))
-                                    {
-                                        AutoSizeAxes = Axes.Both,
-                                        Text = preventTaggingReason,
-                                    },
-                                }
-                            },
-                        },
-                        RelativeSizeAxes = Axes.X,
-                        AutoSizeAxes = Axes.Y,
-                    });
-                }
-            }
         }
 
         protected override bool OnClick(ClickEvent e)

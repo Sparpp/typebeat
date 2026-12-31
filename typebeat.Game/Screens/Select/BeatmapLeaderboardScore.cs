@@ -61,6 +61,11 @@ namespace typebeat.Game.Screens.Select
         public HighlightType? Highlight { get; init; }
         public Action<ScoreInfo>? ShowReplay { get; init; }
 
+        /// <summary>
+        /// Whether the details of the score show on hover.
+        /// </summary>
+        public bool ShowTooltip { get; set; } = true;
+
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
@@ -554,7 +559,7 @@ namespace typebeat.Game.Screens.Select
 
         ITooltip<ScoreInfo> IHasCustomTooltip<ScoreInfo>.GetCustomTooltip() => new LeaderboardScoreTooltip(colourProvider);
 
-        ScoreInfo IHasCustomTooltip<ScoreInfo>.TooltipContent => Score;
+        ScoreInfo? IHasCustomTooltip<ScoreInfo>.TooltipContent => ShowTooltip ? Score : null;
 
         MenuItem[] IHasContextMenu.ContextMenuItems
         {

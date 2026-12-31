@@ -119,43 +119,25 @@ namespace typebeat.Game.Screens.Ranking
 
             sortedScores = sortedScores.OrderByTotalScore().ToList();
 
-            int delta = 0;
-            bool isPartialLeaderboard = result.IsPartial;
+            var personalBest = result.UserScore == null ? null : sortedScores.FirstOrDefault(s => s.Equals(result.UserScore) || s.MatchesOnlineID(result.UserScore));
 
-            for (int i = 0; i < sortedScores.Count; i++)
+            // Everything down to the last of the top scores is there without a gap. What comes after that is either the user's best score,
+            // which has its position from the server, or the score being presented, whose position is only known if it is that same one.
+            int listed = result.IsPartial ? sortedScores.FindLastIndex(s => result.TopScores.Any(t => t.Equals(s) || t.MatchesOnlineID(s))) + 1 : sortedScores.Count;
+
+            for (int i = 0; i < listed; i++)
+                sortedScores[i].Position = i + 1;
+
+            for (int i = listed; i < sortedScores.Count; i++)
             {
-                var sortedScore = sortedScores[i];
-
-                // see `SoloGameplayLeaderboardProvider.sort()` for another place that does the same thing with slight deviations
-                // if this code is changed, that code should probably be changed as well
-
-                if (!isPartialLeaderboard)
-                    sortedScore.Position = i + 1;
-                else
-                {
-                    if (ReferenceEquals(sortedScore, Score) && sortedScore.Position == null)
-                    {
-                        int? previousScorePosition = i > 0 ? sortedScores[i - 1].Position : 0;
-                        int? nextScorePosition = i < result.TopScores.Count - 1 ? sortedScores[i + 1].Position : null;
-
-                        if (previousScorePosition != null && nextScorePosition != null && previousScorePosition + 1 == nextScorePosition)
-                        {
-                            sortedScore.Position = previousScorePosition + 1;
-                            delta += 1;
-                        }
-                        else
-                            sortedScore.Position = null;
-                    }
-                    else
-                        sortedScore.Position += delta;
-                }
+                if (sortedScores[i] != personalBest)
+                    sortedScores[i].Position = null;
             }
 
-            // there's a non-zero chance that the `Score.Position` was mutated above,
-            // but that is not actually coupled to `ScorePosition` of the relevant score panel in any way,
-            // so ensure that the drawable panel also receives the updated position.
-            // note that this is valid to do precisely because we ensured `Score` was in `sortedScores` earlier.
-            ScorePanelList.GetPanelForScore(Score).ScorePosition.Value = Score.Position;
+            if (personalBest != null)
+                Leaderboard.PersonalBest = (personalBest, result.TotalScores);
+
+            sortedScores = sortedScores.Where((s, i) => i < ResultsLeaderboard.MAX_ROWS || s == Score || s == personalBest).ToList();
 
             sortedScores.Remove(Score);
             return sortedScores.ToArray();
