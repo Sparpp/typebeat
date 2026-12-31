@@ -36,10 +36,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             others.Children = new Drawable[]
             {
-                score = new Outlined(new ArgonScoreCounter { ShowLabel = { Value = false } })
+                score = new Outlined(new ArgonScoreCounter())
                 {
-                    Origin = Anchor.TopRight,
-                    Position = new Vector2(250, ArgonSkin.SCORE_Y),
+                    Position = ArgonSkin.SCORE_POSITION,
                 },
                 accuracy = new Outlined(new ArgonAccuracyCounter())
                 {

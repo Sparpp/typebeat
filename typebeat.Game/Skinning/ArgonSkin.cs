@@ -22,8 +22,8 @@ namespace typebeat.Game.Skinning
 {
     public class ArgonSkin : Skin
     {
-        /// <summary>Where the score is by default: its digits are level with the accuracy's.</summary>
-        public const float SCORE_Y = 32;
+        /// <summary>Where the score is by default, from the top left: as far from its side as the accuracy is from the other.</summary>
+        public static readonly Vector2 SCORE_POSITION = new Vector2(20);
 
         /// <summary>Where the health display is by default: under the score and above the leaderboard.</summary>
         public const float HEALTH_Y = 74;
@@ -193,8 +193,9 @@ namespace typebeat.Game.Skinning
 
                                     if (score != null)
                                     {
-                                        score.Origin = Anchor.TopRight;
-                                        score.Position = new Vector2(components_x_offset + 200, SCORE_Y);
+                                        score.Anchor = Anchor.TopLeft;
+                                        score.Origin = Anchor.TopLeft;
+                                        score.Position = SCORE_POSITION;
                                     }
 
                                     if (accuracy != null)
@@ -229,10 +230,7 @@ namespace typebeat.Game.Skinning
                             {
                                 Children = new Drawable[]
                                 {
-                                    new ArgonScoreCounter
-                                    {
-                                        ShowLabel = { Value = false },
-                                    },
+                                    new ArgonScoreCounter(),
                                     new ArgonHealthDisplay(),
                                     new ArgonAccuracyCounter(),
                                     // type!beat: hit-error meters intentionally omitted from the default HUD, and the pp counter with

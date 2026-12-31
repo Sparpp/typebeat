@@ -5,6 +5,10 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using NUnit.Framework;
+using osu.Framework.Graphics;
+using osu.Framework.IO.Serialization;
+using osuTK;
+using typebeat.Game.Extensions;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Skinning;
 using typebeat.Game.Skinning.Components;
@@ -33,9 +37,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TestScoreAndHealthSwapPlaces()
         {
-            string updated = FormerDefaultLayout.Update(layout(component(typeof(ArgonScoreCounter), 250, 50), component(typeof(ArgonHealthDisplay), 50, 20, 300)));
+            var savedScore = new ArgonScoreCounter { Position = new Vector2(250, 50), Origin = Anchor.TopRight, ShowLabel = { Value = false } };
 
-            Assert.That(read(updated), Is.EqualTo(new[] { (typeof(ArgonScoreCounter), 250f, ArgonSkin.SCORE_Y), (typeof(ArgonHealthDisplay), 50f, ArgonSkin.HEALTH_Y) }));
+            string updated = FormerDefaultLayout.Update(layout(JsonConvert.SerializeObject(savedScore.CreateSerialisedInfo(), new Vector2Converter()), component(typeof(ArgonHealthDisplay), 50, 20, 300)));
+
+            Assert.That(read(updated), Is.EqualTo(new[]
+            {
+                (typeof(ArgonScoreCounter), ArgonSkin.SCORE_POSITION.X, ArgonSkin.SCORE_POSITION.Y),
+                (typeof(ArgonHealthDisplay), 50f, ArgonSkin.HEALTH_Y),
+            }));
+
+            var score = (ArgonScoreCounter)JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"][0].CreateInstance();
+            Assert.That((score.Origin, score.ShowLabel.Value), Is.EqualTo((Anchor.TopLeft, true)));
+
             Assert.That(FormerDefaultLayout.Update(updated), Is.SameAs(updated));
         }
 

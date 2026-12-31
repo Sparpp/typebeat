@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using osu.Framework.Graphics;
 using osu.Framework.Utils;
 
 namespace typebeat.Game.Skinning
@@ -56,7 +57,7 @@ namespace typebeat.Game.Skinning
                 changed = true;
             }
 
-            // The score was below the health bar. Only both together, as either one alone would end up on top of the other.
+            // The score was below the health bar, without its label. Only both together, as either one alone would end up on top of the other.
             foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
             {
                 var score = target.FirstOrDefault(c => isAt(c, score_counter, 250, 50));
@@ -65,7 +66,13 @@ namespace typebeat.Game.Skinning
                 if (score == null || health == null)
                     continue;
 
-                score[@"Position"]![@"y"] = ArgonSkin.SCORE_Y;
+                score[@"Position"]![@"x"] = ArgonSkin.SCORE_POSITION.X;
+                score[@"Position"]![@"y"] = ArgonSkin.SCORE_POSITION.Y;
+                score[@"Origin"] = (int)Anchor.TopLeft;
+
+                if (score[@"Settings"] is JObject settings)
+                    settings[@"show_label"] = true;
+
                 health[@"Position"]![@"y"] = ArgonSkin.HEALTH_Y;
                 changed = true;
             }
