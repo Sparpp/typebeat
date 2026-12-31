@@ -5,7 +5,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Play.HUD;
-using typebeat.Game.Skinning;
 using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
@@ -36,9 +35,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             others.Children = new Drawable[]
             {
-                score = new Outlined(new ArgonScoreCounter())
+                new ArgonWedgePiece
                 {
-                    Position = ArgonSkin.SCORE_POSITION,
+                    Size = new Vector2(380, 72),
+                    Position = new Vector2(-50, 15),
+                },
+                new ArgonWedgePiece
+                {
+                    Size = new Vector2(380, 72),
+                    Position = new Vector2(-46, 20),
+                },
+                score = new Outlined(new ArgonScoreCounter { ShowLabel = { Value = false } })
+                {
+                    Origin = Anchor.TopRight,
+                    Position = new Vector2(250, 50),
                 },
                 accuracy = new Outlined(new ArgonAccuracyCounter())
                 {

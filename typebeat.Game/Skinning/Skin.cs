@@ -265,7 +265,6 @@ namespace typebeat.Game.Skinning
 
             // ...and components the game no longer has, which would otherwise fail the whole layout.
             jsonContent = RemovedSkinComponents.Drop(jsonContent);
-            jsonContent = FormerDefaultLayout.Update(jsonContent);
 
             try
             {

@@ -15,6 +15,7 @@ using typebeat.Game.IO;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.HUD.HitErrorMeters;
+using typebeat.Game.Skinning.Components;
 using osuTK;
 using osuTK.Graphics;
 
@@ -22,17 +23,6 @@ namespace typebeat.Game.Skinning
 {
     public class ArgonSkin : Skin
     {
-        /// <summary>Where the score is by default, from the top left: as far from its side as the accuracy is from the other.</summary>
-        public static readonly Vector2 SCORE_POSITION = new Vector2(20);
-
-        /// <summary>Where the health display is by default: under the score, level with the left of its digits, and above the leaderboard.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 77.25f);
-
-        /// <summary>How wide the health display is by default. Its upper row of keys fills this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
-        public const float HEALTH_WIDTH = 211;
-
-        public const float HEALTH_BAR_HEIGHT = 18;
-
         public static SkinInfo CreateInfo() => new SkinInfo
         {
             ID = Skinning.SkinInfo.ARGON_SKIN,
@@ -180,6 +170,8 @@ namespace typebeat.Game.Skinning
                             var mainHUDComponents = new DefaultSkinComponentsContainer(container =>
                             {
                                 var health = container.OfType<ArgonHealthDisplay>().FirstOrDefault();
+                                var healthLine = container.OfType<BoxElement>().FirstOrDefault();
+                                var wedgePieces = container.OfType<ArgonWedgePiece>().ToArray();
                                 var score = container.OfType<ArgonScoreCounter>().FirstOrDefault();
                                 var accuracy = container.OfType<ArgonAccuracyCounter>().FirstOrDefault();
                                 var songProgress = container.OfType<ArgonSongProgress>().FirstOrDefault();
@@ -187,22 +179,36 @@ namespace typebeat.Game.Skinning
 
                                 if (health != null)
                                 {
+                                    // elements default to beneath the health bar
+                                    const float components_x_offset = 50;
+
                                     health.Anchor = Anchor.TopLeft;
                                     health.Origin = Anchor.TopLeft;
                                     health.UseRelativeSize.Value = false;
-                                    health.Width = HEALTH_WIDTH;
-                                    health.BarHeight.Value = HEALTH_BAR_HEIGHT;
-                                    health.Position = HEALTH_POSITION;
+                                    health.Width = 300;
+                                    health.BarHeight.Value = 30f;
+                                    health.Position = new Vector2(components_x_offset, 20f);
+
+                                    if (healthLine != null)
+                                    {
+                                        healthLine.Anchor = Anchor.TopLeft;
+                                        healthLine.Origin = Anchor.CentreLeft;
+                                        healthLine.Y = health.Y + ArgonHealthDisplay.MAIN_PATH_RADIUS;
+                                        healthLine.Size = new Vector2(45, 3);
+                                    }
+
+                                    foreach (var wedgePiece in wedgePieces)
+                                        wedgePiece.Position += new Vector2(-50, 15);
 
                                     if (score != null)
                                     {
-                                        score.Anchor = Anchor.TopLeft;
-                                        score.Origin = Anchor.TopLeft;
-                                        score.Position = SCORE_POSITION;
+                                        score.Origin = Anchor.TopRight;
+                                        score.Position = new Vector2(components_x_offset + 200, wedgePieces.Last().Y + 30);
                                     }
 
                                     if (accuracy != null)
                                     {
+                                        // +4 to vertically align the accuracy counter with the score counter.
                                         accuracy.Position = new Vector2(-20, 20);
                                         accuracy.Anchor = Anchor.TopRight;
                                         accuracy.Origin = Anchor.TopRight;
@@ -233,8 +239,24 @@ namespace typebeat.Game.Skinning
                             {
                                 Children = new Drawable[]
                                 {
-                                    new ArgonScoreCounter(),
+                                    new ArgonWedgePiece
+                                    {
+                                        Size = new Vector2(380, 72),
+                                    },
+                                    new ArgonWedgePiece
+                                    {
+                                        Size = new Vector2(380, 72),
+                                        Position = new Vector2(4, 5)
+                                    },
+                                    new ArgonScoreCounter
+                                    {
+                                        ShowLabel = { Value = false },
+                                    },
                                     new ArgonHealthDisplay(),
+                                    new BoxElement
+                                    {
+                                        CornerRadius = { Value = 0.5f }
+                                    },
                                     new ArgonAccuracyCounter(),
                                     // type!beat: hit-error meters intentionally omitted from the default HUD, and the pp counter with
                                     // them, as the ruleset shows pp above the lyrics.
