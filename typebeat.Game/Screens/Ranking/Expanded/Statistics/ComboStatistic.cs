@@ -39,7 +39,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 
             if (isPerfect)
             {
-                using (BeginDelayedSequence(AccuracyCircle.ACCURACY_TRANSFORM_DURATION / 2))
+                using (BeginDelayedSequence(AccuracyLetter.ACCURACY_TRANSFORM_DURATION / 2))
                     perfectText.FadeIn(50);
             }
         }

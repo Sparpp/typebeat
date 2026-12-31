@@ -12,9 +12,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
     public partial class StatisticCounter : RollingCounter<int>
     {
-        protected override double RollingDuration => AccuracyCircle.ACCURACY_TRANSFORM_DURATION;
+        protected override double RollingDuration => AccuracyLetter.ACCURACY_TRANSFORM_DURATION;
 
-        protected override Easing RollingEasing => AccuracyCircle.ACCURACY_TRANSFORM_EASING;
+        protected override Easing RollingEasing => AccuracyLetter.ACCURACY_TRANSFORM_EASING;
 
         protected override OsuSpriteText CreateSpriteText() => base.CreateSpriteText().With(s =>
         {
