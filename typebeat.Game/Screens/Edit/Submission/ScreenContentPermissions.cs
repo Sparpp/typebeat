@@ -26,12 +26,24 @@ namespace typebeat.Game.Screens.Edit.Submission
                 Text = BeatmapSubmissionStrings.ContentPermissionsDisclaimer,
             });
 
-            Content.Add(new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: 24, weight: FontWeight.Bold))
+            OsuTextFlowContainer ranking;
+
+            Content.Add(ranking = new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: 24))
             {
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
-                Text = LocalisableString.Interpolate($"{BeatmapSubmissionStrings.TimingDisclaimer} {BeatmapSubmissionStrings.TimingReviewDisclaimer}"),
                 Colour = colours.Red1,
+            });
+
+            ranking.AddText(BeatmapSubmissionStrings.RankedThreadDisclaimer);
+            ranking.AddParagraph(BeatmapSubmissionStrings.AutoAlignerDisclaimer);
+            ranking.AddText(BeatmapSubmissionStrings.AutoAlignerDisclaimerNot, cp => cp.Font = cp.Font.With(weight: FontWeight.Bold));
+            ranking.AddText(BeatmapSubmissionStrings.AutoAlignerDisclaimerEnd);
+            ranking.AddParagraph(BeatmapSubmissionStrings.TimingTip, cp =>
+            {
+                // Slanted, as the font has no italics. A slanted word takes up more room, which would widen the gaps.
+                cp.Shear = OsuGame.SHEAR;
+                cp.Margin = new MarginPadding { Right = -OsuGame.SHEAR.X * cp.Font.Size };
             });
         }
 
