@@ -35,6 +35,7 @@ using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Ranking.Expanded.Statistics;
+using typebeat.Game.Screens.Ranking.Statistics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -132,7 +133,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     // the count at exactly 8, which is exactly the backlog-97 mistype cliff
                     // ((1 + sqrt(1 + 4·56))/2 = 8), so the whole play priced to 0 and every test
                     // below that asserts "this fixture is worth something" became vacuous. These
-                    // are PLUMBING tests (which value the play is given), not shape tests, so
+                    // are PLUMBING tests (which value the results row shows), not shape tests, so
                     // the fixture has to stay on the priced side of the cliff.
                     if (cells % 13 == 0)
                         processor.RecordMistype();
@@ -153,8 +154,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             return (score, processor);
         }
 
-        /// <summary>The play priced straight from the score and the map, which the score panel's number is held against.</summary>
-        private static double? ppOf(ScoreInfo score, IBeatmap? beatmap) => PerformancePointsDisplay.ForScore(score, beatmap);
+        /// <summary>The value of the results table's pp row, exactly as the results screen builds it.</summary>
+        private static double? ppRow(ScoreInfo score, IBeatmap? beatmap)
+        {
+            var rows = TypeBeatRuleset.CreateStatisticRows(score, beatmap);
+
+            return ((SimpleStatisticItem<double?>)rows[^1]).Value;
+        }
 
         /// <summary>
         /// What the SCORE PANEL's pp readout would show for the same score: null where it renders
@@ -203,7 +209,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         #endregion
 
-        #region How it reads
+        #region The row itself
+
+        [Test]
+        public void ThePpRowIsUnconditionalAndClosesTheTable()
+        {
+            // Unlike Typos, which appears only for a score that carries the stat, a pp reading
+            // always exists: either a number or "could never have earned any". It sits last, after
+            // the raw counts it is derived from.
+            var beatmap = playable();
+            var (score, _) = play(beatmap);
+
+            var priced = TypeBeatRuleset.CreateStatisticRows(score, beatmap);
+            var ineligible = TypeBeatRuleset.CreateStatisticRows(score, playable(BeatmapOnlineStatus.Graveyard));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(priced.Select(r => r.Name), Is.EqualTo(new[] { "Missed characters", "Typos", "pp" }));
+                Assert.That(ineligible.Select(r => r.Name), Is.EqualTo(new[] { "Missed characters", "Typos", "pp" }));
+            });
+        }
 
         [Test]
         public void IneligibleRendersAsADashAndZeroRendersAsZero()
@@ -247,7 +272,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(expected, Is.GreaterThan(0), "the fixture play must actually be worth something");
-                Assert.That(ppOf(score, beatmap), Is.EqualTo(expected));
+                Assert.That(ppRow(score, beatmap), Is.EqualTo(expected));
             });
         }
 
@@ -258,9 +283,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // recomputes that rating itself, so an offline DT play is not simply the nomod price.
             var beatmap = playable();
 
-            double? nomod = ppOf(play(beatmap).Score, beatmap);
-            double? doubleTime = ppOf(play(beatmap, mods(new TypeBeatModDoubleTime())).Score, beatmap);
-            double? halfTime = ppOf(play(beatmap, mods(new TypeBeatModHalfTime())).Score, beatmap);
+            double? nomod = ppRow(play(beatmap).Score, beatmap);
+            double? doubleTime = ppRow(play(beatmap, mods(new TypeBeatModDoubleTime())).Score, beatmap);
+            double? halfTime = ppRow(play(beatmap, mods(new TypeBeatModHalfTime())).Score, beatmap);
 
             Assert.Multiple(() =>
             {
@@ -270,12 +295,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void WithoutABeatmapToPriceAgainstItReadsAsIneligible()
+        public void WithoutABeatmapToPriceAgainstTheRowReadsAsIneligible()
         {
             // The honest reading of "there is no map here": never a fabricated number.
             var (score, _) = play(playable());
 
-            Assert.That(ppOf(score, null), Is.Null);
+            Assert.That(ppRow(score, null), Is.Null);
         }
 
         #endregion
@@ -288,7 +313,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var beatmap = playable();
             var (score, _) = play(beatmap);
 
-            double current = ppOf(score, beatmap)!.Value;
+            double current = ppRow(score, beatmap)!.Value;
 
             // A number the current map and formula would never produce: the play was archived by a
             // server that priced it against ratings it held at the time, and the map has moved since.
@@ -296,7 +321,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ppOf(score, beatmap), Is.EqualTo(current), "the play is priced as it is now");
+                Assert.That(ppRow(score, beatmap), Is.EqualTo(current), "the results table reads the current price");
                 Assert.That(panelValue(score, beatmap), Is.EqualTo(current).Within(1e-9), "and so does the score panel");
             });
         }
@@ -312,7 +337,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var (score, _) = play(playable());
             score.PP = 214;
 
-            Assert.That(ppOf(score, playable(BeatmapOnlineStatus.LocallyModified)), Is.EqualTo(214));
+            Assert.That(ppRow(score, playable(BeatmapOnlineStatus.LocallyModified)), Is.EqualTo(214));
         }
 
         [Test]
@@ -325,7 +350,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var (score, _) = play(playable());
             score.PP = 0;
 
-            var value = ppOf(score, playable(BeatmapOnlineStatus.LocallyModified));
+            var value = ppRow(score, playable(BeatmapOnlineStatus.LocallyModified));
 
             Assert.Multiple(() =>
             {
@@ -346,8 +371,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ppOf(unsubmitted, beatmap), Is.GreaterThan(0), "an unsubmitted play is priced, not zeroed");
-                Assert.That(ppOf(submitted, playable(BeatmapOnlineStatus.LocallyModified)), Is.EqualTo(0d),
+                Assert.That(ppRow(unsubmitted, beatmap), Is.GreaterThan(0), "an unsubmitted play is priced, not zeroed");
+                Assert.That(ppRow(submitted, playable(BeatmapOnlineStatus.LocallyModified)), Is.EqualTo(0d),
                     "and an archived zero on a map that can no longer be priced stays a zero, not a dash");
             });
         }
@@ -371,7 +396,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(new TypeBeatModMashing().Ranked, Is.False, "the premise of the gate");
-                Assert.That(ppOf(score, beatmap), Is.Null);
+                Assert.That(ppRow(score, beatmap), Is.Null);
                 Assert.That(score.Ruleset.CreateInstance().ScoreEarnsPerformancePoints(score), Is.False);
             });
         }
@@ -385,7 +410,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             var (score, _) = play(beatmap, mods(doubleTime));
 
-            Assert.That(ppOf(score, beatmap), Is.Null);
+            Assert.That(ppRow(score, beatmap), Is.Null);
         }
 
         [TestCase(BeatmapOnlineStatus.None)]
@@ -397,7 +422,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var beatmap = playable(status);
             var (score, _) = play(beatmap);
 
-            Assert.That(ppOf(score, beatmap), Is.Null);
+            Assert.That(ppRow(score, beatmap), Is.Null);
         }
 
         [Test]
@@ -418,15 +443,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ppOf(failedFlag, beatmap), Is.Null);
-                Assert.That(ppOf(failedRank, beatmap), Is.Null);
-                Assert.That(ppOf(passed, beatmap), Is.GreaterThan(0), "not vacuous: the same play passes and is priced");
+                Assert.That(ppRow(failedFlag, beatmap), Is.Null);
+                Assert.That(ppRow(failedRank, beatmap), Is.Null);
+                Assert.That(ppRow(passed, beatmap), Is.GreaterThan(0), "not vacuous: the same play passes and is priced");
             });
         }
 
         #endregion
 
-        #region The score panel agrees
+        #region The score panel and the results table agree
 
         /// <summary>
         /// Every state a results screen can show a play in, as (name, score, map) rows. This is the
@@ -465,20 +490,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCaseSource(nameof(everyState))]
-        public void TheCalculatorThePanelUsesAgreesWithThePlaysPrice(string state, ScoreInfo score, Beatmap<TypeBeatHitObject> beatmap)
+        public void TheCalculatorThePanelUsesAgreesWithTheTable(string state, ScoreInfo score, Beatmap<TypeBeatHitObject> beatmap)
         {
-            // Before backlog 75 the panel printed a hardcoded 0 for every type!beat play, because the
-            // ruleset had no performance calculator for it to reach.
+            // THE POINT: the results screen shows pp TWICE, in the score panel and in the statistics
+            // table below it. Before backlog 75 the panel printed a hardcoded 0 for every type!beat
+            // play, because the ruleset had no performance calculator for it to reach. Two readings
+            // of the same play on the same screen must never disagree, and least of all about
+            // whether the play was in the running at all.
             double? panel = panelValue(score, beatmap);
-            double? price = ppOf(score, beatmap);
+            double? table = ppRow(score, beatmap);
 
             Assert.Multiple(() =>
             {
-                Assert.That(panel == null, Is.EqualTo(price == null),
+                Assert.That(panel == null, Is.EqualTo(table == null),
                     $"{state}: one surface shows a number and the other shows {PerformancePointsDisplay.INELIGIBLE_TEXT}");
 
-                if (price != null)
-                    Assert.That(panel, Is.EqualTo(price).Within(1e-9), $"{state}: the two surfaces priced the play differently");
+                if (table != null)
+                    Assert.That(panel, Is.EqualTo(table).Within(1e-9), $"{state}: the two surfaces priced the play differently");
             });
         }
 
@@ -487,7 +515,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             // Guards the sweep above from passing vacuously (e.g. if every case became ineligible).
             var states = everyState().ToList();
-            var values = states.Select(s => ppOf((ScoreInfo)s.Arguments[1]!, (Beatmap<TypeBeatHitObject>)s.Arguments[2]!)).ToList();
+            var values = states.Select(s => ppRow((ScoreInfo)s.Arguments[1]!, (Beatmap<TypeBeatHitObject>)s.Arguments[2]!)).ToList();
 
             Assert.Multiple(() =>
             {
@@ -506,10 +534,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void ThePanelsGateAndThePricesGateAreOneImplementation()
+        public void ThePanelsGateAndTheTablesGateAreOneImplementation()
         {
             // Not two rules that happen to agree: the panel reaches the ruleset override through
-            // score.Ruleset (a shared component cannot reference this assembly) and the price
+            // score.Ruleset (a shared component cannot reference this assembly) and the table
             // reaches the same override through PerformancePointsDisplay.Eligible.
             var beatmap = playable();
             var (eligible, _) = play(beatmap);
@@ -549,10 +577,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TheScorePanelPricesAHalfTimePlayOffSrHtAlone()
+        public void TheScorePanelAndTheResultsRowPriceAHalfTimePlayOffSrHtAlone()
         {
             // The panel prices through TypeBeatPerformanceCalculator, which is handed difficulty
-            // attributes and no beatmap; the price it is held against comes through PerformancePointsDisplay, which has
+            // attributes and no beatmap; the row prices through PerformancePointsDisplay, which has
             // the map. From backlog 90 to backlog 265 a Half Time play also took a mirror penalty
             // that needed the map's rating at three rates, so the two could only agree by shipping
             // it inside the attributes. There is no such term now, so the two agree on the plain
@@ -575,9 +603,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ppOf(score, beatmap), Is.EqualTo(panelValue(score, beatmap)));
-                Assert.That(ppOf(score, beatmap), Is.GreaterThan(0), "the fixture play must be worth something");
-                Assert.That(ppOf(score, beatmap), Is.EqualTo(offItsRatingAlone), "the same mapped duration must be used by every surface");
+                Assert.That(ppRow(score, beatmap), Is.EqualTo(panelValue(score, beatmap)));
+                Assert.That(ppRow(score, beatmap), Is.GreaterThan(0), "the fixture play must be worth something");
+                Assert.That(ppRow(score, beatmap), Is.EqualTo(offItsRatingAlone), "the same mapped duration must be used by every surface");
             });
         }
 
@@ -591,7 +619,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             // Watching a replay re-derives its statistics through ScoreProcessor.PopulateScore. The
             // recorded pp described the values being overwritten, so it goes with them; what the
             // results screen then prints is the pp OF THE SIMULATION, consistent with every other
-            // number on the panel.
+            // row of the same table.
             var beatmap = playable();
             var (recorded, processor) = play(beatmap);
 
@@ -603,8 +631,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(recorded.PP, Is.Null, "a re-simulation cannot leave a stale price behind");
-                Assert.That(ppOf(recorded, beatmap), Is.Not.EqualTo(999));
-                Assert.That(ppOf(recorded, beatmap), Is.GreaterThan(0), "and it is priced from the simulation instead");
+                Assert.That(ppRow(recorded, beatmap), Is.Not.EqualTo(999));
+                Assert.That(ppRow(recorded, beatmap), Is.GreaterThan(0), "and it is priced from the simulation instead");
             });
         }
 
@@ -651,8 +679,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.Multiple(() =>
             {
                 Assert.That(rewound.PP, Is.Null);
-                Assert.That(ppOf(rewound, beatmap), Is.Not.EqualTo(ppOf(atEnd, beatmap)));
-                Assert.That(ppOf(rewound, beatmap), Is.GreaterThanOrEqualTo(0));
+                Assert.That(ppRow(rewound, beatmap), Is.Not.EqualTo(ppRow(atEnd, beatmap)));
+                Assert.That(ppRow(rewound, beatmap), Is.GreaterThanOrEqualTo(0));
             });
         }
 
@@ -661,10 +689,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         #region The two surfaces agree
 
         [Test]
-        public void TheResultsPriceIsThatOfTheProcessorsFinalState()
+        public void TheResultsRowIsThePriceOfTheProcessorsFinalState()
         {
             // The HUD's contract is "what this play is worth if it ends right here"; the results
-            // screen shows what it was worth. On the last judgement of a passed play those are the same
+            // row is what it was worth. On the last judgement of a passed play those are the same
             // number, and they must stay the same number.
             var beatmap = playable();
             var withMods = mods(new TypeBeatModLiterate());
@@ -687,8 +715,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.Multiple(() =>
             {
-                Assert.That(ppOf(score, beatmap), Is.EqualTo(liveReading));
-                Assert.That(PerformancePointsDisplay.Format(ppOf(score, beatmap)), Is.EqualTo(PerformancePointsDisplay.Format(liveReading)));
+                Assert.That(ppRow(score, beatmap), Is.EqualTo(liveReading));
+                Assert.That(PerformancePointsDisplay.Format(ppRow(score, beatmap)), Is.EqualTo(PerformancePointsDisplay.Format(liveReading)));
             });
         }
 

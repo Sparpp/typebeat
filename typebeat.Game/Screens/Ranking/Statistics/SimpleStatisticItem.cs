@@ -13,14 +13,10 @@ namespace typebeat.Game.Screens.Ranking.Statistics
 {
     /// <summary>
     /// Represents a simple statistic item (one that only needs textual display).
+    /// Richer visualisations should be done with <see cref="StatisticItem"/>s.
     /// </summary>
     public abstract partial class SimpleStatisticItem : Container
     {
-        /// <summary>
-        /// The recommended font size to use in statistic items to make sure they match others.
-        /// </summary>
-        public const float FONT_SIZE = 13;
-
         /// <summary>
         /// The text to display as the statistic's value.
         /// </summary>
@@ -62,13 +58,13 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                     Text = name,
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Font = OsuFont.GetFont(size: FONT_SIZE)
+                    Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE)
                 },
                 valueText = new OsuSpriteText
                 {
                     Anchor = Anchor.CentreRight,
                     Origin = Anchor.CentreRight,
-                    Font = OsuFont.GetFont(size: FONT_SIZE, weight: FontWeight.Bold)
+                    Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.Bold)
                 }
             });
         }

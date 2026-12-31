@@ -61,11 +61,6 @@ namespace typebeat.Game.Screens.Select
         public HighlightType? Highlight { get; init; }
         public Action<ScoreInfo>? ShowReplay { get; init; }
 
-        /// <summary>
-        /// The player's picture, once this has loaded.
-        /// </summary>
-        public Drawable? Picture { get; private set; }
-
         [Resolved]
         private OverlayColourProvider colourProvider { get; set; } = null!;
 
@@ -230,7 +225,7 @@ namespace typebeat.Game.Screens.Select
                                     {
                                         new Drawable[]
                                         {
-                                            Picture = new Container
+                                            new Container
                                             {
                                                 AutoSizeAxes = Axes.Both,
                                                 CornerRadius = corner_radius,
@@ -559,7 +554,7 @@ namespace typebeat.Game.Screens.Select
 
         ITooltip<ScoreInfo> IHasCustomTooltip<ScoreInfo>.GetCustomTooltip() => new LeaderboardScoreTooltip(colourProvider);
 
-        ScoreInfo? IHasCustomTooltip<ScoreInfo>.TooltipContent => Score;
+        ScoreInfo IHasCustomTooltip<ScoreInfo>.TooltipContent => Score;
 
         MenuItem[] IHasContextMenu.ContextMenuItems
         {

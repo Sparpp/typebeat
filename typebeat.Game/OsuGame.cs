@@ -1230,8 +1230,9 @@ namespace typebeat.Game
 
             loadComponentSingleFile(statisticsProvider = new LocalUserStatisticsProvider(), Add, true);
 
-            // Cached, and it must be: SubmittingPlayer and the toolbar's TransientUserStatisticsUpdateDisplay both resolve
-            // it optionally, so without this line each of them silently gets null and the whole before/after statistics feature is inert (which it was until this was added).
+            // Cached, and it must be: SubmittingPlayer, the toolbar's TransientUserStatisticsUpdateDisplay and the results
+            // screen's OverallRanking all resolve it optionally, so without this line every one of them silently gets null and
+            // the whole before/after statistics feature is inert (which it was until this was added).
             loadComponentSingleFile(new UserStatisticsWatcher(statisticsProvider), Add, true);
 
             loadComponentSingleFile(difficultyRecommender = new DifficultyRecommender(statisticsProvider), Add, true);

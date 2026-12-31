@@ -35,6 +35,7 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Storyboards;
 using osuTK;
@@ -327,7 +328,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// still costs accuracy, completion and rank exactly as it did; what it no longer does is
         /// show up as a SECOND typo number. The player-facing account of typing wrong is one stat,
         /// TYPOS, which counts wrong KEYPRESSES (see
-        /// <see cref="GetTypoCount"/>), and every uncorrected typo'd cell implied one
+        /// <see cref="CreateStatisticRows"/>), and every uncorrected typo'd cell implied one
         /// of those, so listing the seal-state count beside it offered a smaller number under a
         /// near-identical name and no way to tell which was which. This list is what the judgement
         /// counter, the in-game score table and the results card read, so dropping it here is what
@@ -380,7 +381,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
         ///
         /// <para>Read by <c>ScoreInfo.GetStatisticsForDisplay</c> (the results panels, the
         /// leaderboard tooltips, the beatmap-set score table) and by the live judgement counter, so
-        /// it is the one place the fold is implemented for every surface at once.</para>
+        /// it is the one place the fold is implemented for every surface at once.
+        /// <see cref="CreateStatisticRows"/>'s "Missed characters" row folds the same way,
+        /// and cannot come through here because it reads the score directly.</para>
         /// </summary>
         public override HitResult GetDisplayResultFor(HitResult result)
             => result == TypeBeatResultMapping.UNFIXED_TYPO ? HitResult.Miss : result;
@@ -397,22 +400,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
                 : base.GetMaximumAchievableCombo(score, attributes);
 
-        /// <summary>
-        /// The typos on the results screen.
-        ///
-        /// <para>TYPOS is ONE number (backlog 140), counting wrong KEYPRESSES as events, and it is
-        /// the only typo figure the player is shown: the cells left holding a wrong character at the
-        /// seal are not counted separately, because each of them took a wrong keypress that this
-        /// number already carries. It sits BESIDE the missed-character count and is not folded into
-        /// it, which is a different statement from backlog 213's fold: a keypress is an event and a
-        /// cell is a cell, so the typo count still counts every wrong key including the ones the
-        /// player went back and fixed, while an UNCORRECTED typo's CELL is now a missed character
-        /// and is counted as a miss on the score panel. A score that does not CARRY the stat
-        /// (<see cref="TypeBeatScoreProcessor.MistypesOf"/>), from before it existed, shows a dash
-        /// rather than a fabricated 0.</para>
-        /// </summary>
-        public override int? GetTypoCount(ScoreInfo score) => TypeBeatScoreProcessor.MistypesOf(score);
-
         public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {
             if (!score.Passed || score.Rank == ScoreRank.F)
@@ -422,6 +409,87 @@ namespace typebeat.Game.Rulesets.TypeBeat
             foreach (var mod in score.Mods.OfType<IApplicableToScoreProcessor>())
                 rank = mod.AdjustRank(rank, score.Accuracy);
             return rank;
+        }
+
+        /// <summary>
+        /// Results-screen statistics.
+        ///
+        /// <para>TYPOS is ONE number (backlog 140), counting wrong KEYPRESSES as events, and it is
+        /// the only typo figure the player is shown: the cells left holding a wrong character at the
+        /// seal are not counted separately, because each of them took a wrong keypress that this
+        /// number already carries. It sits BESIDE the missed-character count and is not folded into
+        /// it, which is a different statement from backlog 213's fold: a keypress is an event and a
+        /// cell is a cell, so the typo count still counts every wrong key including the ones the
+        /// player went back and fixed, while an UNCORRECTED typo's CELL is now a missed character
+        /// and is counted in the row above. The row appears only for a score that actually CARRIES
+        /// the stat (<see cref="TypeBeatScoreProcessor.MistypesOf"/>); plays from before it existed
+        /// show no row at all rather than a fabricated 0.</para>
+        ///
+        /// <para>PP closes the table, after the raw counts it is derived from: it is what the whole
+        /// play was worth. Unlike the typo row it is unconditional, because a pp reading is
+        /// always knowable, either as a number or as "this could never have earned any"
+        /// (<see cref="PerformancePointsDisplay"/>, which also owns the gates and the rounding, so
+        /// this table and the live in-game counter can never disagree). No round trip is involved:
+        /// an offline play, an imported <c>.osr</c> and a replay downloaded from the website are all
+        /// priced here on the spot; a play the server DID price shows the server's number.</para>
+        /// </summary>
+        public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
+        {
+            new StatisticItem("Statistics", () => new SimpleStatisticTable(2, CreateStatisticRows(score, playableBeatmap))),
+        };
+
+        /// <summary>
+        /// The rows of the statistics table. Public so a test can pin WHICH rows a score gets
+        /// (notably: none for typos on a play that carries no typo stat) against the very
+        /// list the results screen renders, rather than a second copy of the rule.
+        /// </summary>
+        /// <param name="score">The score being shown.</param>
+        /// <param name="playableBeatmap">
+        /// The map it was set on, converted with its mods, which is what the pp row is priced from.
+        /// Null is the honest reading of "no map to price against", and shows pp as ineligible.
+        /// </param>
+        public static SimpleStatisticItem[] CreateStatisticRows(ScoreInfo score, IBeatmap? playableBeatmap = null)
+        {
+            var items = new List<SimpleStatisticItem>
+            {
+                new SimpleStatisticItem<int>("Missed characters")
+                {
+                    // Backlog 213: a character left holding the WRONG letter is a missed character
+                    // too. Folded here rather than at the seal, exactly as in
+                    // GetDisplayResultFor, and it reaches old rows for the same reason.
+                    Value = score.Statistics.GetValueOrDefault(HitResult.Miss)
+                            + score.Statistics.GetValueOrDefault(TypeBeatResultMapping.UNFIXED_TYPO),
+                },
+            };
+
+            if (TypeBeatScoreProcessor.MistypesOf(score) is int typos)
+            {
+                items.Add(new SimpleStatisticItem<int>("Typos")
+                {
+                    Value = typos,
+                });
+            }
+
+            items.Add(new PerformanceStatistic(PerformancePointsDisplay.ForScore(score, playableBeatmap)));
+
+            return items.ToArray();
+        }
+
+        /// <summary>
+        /// The play's performance points, or <see cref="PerformancePointsDisplay.INELIGIBLE_TEXT"/>
+        /// when it could never have earned any. Nullable rather than a plain double precisely so
+        /// those two stay apart: 0 is a real price (a give-up run is worth 0 and still counts),
+        /// while "ineligible" is the absence of a price.
+        /// </summary>
+        private partial class PerformanceStatistic : SimpleStatisticItem<double?>
+        {
+            public PerformanceStatistic(double? pp)
+                : base("pp")
+            {
+                Value = pp;
+            }
+
+            protected override LocalisableString DisplayValue(double? value) => PerformancePointsDisplay.Format(value);
         }
 
         /// <summary>

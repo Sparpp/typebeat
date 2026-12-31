@@ -89,7 +89,7 @@ namespace typebeat.Game.Online
         /// <para>
         /// The nullable argument is the point of it. This request originally subscribed to the API request's success arm
         /// only, so a 404, a 500, a timeout or a dropped connection resolved nothing at all and any caller showing a
-        /// placeholder while it waited did so forever. Making the parameter nullable forces the one
+        /// placeholder while it waited (see OverallRanking) waited forever. Making the parameter nullable forces the one
         /// kind of caller that can be hurt by that, a caller that passes a callback, to decide what a failure looks like;
         /// callers that just want the cache warmed pass nothing and are unaffected.
         /// </para>

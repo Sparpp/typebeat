@@ -1,95 +1,99 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
-using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
     /// <summary>
-    /// A statistic among the <see cref="ScoreDetails"/>, with its name above its value.
+    /// A statistic from the score to be displayed in the <see cref="ExpandedPanelMiddleContent"/>.
     /// </summary>
-    public partial class StatisticDisplay : CompositeDrawable
+    public abstract partial class StatisticDisplay : CompositeDrawable
     {
-        public static readonly Color4 HEADER_COLOUR = Color4Extensions.FromHex(@"b8c7c9");
+        protected SpriteText HeaderText { get; private set; } = null!;
 
-        public LocalisableString Value
-        {
-            get => valueText.Text;
-            set => valueText.Text = value;
-        }
-
-        /// <summary>
-        /// The most the value could be. It is smaller than the value and comes after it.
-        /// </summary>
-        public int Maximum
-        {
-            set => maximumText.Text = $"/{value}";
-        }
-
-        public Color4 HeaderColour
-        {
-            set => headerText.Colour = value;
-        }
-
-        private readonly OsuSpriteText headerText;
-        private readonly OsuSpriteText valueText;
-        private readonly OsuSpriteText maximumText;
+        private readonly LocalisableString header;
+        private Drawable content = null!;
 
         /// <summary>
         /// Creates a new <see cref="StatisticDisplay"/>.
         /// </summary>
         /// <param name="header">The name of the statistic.</param>
-        /// <param name="value">The value of the statistic, if it is known yet.</param>
-        public StatisticDisplay(LocalisableString header, LocalisableString value = default)
+        protected StatisticDisplay(LocalisableString header)
         {
-            AutoSizeAxes = Axes.Both;
+            this.header = header;
+            RelativeSizeAxes = Axes.X;
+            AutoSizeAxes = Axes.Y;
+        }
 
+        [BackgroundDependencyLoader]
+        private void load()
+        {
             InternalChild = new FillFlowContainer
             {
-                AutoSizeAxes = Axes.Both,
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Children = new Drawable[]
+                Children = new[]
                 {
-                    headerText = new OsuSpriteText
+                    new CircularContainer
                     {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
-                        Font = OsuFont.Torus.With(size: 18, weight: FontWeight.SemiBold),
-                        Colour = HEADER_COLOUR,
-                        Text = header.ToUpper(),
+                        RelativeSizeAxes = Axes.X,
+                        Height = 12,
+                        Masking = true,
+                        Children = new Drawable[]
+                        {
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = Color4Extensions.FromHex("#222")
+                            },
+                            HeaderText = new OsuSpriteText
+                            {
+                                Anchor = Anchor.Centre,
+                                Origin = Anchor.Centre,
+                                Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
+                                Text = header.ToUpper(),
+                            }
+                        }
                     },
-                    new FillFlowContainer
+                    new Container
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
                         AutoSizeAxes = Axes.Both,
-                        Direction = FillDirection.Horizontal,
-                        Children = new Drawable[]
+                        Children = new[]
                         {
-                            valueText = new OsuSpriteText
+                            content = CreateContent().With(d =>
                             {
-                                Font = OsuFont.Torus.With(size: 38),
-                                Text = value,
-                            },
-                            maximumText = new OsuSpriteText
-                            {
-                                Anchor = Anchor.BottomLeft,
-                                Origin = Anchor.BottomLeft,
-                                // On the same line as the value.
-                                Margin = new MarginPadding { Bottom = 4 },
-                                Font = OsuFont.Torus.With(size: 20),
-                            },
-                        },
-                    },
-                },
+                                d.Anchor = Anchor.TopCentre;
+                                d.Origin = Anchor.TopCentre;
+                                d.Alpha = 0;
+                                d.AlwaysPresent = true;
+                            }),
+                        }
+                    }
+                }
             };
         }
+
+        /// <summary>
+        /// Shows the statistic value.
+        /// </summary>
+        public virtual void Appear() => content.FadeIn(100);
+
+        /// <summary>
+        /// Creates the content for this <see cref="StatisticDisplay"/>.
+        /// </summary>
+        protected abstract Drawable CreateContent();
     }
 }

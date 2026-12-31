@@ -9,7 +9,6 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
@@ -20,7 +19,8 @@ using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Select;
-using typebeat.Game.Screens.Ranking;
+using typebeat.Game.Screens.Ranking.Contracted;
+using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using typebeat.Game.Tests.Visual;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
@@ -111,9 +111,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void OpenedReplayResultsShowCurrentGrade(ScoreRank storedRank, double accuracy, int misses, ScoreRank expected)
         {
             ScoreInfo score = null!;
-            ScoreDetails details = null!;
+            AccuracyCircle circle = null!;
+            ContractedPanelMiddleContent contracted = null!;
 
-            AddStep("open replay result details", () =>
+            AddStep("open replay result panels", () =>
             {
                 score = new ScoreInfo(ruleset: new TypeBeatRuleset().RulesetInfo)
                 {
@@ -121,12 +122,29 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     Accuracy = accuracy,
                     Statistics = new Dictionary<HitResult, int> { [HitResult.Great] = 100 - misses, [HitResult.Miss] = misses },
                 };
-                Child = details = new ScoreDetails(score, () => new Quad(0, 0, 50, 50));
+                Child = new Container
+                {
+                    RelativeSizeAxes = Axes.Both,
+                    Children = new Drawable[]
+                    {
+                        circle = new AccuracyCircle(score) { Width = 200, Height = 200 },
+                        new Container
+                        {
+                            X = 220,
+                            Width = 200,
+                            Height = 400,
+                            Child = contracted = new ContractedPanelMiddleContent(score),
+                        },
+                    },
+                };
             });
-            AddUntilStep("result details loaded", () => details.IsLoaded);
+            AddUntilStep("result panels loaded", () => circle.IsLoaded && contracted.IsLoaded);
 
             string letter = DrawableRank.GetRankLetter(expected);
-            AddUntilStep("results display current grade", () => details.ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
+            AddUntilStep("expanded results display current grade", () => circle.ChildrenOfType<RankText>().First()
+                .ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
+            AddUntilStep("contracted results display current grade", () => contracted.ChildrenOfType<DrawableRank>()
+                .Single().ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddAssert("opening results preserves the recorded grade", () => score.Rank == storedRank);
         }
     }

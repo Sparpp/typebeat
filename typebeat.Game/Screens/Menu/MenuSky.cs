@@ -48,7 +48,6 @@ namespace typebeat.Game.Screens.Menu
         private static readonly Vector2 middle = new Vector2(968, 637);
 
         private Container content = null!;
-        private Stars stars = null!;
 
         [BackgroundDependencyLoader]
         private void load(OsuGameBase game, LargeTextureStore textures)
@@ -70,22 +69,10 @@ namespace typebeat.Game.Screens.Menu
                         RelativeSizeAxes = Axes.Both,
                         Texture = textures.Get(@"Menu/sky-clouds"),
                     },
-                    stars = new Stars(new MenuSkyStars(reader)) { Position = middle },
+                    new Stars(new MenuSkyStars(reader)) { Position = middle },
                 }
             };
         }
-
-        /// <summary>
-        /// Puts some of the stars in a <see cref="MenuSkyStars.Whirl"/>.
-        /// </summary>
-        /// <param name="screenSpacePlace">What they fall into.</param>
-        /// <param name="share">How many of those that can be seen do, from 0 for none to 1 for all. The closest ones do first.</param>
-        public void Whirl(Vector2 screenSpacePlace, float share) => stars.Whirl(screenSpacePlace, share, DrawSize / 2 / content.Scale.X);
-
-        /// <summary>
-        /// Lets go of the stars that have not fallen yet, and they go back the way they came.
-        /// </summary>
-        public void StopWhirl() => stars.StopWhirl();
 
         protected override void Update()
         {
@@ -124,24 +111,9 @@ namespace typebeat.Game.Screens.Menu
 
             private double time;
 
-            // When it began, and when it was stopped if it was.
-            private (double Start, double? Stop, Vector2 ScreenSpacePlace)? whirl;
-
             public Stars(MenuSkyStars stars)
             {
                 this.stars = stars;
-            }
-
-            public void Whirl(Vector2 screenSpacePlace, float share, Vector2 view)
-            {
-                stars.Catch(time, share, view);
-                whirl = (Time.Current, null, screenSpacePlace);
-            }
-
-            public void StopWhirl()
-            {
-                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.DURATION * 1000)
-                    whirl = running with { Stop = Time.Current };
             }
 
             [BackgroundDependencyLoader]
@@ -160,37 +132,9 @@ namespace typebeat.Game.Screens.Menu
 
                 followSong();
 
-                time += Time.Elapsed / 1000 * speed;
-                stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves, currentWhirl());
+                time = (time + Time.Elapsed / 1000 * speed) % MenuSkyStars.LOOP;
+                stars.GetMoves(time, 1 / Math.Max(0.1f, DrawInfo.Matrix.ExtractScale().X), moves);
                 Invalidate(Invalidation.DrawNode);
-            }
-
-            private MenuSkyStars.Whirl? currentWhirl()
-            {
-                if (whirl is not var (start, stop, screenSpacePlace))
-                    return null;
-
-                double passed = Math.Min(MenuSkyStars.Whirl.DURATION, ((stop ?? Time.Current) - start) / 1000);
-                bool over = passed >= MenuSkyStars.Whirl.DURATION;
-
-                if (stop != null)
-                {
-                    // From full speed ahead at that time back to the beginning, where it comes to rest.
-                    double duration = Math.Max(0.5, passed);
-                    double progress = Math.Min(1, (Time.Current - stop.Value) / 1000 / duration);
-                    double left = 1 - progress;
-
-                    passed = Math.Min(MenuSkyStars.Whirl.DURATION, left * left * (passed * (1 + 2 * progress) + duration * progress));
-                    over = progress >= 1;
-                }
-
-                var current = new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace));
-
-                // Its end is never left out, however long a frame takes, for all of the stars to have fallen.
-                if (over)
-                    whirl = null;
-
-                return current;
             }
 
             private void followSong()
@@ -259,7 +203,7 @@ namespace typebeat.Game.Screens.Menu
 
                     shader = Source.shader;
                     texture = Source.texture;
-                    time = Source.time % MenuSkyStars.LOOP;
+                    time = Source.time;
                     moves.Clear();
                     moves.AddRange(Source.moves);
                 }

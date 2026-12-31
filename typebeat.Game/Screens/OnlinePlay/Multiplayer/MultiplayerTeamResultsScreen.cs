@@ -46,9 +46,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         {
             const float winner_background_half_height = 250;
 
-            MainContent.Anchor = MainContent.Origin = Anchor.TopCentre;
-            MainContent.Scale = new Vector2(0.9f);
-            MainContent.Y = 75;
+            VerticalScrollContent.Anchor = VerticalScrollContent.Origin = Anchor.TopCentre;
+            VerticalScrollContent.Scale = new Vector2(0.9f);
+            VerticalScrollContent.Y = 75;
 
             var redScore = teamScores.First().Value;
             var blueScore = teamScores.Last().Value;

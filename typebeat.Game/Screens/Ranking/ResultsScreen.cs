@@ -19,6 +19,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
 using typebeat.Game.Audio;
+using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
@@ -26,19 +27,19 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Overlays;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
+using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Skinning;
 using osuTK;
 
 namespace typebeat.Game.Screens.Ranking
 {
     [Cached]
-    public abstract partial class ResultsScreen : OsuScreen, IKeyBindingHandler<GlobalAction>
+    public abstract partial class ResultsScreen : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>
     {
+        protected const float BACKGROUND_BLUR = 10;
         private static readonly float screen_height = 768 - TwoLayerButton.SIZE_EXTENDED.Y;
-
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenSky();
 
         public override bool DisallowExternalBeatmapRulesetChanges => true;
 
@@ -50,12 +51,7 @@ namespace typebeat.Game.Screens.Ranking
 
         public readonly ScoreInfo? Score;
 
-        /// <summary>
-        /// Everything above the buttons.
-        /// </summary>
-        protected Container MainContent { get; private set; } = null!;
-
-        protected ResultsLeaderboard Leaderboard { get; private set; } = null!;
+        protected ScorePanelList ScorePanelList { get; private set; } = null!;
 
         protected VerticalScrollContainer VerticalScrollContent { get; private set; } = null!;
 
@@ -64,9 +60,12 @@ namespace typebeat.Game.Screens.Ranking
 
         private bool skipExitTransition;
 
+        protected StatisticsPanel StatisticsPanel { get; private set; } = null!;
+
         private Drawable bottomPanel = null!;
         private FillFlowContainer buttons = null!;
         private readonly List<Drawable> wideButtons = new List<Drawable>();
+        private Container<ScorePanel> detachedPanelContainer = null!;
 
         private Task lastFetchTask = Task.CompletedTask;
 
@@ -86,11 +85,6 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         public bool IsLocalPlay { get; init; }
 
-        /// <summary>
-        /// Whether the details of the score show right away, before the leaderboard has loaded, and the list only once the user goes back to it.
-        /// </summary>
-        public bool StartWithDetails { get; init; }
-
         private Sample? popInSample;
 
         [Cached]
@@ -104,8 +98,9 @@ namespace typebeat.Game.Screens.Ranking
         }
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio, OsuGame? game)
+        private void load(AudioManager audio)
         {
+
             popInSample = audio.Samples.Get(@"UI/overlay-pop-in");
 
             InternalChild = new PopoverContainer
@@ -118,24 +113,32 @@ namespace typebeat.Game.Screens.Ranking
                     {
                         new Drawable[]
                         {
-                            MainContent = new Container
+                            VerticalScrollContent = new VerticalScrollContainer
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Children = new Drawable[]
+                                ScrollbarVisible = false,
+                                Child = new Container
                                 {
-                                    VerticalScrollContent = new VerticalScrollContainer
+                                    RelativeSizeAxes = Axes.Both,
+                                    Children = new Drawable[]
                                     {
-                                        RelativeSizeAxes = Axes.Both,
-                                        ScrollbarVisible = false,
-                                    },
-                                    Leaderboard = new ResultsLeaderboard
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        SelectedScore = { BindTarget = SelectedScore },
-                                        ShowReplay = game == null ? null : score => game.PresentScore(score, ScorePresentType.Gameplay),
-                                        DetailsBuildingUp = place => ApplyToBackground(b => (b as BackgroundScreenSky)?.Whirl(place, starShareOf(Score!.GetDisplayRank()))),
-                                        DetailsDismissed = () => ApplyToBackground(b => (b as BackgroundScreenSky)?.StopWhirl()),
-                                    },
+                                        StatisticsPanel = new StatisticsPanel
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            Score = { BindTarget = SelectedScore },
+                                            AchievedScore = IsLocalPlay && Score != null ? Score : null,
+                                        },
+                                        ScorePanelList = new ScorePanelList
+                                        {
+                                            RelativeSizeAxes = Axes.Both,
+                                            SelectedScore = { BindTarget = SelectedScore },
+                                            PostExpandAction = () => StatisticsPanel.ToggleVisibility()
+                                        },
+                                        detachedPanelContainer = new Container<ScorePanel>
+                                        {
+                                            RelativeSizeAxes = Axes.Both
+                                        },
+                                    }
                                 }
                             },
                         },
@@ -176,7 +179,16 @@ namespace typebeat.Game.Screens.Ranking
             };
 
             if (Score != null)
-                Leaderboard.AddScores([Score]);
+            {
+                // only show flair / animation when arriving after watching a play that isn't autoplay.
+                bool shouldFlair = player != null && !Score.User.IsBot;
+
+                ScorePanelList.AddScore(Score, shouldFlair);
+                // this is mostly for medal display.
+                // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
+                // to give the results screen enough time to play the animation out before the medals can be shown.
+                Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, shouldFlair ? AccuracyCircle.TOTAL_DURATION + 1000 : 0);
+            }
 
             bool allowHotkeyRetry = false;
 
@@ -225,79 +237,21 @@ namespace typebeat.Game.Screens.Ranking
         {
             base.LoadComplete();
 
-            if (StartWithDetails && Score != null)
-                Leaderboard.PresentDetails(Score);
+            StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
 
             fetchScores(null);
-
-            // A play is not held back for long by a slow connection. The others get around it when they arrive.
-            if (Score != null)
-                Scheduler.AddDelayed(presentLeaderboard, 5000);
         }
 
         protected override void Update()
         {
             base.Update();
 
-            if (Leaderboard.IsScrolledToStart)
+            if (ScorePanelList.IsScrolledToStart)
                 fetchScores(-1);
-            else if (Leaderboard.IsScrolledToEnd)
+            else if (ScorePanelList.IsScrolledToEnd)
                 fetchScores(1);
 
-            // this is mostly for medal display.
-            // we don't want the medal animation to trample on the results screen animation, so we (ab)use `OverlayActivationMode`
-            // to give the results screen enough time to play the animation out before the medals can be shown.
-            if (Score != null && !overlaysActivated && (!isAfterOwnPlay || Leaderboard.IsAtRest))
-            {
-                overlaysActivated = true;
-                Scheduler.AddDelayed(() => OverlayActivationMode.Value = OverlayActivation.All, isAfterOwnPlay ? 500 : 0);
-            }
-
             updateWideButtons();
-        }
-
-        private bool overlaysActivated;
-
-        /// <summary>
-        /// Whether the user has just made the score this is about, and has not only watched it.
-        /// </summary>
-        private bool isAfterOwnPlay => player != null && IsLocalPlay;
-
-        /// <summary>
-        /// Whether the details of the user's play take the place of the list once that has got to it.
-        /// </summary>
-        protected virtual bool ShowDetailsAfterPlay => true;
-
-        /// <summary>
-        /// How many of the stars get caught up in a play's details, from 0 for none to 1 for all.
-        /// </summary>
-        private static float starShareOf(ScoreRank rank)
-        {
-            switch (rank)
-            {
-                case ScoreRank.XH:
-                case ScoreRank.X:
-                    return 0.6f;
-
-                case ScoreRank.SH:
-                case ScoreRank.S:
-                    return 0.48f;
-
-                case ScoreRank.A:
-                    return 0.36f;
-
-                case ScoreRank.B:
-                    return 0.24f;
-
-                case ScoreRank.C:
-                    return 0.12f;
-
-                case ScoreRank.D:
-                    return 0.04f;
-
-                default:
-                    return 0;
-            }
         }
 
         private const float wide_button_width = 300;
@@ -381,28 +335,27 @@ namespace typebeat.Game.Screens.Ranking
 
             Schedule(() =>
             {
-                Leaderboard.AddScores(scores);
+                foreach (var s in scores)
+                {
+                    var panel = ScorePanelList.AddScore(s);
+                    if (detachedPanel != null)
+                        panel.Alpha = 0;
+                }
 
                 // allow a frame for scroll container to adjust its dimensions with the added scores before fetching again.
                 Schedule(tcs.SetResult);
 
-                if (Leaderboard.IsEmpty)
+                if (ScorePanelList.IsEmpty)
                 {
                     // This can happen if for example a beatmap that is part of a playlist hasn't been played yet.
                     VerticalScrollContent.Add(new MessagePlaceholder(LeaderboardStrings.NoRecordsYet));
                 }
 
                 OnScoresAdded(scores);
-                presentLeaderboard();
             });
 
             return tcs.Task;
         }
-
-        /// <summary>
-        /// After the user's own play, the list goes down to it from the top. Any other time, it starts there.
-        /// </summary>
-        private void presentLeaderboard() => Leaderboard.Present(SelectedScore.Value, isAfterOwnPlay, isAfterOwnPlay && ShowDetailsAfterPlay);
 
         /// <summary>
         /// Invoked after online scores are fetched and added to the list.
@@ -415,6 +368,12 @@ namespace typebeat.Game.Screens.Ranking
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
+
+            ApplyToBackground(b =>
+            {
+                b.BlurAmount.Value = BACKGROUND_BLUR;
+                b.FadeColour(OsuColour.Gray(0.5f), 250);
+            });
 
             bottomPanel.FadeTo(1, 250);
 
@@ -437,6 +396,74 @@ namespace typebeat.Game.Screens.Ranking
             return false;
         }
 
+        public override bool OnBackButton()
+        {
+            if (StatisticsPanel.State.Value == Visibility.Visible)
+            {
+                StatisticsPanel.Hide();
+                return true;
+            }
+
+            return false;
+        }
+
+        private ScorePanel? detachedPanel;
+
+        private void onStatisticsStateChanged(ValueChangedEvent<Visibility> state)
+        {
+            if (state.NewValue == Visibility.Visible)
+            {
+                Debug.Assert(SelectedScore.Value != null);
+                // Detach the panel in its original location, and move into the desired location in the local container.
+                var expandedPanel = ScorePanelList.GetPanelForScore(SelectedScore.Value);
+                var screenSpacePos = expandedPanel.ScreenSpaceDrawQuad.TopLeft;
+
+                // Detach and move into the local container.
+                ScorePanelList.Detach(expandedPanel);
+                detachedPanelContainer.Add(expandedPanel);
+
+                // Move into its original location in the local container first, then to the final location.
+                float origLocation = detachedPanelContainer.ToLocalSpace(screenSpacePos).X;
+                expandedPanel.MoveToX(origLocation)
+                             .Then()
+                             .MoveToX(StatisticsPanel.SIDE_PADDING, 400, Easing.OutElasticQuarter);
+
+                // Hide contracted panels.
+                foreach (var contracted in ScorePanelList.GetScorePanels().Where(p => p.State == PanelState.Contracted))
+                    contracted.FadeOut(150, Easing.OutQuint);
+                ScorePanelList.HandleInput = false;
+
+                // Dim background.
+                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.4f), 400, Easing.OutQuint));
+
+                detachedPanel = expandedPanel;
+            }
+            else if (detachedPanel != null)
+            {
+                var screenSpacePos = detachedPanel.ScreenSpaceDrawQuad.TopLeft;
+
+                // Remove from the local container and re-attach.
+                detachedPanelContainer.Remove(detachedPanel, false);
+                ScorePanelList.Attach(detachedPanel);
+
+                // Move into its original location in the attached container first, then to the final location.
+                float origLocation = detachedPanel.Parent!.ToLocalSpace(screenSpacePos).X;
+                detachedPanel.MoveToX(origLocation)
+                             .Then()
+                             .MoveToX(0, 250, Easing.OutElasticQuarter);
+
+                // Show contracted panels.
+                foreach (var contracted in ScorePanelList.GetScorePanels().Where(p => p.State == PanelState.Contracted))
+                    contracted.FadeIn(150, Easing.OutQuint);
+                ScorePanelList.HandleInput = true;
+
+                // Un-dim background.
+                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.5f), 250, Easing.OutQuint));
+
+                detachedPanel = null;
+            }
+        }
+
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
             if (e.Repeat)
@@ -455,8 +482,7 @@ namespace typebeat.Game.Screens.Ranking
 
                 case GlobalAction.Select:
                     if (SelectedScore.Value != null)
-                        Leaderboard.ToggleDetails(SelectedScore.Value);
-
+                        StatisticsPanel.ToggleVisibility();
                     return true;
             }
 

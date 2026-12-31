@@ -30,6 +30,7 @@ using NUnit.Framework;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Ranking.Statistics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -322,13 +323,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         /// <summary>
-        /// TYPOS on the results screen counts wrong KEYPRESSES as events, including the ones the
-        /// player went back and fixed, where MISS counts CELLS, so the fold leaves it alone.
+        /// The fold reaches OLD rows and new ones alike, which is the point of doing it on the
+        /// reading rather than at the seal: the data did not move, so a row stored years ago is
+        /// re-read under today's rule with no migration at all.
         /// </summary>
         [Test]
-        public void TheResultsScreenTyposAreUntouchedByTheFold()
+        public void TheResultsScreenMissedCharacterRowCountsUncorrectedTypos()
         {
-            Assert.That(new TypeBeatRuleset().GetTypoCount(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4)), Is.EqualTo(4));
+            var rows = TypeBeatRuleset.CreateStatisticRows(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
+            var missed = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Missed characters");
+            var typos = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Typos");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(missed.Value, Is.EqualTo(10), "7 dropped plus 3 left holding a wrong character");
+
+                // TYPOS is untouched, and is a different statement: it counts wrong KEYPRESSES as
+                // events, including the ones the player went back and fixed, where the row above
+                // counts CELLS.
+                Assert.That(typos.Value, Is.EqualTo(4));
+            });
         }
 
         // -----------------------------------------------------------------------------------------

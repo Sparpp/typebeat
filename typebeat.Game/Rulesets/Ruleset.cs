@@ -35,6 +35,7 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
 using typebeat.Game.Users;
@@ -562,9 +563,12 @@ namespace typebeat.Game.Rulesets
         public virtual bool CanSpectateFrom(LegacyReplayFrame firstFrame) => true;
 
         /// <summary>
-        /// How many typos were made in a play, or null where that was not counted.
+        /// Creates the statistics for a <see cref="ScoreInfo"/> to be displayed in the results screen.
         /// </summary>
-        public virtual int? GetTypoCount(ScoreInfo score) => null;
+        /// <param name="score">The <see cref="ScoreInfo"/> to create the statistics for. The score is guaranteed to have <see cref="ScoreInfo.HitEvents"/> populated.</param>
+        /// <param name="playableBeatmap">The <see cref="IBeatmap"/>, converted for this <see cref="Ruleset"/> with all relevant <see cref="Mod"/>s applied.</param>
+        /// <returns>The <see cref="StatisticItem"/>s to display.</returns>
+        public virtual StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => Array.Empty<StatisticItem>();
 
         /// <summary>
         /// Get all <see cref="HitResult"/>s for this ruleset which are important enough to displayed to the end user.
