@@ -407,20 +407,13 @@ namespace typebeat.Game.Screens.Ranking
 
         private void openEntry(Entry entry)
         {
-            float onScreen = topOf(entry, false) - (float)scroll.Current;
-
             open?.HidePanel();
             open = entry;
 
             entry.ShowPanel(entry.Score == flairScore);
             SelectedScore.Value = entry.Score;
 
-            // The row stays where it is, unless its panel would not be all in view then.
-            float top = topOf(entry, true);
-            float highest = top + entry.FinalHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES - viewHeight;
-            float lowest = top + entry.GapHeight - BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
-
-            move(clampToContent(Math.Clamp(top - onScreen, Math.Min(highest, lowest), lowest)), reveal_duration, reveal_easing);
+            move(scrollTargetOfPanel(entry), reveal_duration, reveal_easing);
         }
 
         private void close()
@@ -492,6 +485,10 @@ namespace typebeat.Game.Screens.Ranking
             if (entries.FirstOrDefault(e => e.Score == focus) is { HasGap: false } focused)
                 height = Math.Max(height, topOf(focused, final) + focused.HeadHeight / 2 + viewHeight / 2);
 
+            // And for the open panel, wherever it is.
+            if (open != null)
+                height = Math.Max(height, scrollTargetOfPanel(open) + viewHeight);
+
             return height;
         }
 
@@ -499,6 +496,17 @@ namespace typebeat.Game.Screens.Ranking
         /// Where to scroll for an entry's row to be in the middle, as far as the list goes.
         /// </summary>
         private float scrollTargetOf(Entry entry) => clampToContent(topOf(entry, true) + entry.GapHeight + entry.HeadHeight / 2 - viewHeight / 2);
+
+        /// <summary>
+        /// Where to scroll for an entry's open panel to be in the middle, with its row in view above it.
+        /// </summary>
+        private float scrollTargetOfPanel(Entry entry)
+        {
+            float top = topOf(entry, true) + entry.GapHeight;
+            float middle = top + entry.HeadHeight + entry.PanelHeight - ScorePanel.HEIGHT / 2;
+
+            return Math.Max(0, Math.Min(middle - viewHeight / 2, top - BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES));
+        }
 
         private float clampToContent(float target) => Math.Clamp(target, 0, Math.Max(0, contentHeight(true) - viewHeight));
 

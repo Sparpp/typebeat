@@ -47,6 +47,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("its panel is open", () => leaderboard.OpenPanel?.Score == scores[rank - 1]);
             AddAssert("row in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(row(rank)!.ScreenSpaceDrawQuad.TopLeft));
             AddAssert("panel in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(leaderboard.OpenPanel!.ScreenSpaceDrawQuad.BottomRight));
+
+            // The first one is above the middle where the list starts.
+            if (rank > 1)
+                AddAssert("panel in the middle", panelIsInTheMiddle);
         }
 
         [Test]
@@ -127,12 +131,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             click(30);
             AddUntilStep("its panel is open", () => leaderboard.OpenPanel?.Score == scores[29]);
             AddUntilStep("settled", () => leaderboard.IsSettled);
-            AddAssert("all in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(leaderboard.OpenPanel!.ScreenSpaceDrawQuad.BottomRight));
+            AddAssert("in the middle", panelIsInTheMiddle);
 
             click(29);
             AddAssert("the other is open", () => leaderboard.OpenPanel?.Score == scores[28]);
             AddAssert("and selected", () => leaderboard.SelectedScore.Value == scores[28]);
             AddUntilStep("settled", () => leaderboard.IsSettled);
+            AddAssert("in the middle too", panelIsInTheMiddle);
             AddUntilStep("the first is closed", () => leaderboard.ChildrenOfType<ScorePanel>().Single(p => p.Score == scores[29]).Parent!.DrawHeight == 0);
 
             click(29);
@@ -160,6 +165,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private BeatmapLeaderboardScore? row(int rank) => leaderboard.ChildrenOfType<BeatmapLeaderboardScore>().SingleOrDefault(r => r.Score == scores[rank - 1]);
 
         private bool isInTheMiddle(int rank) => Precision.AlmostEquals(row(rank)!.ScreenSpaceDrawQuad.Centre.Y, leaderboard.ScreenSpaceDrawQuad.Centre.Y, 2);
+
+        private bool panelIsInTheMiddle() => Precision.AlmostEquals(leaderboard.OpenPanel!.ScreenSpaceDrawQuad.Centre.Y, leaderboard.ScreenSpaceDrawQuad.Centre.Y, 2);
 
         private void click(int rank) => AddStep($"click #{rank}", () =>
         {
