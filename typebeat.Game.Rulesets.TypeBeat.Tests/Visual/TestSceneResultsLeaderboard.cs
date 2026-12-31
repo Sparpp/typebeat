@@ -42,6 +42,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the top shows first", () => row(1)?.IsPresent == true && leaderboard.ScreenSpaceDrawQuad.Contains(row(1)!.ScreenSpaceDrawQuad.Centre));
             AddUntilStep("settled", () => leaderboard.IsSettled);
             AddAssert(scrolls ? "the play is in the middle" : "still at the top", () => scrolls ? isInTheMiddle(rank) : leaderboard.ScreenSpaceDrawQuad.Contains(row(1)!.ScreenSpaceDrawQuad.TopLeft));
+            AddAssert("its panel is open", () => leaderboard.OpenPanel?.Score == scores[rank - 1]);
+            AddAssert("and all in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(leaderboard.OpenPanel!.ScreenSpaceDrawQuad.BottomRight));
+        }
+
+        [Test]
+        public void ScrollingAwayLeavesThePanelClosed()
+        {
+            create(50);
+            AddStep("present after the play", () => leaderboard.Present(scores[49], true, true));
+            AddUntilStep("the list is on its way", () => row(1)?.IsPresent == true && !leaderboard.ScreenSpaceDrawQuad.Contains(row(1)!.ScreenSpaceDrawQuad.Centre));
+            AddStep("scroll", () =>
+            {
+                InputManager.MoveMouseTo(leaderboard);
+                InputManager.ScrollVerticalBy(1);
+            });
+            AddAssert("settled", () => leaderboard.IsSettled);
+            AddWaitStep("wait", 5);
             AddAssert("nothing is open", () => leaderboard.OpenPanel == null);
         }
 
@@ -57,6 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             });
             AddUntilStep("settled", () => leaderboard.IsSettled);
             AddAssert("at the end of the list", () => leaderboard.IsScrolledToEnd);
+            AddAssert("its panel is open", () => leaderboard.OpenPanel?.Score == scores[50]);
             AddAssert("the play is all in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(row(51)!.ScreenSpaceDrawQuad.TopLeft) && leaderboard.ScreenSpaceDrawQuad.Contains(row(51)!.ScreenSpaceDrawQuad.BottomRight));
         }
 
@@ -68,6 +86,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("the score shows", () => row(30)?.IsPresent == true);
             AddWaitStep("wait", 2);
             AddAssert("in the middle", () => isInTheMiddle(30));
+            AddUntilStep("settled", () => leaderboard.IsSettled);
+            AddAssert("nothing is open", () => leaderboard.OpenPanel == null);
         }
 
         [Test]

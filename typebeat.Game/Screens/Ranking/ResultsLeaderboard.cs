@@ -220,7 +220,7 @@ namespace typebeat.Game.Screens.Ranking
         /// Shows the scores, one row after the other.
         /// </summary>
         /// <param name="score">The score the screen is about.</param>
-        /// <param name="scrollToScore">Whether the user has just made the score, so that the list starts at the top and then scrolls down to it. Otherwise, it starts there.</param>
+        /// <param name="scrollToScore">Whether the user has just made the score, so that the list starts at the top, scrolls down to it and opens it. Otherwise, it starts there.</param>
         /// <param name="withFlair">Whether the score's panel plays its whole animation the first time it opens.</param>
         public void Present(ScoreInfo? score, bool scrollToScore, bool withFlair)
         {
@@ -353,25 +353,31 @@ namespace typebeat.Game.Screens.Ranking
                 introDelegate = null;
 
                 if (target != null && scrollToScore)
-                    scrollTo(target);
+                    scrollToAndOpen(target);
             }, delay + 30 * visible + 300 + pause);
         }
 
-        private void scrollTo(Entry target)
+        /// <summary>
+        /// Drops down the panel of the target once the scroll has got to it, but not if the user does something else before that.
+        /// </summary>
+        private void scrollToAndOpen(Entry target)
         {
             float to = scrollTargetOf(target);
             float distance = to - (float)scroll.Current;
 
             // Already at the middle or above it.
             if (distance <= 1)
+            {
+                openEntry(target);
                 return;
+            }
 
             bool inView = topOf(target, true) + target.FinalHeight <= scroll.Current + viewHeight;
 
             if (inView)
-                move(to, 800 + distance * 1.5, Easing.InOutCubic, sounds: true);
+                move(to, 800 + distance * 1.5, Easing.InOutCubic, sounds: true, completed: () => openEntry(target));
             else
-                move(to, Math.Min(1900, 900 + distance * 0.45), Easing.InOutCubic, sounds: true, blurred: true);
+                move(to, Math.Min(1900, 900 + distance * 0.45), Easing.InOutCubic, sounds: true, blurred: true, completed: () => openEntry(target));
         }
 
         #endregion
@@ -616,18 +622,18 @@ namespace typebeat.Game.Screens.Ranking
 
         #region Scrolling
 
-        private record Motion(double Start, double Duration, float From, float To, Easing Easing, bool Sounds, bool Blurred);
+        private record Motion(double Start, double Duration, float From, float To, Easing Easing, bool Sounds, bool Blurred, Action? Completed);
 
         private Motion? motion;
         private float lastPosition;
         private int lastRow;
         private double lastSoundTime;
 
-        private void move(float to, double duration, Easing easing, bool sounds = false, bool blurred = false)
+        private void move(float to, double duration, Easing easing, bool sounds = false, bool blurred = false, Action? completed = null)
         {
             stopMotion();
 
-            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, easing, sounds, blurred);
+            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, easing, sounds, blurred, completed);
             lastPosition = motion.From;
             lastRow = rowInMiddle(motion.From);
 
@@ -677,7 +683,11 @@ namespace typebeat.Game.Screens.Ranking
             lastPosition = position;
 
             if (progress >= 1)
+            {
+                var completed = motion.Completed;
                 stopMotion();
+                completed?.Invoke();
+            }
         }
 
         #endregion
