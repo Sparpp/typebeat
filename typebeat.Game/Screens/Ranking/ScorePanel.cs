@@ -13,9 +13,9 @@ using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
+using typebeat.Game.Beatmaps.Drawables;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Ranking.Expanded;
-using typebeat.Game.Users;
 using osuTK;
 using osuTK.Graphics;
 
@@ -34,8 +34,6 @@ namespace typebeat.Game.Screens.Ranking
         /// Duration for the panel contents to fade in.
         /// </summary>
         private const double content_fade_duration = 50;
-
-        private static readonly ColourInfo background_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#555"), Color4Extensions.FromHex("#333"));
 
         public readonly ScoreInfo Score;
 
@@ -72,12 +70,26 @@ namespace typebeat.Game.Screens.Ranking
                         Masking = true,
                         Children = new Drawable[]
                         {
-                            new Box { RelativeSizeAxes = Axes.Both, Colour = background_colour },
-                            new CoverBackground
+                            new Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Black },
+                            new UpdateableBeatmapBackgroundSprite
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Model = Score.User,
-                                Colour = ColourInfo.GradientVertical(Color4.White.Opacity(0.5f), Color4Extensions.FromHex("#444").Opacity(0))
+                                BackgroundLoadDelay = 0,
+                                Beatmap = { Value = Score.BeatmapInfo },
+                            },
+                            // Darkest where the numbers are.
+                            new Box
+                            {
+                                RelativeSizeAxes = Axes.Both,
+                                Colour = ColourInfo.GradientHorizontal(Color4.Black.Opacity(0.85f), Color4.Black.Opacity(0.5f)),
+                            },
+                            new Box
+                            {
+                                Anchor = Anchor.BottomLeft,
+                                Origin = Anchor.BottomLeft,
+                                RelativeSizeAxes = Axes.Both,
+                                Height = 0.75f,
+                                Colour = ColourInfo.GradientVertical(Color4.Black.Opacity(0), Color4.Black.Opacity(0.95f)),
                             },
                         }
                     },

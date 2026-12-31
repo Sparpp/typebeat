@@ -201,7 +201,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Spacing = new Vector2(0, 4),
+                Spacing = new Vector2(0, 5),
                 Children = new Drawable[]
                 {
                     createStatisticsRow(topStatistics.ToArray<Drawable>()),
@@ -211,7 +211,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             };
 
             if (score.Date != default)
-                statistics.Add(new PlayedOnText(score.Date, true) { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre });
+                statistics.Add(new PlayedOnText(score.Date, true) { Anchor = Anchor.TopLeft, Origin = Anchor.TopLeft, Colour = StatisticDisplay.HEADER_COLOUR });
 
             InternalChildren = new Drawable[]
             {

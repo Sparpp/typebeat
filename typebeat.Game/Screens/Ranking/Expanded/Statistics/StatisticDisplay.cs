@@ -7,12 +7,12 @@ using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using osuTK;
+using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
@@ -21,10 +21,12 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
     /// </summary>
     public abstract partial class StatisticDisplay : CompositeDrawable
     {
+        public static readonly Color4 HEADER_COLOUR = Color4Extensions.FromHex(@"b8c7c9");
+
         protected SpriteText HeaderText { get; private set; } = null!;
 
         /// <summary>
-        /// The least space left beside the value, both sides together.
+        /// The least space between the value and the next one.
         /// </summary>
         private const float content_padding = 6;
 
@@ -53,36 +55,19 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
                 Direction = FillDirection.Vertical,
                 Children = new Drawable[]
                 {
-                    new CircularContainer
+                    HeaderText = new OsuSpriteText
                     {
-                        RelativeSizeAxes = Axes.X,
-                        Height = 12,
-                        Masking = true,
-                        Children = new Drawable[]
-                        {
-                            new Box
-                            {
-                                RelativeSizeAxes = Axes.Both,
-                                Colour = Color4Extensions.FromHex("#222")
-                            },
-                            HeaderText = new OsuSpriteText
-                            {
-                                Anchor = Anchor.Centre,
-                                Origin = Anchor.Centre,
-                                Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
-                                Text = header.ToUpper(),
-                            }
-                        }
+                        Font = OsuFont.Torus.With(size: 11, weight: FontWeight.SemiBold),
+                        Colour = HEADER_COLOUR,
+                        Text = header.ToUpper(),
                     },
                     contentContainer = new Container
                     {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
                         AutoSizeAxes = Axes.X,
                         Child = content = CreateContent().With(d =>
                         {
-                            d.Anchor = Anchor.Centre;
-                            d.Origin = Anchor.Centre;
+                            d.Anchor = Anchor.CentreLeft;
+                            d.Origin = Anchor.CentreLeft;
                             d.Alpha = 0;
                             d.AlwaysPresent = true;
                         }),
