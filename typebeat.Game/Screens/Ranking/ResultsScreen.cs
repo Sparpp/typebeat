@@ -86,6 +86,11 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         public bool IsLocalPlay { get; init; }
 
+        /// <summary>
+        /// Whether the details of the score show right away, before the leaderboard has loaded, and the list only once the user goes back to it.
+        /// </summary>
+        public bool StartWithDetails { get; init; }
+
         private Sample? popInSample;
 
         [Cached]
@@ -219,6 +224,9 @@ namespace typebeat.Game.Screens.Ranking
         protected override void LoadComplete()
         {
             base.LoadComplete();
+
+            if (StartWithDetails && Score != null)
+                Leaderboard.PresentDetails(Score);
 
             fetchScores(null);
 

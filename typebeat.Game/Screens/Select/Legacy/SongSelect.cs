@@ -1244,7 +1244,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                     Debug.Assert(Beatmap.Value.BeatmapInfo.Equals(score.BeatmapInfo));
                     Debug.Assert(Ruleset.Value.Equals(score.Ruleset));
 
-                    this.Push(new SoloResultsScreen(score));
+                    this.Push(new SoloResultsScreen(score) { StartWithDetails = true });
                     break;
 
                 case ScorePresentType.Gameplay:

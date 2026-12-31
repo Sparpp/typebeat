@@ -123,6 +123,7 @@ namespace typebeat.Game.Screens.Ranking
 
         private bool presented;
         private bool introPending;
+        private bool entriesLoading;
         private ScheduledDelegate? introDelegate;
 
         private MotionBlurContainer blur = null!;
@@ -235,12 +236,41 @@ namespace typebeat.Game.Screens.Ranking
             addEntries(() => playIntro(scrollToScore, showDetails));
         }
 
+        /// <summary>
+        /// Shows the details of a score right away, with no need for the other scores to be there yet. The list is behind them, for when the user goes back to it.
+        /// </summary>
+        public void PresentDetails(ScoreInfo score)
+        {
+            if (presented)
+                return;
+
+            presented = true;
+            introPending = true;
+            focus = score;
+            loading.Hide();
+
+            addEntries(() => showDetails(entries.Single(e => e.Score == score), false, false));
+        }
+
         private void addEntries(Action? onLoaded)
         {
-            var missing = scores.Where(s => entries.All(e => e.Score != s)).Select(createEntry).ToArray();
+            // Those that come in meanwhile get their turn after that.
+            if (entriesLoading)
+                return;
+
+            entriesLoading = true;
+
+            // A score that has been on its own so far may turn out to be the user's best from further down, which has a box around it.
+            var outdated = detailed?.IsBoxed == false && isBoxed(detailed.Score) ? detailed : null;
+            var missing = scores.Where(s => s == outdated?.Score || entries.All(e => e.Score != s)).Select(createEntry).ToArray();
 
             LoadComponentsAsync(missing, loaded =>
             {
+                entriesLoading = false;
+
+                if (outdated != null)
+                    replaceEntry(outdated, loaded.Single(e => e.Score == outdated.Score));
+
                 // What is at the top of the view stays there when something comes in above it.
                 float before = (float)scroll.Current;
                 var anchor = onLoaded == null ? entries.FirstOrDefault(e => topOf(e) + e.TotalHeight > before) : null;
@@ -265,7 +295,10 @@ namespace typebeat.Game.Screens.Ranking
                     foreach (var e in loaded)
                         e.FadeInFromZero(300, Easing.OutQuint);
 
-                    if (anchor != null)
+                    if (detailsShown)
+                        // Nothing of the list shows, and the score is in the middle when it comes back.
+                        scroll.InstantScrollTarget = scrollTargetOf(detailed!);
+                    else if (anchor != null)
                     {
                         float moved = topOf(anchor) - anchorBefore;
 
@@ -275,8 +308,27 @@ namespace typebeat.Game.Screens.Ranking
                             scroll.InstantScrollTarget = before + moved;
                     }
                 }
+
+                if (scores.Any(s => entries.All(e => e.Score != s)))
+                    addEntries(null);
             }, loadCancellation.Token);
         }
+
+        private void replaceEntry(Entry entry, Entry replacement)
+        {
+            replacement.Details = entry.Details;
+
+            if (detailed == entry)
+                detailed = replacement;
+
+            if (returnedTo == entry)
+                returnedTo = replacement;
+
+            entries.Remove(entry);
+            content.Remove(entry, true);
+        }
+
+        private bool isBoxed(ScoreInfo score) => PersonalBest?.Score == score && scores.IndexOf(score) >= MAX_ROWS;
 
         private Entry createEntry(ScoreInfo score)
         {
@@ -287,11 +339,11 @@ namespace typebeat.Game.Screens.Ranking
             else if (api.LocalUserState.Friends.Any(r => r.TargetID == score.UserID))
                 highlight = BeatmapLeaderboardScore.HighlightType.Friend;
 
-            bool boxed = PersonalBest?.Score == score && scores.IndexOf(score) >= MAX_ROWS;
+            bool boxed = isBoxed(score);
 
             return new Entry(score, highlight, boxed ? PersonalBest?.TotalScores : null, boxed)
             {
-                Clicked = e => showDetails(e, false),
+                Clicked = e => showDetails(e, false, true),
                 ShowReplay = ShowReplay,
             };
         }
@@ -345,7 +397,7 @@ namespace typebeat.Game.Screens.Ranking
                     return;
 
                 // Not if the user does something else before the scroll has got to it.
-                Action? landed = showDetailsOfScore ? () => showDetails(target, true) : null;
+                Action? landed = showDetailsOfScore ? () => showDetails(target, true, true) : null;
 
                 if (scrollToScore)
                     scrollTo(target, landed);
@@ -409,12 +461,13 @@ namespace typebeat.Game.Screens.Ranking
         public void ShowDetails(ScoreInfo score)
         {
             if (entries.FirstOrDefault(e => e.Score == score) is Entry entry)
-                showDetails(entry, false);
+                showDetails(entry, false, true);
         }
 
         /// <param name="entry">The entry of the score.</param>
         /// <param name="buildUp">Whether they take a moment to come out. Otherwise, they are there right away.</param>
-        private void showDetails(Entry entry, bool buildUp)
+        /// <param name="fromRow">Whether the picture comes out of its row, if that shows.</param>
+        private void showDetails(Entry entry, bool buildUp, bool fromRow)
         {
             if (detailsShown && detailed == entry)
                 return;
@@ -422,7 +475,7 @@ namespace typebeat.Game.Screens.Ranking
             stopMotion();
 
             // From the details of one score straight to those of another, the list does not show.
-            bool fromRow = !detailsShown;
+            fromRow &= !detailsShown;
 
             detailed = entry;
             detailsShown = true;
@@ -448,7 +501,7 @@ namespace typebeat.Game.Screens.Ranking
         {
             if (entry.Details == null)
             {
-                var details = entry.Details = new ScoreDetails(entry.Score, () => entry.PictureScreenSpaceQuad) { Dismissed = dismissDetails };
+                var details = entry.Details = new ScoreDetails(entry.Score, () => entries.First(e => e.Score == entry.Score).PictureScreenSpaceQuad) { Dismissed = dismissDetails };
                 details.BuildingUp = () => DetailsBuildingUp?.Invoke(details.ScreenSpaceMiddle);
 
                 LoadComponentAsync(details, detailsContainer.Add, loadCancellation.Token);
@@ -517,7 +570,7 @@ namespace typebeat.Game.Screens.Ranking
                 var next = entries.ElementAtOrDefault(entries.IndexOf(detailed) + (e.Key == Key.Left ? -1 : 1));
 
                 if (next != null)
-                    showDetails(next, false);
+                    showDetails(next, false, true);
 
                 return true;
             }
@@ -794,6 +847,8 @@ namespace typebeat.Game.Screens.Ranking
             public bool HasGap;
 
             public float GapHeight => HasGap ? gap_height : 0;
+
+            public bool IsBoxed => box != null;
 
             public float HeadHeight => box == null ? row_height : box_height;
 

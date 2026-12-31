@@ -13,6 +13,7 @@ using osu.Framework.Utils;
 using osuTK;
 using osuTK.Input;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Rulesets.Scoring;
@@ -164,6 +165,54 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("the list is back", () => leaderboard.IsSettled);
             AddAssert("with the score of the screen", () => leaderboard.SelectedScore.Value == scores[29]);
             assertListIsBack(29);
+        }
+
+        /// <param name="rank">The one the user has opened.</param>
+        /// <param name="late">Whether the others only come in once its details show.</param>
+        [Test]
+        public void StartsWithTheDetailsOfAScore([Values(1, 30, 51)] int rank, [Values] bool late)
+        {
+            bool sawRow = false;
+
+            create(51, rank);
+            AddStep("present", () =>
+            {
+                sawRow = false;
+                leaderboard.Parent!.OnUpdate += look;
+                leaderboard.PresentDetails(scores[rank - 1]);
+
+                if (!late)
+                    addTheOthers();
+            });
+            AddUntilStep("its details show", () => leaderboard.ShownDetails?.IsAtRest == true && leaderboard.ShownDetails.Score == scores[rank - 1]);
+
+            if (late)
+                AddStep("the others come in", addTheOthers);
+
+            AddUntilStep("all rows are there", () => leaderboard.ChildrenOfType<BeatmapLeaderboardScore>().Count() == 51);
+            AddWaitStep("wait", 3);
+            AddStep("stop looking", () => leaderboard.Parent!.OnUpdate -= look);
+            AddAssert("no row has shown", () => !sawRow);
+            AddAssert("still the same details", () => leaderboard.ShownDetails?.IsAtRest == true && leaderboard.ChildrenOfType<ScoreDetails>().Count() == 1);
+
+            AddStep("scroll", () =>
+            {
+                InputManager.MoveMouseTo(leaderboard);
+                InputManager.ScrollVerticalBy(1);
+            });
+            AddUntilStep("the score is in view", () => isVisible(scores[rank - 1]) && leaderboard.ScreenSpaceDrawQuad.Contains(row(rank)!.ScreenSpaceDrawQuad.Centre));
+            AddUntilStep("the details are gone", () => !leaderboard.ChildrenOfType<ScoreDetails>().Any(d => d.IsPresent && d.HasPicture));
+            AddAssert("the row has its picture", () => row(rank)!.Picture!.Alpha == 1);
+            AddAssert("the user's best has its place above it", () => leaderboard.ChildrenOfType<OsuSpriteText>().Any(t => t.Text.ToString().Contains("127") && t.Text.ToString().Contains("400")));
+
+            void addTheOthers()
+            {
+                scores[50].Position = 127;
+                leaderboard.PersonalBest = (scores[50], 400);
+                leaderboard.AddScores(scores);
+            }
+
+            void look(Drawable _) => sawRow |= scores.Any(isVisible);
         }
 
         [Test]
@@ -323,7 +372,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             return drawable != null && leaderboard.ScreenSpaceDrawQuad.AABBFloat.IntersectsWith(drawable.ScreenSpaceDrawQuad.AABBFloat);
         }
 
-        private void create(int count) => AddStep("create", () =>
+        /// <param name="count">How many scores there are.</param>
+        /// <param name="only">The one that the leaderboard has so far, or all of them.</param>
+        private void create(int count, int? only = null) => AddStep("create", () =>
         {
             scores = Enumerable.Range(1, count).Select(i => new ScoreInfo(new BeatmapInfo { Ruleset = new TypeBeatRuleset().RulesetInfo }, new TypeBeatRuleset().RulesetInfo)
             {
@@ -337,7 +388,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }).ToArray();
 
             Child = leaderboard = new ResultsLeaderboard { RelativeSizeAxes = Axes.Both };
-            leaderboard.AddScores(scores);
+            leaderboard.AddScores(only is int rank ? [scores[rank - 1]] : scores);
         });
 
         private BeatmapLeaderboardScore? row(int rank) => leaderboard.ChildrenOfType<BeatmapLeaderboardScore>().SingleOrDefault(r => r.Score == scores[rank - 1]);
