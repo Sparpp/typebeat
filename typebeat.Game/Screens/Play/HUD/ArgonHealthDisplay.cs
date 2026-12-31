@@ -2,26 +2,27 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
-using osu.Framework.Allocation;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
-using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Layout;
-using osu.Framework.Threading;
+using osu.Framework.Graphics.Effects;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Utils;
-using typebeat.Game.Configuration;
-using typebeat.Game.Localisation.SkinComponents;
-using typebeat.Game.Rulesets.Judgements;
-using typebeat.Game.Screens.Play.HUD.ArgonHealthDisplayParts;
-using typebeat.Game.Skinning;
 using osuTK;
 using osuTK.Graphics;
+using typebeat.Game.Configuration;
+using typebeat.Game.Localisation.SkinComponents;
+using typebeat.Game.Skinning;
 
 namespace typebeat.Game.Screens.Play.HUD
 {
+    /// <summary>
+    /// Health as two staggered rows of keycaps. Each key stands for an equal share of the bar, and the keys drop off
+    /// one by one from the right as health is lost, leaving their empty places behind. The last one stays until the bar is empty.
+    /// </summary>
     public partial class ArgonHealthDisplay : HealthDisplay, ISerialisableDrawable
     {
         public bool UsesFixedAnchor { get; set; }
@@ -37,94 +38,85 @@ namespace typebeat.Game.Screens.Play.HUD
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.UseRelativeSize))]
         public BindableBool UseRelativeSize { get; } = new BindableBool(true);
 
-        private ArgonHealthDisplayBar mainBar = null!;
-
         /// <summary>
-        /// Used to show a glow at the end of the main bar, or red "damage" area when missing.
+        /// How far below the display's position the line beside it in the default layout points at it. The keys reach
+        /// as far above that position, so that in saved layouts they stay clear of what was placed under the bar.
         /// </summary>
-        private ArgonHealthDisplayBar glowBar = null!;
+        public const float LINE_OFFSET = 10f;
 
-        private Container content = null!;
+        private const float key_size = 27;
+        private const float key_gap = 9;
 
-        private static readonly Colour4 main_bar_colour = Colour4.White;
-        private static readonly Colour4 main_bar_glow_colour = Color4Extensions.FromHex("#7ED7FD").Opacity(0.5f);
+        // The widths of the keys in each row, as multiples of an ordinary key. Both rows come out equally long.
+        private static readonly float[][] rows =
+        {
+            new[] { 2.5f, 1, 1, 1, 1, 1, 1, 1.5f },
+            new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 7 / 6f },
+        };
 
-        private ScheduledDelegate? resetMissBarDelegate;
+        private static readonly Vector2 rows_size = new Vector2(rows[0].Sum() * key_size + (rows[0].Length - 1) * key_gap, rows.Length * (key_size + key_gap) - key_gap);
 
-        private bool displayingMiss => resetMissBarDelegate != null;
+        /// <summary>The time between two keys when several go or come back at once.</summary>
+        private const double key_interval = 30;
 
-        private double glowBarValue;
+        private readonly Container content;
 
-        private double healthBarValue;
+        // From left to right across both rows, so that the highest ones go first.
+        private readonly HealthKeycap[] keys;
 
-        public const float MAIN_PATH_RADIUS = 10f;
-        private const float padding = MAIN_PATH_RADIUS * 2;
-        private const float glow_path_radius = 40f;
-        private const float main_path_glow_portion = 0.6f;
-
-        private readonly LayoutValue drawSizeLayout = new LayoutValue(Invalidation.DrawSize);
+        private int keysShown;
+        private double lastKeyTime = double.NegativeInfinity;
 
         public ArgonHealthDisplay()
         {
-            AddLayout(drawSizeLayout);
-
             // sane default width specification.
             // this only matters if the health display isn't part of the default skin
             // (in which case width will be set to 300 via `ArgonSkin.GetDrawableComponent()`),
             // and if the user hasn't applied their own modifications
             // (which are applied via `SerialisedDrawableInfo.ApplySerialisedInfo()`).
             Width = 0.98f;
-        }
+            Margin = new MarginPadding { Top = -LINE_OFFSET };
 
-        [BackgroundDependencyLoader]
-        private void load()
-        {
-            AutoSizeAxes = Axes.Y;
+            keys = createKeys().OrderBy(k => k.X).ToArray();
 
             InternalChild = content = new Container
             {
-                Children = new Drawable[]
-                {
-                    new ArgonHealthDisplayBackground
-                    {
-                        RelativeSizeAxes = Axes.Both
-                    },
-                    new Container
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        // since we are using bigger path radius we need to expand the draw area outwards to preserve the curve placement
-                        Padding = new MarginPadding(MAIN_PATH_RADIUS - glow_path_radius),
-                        Child = glowBar = new ArgonHealthDisplayBar
-                        {
-                            RelativeSizeAxes = Axes.Both,
-                            BarColour = Color4.White,
-                            GlowColour = main_bar_glow_colour,
-                            Blending = BlendingParameters.Additive,
-                            Colour = ColourInfo.GradientHorizontal(Color4.White.Opacity(0.8f), Color4.White),
-                            PathRadius = glow_path_radius,
-                            GlowPortion = (glow_path_radius - MAIN_PATH_RADIUS * (1f - main_path_glow_portion)) / glow_path_radius,
-                        }
-                    },
-                    mainBar = new ArgonHealthDisplayBar
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Blending = BlendingParameters.Additive,
-                        BarColour = main_bar_colour,
-                        GlowColour = main_bar_glow_colour,
-                        PathRadius = MAIN_PATH_RADIUS,
-                        GlowPortion = main_path_glow_portion
-                    }
-                }
+                Size = rows_size,
+                Children = keys,
             };
+
+            // In front of every key, and of the empty places.
+            foreach (var key in keys)
+                content.Add(key.CreateFallingProxy());
         }
 
-        private bool pendingMissAnimation;
+        internal int KeysShown => keysShown;
+
+        internal int KeyCount => keys.Length;
+
+        private static IEnumerable<HealthKeycap> createKeys()
+        {
+            for (int row = 0; row < rows.Length; row++)
+            {
+                float x = 0;
+
+                foreach (float width in rows[row])
+                {
+                    yield return new HealthKeycap
+                    {
+                        Origin = Anchor.Centre,
+                        Position = new Vector2(x + width * key_size / 2, row * (key_size + key_gap) + key_size / 2),
+                        Size = new Vector2(width * key_size, key_size),
+                    };
+
+                    x += width * key_size + key_gap;
+                }
+            }
+        }
 
         protected override void LoadComplete()
         {
             base.LoadComplete();
-
-            HealthProcessor.NewJudgement += onNewJudgement;
 
             // we're about to set `RelativeSizeAxes` depending on the value of `UseRelativeSize`.
             // setting `RelativeSizeAxes` internally transforms absolute sizing to relative and back to keep the size the same,
@@ -133,137 +125,152 @@ namespace typebeat.Game.Screens.Play.HUD
             float previousWidth = Width;
             UseRelativeSize.BindValueChanged(v => RelativeSizeAxes = v.NewValue ? Axes.X : Axes.None, true);
             Width = previousWidth;
-
-            BarHeight.BindValueChanged(_ => updateContentSize(), true);
-        }
-
-        private void onNewJudgement(JudgementResult result)
-        {
-            // Check the health increase because cases like type!beatcatch bananas fire `IgnoreMiss`,
-            // which counts as a miss but doesn't actually subtract any health.
-            pendingMissAnimation |= !result.IsHit && result.HealthIncrease < 0;
         }
 
         protected override void Update()
         {
             base.Update();
 
-            if (!drawSizeLayout.IsValid)
-            {
-                updateContentSize();
-                drawSizeLayout.Validate();
-            }
+            Height = BarHeight.Value + LINE_OFFSET;
+            content.Scale = new Vector2(Math.Clamp(DrawWidth / rows_size.X, 0, Height / rows_size.Y));
 
-            healthBarValue = Interpolation.DampContinuously(healthBarValue, Current.Value, 50, Time.Elapsed);
-            if (!displayingMiss)
-                glowBarValue = Interpolation.DampContinuously(glowBarValue, Current.Value, 50, Time.Elapsed);
-
-            mainBar.Alpha = (float)Interpolation.DampContinuously(mainBar.Alpha, Current.Value > 0 ? 1 : 0, 40, Time.Elapsed);
-            glowBar.Alpha = (float)Interpolation.DampContinuously(glowBar.Alpha, glowBarValue > 0 ? 1 : 0, 40, Time.Elapsed);
-
-            updatePathProgress();
+            updateKeys();
         }
 
-        protected override void HealthChanged(bool increase)
+        private void updateKeys()
         {
-            if (Current.Value >= glowBarValue)
-                finishMissDisplay();
+            // Rounded up, so that an empty row always means an empty bar.
+            int target = Math.Clamp((int)Math.Ceiling(Current.Value * keys.Length - 0.0001), 0, keys.Length);
 
-            if (pendingMissAnimation)
+            // Nothing falls while a replay is taken back.
+            if (Time.Elapsed < 0)
             {
-                triggerMissDisplay();
-                pendingMissAnimation = false;
+                keysShown = target;
+                lastKeyTime = double.NegativeInfinity;
+
+                for (int i = 0; i < keys.Length; i++)
+                    keys[i].SetShown(i < keysShown);
+
+                return;
             }
 
-            base.HealthChanged(increase);
-        }
+            while (keysShown != target && Time.Current - lastKeyTime >= key_interval)
+            {
+                // Starting from the last one keeps the pace even when frames are longer than the interval.
+                lastKeyTime = Math.Max(lastKeyTime + key_interval, Time.Current - Time.Elapsed);
 
-        protected override void FinishInitialAnimation(double value)
-        {
-            base.FinishInitialAnimation(value);
-            this.TransformTo(nameof(healthBarValue), value, 500, Easing.OutQuint);
-            this.TransformTo(nameof(glowBarValue), value, 250, Easing.OutQuint);
+                if (keysShown > target)
+                    keys[--keysShown].Drop();
+                else
+                    keys[keysShown++].Return();
+            }
         }
 
         protected override void Flash()
         {
             base.Flash();
 
-            if (!displayingMiss)
+            if (keysShown > 0)
+                keys[keysShown - 1].Flash();
+        }
+
+        private partial class HealthKeycap : CompositeDrawable
+        {
+            private static readonly Color4 glow_colour = Color4Extensions.FromHex("#7ED7FD").Opacity(0.5f);
+
+            private static readonly Color4 lost_colour = new Color4(255, 147, 147, 255);
+            private static readonly Color4 lost_colour_late = new Color4(255, 93, 93, 255);
+            private static readonly Color4 lost_glow_colour = new Color4(253, 0, 0, 255);
+
+            private const float corner_radius = 3;
+            private const double fall_duration = 550;
+
+            private readonly Container cap;
+
+            // Apart from the cap, so that a key can be back in its place while the one that was lost still falls.
+            private readonly Container falling;
+
+            public HealthKeycap()
             {
-                glowBar.TransformTo(nameof(ArgonHealthDisplayBar.GlowColour), Colour4.White, 30, Easing.OutQuint)
-                       .Then()
-                       .TransformTo(nameof(ArgonHealthDisplayBar.GlowColour), main_bar_glow_colour, 300, Easing.OutQuint);
+                InternalChildren = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = corner_radius,
+                        BorderThickness = 2,
+                        BorderColour = Color4.White,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4.Black.Opacity(0.4f),
+                        },
+                    },
+                    cap = createCap(glow_colour),
+                    falling = createCap(lost_glow_colour.Opacity(0.5f)),
+                };
             }
-        }
 
-        private void triggerMissDisplay()
-        {
-            resetMissBarDelegate?.Cancel();
-            resetMissBarDelegate = null;
+            public Drawable CreateFallingProxy() => falling.CreateProxy();
 
-            this.Delay(500).Schedule(() =>
+            private static Container createCap(Color4 glow) => new Container
             {
-                this.TransformTo(nameof(glowBarValue), Current.Value, 300, Easing.OutQuint);
-                finishMissDisplay();
-            }, out resetMissBarDelegate);
+                RelativeSizeAxes = Axes.Both,
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+                Alpha = 0,
+                Masking = true,
+                CornerRadius = corner_radius,
+                EdgeEffect = new EdgeEffectParameters
+                {
+                    Type = EdgeEffectType.Glow,
+                    Colour = glow,
+                    Radius = 8,
+                },
+                Child = new Box { RelativeSizeAxes = Axes.Both },
+            };
 
-            glowBar.TransformTo(nameof(ArgonHealthDisplayBar.BarColour), new Colour4(255, 147, 147, 255), 100, Easing.OutQuint).Then()
-                   .TransformTo(nameof(ArgonHealthDisplayBar.BarColour), new Colour4(255, 93, 93, 255), 800, Easing.OutQuint);
-
-            glowBar.TransformTo(nameof(ArgonHealthDisplayBar.GlowColour), new Colour4(253, 0, 0, 255).Lighten(0.2f))
-                   .TransformTo(nameof(ArgonHealthDisplayBar.GlowColour), new Colour4(253, 0, 0, 255), 800, Easing.OutQuint);
-        }
-
-        private void finishMissDisplay()
-        {
-            if (!displayingMiss)
-                return;
-
-            if (Current.Value > 0)
+            public void SetShown(bool shown)
             {
-                glowBar.TransformTo(nameof(ArgonHealthDisplayBar.BarColour), main_bar_colour, 300, Easing.In);
-                glowBar.TransformTo(nameof(ArgonHealthDisplayBar.GlowColour), main_bar_glow_colour, 300, Easing.In);
+                cap.FinishTransforms(true);
+                cap.Alpha = shown ? 1 : 0;
+                falling.ClearTransforms();
+                falling.Alpha = 0;
             }
 
-            resetMissBarDelegate?.Cancel();
-            resetMissBarDelegate = null;
-        }
-
-        private void updateContentSize()
-        {
-            float usableWidth = DrawWidth - padding;
-
-            if (usableWidth < 0) enforceMinimumWidth();
-
-            content.Size = new Vector2(DrawWidth, BarHeight.Value + padding);
-            updatePathProgress();
-
-            void enforceMinimumWidth()
+            public void Return()
             {
-                // Switch to absolute in order to be able to define a minimum width.
-                // Then switch back is required. Framework will handle the conversion for us.
-                Axes relativeAxes = RelativeSizeAxes;
-                RelativeSizeAxes = Axes.None;
-
-                Width = padding;
-
-                RelativeSizeAxes = relativeAxes;
+                cap.FadeIn(60).ScaleTo(1.25f).ScaleTo(1, 250, Easing.OutQuint);
             }
-        }
 
-        private void updatePathProgress()
-        {
-            mainBar.ProgressRange = new Vector2(0f, (float)healthBarValue);
-            glowBar.ProgressRange = new Vector2((float)healthBarValue, (float)Math.Max(glowBarValue, healthBarValue));
-        }
+            public void Drop()
+            {
+                cap.FinishTransforms(true);
+                cap.Alpha = 0;
 
-        protected override void Dispose(bool isDisposing)
-        {
-            base.Dispose(isDisposing);
+                float tilt = RNG.NextSingle(-1, 1);
 
-            if (HealthProcessor.IsNotNull())
-                HealthProcessor.NewJudgement -= onNewJudgement;
+                falling.ClearTransforms();
+                falling.Alpha = 1;
+                falling.Position = Vector2.Zero;
+                falling.Rotation = 0;
+                falling.Colour = lost_colour;
+
+                falling.FadeColour(lost_colour_late, fall_duration)
+                       .MoveToX(tilt * key_size / 2, fall_duration)
+                       .MoveToY(key_size * 3, fall_duration, Easing.In)
+                       .RotateTo(tilt * 45, fall_duration)
+                       .Delay(fall_duration / 2)
+                       .FadeOut(fall_duration / 2);
+            }
+
+            public void Flash()
+            {
+                cap.FadeEdgeEffectTo(Color4.White, 30, Easing.OutQuint)
+                   .Then()
+                   .FadeEdgeEffectTo(glow_colour, 300, Easing.OutQuint);
+            }
         }
     }
 }

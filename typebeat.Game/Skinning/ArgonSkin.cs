@@ -193,7 +193,7 @@ namespace typebeat.Game.Skinning
                                     {
                                         healthLine.Anchor = Anchor.TopLeft;
                                         healthLine.Origin = Anchor.CentreLeft;
-                                        healthLine.Y = health.Y + ArgonHealthDisplay.MAIN_PATH_RADIUS;
+                                        healthLine.Y = health.Y + ArgonHealthDisplay.LINE_OFFSET;
                                         healthLine.Size = new Vector2(45, 3);
                                     }
 
