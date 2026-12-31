@@ -57,12 +57,19 @@ namespace typebeat.Game.Updater
 
         private readonly BindableBool waitingToSwitch = new BindableBool();
 
+        /// <summary>
+        /// Whether Tactile has a build of its own, one that isn't the same as Linear's. Null until the website has said.
+        /// </summary>
+        public IBindable<bool?> TactileDiffers => tactileDiffers;
+
+        private readonly Bindable<bool?> tactileDiffers = new Bindable<bool?>();
+
         private CancellationTokenSource updateCancellationSource = new CancellationTokenSource();
 
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
-            config.BindWith(OsuSetting.UpdateStream, chosenStream);
+            config.BindWith(OsuSetting.ReleaseStreamChoice, chosenStream);
         }
 
         protected override void LoadComplete()
@@ -84,6 +91,11 @@ namespace typebeat.Game.Updater
         /// Says whether a switch of stream has to wait, see <see cref="WaitingToSwitch"/>. May be called from any thread.
         /// </summary>
         protected void SetWaitingToSwitch(bool waiting) => Schedule(() => waitingToSwitch.Value = waiting);
+
+        /// <summary>
+        /// Says whether Tactile is different from Linear, see <see cref="TactileDiffers"/>. May be called from any thread.
+        /// </summary>
+        protected void SetTactileDiffers(bool differs) => Schedule(() => tactileDiffers.Value = differs);
 
         /// <summary>
         /// Immediately checks for any available update.

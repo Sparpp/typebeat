@@ -56,7 +56,7 @@ namespace typebeat.Desktop
             // An install starts on the stream of its installer, whatever was chosen before: somebody who installs the game again
             // because a Tactile build doesn't start must not be updated straight back to that build.
             if (IsFirstRun)
-                LocalConfig.SetValue(OsuSetting.UpdateStream, ReleaseStreams.OfBuild(Version));
+                LocalConfig.SetValue(OsuSetting.ReleaseStreamChoice, ReleaseStreams.OfBuild(Version));
 
             if (IsPackageManaged)
                 return new NoActionUpdateManager();

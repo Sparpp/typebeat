@@ -233,7 +233,7 @@ namespace typebeat.Game.Configuration
             // Applied before the window exists by Input.RawKeyboardFallback, which reads game.ini itself.
             SetDefault(OsuSetting.DisableRawKeyboard, false);
 
-            SetDefault(OsuSetting.UpdateStream, ReleaseStream.Linear);
+            SetDefault(OsuSetting.ReleaseStreamChoice, ReleaseStream.Linear);
 
             SetDefault(OsuSetting.Version, string.Empty);
 
@@ -336,7 +336,7 @@ namespace typebeat.Game.Configuration
                 case OsuSetting.ClientInstance:
                 // Bookkeeping and one-time flows.
                 case OsuSetting.Version:
-                case OsuSetting.UpdateStream:
+                case OsuSetting.ReleaseStreamChoice:
                 case OsuSetting.ShowFirstRunSetup:
                 case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
@@ -630,9 +630,10 @@ namespace typebeat.Game.Configuration
         SongSelectRing,
 
         /// <summary>
-        /// The <see cref="ReleaseStream"/> this install follows. Named apart from the retired ReleaseStream below, whose stored line means nothing here.
+        /// The <see cref="ReleaseStream"/> this install follows. Named apart from the retired ReleaseStream below, whose stored line means nothing here,
+        /// and from UpdateStream, its first name: Linear has all that Tactile had then, and under this name everybody starts on Linear again.
         /// </summary>
-        UpdateStream,
+        ReleaseStreamChoice,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted
