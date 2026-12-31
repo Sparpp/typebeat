@@ -206,7 +206,8 @@ namespace typebeat.Game.Screens.Ranking
                 Font = OsuFont.Torus.With(size: 48, weight: FontWeight.SemiBold),
             }, -90, circle_radius));
             rest.Add((new PerformanceStatistic(Score), -40, circle_radius));
-            rest.Add((new StatisticDisplay("Typos", ruleset.GetTypoCount(Score)?.ToString() ?? "-"), 0, circle_radius));
+            rest.Add((maxCombo, 0, circle_radius));
+            rest.Add((new StatisticDisplay("Typos", ruleset.GetTypoCount(Score)?.ToString() ?? "-"), 36, circle_radius));
 
             foreach (var statistic in Score.GetStatisticsForDisplay())
             {
@@ -214,7 +215,6 @@ namespace typebeat.Game.Screens.Ranking
                     rest.Add((new StatisticDisplay(statistic.DisplayName, statistic.Count.ToString()) { HeaderColour = colours.ForHitResult(statistic.Result) }, angle, circle_radius));
             }
 
-            rest.Add((maxCombo, 144, circle_radius));
             rest.Add((new StatisticDisplay(BeatmapsetsStrings.ShowScoreboardHeadersAccuracy, Score.DisplayAccuracy), 180, circle_radius));
 
             foreach (var (drawable, _, _) in rest)
@@ -265,16 +265,16 @@ namespace typebeat.Game.Screens.Ranking
             switch (result)
             {
                 case HitResult.Great:
-                    return 36;
+                    return 144;
 
                 case HitResult.Ok:
-                    return 64;
+                    return 116;
 
                 case HitResult.Meh:
                     return 90;
 
                 case HitResult.Miss:
-                    return 116;
+                    return 64;
 
                 default:
                     return null;
