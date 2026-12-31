@@ -32,6 +32,11 @@ namespace typebeat.Game.Screens.Menu
     {
         public const float WIDTH = 900;
 
+        /// <summary>
+        /// The least there is between a line and the sides of the screen, where that is narrower than <see cref="WIDTH"/>, as on a phone held upright.
+        /// </summary>
+        private const float side_margin = 24;
+
         private const float font_size = 64;
 
         private const float brightness = 1;
@@ -277,6 +282,9 @@ namespace typebeat.Game.Screens.Menu
         {
             base.Update();
 
+            if (Parent != null)
+                Width = Math.Min(WIDTH, Parent.DrawWidth / Scale.X - side_margin * 2);
+
             if (reading == null && source.BeatmapLoaded)
             {
                 var toRead = source;
@@ -384,7 +392,7 @@ namespace typebeat.Game.Screens.Menu
             }
 
             // The whole line is in the middle from its first character on, so what is typed stays where it is as more comes.
-            float scale = Math.Min(1, (WIDTH - caret.Width) / Math.Max(1, lineWidth));
+            float scale = Math.Min(1, (DrawWidth - caret.Width) / Math.Max(1, lineWidth));
 
             characters.Size = new Vector2(lineWidth, font_size);
             characters.Scale = caret.Scale = new Vector2(scale);
@@ -451,8 +459,8 @@ namespace typebeat.Game.Screens.Menu
             double progress = Math.Clamp((now - word.StartTime) / backing_pop_duration, 0, 1);
             float popped = (float)Interpolation.ValueAt(progress, 0d, 1d, 0d, 1d, Easing.OutBack);
 
-            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * WIDTH : (share - 0.5f) * lineWidth;
-            float furthest = Math.Max(0, (WIDTH - drawable.DrawWidth) / 2);
+            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * DrawWidth : (share - 0.5f) * lineWidth;
+            float furthest = Math.Max(0, (DrawWidth - drawable.DrawWidth) / 2);
 
             drawable.Position = new Vector2(Math.Clamp(x, -furthest, furthest), -font_size * lineScale / 2 - backing_gap + backing_rise * (1 - popped));
             drawable.Scale = new Vector2(0.55f + 0.45f * popped);
