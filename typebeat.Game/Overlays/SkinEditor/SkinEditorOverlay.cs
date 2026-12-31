@@ -181,7 +181,7 @@ namespace typebeat.Game.Overlays.SkinEditor
 
                 // the validity of the current game-wide beatmap + ruleset combination is enforced by song select.
                 // if we're anywhere else, the state is unknown and may not make sense, so forcibly set something that does.
-                if (!SongSelectChoice.IsSoloSongSelect(screen))
+                if (screen is not SoloSongSelect)
                     ruleset.Value = beatmap.Value.BeatmapInfo.Ruleset;
                 var replayGeneratingMod = ruleset.Value.CreateInstance().GetAutoplayMod();
 
@@ -195,7 +195,7 @@ namespace typebeat.Game.Overlays.SkinEditor
 
                 if (replayGeneratingMod != null)
                     screen.Push(new EndlessPlayer(replayGeneratingMod.CreateScoreFromReplayData));
-            }, new[] { typeof(Player) }.Concat(SongSelectChoice.SOLO_SCREEN_TYPES));
+            }, new[] { typeof(Player), typeof(SoloSongSelect) });
         }
 
         protected override void Update()

@@ -121,7 +121,8 @@ jobs:
           case "$db" in
             ""|*[!0-9]*) echo "::error::expected one schema_version in RealmAccess.cs, found '${db}'"; exit 1 ;;
           esac
-          echo "Database version: ${db}" | tee "${RUNNER_TEMP}/notes.md"
+          # And what it was built from: the website tells by it whether a Tactile build is the same as Linear's.
+          printf 'Database version: %s\nSource: %s\n' "${db}" "$(git rev-parse 'HEAD^{tree}')" | tee "${RUNNER_TEMP}/notes.md"
 
       # VPK_VERSION retypes the Velopack library version from typebeat.Desktop.csproj, and a vpk that
       # does not match the library packs releases shipped clients cannot apply. Fail here, before

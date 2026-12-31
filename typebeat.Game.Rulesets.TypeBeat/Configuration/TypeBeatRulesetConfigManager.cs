@@ -576,23 +576,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Configuration
         public const CaretStyle DEFAULT_CARET_STYLE = CaretStyle.Underline;
 
         /// <summary>
-        /// The sung playhead's style for a NEW install: <see cref="CaretStyle.None"/>, no playhead, so the lit
-        /// syllable group alone shows where the vocals are (backlog 465).
+        /// The sung playhead's style for a NEW install, and so in the Minimal preset: <see cref="CaretStyle.Line"/>.
+        /// Installs first started between 2026-11 and 2026-12-29 were given <see cref="CaretStyle.None"/>, no playhead.
         ///
         /// <para>
-        /// This reaches new players only, for the reason given on <see cref="DEFAULT_CARET_STYLE"/>: the key has
-        /// shipped since 2026-08 (backlog 175), so every install that has booted owns a databased row holding the
-        /// <see cref="CaretStyle.Line"/> it was given then, and that row is parsed back over this default on every
-        /// boot. Do not add a migration that rewrites those rows; existing players keep the playhead they have.
+        /// This reaches new players only, for the reason given on <see cref="DEFAULT_CARET_STYLE"/>: every install
+        /// that has booted owns a databased row holding the style it was given then, and that row is parsed back
+        /// over this default on every boot. Do not add a migration that rewrites those rows; existing players keep
+        /// the playhead (or the lack of one) they have, and one on Minimal without a playhead is shown as Custom.
         /// </para>
         ///
         /// <para>
-        /// Should this ever move back to a visible shape, avoid <see cref="CaretStyle.Underline"/>: it draws a 3px
+        /// Should this ever move to another shape, avoid <see cref="CaretStyle.Underline"/>: it draws a 3px
         /// bar roughly 6px above the 3px sung sweep rail <c>LyricLineDisplay.SetSungPosition</c> draws in the same
         /// accent colour, so it reads as a double bar.
         /// </para>
         /// </summary>
-        public const CaretStyle DEFAULT_SUNG_CARET_STYLE = CaretStyle.None;
+        public const CaretStyle DEFAULT_SUNG_CARET_STYLE = CaretStyle.Line;
 
         public TypeBeatRulesetConfigManager(SettingsStore? settings, RulesetInfo ruleset, int? variant = null)
             : base(migrateKeyboardHitsoundMode(migratePaceBarReveal(migrateIndicatorDefaults(migratePaceColourMode(settings, ruleset, variant ?? 0), ruleset, variant ?? 0), ruleset, variant ?? 0), ruleset, variant ?? 0), ruleset, variant)

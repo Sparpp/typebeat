@@ -17,7 +17,7 @@ namespace typebeat.Game.Overlays.Dashboard
             public DashboardTitle()
             {
                 Title = PageTitleStrings.MainHomeControllerIndex;
-                Description = NamedOverlayComponentStrings.DashboardDescription;
+                Description = FollowStrings.DashboardDescription;
                 Icon = OsuIcon.Global;
             }
         }
@@ -25,7 +25,7 @@ namespace typebeat.Game.Overlays.Dashboard
 
     public enum DashboardOverlayTabs
     {
-        [LocalisableDescription(typeof(FriendsStrings), nameof(FriendsStrings.TitleCompact))]
+        [LocalisableDescription(typeof(FollowStrings), nameof(FollowStrings.Following))]
         Friends,
 
         [LocalisableDescription(typeof(UserInterfaceStrings), nameof(UserInterfaceStrings.CurrentlyOnline))]

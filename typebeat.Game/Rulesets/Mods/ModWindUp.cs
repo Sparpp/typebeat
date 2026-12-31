@@ -14,7 +14,8 @@ namespace typebeat.Game.Rulesets.Mods
     {
         public override string Name => "Wind Up";
         public override string Acronym => "WU";
-        public override LocalisableString Description => "Can you keep up?";
+        public override LocalisableString Description => "The song gradually speeds up";
+        public override LocalisableString Remark => "Can you keep up?";
         public override IconUsage? Icon => OsuIcon.ModWindUp;
 
         public override BindableNumber<double> InitialRate { get; } = new BindableDouble(1)

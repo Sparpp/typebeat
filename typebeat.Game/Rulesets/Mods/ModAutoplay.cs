@@ -18,6 +18,7 @@ namespace typebeat.Game.Rulesets.Mods
         public override IconUsage? Icon => OsuIcon.ModAutoplay;
         public override ModType Type => ModType.Automation;
         public override LocalisableString Description => "Watch a perfect automated play through the song";
+        public override LocalisableString Remark => "Let's see the clanker play";
 
         public sealed override bool UserPlayable => false;
         public sealed override bool ValidForMultiplayer => false;

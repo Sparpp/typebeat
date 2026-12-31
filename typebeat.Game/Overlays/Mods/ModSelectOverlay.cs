@@ -125,15 +125,9 @@ namespace typebeat.Game.Overlays.Mods
         public readonly Bindable<RulesetInfo?> Ruleset = new Bindable<RulesetInfo?>();
 
         [Resolved]
-        private IScreenFooter? footer { get; set; }
+        private ScreenFooter? footer { get; set; }
 
-        /// <summary>
-        /// Whether this is the classic song select's mod selection (see <see cref="Screens.Select.SongSelectChoice"/>), drawn sheared
-        /// as it was before the song select rework rather than with straight edges.
-        /// </summary>
-        public bool ClassicLook { get; init; }
-
-        public override bool StraightEdges => !ClassicLook;
+        public override bool StraightEdges => true;
 
         public ModSelectOverlay(OverlayColourScheme colourScheme = OverlayColourScheme.Green)
             : base(colourScheme)

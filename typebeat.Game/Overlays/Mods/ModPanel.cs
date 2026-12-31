@@ -35,7 +35,8 @@ namespace typebeat.Game.Overlays.Mods
             this.modState = modState;
 
             Title = Mod.Name;
-            Description = Mod.Description;
+            // What the mod does is in the tooltip.
+            Description = Mod.Remark == default ? Mod.Description : Mod.Remark;
 
             SwitchContainer.Child = modSwitch = new ModSwitchSmall(Mod)
             {

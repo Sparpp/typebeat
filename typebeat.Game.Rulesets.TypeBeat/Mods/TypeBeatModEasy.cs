@@ -47,7 +47,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
         /// </summary>
         public const double WINDOW_SCALE = 2.0;
 
-        public override LocalisableString Description => "Twice as long to hit every character";
+        public override LocalisableString Description => "Twice as lenient accuracy window on each character";
+
+        public override LocalisableString Remark => "Ehh close enough";
 
         // The real multiplier is defined in TypeBeatScoreMultiplierCalculator (the authoritative,
         // non-obsolete path osu now uses). This obsolete override is kept only so the mod also

@@ -68,6 +68,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("obsolete mask is hidden", () => display.CellColourFillAlpha(0) == 0 && display.CellSungHighlightAmount(0) > 0 && display.FloatingBarAlpha(0) > 0);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void FreestyleLettersFillLikeOrdinaryOnes(bool animated)
+        {
+            var shades = new FreestyleColours(TypeBeatStyle.FreestyleChar);
+
+            // The colour the cell is seen in: under frozen static the glyph is transparent and the patch wears it.
+            bool wears(Color4 colour) => animated ? colourIs(1, colour) : display.FrozenStaticShown(1) && display.FrozenStaticColour(1).Equals((ColourInfo)colour);
+
+            load("c&t");
+            AddStep("configure", () =>
+            {
+                config.SetValue(TypeBeatRulesetSetting.AnimatedFreestyle, animated);
+                config.SetValue(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.BottomToTopFill);
+                config.SetValue(TypeBeatRulesetSetting.SyllableFadeInDuration, 400f);
+            });
+            at("before the lead-in", () => target() - 401);
+            AddUntilStep("open and dim", () => display.Line.Cells[1].IsFreestyle && wears(shades.Open) && display.CellColourFillAlpha(1) == 0);
+            at("halfway through the lead-in", () => target() - 200);
+            AddUntilStep("half filled", () => Math.Abs(display.CellColourFillFraction(1) - 0.5f) < 0.0001);
+            AddAssert("with its own colour", () => display.CellColourFillColour(1).Equals((ColourInfo)shades.Sung(50)));
+            AddAssert("the rest is still dim", () => wears(shades.Open));
+            at("on the target", target);
+            AddUntilStep("lifted as a whole", () => wears(shades.Sung(50)) && display.CellColourFillAlpha(1) == 0);
+            AddStep("switch to fade", () => config.SetValue(TypeBeatRulesetSetting.JudgementIndicator, JudgementIndicatorMode.FadeIn));
+            at("late in the lead-in", () => target() - 40);
+            AddUntilStep("fading in", () => display.CellSungHighlightAmount(1) is > 0 and < 1 && wears(shades.Sung(50 * display.CellSungHighlightAmount(1))));
+            at("after its window", () => 5900);
+            AddUntilStep("dim again", () => wears(shades.Open));
+            AddStep("restore the animation", () => config.SetValue(TypeBeatRulesetSetting.AnimatedFreestyle, true));
+
+            double target() => display.Line.Cells[1].TargetTime;
+        }
+
         private static LyricLine twoSyllableHello => new LyricLine
         {
             RawText = "hello", StartTime = 0, EndTime = 6000, SingEndTime = 3000,

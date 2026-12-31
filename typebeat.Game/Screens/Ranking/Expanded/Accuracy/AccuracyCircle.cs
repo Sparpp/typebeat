@@ -91,9 +91,6 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         private readonly ScoreInfo score;
         private readonly ScoreRank displayRank;
 
-        [Resolved]
-        private ResultsScreen? resultsScreen { get; set; }
-
         private CircularProgress accuracyCircle = null!;
         private GradedCircles gradedCircles = null!;
         private Container<RankBadge> badges = null!;
@@ -339,11 +336,6 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                             isTicking = false;
                             rankImpactSound!.Play();
                         });
-
-                        const double applause_pre_delay = 545f;
-
-                        using (BeginDelayedSequence(applause_pre_delay))
-                            Schedule(() => resultsScreen?.PlayApplause(displayRank));
                     }
                 }
 

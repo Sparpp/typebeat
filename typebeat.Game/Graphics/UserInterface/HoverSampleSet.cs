@@ -28,6 +28,12 @@ namespace typebeat.Game.Graphics.UserInterface
 
         [Description("menu-open")]
         MenuOpen,
+
+        /// <summary>
+        /// The cards of song select's hand. There is only a hover sound.
+        /// </summary>
+        [Description("card")]
+        Card,
     }
 
     public static class HoverSampleSetExtensions
@@ -56,6 +62,9 @@ namespace typebeat.Game.Graphics.UserInterface
 
                 case HoverSampleSet.MenuOpen:
                     return "menu-open";
+
+                case HoverSampleSet.Card:
+                    return "card";
 
                 default:
                     throw new ArgumentOutOfRangeException(nameof(value));

@@ -27,8 +27,6 @@ namespace typebeat.Game.Graphics.Containers
 
         private TimingControlPoint? lastTimingPoint { get; set; }
 
-        protected bool IsKiaiTime { get; private set; }
-
         /// <summary>
         /// The amount of time before a beat we should fire <see cref="OnNewBeat(int, TimingControlPoint, EffectControlPoint, ChannelAmplitudes)"/>.
         /// This allows for adding easing to animations that may be synchronised to the beat.
@@ -156,7 +154,6 @@ namespace typebeat.Game.Graphics.Containers
             lastBeat = beatIndex;
             lastTimingPoint = TimingPoint;
 
-            IsKiaiTime = EffectPoint.KiaiMode;
         }
     }
 }

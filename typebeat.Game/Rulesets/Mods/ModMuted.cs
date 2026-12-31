@@ -23,7 +23,8 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Name => "Muted";
         public override string Acronym => "MU";
         public override IconUsage? Icon => OsuIcon.ModMuted;
-        public override LocalisableString Description => "Can you still feel the rhythm without music?";
+        public override LocalisableString Description => "Mutes the song while you play";
+        public override LocalisableString Remark => "Can you still feel the rhythm without music?";
         public override ModType Type => ModType.Fun;
         public override bool Ranked => true;
         public override bool ValidForFreestyleAsRequiredMod => true;

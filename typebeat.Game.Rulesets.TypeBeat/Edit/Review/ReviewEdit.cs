@@ -19,7 +19,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review
     /// <summary>Lines snapped to the grid.</summary>
     /// <param name="Grid">The grid (see <see cref="EditorTimingSettings.GridOption"/>).</param>
     /// <param name="Sheet">Which lines, or null for the whole map.</param>
-    public sealed record ReviewQuantize(int Grid, ReviewSheet? Sheet) : ReviewEdit;
+    /// <param name="LineStarts">Whether the line starts were snapped too, not only the words.</param>
+    public sealed record ReviewQuantize(int Grid, ReviewSheet? Sheet, bool LineStarts = false) : ReviewEdit;
 
     /// <summary>Lines given new timing by the aligner, by tapping along, or by a timed lyrics file.</summary>
     public sealed record ReviewRetime(ReviewSheet Sheet) : ReviewEdit;

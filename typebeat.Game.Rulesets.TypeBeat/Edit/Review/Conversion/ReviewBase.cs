@@ -107,7 +107,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 {
                     var on = quantize.Sheet is ReviewSheet sheet ? linesOn(sheet, LyricAlignment.AlignLines(lines.Select(h => h.Line).ToArray(), sheet.Lines)) : null;
 
-                    TypeBeatEditorOperations.QuantizeLines(beatmap, on?.Select(i => lines[i]).ToArray() ?? lines, time => EditorTimingSettings.SnapTo(time, timing, quantize.Grid));
+                    TypeBeatEditorOperations.QuantizeLines(beatmap, on?.Select(i => lines[i]).ToArray() ?? lines,
+                        time => EditorTimingSettings.SnapTo(time, timing, quantize.Grid), quantize.LineStarts);
                     return on;
                 }
 

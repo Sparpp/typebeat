@@ -157,7 +157,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// <summary>The value of the results table's pp row, exactly as the results screen builds it.</summary>
         private static double? ppRow(ScoreInfo score, IBeatmap? beatmap)
         {
-            var rows = TypeBeatRuleset.CreateCompletionStatistics(score, beatmap);
+            var rows = TypeBeatRuleset.CreateStatisticRows(score, beatmap);
 
             return ((SimpleStatisticItem<double?>)rows[^1]).Value;
         }
@@ -220,13 +220,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var beatmap = playable();
             var (score, _) = play(beatmap);
 
-            var priced = TypeBeatRuleset.CreateCompletionStatistics(score, beatmap);
-            var ineligible = TypeBeatRuleset.CreateCompletionStatistics(score, playable(BeatmapOnlineStatus.Graveyard));
+            var priced = TypeBeatRuleset.CreateStatisticRows(score, beatmap);
+            var ineligible = TypeBeatRuleset.CreateStatisticRows(score, playable(BeatmapOnlineStatus.Graveyard));
 
             Assert.Multiple(() =>
             {
-                Assert.That(priced.Select(r => r.Name), Is.EqualTo(new[] { "Completion", "Missed characters", "Typos", "pp" }));
-                Assert.That(ineligible.Select(r => r.Name), Is.EqualTo(new[] { "Completion", "Missed characters", "Typos", "pp" }));
+                Assert.That(priced.Select(r => r.Name), Is.EqualTo(new[] { "Missed characters", "Typos", "pp" }));
+                Assert.That(ineligible.Select(r => r.Name), Is.EqualTo(new[] { "Missed characters", "Typos", "pp" }));
             });
         }
 

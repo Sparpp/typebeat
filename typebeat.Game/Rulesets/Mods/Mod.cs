@@ -43,6 +43,13 @@ namespace typebeat.Game.Rulesets.Mods
         public abstract LocalisableString Description { get; }
 
         /// <summary>
+        /// A light-hearted line about the mod, shown on its button in mod select. What the mod does is <see cref="Description"/>'s to say,
+        /// which the button shows instead where there is no remark.
+        /// </summary>
+        [JsonIgnore]
+        public virtual LocalisableString Remark => default;
+
+        /// <summary>
         /// The description of editable settings of a mod.
         /// </summary>
         /// <remarks>

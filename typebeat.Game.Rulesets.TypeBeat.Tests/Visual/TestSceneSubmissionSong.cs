@@ -279,7 +279,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     {
                         (typeof(BeatmapSubmissionSettings), settings = new BeatmapSubmissionSettings { OwnerId = owner, LatestOnlineStateRequest = state }),
                         (typeof(ScreenFooter), footer = new ScreenFooter()),
-                        (typeof(IScreenFooter), footer),
                     },
                     Children = new Drawable[]
                     {

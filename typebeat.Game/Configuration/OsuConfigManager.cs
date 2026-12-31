@@ -127,9 +127,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.Skin, SkinInfo.ARGON_SKIN.ToString());
 
             SetDefault(OsuSetting.BeatmapDetailTab, BeatmapDetailTab.Local);
-            // The classic song select's leaderboard controls (see ClassicSongSelect).
-            SetDefault(OsuSetting.BeatmapLeaderboardSortMode, LeaderboardSortMode.Score);
-            SetDefault(OsuSetting.BeatmapDetailModsFilter, false);
 
             SetDefault(OsuSetting.SeparateAllDifficulties, false);
             SetDefault(OsuSetting.DisplayStarsMinimum, 0.0, 0, 10, 0.1);
@@ -152,7 +149,6 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
-            SetDefault(OsuSetting.ClassicSongSelect, false);
             SetDefault(OsuSetting.SongSelectRing, false);
 
             // Online settings
@@ -191,7 +187,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.HitsoundVolumeSeeded, false);
 
             SetDefault(OsuSetting.MenuMusic, true);
-            SetDefault(OsuSetting.MenuTips, true);
 
             SetDefault(OsuSetting.AudioOffset, 0, -500.0, 500.0, 1);
 
@@ -227,8 +222,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.BackgroundFillColour, DEFAULT_BACKGROUND_FILL_COLOUR);
             SetDefault(OsuSetting.GameplayTextColour, DEFAULT_GAMEPLAY_TEXT_COLOUR);
 
-            SetDefault(OsuSetting.StarFountains, true);
-
             SetDefault(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always);
             SetDefault(OsuSetting.ShowHealthDisplayWhenCantFail, true);
             SetDefault(OsuSetting.ReplaySettingsOverlay, true);
@@ -240,7 +233,7 @@ namespace typebeat.Game.Configuration
             // Applied before the window exists by Input.RawKeyboardFallback, which reads game.ini itself.
             SetDefault(OsuSetting.DisableRawKeyboard, false);
 
-            SetDefault(OsuSetting.UpdateStream, ReleaseStream.Linear);
+            SetDefault(OsuSetting.ReleaseStreamChoice, ReleaseStream.Linear);
 
             SetDefault(OsuSetting.Version, string.Empty);
 
@@ -255,7 +248,6 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.Scaling, ScalingMode.Off);
             SetDefault(OsuSetting.SafeAreaConsiderations, true);
-            SetDefault(OsuSetting.ScalingBackgroundDim, 0.9f, 0.5f, 1f, 0.01f);
 
             SetDefault(OsuSetting.ScalingSizeX, 0.8f, 0.2f, 1f, 0.01f);
             SetDefault(OsuSetting.ScalingSizeY, 0.8f, 0.2f, 1f, 0.01f);
@@ -344,7 +336,7 @@ namespace typebeat.Game.Configuration
                 case OsuSetting.ClientInstance:
                 // Bookkeeping and one-time flows.
                 case OsuSetting.Version:
-                case OsuSetting.UpdateStream:
+                case OsuSetting.ReleaseStreamChoice:
                 case OsuSetting.ShowFirstRunSetup:
                 case OsuSetting.BeatmapUpdateQueuePosition:
                 case OsuSetting.ShowMobileDisclaimer:
@@ -474,7 +466,6 @@ namespace typebeat.Game.Configuration
 
         VolumeInactive,
         MenuMusic,
-        MenuTips,
         CursorRotation,
 
         MenuParallaxScale,
@@ -486,8 +477,6 @@ namespace typebeat.Game.Configuration
         // writes the file without it. Do not reuse the name for something else.
 
         BeatmapDetailTab,
-        BeatmapLeaderboardSortMode,
-        BeatmapDetailModsFilter,
         Username,
         SavePassword,
         SaveUsername,
@@ -517,13 +506,13 @@ namespace typebeat.Game.Configuration
         ScalingPositionY,
         ScalingSizeX,
         ScalingSizeY,
-        ScalingBackgroundDim,
         UIScale,
         // NOTE (2026-10-25): IntroSequence was retired; the intro is always Triangles (Screens.Loader). A
         // stored "IntroSequence = ..." line in game.ini needs no migration (the ini loader skips a key it
         // cannot parse into this enum). Do not reuse the name.
+        // The same goes for ScalingBackgroundDim, which dimmed the picture around a scaled game (it is black there now), and for
+        // ClassicMainMenu, ClassicSongSelect, BeatmapLeaderboardSortMode and BeatmapDetailModsFilter, of screens that are gone.
         UIHoldActivationDelay,
-        StarFountains,
         GameplayDisableWinKey,
         EditorWaveformOpacity,
         DiscordRichPresence,
@@ -635,21 +624,16 @@ namespace typebeat.Game.Configuration
         SongSelectMetadataExpanded,
 
         /// <summary>
-        /// Whether the game opens the classic song select, as it was before the song select rework, in place of the current one
-        /// (an experimental setting, see <see cref="Screens.Select.SongSelectChoice"/>).
-        /// </summary>
-        ClassicSongSelect,
-
-        /// <summary>
         /// Experimental: song select's cards stand in a ring seen from the front, the selected one in the middle and the rest going
         /// round behind it, instead of in a straight row. See <see cref="Screens.Select.HandGeometry.Ring"/>.
         /// </summary>
         SongSelectRing,
 
         /// <summary>
-        /// The <see cref="ReleaseStream"/> this install follows. Named apart from the retired ReleaseStream below, whose stored line means nothing here.
+        /// The <see cref="ReleaseStream"/> this install follows. Named apart from the retired ReleaseStream below, whose stored line means nothing here,
+        /// and from UpdateStream, its first name: Linear has all that Tactile had then, and under this name everybody starts on Linear again.
         /// </summary>
-        UpdateStream,
+        ReleaseStreamChoice,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

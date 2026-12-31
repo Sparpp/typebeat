@@ -54,7 +54,7 @@ namespace typebeat.Desktop.Updater
             {
                 var manager = new Velopack.UpdateManager(new SimpleWebSource(feedUrl, downloader), new UpdateOptions
                 {
-                    ExplicitChannel = ReleaseStreams.Channel(install.Channel ?? VelopackRuntimeInfo.SystemOs.GetOsShortName(), stream),
+                    ExplicitChannel = ReleaseStreams.Channel(installedChannel, stream),
                     AllowVersionDowngrade = ReleaseStreams.AllowsOlderBuild(running, chosen)
                 }, install);
 
@@ -92,6 +92,26 @@ namespace typebeat.Desktop.Updater
 
             return result;
         }
+
+        /// <summary>
+        /// Whether Tactile has a build of its own for this install, or null when the website doesn't say.
+        /// </summary>
+        public async Task<bool?> TactileDiffersAsync(string feedUrl)
+        {
+            try
+            {
+                string answer = await downloader.DownloadString(ReleaseStreams.ComparisonUrl(feedUrl)).ConfigureAwait(false);
+
+                return ReleaseStreams.TactileDiffers(answer, installedChannel);
+            }
+            catch (Exception e)
+            {
+                log($"Could not tell whether Tactile differs from Linear ({e.Message})");
+                return null;
+            }
+        }
+
+        private string installedChannel => install.Channel ?? VelopackRuntimeInfo.SystemOs.GetOsShortName();
 
         /// <summary>
         /// Deletes a Tactile build that was downloaded and is not installed yet, once the player has left Tactile. The next start would

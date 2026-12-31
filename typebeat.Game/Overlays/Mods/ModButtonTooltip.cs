@@ -15,6 +15,7 @@ namespace typebeat.Game.Overlays.Mods
     public partial class ModButtonTooltip : VisibilityContainer, ITooltip<Mod>
     {
         private readonly OsuSpriteText descriptionText;
+        private readonly OsuSpriteText acronymText;
 
         protected override Container<Drawable> Content { get; }
 
@@ -43,6 +44,14 @@ namespace typebeat.Game.Overlays.Mods
                             Colour = colourProvider.Content1,
                             Font = OsuFont.GetFont(weight: FontWeight.Regular),
                         },
+                        acronymText = new OsuSpriteText
+                        {
+                            // The font has no italic of its own. The slant takes the foot of the text to the left, which the margin makes up for.
+                            Shear = new Vector2(0.2f, 0),
+                            Margin = new MarginPadding { Top = 5, Left = 3 },
+                            Colour = colourProvider.Content2,
+                            Font = OsuFont.GetFont(weight: FontWeight.Regular),
+                        },
                     }
                 },
             };
@@ -66,6 +75,7 @@ namespace typebeat.Game.Overlays.Mods
         protected virtual void UpdateDisplay(Mod mod)
         {
             descriptionText.Text = mod.Description;
+            acronymText.Text = $"Referred to as {mod.Acronym}";
         }
 
         public void Move(Vector2 pos) => Position = pos;

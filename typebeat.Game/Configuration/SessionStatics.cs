@@ -25,9 +25,9 @@ namespace typebeat.Game.Configuration
             SetDefault(Static.MutedAudioNotificationShownOnce, false);
             SetDefault(Static.LowBatteryNotificationShownOnce, false);
             SetDefault(Static.FeaturedArtistDisclaimerShownOnce, false);
+            SetDefault(Static.ShowTutorialHint, false);
             SetDefault(Static.LastHoverSoundPlaybackTime, (double?)null);
             SetDefault(Static.LastModSelectPanelSamplePlaybackTime, (double?)null);
-            SetDefault(Static.LastRankChangeSamplePlaybackTime, (double?)null);
             SetDefault(Static.TouchInputActive, RuntimeInfo.IsMobile);
             SetDefault<ScoreInfo?>(Static.LastLocalUserScore, null);
             SetDefault<ScoreInfo?>(Static.LastAppliedOffsetScore, null);
@@ -57,6 +57,11 @@ namespace typebeat.Game.Configuration
         FeaturedArtistDisclaimerShownOnce,
 
         /// <summary>
+        /// Whether the main menu points a new player to the tutorial: from the first start of the game until they open it.
+        /// </summary>
+        ShowTutorialHint,
+
+        /// <summary>
         /// The last playback time in milliseconds of a hover sample (from <see cref="HoverSounds"/>).
         /// Used to debounce hover sounds game-wide to avoid volume saturation, especially in scrolling views with many UI controls like <see cref="SettingsOverlay"/>.
         /// </summary>
@@ -67,12 +72,6 @@ namespace typebeat.Game.Configuration
         /// Used to debounce <see cref="ModSelectPanel"/> on/off sounds game-wide to avoid volume saturation, especially in activating mod presets with many mods.
         /// </summary>
         LastModSelectPanelSamplePlaybackTime,
-
-        /// <summary>
-        /// The last playback time in milliseconds of a rank up/down sample (in <see cref="DefaultRankDisplay"/> and <see cref="LegacyRankDisplay"/>).
-        /// Used to debounce rank change sounds game-wide to avoid potential volume saturation from multiple simultaneous playback.
-        /// </summary>
-        LastRankChangeSamplePlaybackTime,
 
         /// <summary>
         /// Whether the last positional input received was a touch input.

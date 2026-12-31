@@ -34,17 +34,43 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private TestUpdateManager manager = null!;
 
         [TearDownSteps]
-        public void TearDownSteps() => AddStep("back to Linear", () => config.SetValue(OsuSetting.UpdateStream, ReleaseStream.Linear));
+        public void TearDownSteps() => AddStep("back to Linear", () => config.SetValue(OsuSetting.ReleaseStreamChoice, ReleaseStream.Linear));
 
         [Test]
         public void TestThePlayerPicksAStream()
         {
             show(null);
 
+            AddStep("Tactile has a build of its own", () => manager.Differ(true));
+            AddUntilStep("the setting can be changed", () => dropdown!.Current.Disabled, () => Is.False);
+            AddAssert("no note", () => note.Value, () => Is.Null);
             AddAssert("on Linear", () => dropdown!.Current.Value, () => Is.EqualTo(ReleaseStream.Linear));
             AddStep("pick Tactile", () => dropdown!.Current.Value = ReleaseStream.Tactile);
-            AddAssert("the setting follows", () => config.Get<ReleaseStream>(OsuSetting.UpdateStream), () => Is.EqualTo(ReleaseStream.Tactile));
+            AddAssert("the setting follows", () => config.Get<ReleaseStream>(OsuSetting.ReleaseStreamChoice), () => Is.EqualTo(ReleaseStream.Tactile));
             AddAssert("and the updates", () => manager.Stream, () => Is.EqualTo(ReleaseStream.Tactile));
+        }
+
+        [Test]
+        public void TestTactileCannotBePickedWhileItIsTheSameAsLinear()
+        {
+            show(null);
+
+            AddAssert("not before the website has said", () => dropdown!.Current.Disabled);
+            AddAssert("no note yet", () => note.Value, () => Is.Null);
+            AddStep("it is the same", () => manager.Differ(false));
+            AddUntilStep("the note shows", () => note.Value, () => Is.Not.Null);
+            AddAssert("still not", () => dropdown!.Current.Disabled);
+
+            AddStep("Tactile gets a build of its own", () => manager.Differ(true));
+            AddUntilStep("now it can be", () => dropdown!.Current.Disabled, () => Is.False);
+            AddStep("pick it", () => dropdown!.Current.Value = ReleaseStream.Tactile);
+
+            AddStep("Linear catches up", () => manager.Differ(false));
+            AddUntilStep("the note is back", () => note.Value, () => Is.Not.Null);
+            AddAssert("still on Tactile", () => manager.Stream, () => Is.EqualTo(ReleaseStream.Tactile));
+            AddStep("go to Linear", () => dropdown!.Current.Value = ReleaseStream.Linear);
+            AddAssert("on it", () => manager.Stream, () => Is.EqualTo(ReleaseStream.Linear));
+            AddAssert("and no way back for now", () => dropdown!.Current.Disabled);
         }
 
         [Test]
@@ -63,7 +89,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestAPackagedGameHasNoChoice()
         {
-            AddStep("Tactile was picked once", () => config.SetValue(OsuSetting.UpdateStream, ReleaseStream.Tactile));
+            AddStep("Tactile was picked once", () => config.SetValue(OsuSetting.ReleaseStreamChoice, ReleaseStream.Tactile));
             show(ReleaseStream.Linear);
 
             AddAssert("no dropdown", () => dropdown, () => Is.Null);
@@ -113,6 +139,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }
 
             public void Wait(bool waiting) => SetWaitingToSwitch(waiting);
+
+            public void Differ(bool differs) => SetTactileDiffers(differs);
         }
     }
 }

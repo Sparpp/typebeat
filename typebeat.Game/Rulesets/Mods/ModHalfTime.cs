@@ -18,7 +18,8 @@ namespace typebeat.Game.Rulesets.Mods
         public override string Acronym => "HT";
         public override IconUsage? Icon => OsuIcon.ModHalfTime;
         public override ModType Type => ModType.DifficultyReduction;
-        public override LocalisableString Description => "Less zoom...";
+        public override LocalisableString Description => "Slows down the song";
+        public override LocalisableString Remark => "Less zoom...";
         public override bool Ranked => SpeedChange.IsDefault;
 
         [SettingSource("Speed decrease", "The actual decrease to apply", 0, SettingControlType = typeof(MultiplierSettingsSlider))]

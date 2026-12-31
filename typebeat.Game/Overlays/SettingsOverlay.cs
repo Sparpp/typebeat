@@ -84,15 +84,6 @@ namespace typebeat.Game.Overlays
                 new MaintenanceSection()
             };
 
-            var today = DateTimeOffset.Now;
-            if (today.Month == 4 && today.Day == 1)
-            {
-                // Add, not Insert at a hardcoded index: this always meant "last", and the index it
-                // used to spell that with silently became "before Maintenance" the moment a section
-                // was added above. Nothing catches that, the branch only runs on one day a year.
-                sections.Add(new AfToggleSection());
-            }
-
             foreach (var s in sections)
                 AddSection(s);
 

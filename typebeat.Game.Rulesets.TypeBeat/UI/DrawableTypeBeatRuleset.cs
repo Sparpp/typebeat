@@ -60,6 +60,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         /// </summary>
         public bool HideUpcomingText { get; set; }
 
+        /// <summary>
+        /// Whether to show the lyrics alone, for a screen that has a background and counters of its own around them. To be set before
+        /// this loads.
+        /// </summary>
+        public bool LyricsOnly { get; init; }
+
         public override bool AllowGameplayOffsetShortcuts
         {
             get

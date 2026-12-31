@@ -33,29 +33,42 @@ namespace typebeat.Game.Overlays.Settings.Sections.General
 
         private readonly IBindable<bool> waitingToSwitch = new BindableBool();
 
+        private readonly IBindable<bool?> tactileDiffers = new Bindable<bool?>();
+
+        private Bindable<ReleaseStream> chosenStream = null!;
+
+        /// <summary>
+        /// What the dropdown shows. Not the setting itself, which must stay free to change while the dropdown is locked.
+        /// </summary>
+        private readonly Bindable<ReleaseStream> shownStream = new Bindable<ReleaseStream>();
+
+        private SettingsItemV2 streamSetting = null!;
+
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
             // Phones have no test releases.
             if (RuntimeInfo.IsDesktop && updateManager != null && updateManager.FixedReleaseStream == null)
             {
-                var chosenStream = config.GetBindable<ReleaseStream>(OsuSetting.UpdateStream);
-
-                SettingsItemV2 streamSetting;
-
                 Add(streamSetting = new SettingsItemV2(new FormEnumDropdown<ReleaseStream>
                 {
                     Caption = GeneralSettingsStrings.ReleaseStream,
-                    Current = chosenStream,
+                    Current = shownStream,
                 })
                 {
                     Keywords = new[] { @"version", @"beta", @"prerelease" },
                 });
 
+                chosenStream = config.GetBindable<ReleaseStream>(OsuSetting.ReleaseStreamChoice);
                 waitingToSwitch.BindTo(updateManager.WaitingToSwitch);
-                waitingToSwitch.BindValueChanged(waiting => streamSetting.Note.Value = waiting.NewValue
-                    ? new SettingsNote.Data(GeneralSettingsStrings.TactileUpgradedLibrary, SettingsNote.Type.Informational)
-                    : null, true);
+                tactileDiffers.BindTo(updateManager.TactileDiffers);
+
+                chosenStream.BindValueChanged(_ => updateStream());
+                waitingToSwitch.BindValueChanged(_ => updateStream());
+                tactileDiffers.BindValueChanged(_ => updateStream());
+                updateStream();
+
+                shownStream.BindValueChanged(stream => chosenStream.Value = stream.NewValue);
             }
 
             Add(checkForUpdatesButton = new SettingsButtonV2
@@ -63,6 +76,23 @@ namespace typebeat.Game.Overlays.Settings.Sections.General
                 Text = GeneralSettingsStrings.CheckUpdate,
                 Action = () => checkForUpdates().FireAndForget()
             });
+        }
+
+        /// <summary>
+        /// Tactile can only be picked while it has a build that isn't the same as Linear's. Somebody already on it can always go back to Linear.
+        /// </summary>
+        private void updateStream()
+        {
+            shownStream.Disabled = false;
+            shownStream.Value = chosenStream.Value;
+            shownStream.Disabled = chosenStream.Value == ReleaseStream.Linear && tactileDiffers.Value != true;
+
+            if (waitingToSwitch.Value)
+                streamSetting.Note.Value = new SettingsNote.Data(GeneralSettingsStrings.TactileUpgradedLibrary, SettingsNote.Type.Informational);
+            else if (tactileDiffers.Value == false)
+                streamSetting.Note.Value = new SettingsNote.Data(GeneralSettingsStrings.TactileSameAsLinear, SettingsNote.Type.Informational);
+            else
+                streamSetting.Note.Value = null;
         }
 
         private async Task checkForUpdates()

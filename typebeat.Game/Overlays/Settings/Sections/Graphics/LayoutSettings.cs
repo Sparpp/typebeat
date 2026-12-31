@@ -59,8 +59,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Graphics
         private FormDropdown<Display> displayDropdown = null!;
         private FormDropdown<WindowMode> windowModeDropdown = null!;
 
-        private FormSliderBar<float> dimSlider = null!;
-
         private readonly Bindable<SettingsNote.Data?> windowModeDropdownNote = new Bindable<SettingsNote.Data?>();
 
         private Bindable<double> windowedPositionX = null!;
@@ -69,8 +67,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Graphics
         private Bindable<float> scalingPositionY = null!;
         private Bindable<float> scalingSizeX = null!;
         private Bindable<float> scalingSizeY = null!;
-
-        private Bindable<float> scalingBackgroundDim = null!;
 
         private const int transition_duration = 400;
 
@@ -88,7 +84,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Graphics
             scalingSizeY = osuConfig.GetBindable<float>(OsuSetting.ScalingSizeY);
             scalingPositionX = osuConfig.GetBindable<float>(OsuSetting.ScalingPositionX);
             scalingPositionY = osuConfig.GetBindable<float>(OsuSetting.ScalingPositionY);
-            scalingBackgroundDim = osuConfig.GetBindable<float>(OsuSetting.ScalingBackgroundDim);
 
             windowedResolution.Value = sizeWindowed.Value;
 
@@ -227,13 +222,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Graphics
                         {
                             Keywords = new[] { "screen", "scaling" },
                         },
-                        new SettingsItemV2(dimSlider = new FormSliderBar<float>
-                        {
-                            Caption = GameplaySettingsStrings.BackgroundDim,
-                            Current = scalingBackgroundDim,
-                            KeyboardStep = 0.01f,
-                            DisplayAsPercentage = true,
-                        }.With(bindPreviewEvent)),
                     }
                 },
             };
@@ -338,13 +326,8 @@ namespace typebeat.Game.Overlays.Settings.Sections.Graphics
                 {
                     FormSliderBar<float> slider = (FormSliderBar<float>)item.Control;
 
-                    if (slider == dimSlider)
-                        item.CanBeShown.Value = scalingMode.Value == ScalingMode.Everything || scalingMode.Value == ScalingMode.ExcludeOverlays;
-                    else
-                    {
-                        slider.TransferValueOnCommit = scalingMode.Value == ScalingMode.Everything;
-                        item.CanBeShown.Value = scalingMode.Value != ScalingMode.Off;
-                    }
+                    slider.TransferValueOnCommit = scalingMode.Value == ScalingMode.Everything;
+                    item.CanBeShown.Value = scalingMode.Value != ScalingMode.Off;
                 }
             }
         }

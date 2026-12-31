@@ -55,25 +55,6 @@ namespace typebeat.Game.Skinning
             return new RealmBackedResourceStore<BeatmapSetInfo>(beatmapInfo.BeatmapSet.ToLive(resources.RealmAccess), resources.Files, resources.RealmAccess);
         }
 
-        public override Drawable? GetDrawableComponent(ISkinComponentLookup lookup)
-        {
-            if (lookup is GlobalSkinnableContainerLookup containerLookup)
-            {
-                switch (containerLookup.Lookup)
-                {
-                    case GlobalSkinnableContainers.MainHUDComponents:
-                        // this should exist in LegacySkin instead, but there isn't a fallback skin for LegacySkins yet.
-                        // therefore keep the check here until fallback default legacy skin is supported.
-                        if (!this.HasFont(LegacyFont.Score))
-                            return null;
-
-                        break;
-                }
-            }
-
-            return base.GetDrawableComponent(lookup);
-        }
-
         public override IBindable<TValue>? GetConfig<TLookup, TValue>(TLookup lookup)
         {
             switch (lookup)

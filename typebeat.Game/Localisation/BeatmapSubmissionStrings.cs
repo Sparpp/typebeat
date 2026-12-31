@@ -70,6 +70,31 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ContentPermissionsDisclaimer => new TranslatableString(getKey(@"content_permissions_disclaimer"), @"Before you continue, we ask you to check whether the content you are uploading has been cleared for upload. Please understand that you are responsible for the content you upload to the platform and if in doubt, should ask permission from the creators before uploading!");
 
         /// <summary>
+        /// "If you want to submit the map for ranked status, please make a thread on the discord server!"
+        /// </summary>
+        public static LocalisableString RankedThreadDisclaimer => new TranslatableString(getKey(@"ranked_thread_disclaimer"), @"If you want to submit the map for ranked status, please make a thread on the discord server!");
+
+        /// <summary>
+        /// "The auto aligner is good but not perfect. Submitting a map straight from the auto aligner with no adjustments will "
+        /// </summary>
+        public static LocalisableString AutoAlignerDisclaimer => new TranslatableString(getKey(@"auto_aligner_disclaimer"), @"The auto aligner is good but not perfect. Submitting a map straight from the auto aligner with no adjustments will ");
+
+        /// <summary>
+        /// "not "
+        /// </summary>
+        public static LocalisableString AutoAlignerDisclaimerNot => new TranslatableString(getKey(@"auto_aligner_disclaimer_not"), @"not ");
+
+        /// <summary>
+        /// "be approved for ranked. Please review the entire map in the editor before submitting, maps that contain too many timing mistakes won't be reviewed."
+        /// </summary>
+        public static LocalisableString AutoAlignerDisclaimerEnd => new TranslatableString(getKey(@"auto_aligner_disclaimer_end"), @"be approved for ranked. Please review the entire map in the editor before submitting, maps that contain too many timing mistakes won't be reviewed.");
+
+        /// <summary>
+        /// "tip: listen to the map in the editor, if you can hear any syllables that don't click in time with the singing, align it."
+        /// </summary>
+        public static LocalisableString TimingTip => new TranslatableString(getKey(@"timing_tip"), @"tip: listen to the map in the editor, if you can hear any syllables that don't click in time with the singing, align it.");
+
+        /// <summary>
         /// "Beatmap ranking criteria"
         /// </summary>
         public static LocalisableString BeatmapRankingCriteria => new TranslatableString(getKey(@"beatmap_ranking_criteria"), @"Beatmap ranking criteria");

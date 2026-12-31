@@ -96,6 +96,21 @@ You can always install the aligner later from Settings.");
         /// </summary>
         public static LocalisableString InstallDemucs => new TranslatableString(getKey(@"install_demucs"), @"Install Demucs");
 
+        /// <summary>
+        /// "Tutorial"
+        /// </summary>
+        public static LocalisableString Tutorial => new TranslatableString(getKey(@"tutorial"), @"Tutorial");
+
+        /// <summary>
+        /// "Learn the core mechanics here!"
+        /// </summary>
+        public static LocalisableString TutorialDescription => new TranslatableString(getKey(@"tutorial_description"), @"Learn the core mechanics here!");
+
+        /// <summary>
+        /// "Play the tutorial"
+        /// </summary>
+        public static LocalisableString PlayTutorial => new TranslatableString(getKey(@"play_tutorial"), @"Play the tutorial");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

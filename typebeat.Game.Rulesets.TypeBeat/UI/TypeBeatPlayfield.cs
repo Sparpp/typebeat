@@ -266,7 +266,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             osuConfig?.BindWith(OsuSetting.BackgroundFillColour, backgroundFillColour);
             backgroundFillColour.BindValueChanged(e => flatPanel.Colour = OsuConfigManager.ParseBackgroundFillColour(e.NewValue), true);
 
-            if (StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, true))
+            bool lyricsOnly = drawableRuleset?.LyricsOnly == true;
+
+            if (lyricsOnly)
+            {
+                backdrop = Empty();
+            }
+            else if (StageBackdrop.HasBackdrop(beatmap?.Value.BackgroundFile, beatmap?.Value.Storyboard, true))
             {
                 // Reveal the image/video behind a readability scrim, but keep an opaque flat panel
                 // ready on top: at 100% background dim the video/image is fully black, so fade the
@@ -325,7 +331,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             // preview leaves out, and a preview is silent, so there are no keyboard clicks either.
             bool preview = drawableRuleset?.IsGameplayPreview == true;
 
-            if (!preview)
+            if (!preview && !lyricsOnly)
                 lyricLayer.Add(new TypeBeatHudOverlay(drawableRuleset?.Ruleset.RulesetInfo));
 
             lyricLayer.Add(keyHandler);

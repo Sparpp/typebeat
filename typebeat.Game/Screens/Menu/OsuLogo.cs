@@ -65,6 +65,11 @@ namespace typebeat.Game.Screens.Menu
         public Func<bool> Action;
 
         /// <summary>
+        /// Whether the logo responds to the cursor. Every screen starts out with it doing so.
+        /// </summary>
+        public bool Interactive { get; set; } = true;
+
+        /// <summary>
         /// The size of the logo Sprite with respect to the scale of its hover and bounce containers.
         /// </summary>
         /// <remarks>Does not account for the scale of this <see cref="OsuLogo"/></remarks>
@@ -87,6 +92,48 @@ namespace typebeat.Game.Screens.Menu
         {
             get => rippleContainer.Alpha > 0;
             set => rippleContainer.FadeTo(value ? 1 : 0, transition_length, Easing.OutQuint);
+        }
+
+        private bool wordmark;
+
+        /// <summary>
+        /// Whether the logo is only its two words, next to each other, instead of all of it.
+        /// </summary>
+        public bool Wordmark
+        {
+            set
+            {
+                wordmark = value;
+
+                LogoElements.FadeTo(value ? 0 : 1, transition_length, Easing.OutQuint);
+                wordmarkSprite.FadeTo(value ? 1 : 0, transition_length, Easing.OutQuint);
+            }
+        }
+
+        /// <summary>
+        /// The width of the words, for a logo at its own scale.
+        /// </summary>
+        private const float wordmark_width = 490;
+
+        private readonly Sprite wordmarkSprite;
+        private readonly Sprite wordmarkRipple;
+
+        /// <summary>
+        /// Whether there are bars around the logo which move with the music.
+        /// </summary>
+        public bool Visualiser
+        {
+            set => visualizer.FadeTo(value ? visualizer_default_alpha : 0, transition_length, Easing.OutQuint);
+        }
+
+        /// <summary>
+        /// Has the last changes to <see cref="Wordmark"/> and <see cref="Visualiser"/> show at once, instead of fading over.
+        /// </summary>
+        public void FinishTransitions()
+        {
+            LogoElements.FinishTransforms();
+            wordmarkSprite.FinishTransforms();
+            visualizer.FinishTransforms();
         }
 
         private const float visualizer_default_alpha = 0.5f;
@@ -138,7 +185,14 @@ namespace typebeat.Game.Screens.Menu
                                             Origin = Anchor.Centre,
                                             Blending = BlendingParameters.Additive,
                                             Alpha = 0
-                                        }
+                                        },
+                                        wordmarkRipple = new Sprite
+                                        {
+                                            Anchor = Anchor.Centre,
+                                            Origin = Anchor.Centre,
+                                            Blending = BlendingParameters.Additive,
+                                            Alpha = 0
+                                        },
                                     }
                                 },
                                 logoAmplitudeContainer = new Container
@@ -216,6 +270,14 @@ namespace typebeat.Game.Screens.Menu
                                                         },
                                                     }
                                                 },
+                                                wordmarkSprite = new Sprite
+                                                {
+                                                    Anchor = Anchor.Centre,
+                                                    Origin = Anchor.Centre,
+                                                    // The logo is as large as it is with all of it, for what is placed by its size.
+                                                    BypassAutoSizeAxes = Axes.Both,
+                                                    Alpha = 0,
+                                                },
                                                 impactContainer = new CircularContainer
                                                 {
                                                     Anchor = Anchor.Centre,
@@ -275,10 +337,18 @@ namespace typebeat.Game.Screens.Menu
         [BackgroundDependencyLoader]
         private void load(TextureStore textures, AudioManager audio)
         {
-            sampleClick = audio.Samples.Get(@"Menu/osu-logo-select");
+            sampleClick = audio.Samples.Get(@"Menu/tb-logo-select");
 
             logo.Texture = textures.Get(@"Menu/logo");
             ripple.Texture = textures.Get(@"Menu/logo");
+
+            var words = textures.Get(@"Menu/wordmark");
+
+            foreach (var sprite in new[] { wordmarkSprite, wordmarkRipple })
+            {
+                sprite.Texture = words;
+                sprite.Size = new Vector2(wordmark_width, words == null ? 0 : wordmark_width * words.Height / words.Width);
+            }
         }
 
         private int lastBeatIndex;
@@ -300,27 +370,18 @@ namespace typebeat.Game.Screens.Menu
                 .ScaleTo(1, beatLength * 2, Easing.OutQuint);
 
             ripple.ClearTransforms();
-            ripple
+            ripple.Alpha = 0;
+            wordmarkRipple.ClearTransforms();
+            wordmarkRipple.Alpha = 0;
+
+            (wordmark ? wordmarkRipple : ripple)
                 .ScaleTo(logoAmplitudeContainer.Scale)
                 .ScaleTo(logoAmplitudeContainer.Scale * (1 + 0.04f * amplitudeAdjust), beatLength, Easing.OutQuint)
                 .FadeTo(0.15f * amplitudeAdjust).FadeOut(beatLength, Easing.OutQuint);
 
-            if (effectPoint.KiaiMode && flashLayer.Alpha < 0.4f)
-            {
-                flashLayer.ClearTransforms();
-                flashLayer
-                    .FadeTo(0.2f * amplitudeAdjust, early_activation, Easing.Out).Then()
-                    .FadeOut(beatLength);
-
-                visualizer.ClearTransforms();
-                visualizer
-                    .FadeTo(visualizer_default_alpha * 1.8f * amplitudeAdjust, early_activation, Easing.Out).Then()
-                    .FadeTo(visualizer_default_alpha, beatLength);
-            }
-
             this.Delay(early_activation).Schedule(() =>
             {
-                triangles.Velocity += amplitudeAdjust * (effectPoint.KiaiMode ? 6 : 3);
+                triangles.Velocity += amplitudeAdjust * 3;
             });
         }
 
@@ -349,7 +410,7 @@ namespace typebeat.Game.Screens.Menu
                 float maxAmplitude = lastBeatIndex >= 0 ? musicController.CurrentTrack.CurrentAmplitudes.Maximum : 0;
                 logoAmplitudeContainer.Scale = new Vector2((float)Interpolation.Damp(logoAmplitudeContainer.Scale.X, 1 - Math.Max(0, maxAmplitude - scale_adjust_cutoff) * 0.04f, 0.9f, Time.Elapsed));
 
-                triangles.Velocity = (float)Interpolation.Damp(triangles.Velocity, triangles_paused_velocity * (IsKiaiTime ? 4 : 2), 0.995f, Time.Elapsed);
+                triangles.Velocity = (float)Interpolation.Damp(triangles.Velocity, triangles_paused_velocity * 2, 0.995f, Time.Elapsed);
             }
             else
             {
@@ -357,7 +418,7 @@ namespace typebeat.Game.Screens.Menu
             }
         }
 
-        public override bool HandlePositionalInput => base.HandlePositionalInput && Alpha > 0.2f;
+        public override bool HandlePositionalInput => base.HandlePositionalInput && Interactive && Alpha > 0.2f;
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
