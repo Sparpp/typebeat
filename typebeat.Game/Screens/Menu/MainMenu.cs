@@ -35,6 +35,7 @@ using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.ImportLyrics;
+using typebeat.Game.Screens.OnlinePlay.Matchmaking.Queue;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.Select;
 using osuTK;
@@ -132,6 +133,7 @@ namespace typebeat.Game.Screens.Menu
                         {
                             OnSolo = loadSongSelect,
                             OnMultiplayer = () => this.Push(new Multiplayer()),
+                            OnVersus = () => this.Push(new ScreenQueue()),
                             OnExit = e =>
                             {
                                 exitConfirmedViaHoldOrClick = e is MouseEvent;

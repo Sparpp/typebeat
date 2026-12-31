@@ -146,6 +146,12 @@ namespace typebeat.Game.Screens.Select
         {
             base.LoadComplete();
 
+            if (songSelect?.CanChoose(Beatmap) == false)
+            {
+                foreach (var child in Children)
+                    child.Colour = Color4.Gray.Darken(1);
+            }
+
             name.Text = Beatmap.DifficultyName;
             starRating.ShowRatingOf(Beatmap);
             Scheduler.AddDelayed(() => background.Beatmap = beatmaps.GetWorkingBeatmap(Beatmap), 50);

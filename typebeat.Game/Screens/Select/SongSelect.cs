@@ -131,6 +131,7 @@ namespace typebeat.Game.Screens.Select
         private BeatmapRankingArea rankingArea = null!;
         private Container leftWing = null!;
         private OverflowScrollContainer leftWingScroll = null!;
+        private Drawable? belowDetails;
         private WingInteractionContainer leftWingInteraction = null!;
         private Container centreColumn = null!;
         private FillFlowContainer rightCluster = null!;
@@ -179,6 +180,11 @@ namespace typebeat.Game.Screens.Select
         protected virtual HandWedge CreateUpperRightWedge() => new HandWedgeOptions();
 
         /// <summary>
+        /// Something to always show right under the song's details, which leave room for it.
+        /// </summary>
+        protected virtual Drawable? CreateBelowDetails() => null;
+
+        /// <summary>
         /// What the mods button says when hovered, if anything.
         /// </summary>
         protected virtual LocalisableString ModsTooltip => default;
@@ -199,11 +205,11 @@ namespace typebeat.Game.Screens.Select
         // Under the panels at the left. Two columns of them have their place whatever the panels show (see updateLayout).
         public override float? FooterButtonsTop => ToLocalSpace(FooterButtonRowsInTwoColumns > 0
             ? leftWing.ScreenSpaceDrawQuad.BottomLeft
-            : leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y;
+            : (belowDetails ?? leftWingInteraction).ScreenSpaceDrawQuad.BottomLeft).Y;
 
-        // The dropdown with the tags and the typing pace, while it is open.
-        public override float? FooterButtonsCoveredTo => detailsArea.DropdownOpen && detailsArea.State.Value == Visibility.Visible
-            ? ToLocalSpace(leftWingInteraction.ScreenSpaceDrawQuad.BottomLeft).Y
+        // The dropdown with the tags and the typing pace, while it is open, and what is below it.
+        public override float? FooterButtonsCoveredTo => belowDetails != null || (detailsArea.DropdownOpen && detailsArea.State.Value == Visibility.Visible)
+            ? ToLocalSpace((belowDetails ?? leftWingInteraction).ScreenSpaceDrawQuad.BottomLeft).Y
             : null;
 
         /// <summary>
@@ -459,6 +465,9 @@ namespace typebeat.Game.Screens.Select
                 modSpeedHotkeyHandler = new ModSpeedHotkeyHandler()
             });
 
+            if ((belowDetails = CreateBelowDetails()) != null)
+                leftWing.Add(belowDetails);
+
             skinnableContent.OnComponentsLoaded += _ =>
             {
                 if (!skinnableContent.Components.OfType<SongSelectHand>().Any())
@@ -684,15 +693,20 @@ namespace typebeat.Game.Screens.Select
 
             leftWing.Size = new Vector2(wingWidth, bottom);
 
+            float wingRoom = leftWing.ChildSize.Y - (belowDetails?.LayoutSize.Y ?? 0);
+
             // The details scroll in what the song's info leaves of the wing. Where that is next to nothing, as on a phone, they have
             // their whole height and the wing scrolls as one.
-            float roomForDetails = leftWing.ChildSize.Y - titleWedge.LayoutSize.Y;
+            float roomForDetails = wingRoom - titleWedge.LayoutSize.Y;
             detailsArea.ScrollsWithWing = roomForDetails < Math.Min(min_details_height, detailsArea.ContentHeight);
             detailsArea.Height = detailsArea.ScrollsWithWing ? detailsArea.ContentHeight : Math.Min(roomForDetails, detailsArea.ContentHeight);
-            leftWingScroll.Height = Math.Max(leftWing.ChildSize.Y, titleWedge.LayoutSize.Y);
+            leftWingScroll.Height = Math.Max(wingRoom, titleWedge.LayoutSize.Y);
 
             // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
             leftWingInteraction.Height = Math.Min(titleWedge.LayoutSize.Y + detailsArea.Height, leftWingScroll.Height);
+
+            if (belowDetails != null)
+                belowDetails.Y = leftWingInteraction.Height;
 
             float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
 

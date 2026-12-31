@@ -12,12 +12,6 @@ namespace typebeat.Game.Online.Multiplayer.MatchTypes.RankedPlay
     public class RankedPlayUserInfo
     {
         /// <summary>
-        /// This user's matchmaking rating.
-        /// </summary>
-        [Key(0)]
-        public required int Rating { get; set; }
-
-        /// <summary>
         /// The current life points.
         /// </summary>
         [Key(1)]
@@ -28,12 +22,6 @@ namespace typebeat.Game.Online.Multiplayer.MatchTypes.RankedPlay
         /// </summary>
         [Key(2)]
         public List<RankedPlayCardItem> Hand { get; set; } = [];
-
-        /// <summary>
-        /// Rating after conclusion of the match.
-        /// </summary>
-        [Key(3)]
-        public int RatingAfter { get; set; }
 
         /// <summary>
         /// Information about damage being applied in the current stage.

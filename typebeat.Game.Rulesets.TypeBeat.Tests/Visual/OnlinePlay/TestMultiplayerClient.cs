@@ -134,7 +134,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                 case RankedPlayRoomState:
                     ((RankedPlayRoomState)ServerRoom!.MatchState!).Users[user.UserID] = new RankedPlayUserInfo
                     {
-                        Rating = 1500,
                         Hand = Enumerable.Range(0, 5).Select(_ => new RankedPlayCardItem()).ToList()
                     };
 
@@ -313,6 +312,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             InvitedUsers.Add(userId);
             return Task.CompletedTask;
         }
+
+        public override Task InviteToTeam(int userId, bool teammate) => Task.CompletedTask;
 
         public override Task TransferHost(int userId)
         {
@@ -716,7 +717,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
                     {
                         ((RankedPlayRoomState)ServerRoom.MatchState).Users[user.UserID] = new RankedPlayUserInfo
                         {
-                            Rating = 1500,
                             Hand = Enumerable.Range(0, 5).Select(_ => new RankedPlayCardItem()).ToList()
                         };
                     }
@@ -892,6 +892,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             await ((IMultiplayerClient)this).MatchRoomStateChanged(clone(ServerRoom.MatchState)).ConfigureAwait(false);
         }
 
+        public override Task<VersusStatus> GetVersusStatus(string[] languages) => Task.FromResult(new VersusStatus());
+
+        public override Task Forfeit() => Task.CompletedTask;
+
         public override Task DiscardCards(RankedPlayCardItem[] cards)
             => DiscardCards(_ => cards);
 
@@ -906,6 +910,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual.OnlinePlay
             await RankedPlayRemoveUserCards(userId, _ => cards).ConfigureAwait(false);
             await RankedPlayAddUserCards(userId, Enumerable.Range(0, cards.Length).Select(_ => new RankedPlayCardItem()).ToArray()).ConfigureAwait(false);
         }
+
+        public override Task SetOwnMaps(bool ownMaps) => Task.CompletedTask;
+
+        public override Task PickSong(int beatmapId, string checksum, bool play) => Task.CompletedTask;
 
         public override Task PlayCard(RankedPlayCardItem card)
             => PlayCard(_ => card);

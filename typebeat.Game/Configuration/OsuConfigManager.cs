@@ -138,6 +138,7 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectGroupMode, GroupMode.None);
             SetDefault(OsuSetting.SongSelectSortingMode, SortMode.Title);
             SetDefault(OsuSetting.SongSelectCollectionFilter, string.Empty);
+            SetDefault(OsuSetting.VersusLanguages, string.Empty);
 
             SetDefault(OsuSetting.RandomSelectAlgorithm, RandomSelectAlgorithm.RandomPermutation);
             SetDefault(OsuSetting.ModSelectHotkeyStyle, ModSelectHotkeyStyle.Sequential);
@@ -627,6 +628,12 @@ namespace typebeat.Game.Configuration
         /// (<see cref="OsuConfigManager.SeedHitsoundVolume"/>). Bookkeeping, not a setting: no control shows it.
         /// </summary>
         HitsoundVolumeSeeded,
+
+        /// <summary>
+        /// The song languages ticked for Versus, as <see cref="BeatmapLanguageExtensions.ToCanonicalList"/> writes them.
+        /// Empty until the player ticks one, which stands for the languages of the songs they passed.
+        /// </summary>
+        VersusLanguages,
 
         /// <summary>
         /// Whether song select's left panel has its dropdown (mapper tags and typing pace) open. Open on a first visit;

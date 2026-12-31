@@ -20,6 +20,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Multi => new TranslatableString(getKey(@"multi"), @"multi");
 
         /// <summary>
+        /// "versus"
+        /// </summary>
+        public static LocalisableString Versus => new TranslatableString(getKey(@"versus"), @"versus");
+
+        /// <summary>
         /// "playlists"
         /// </summary>
         public static LocalisableString Playlists => new TranslatableString(getKey(@"playlists"), @"playlists");

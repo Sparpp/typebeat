@@ -44,6 +44,14 @@ namespace typebeat.Game.Online.API.Requests.Responses
         [JsonProperty(@"bpm")]
         public double BPM { get; set; }
 
+        /// <summary>Where the first downbeat falls in the preview clip, in milliseconds. Null when the server has not measured it.</summary>
+        [JsonProperty(@"preview_first_beat")]
+        public double? PreviewFirstBeat { get; set; }
+
+        /// <summary>How long a beat is in the preview clip, in milliseconds.</summary>
+        [JsonProperty(@"preview_beat_length")]
+        public double? PreviewBeatLength { get; set; }
+
         [JsonProperty(@"nsfw")]
         public bool HasExplicitContent { get; set; }
 

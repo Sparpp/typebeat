@@ -51,5 +51,10 @@ namespace typebeat.Game.Screens.Select
         /// Gets relevant actionable items for beatmap context menus, based on the type of song select.
         /// </summary>
         IEnumerable<OsuMenuItem> GetForwardActions(BeatmapInfo beatmap);
+
+        /// <summary>
+        /// Whether the beatmap can be chosen here. One that can't is shown darkened.
+        /// </summary>
+        bool CanChoose(BeatmapInfo beatmap) => true;
     }
 }

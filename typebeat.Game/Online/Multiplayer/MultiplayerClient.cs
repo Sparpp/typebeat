@@ -11,7 +11,11 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Development;
 using osu.Framework.Graphics;
+using osu.Framework.Graphics.UserInterface;
+using osu.Framework.Logging;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -38,6 +42,31 @@ namespace typebeat.Game.Online.Multiplayer
         public Action<Notification>? PostNotification { protected get; set; }
 
         public Action<Room, string>? PresentMatch { protected get; set; }
+
+        /// <summary>
+        /// Invites a user to a Versus match as the rival. Set by the Versus screen for as long as it has a place for one.
+        /// </summary>
+        public Action<int>? InviteRival { get; set; }
+
+        /// <summary>
+        /// As <see cref="InviteRival"/>, as a teammate in 2v2.
+        /// </summary>
+        public Action<int>? InviteTeammate { get; set; }
+
+        /// <summary>
+        /// The ways to invite a user to a Versus match which are open now, for their context menu.
+        /// </summary>
+        public IEnumerable<MenuItem> CreateVersusInviteItems(int userId)
+        {
+            if (Room?.Users.Any(u => u.UserID == userId) == true)
+                yield break;
+
+            if (InviteRival != null)
+                yield return new OsuMenuItem(ContextMenuStrings.InviteAsRival, MenuItemType.Standard, () => InviteRival?.Invoke(userId));
+
+            if (InviteTeammate != null)
+                yield return new OsuMenuItem(ContextMenuStrings.InviteAsTeammate, MenuItemType.Standard, () => InviteTeammate?.Invoke(userId));
+        }
 
         /// <summary>
         /// Invoked when any change occurs to the multiplayer room.
@@ -136,6 +165,7 @@ namespace typebeat.Game.Online.Multiplayer
         public event Action<int, RankedPlayCardWithPlaylistItem>? RankedPlayCardAdded;
         public event Action<int, RankedPlayCardWithPlaylistItem>? RankedPlayCardRemoved;
         public event Action<RankedPlayCardWithPlaylistItem>? RankedPlayCardPlayed;
+        public event Action<string>? RankedPlayRoomClosed;
 
         public event Action<int, bool>? UserVotedToSkipIntro;
         public event Action? VoteToSkipIntroPassed;
@@ -1147,9 +1177,19 @@ namespace typebeat.Game.Online.Multiplayer
             return Task.CompletedTask;
         }
 
+        public abstract Task<VersusStatus> GetVersusStatus(string[] languages);
+
         public abstract Task DiscardCards(RankedPlayCardItem[] cards);
 
         public abstract Task PlayCard(RankedPlayCardItem card);
+
+        public abstract Task Forfeit();
+
+        public abstract Task InviteToTeam(int userId, bool teammate);
+
+        public abstract Task SetOwnMaps(bool ownMaps);
+
+        public abstract Task PickSong(int beatmapId, string checksum, bool play);
 
         Task IRankedPlayClient.RankedPlayCardAdded(int userId, RankedPlayCardItem card)
         {
@@ -1191,6 +1231,20 @@ namespace typebeat.Game.Online.Multiplayer
                 RankedPlayCardPlayed?.Invoke(GetCardWithPlaylistItem(card));
                 RoomUpdated?.Invoke();
             });
+
+            return Task.CompletedTask;
+        }
+
+        Task IRankedPlayClient.RankedPlayRoomClosed(string message)
+        {
+            Scheduler.Add(() =>
+            {
+                Logger.Log(message, level: LogLevel.Important);
+                RankedPlayRoomClosed?.Invoke(message);
+            });
+
+            // Scheduled once more, as a join still being completed goes on using the room after this.
+            handleRoomRequest(() => Scheduler.Add(() => LeaveRoom().FireAndForget()));
 
             return Task.CompletedTask;
         }

@@ -52,7 +52,8 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
         /// <param name="playlistItem">The playlist item to be played.</param>
         /// <param name="users">The users which are participating in this game.</param>
         /// <param name="showFailingOverlay">Whether to show the red failing overlay.</param>
-        public MultiplayerPlayer(Room room, PlaylistItem playlistItem, MultiplayerRoomUser[] users, bool showFailingOverlay = true)
+        /// <param name="leaderboardProvider">Where the live scores of the users come from, if not from a <see cref="MultiplayerLeaderboardProvider"/> of its own.</param>
+        public MultiplayerPlayer(Room room, PlaylistItem playlistItem, MultiplayerRoomUser[] users, bool showFailingOverlay = true, MultiplayerLeaderboardProvider? leaderboardProvider = null)
             : base(room, playlistItem, new PlayerConfiguration
             {
                 AllowPause = false,
@@ -62,7 +63,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                 ShowFailingOverlay = showFailingOverlay
             })
         {
-            leaderboardProvider = new MultiplayerLeaderboardProvider(users);
+            this.leaderboardProvider = leaderboardProvider ?? new MultiplayerLeaderboardProvider(users);
         }
 
         [BackgroundDependencyLoader]
@@ -92,25 +93,34 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
                     }
                 }
             }, HUDOverlay.TopLeftElements.Add);
-            LoadComponentAsync(new MultiplayerPositionDisplay
+
+            if (ShowPosition)
             {
-                Anchor = Anchor.BottomRight,
-                Origin = Anchor.BottomRight,
-            }, d => HUDOverlay.BottomRightElements.Insert(-1, d));
+                LoadComponentAsync(new MultiplayerPositionDisplay
+                {
+                    Anchor = Anchor.BottomRight,
+                    Origin = Anchor.BottomRight,
+                }, d => HUDOverlay.BottomRightElements.Insert(-1, d));
+            }
 
             LoadComponentAsync(leaderboardProvider, loaded =>
             {
                 AddInternal(loaded);
 
                 if (loaded.TeamScores.Count == 2)
-                {
-                    teamScoreDisplay.Alpha = 1;
-                    teamScoreDisplay.Team1Score.BindTarget = leaderboardProvider.TeamScores.First().Value;
-                    teamScoreDisplay.Team2Score.BindTarget = leaderboardProvider.TeamScores.Last().Value;
-                }
+                    ShowTeamScores(loaded.TeamScores.First().Value, loaded.TeamScores.Last().Value);
             });
 
             HUDOverlay.Add(loadingDisplay = new LoadingLayer(true) { Depth = float.MaxValue });
+        }
+
+        protected virtual bool ShowPosition => true;
+
+        protected virtual void ShowTeamScores(BindableLong team1Score, BindableLong team2Score)
+        {
+            teamScoreDisplay.Alpha = 1;
+            teamScoreDisplay.Team1Score.BindTarget = team1Score;
+            teamScoreDisplay.Team2Score.BindTarget = team2Score;
         }
 
         protected override void LoadAsyncComplete()

@@ -67,6 +67,11 @@ namespace typebeat.Game.Screens.Play.HUD
         /// </summary>
         public readonly bool Tracked;
 
+        /// <summary>
+        /// Whether the panel is against the right edge rather than the left one.
+        /// </summary>
+        public bool AlignRight { get; init; }
+
         private FillFlowContainer scorePanel = null!;
         private Container leftLayer = null!;
         private Box leftLayerGradient = null!;
@@ -122,6 +127,8 @@ namespace typebeat.Game.Screens.Play.HUD
 
             InternalChild = scorePanel = new FillFlowContainer
             {
+                Anchor = AlignRight ? Anchor.TopRight : Anchor.TopLeft,
+                Origin = AlignRight ? Anchor.TopRight : Anchor.TopLeft,
                 CornerRadius = corner_radius,
                 BorderThickness = 2f,
                 Masking = true,
@@ -355,7 +362,7 @@ namespace typebeat.Game.Screens.Play.HUD
 
             usernameText.FadeColour(usernameColour, text_transition_duration, Easing.OutQuint);
 
-            scorePanel.MoveToX(widthExtension ? 0 : left_panel_extension_width, panel_transition_duration, Easing.OutElastic);
+            scorePanel.MoveToX(widthExtension || AlignRight ? 0 : left_panel_extension_width, panel_transition_duration, Easing.OutElastic);
             leftLayer.ResizeWidthTo(widthExtension ? extended_left_panel_width : regular_left_panel_width, panel_transition_duration, Easing.OutElastic);
         }
 

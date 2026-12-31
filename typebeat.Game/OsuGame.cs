@@ -70,6 +70,7 @@ using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Footer;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.OnlinePlay.Matchmaking.Queue;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Play.Leaderboards;
@@ -788,6 +789,23 @@ namespace typebeat.Game
                 {
                     Text = @"This multiplayer room has ended",
                     Icon = FontAwesome.Solid.LifeRing,
+                });
+                return;
+            }
+
+            if (room.Type == Online.Rooms.MatchType.RankedPlay)
+            {
+                if (!RuntimeInfo.IsDesktop)
+                {
+                    Notifications.Post(new SimpleNotification { Text = RankedPlayLobbyStrings.DesktopOnly });
+                    return;
+                }
+
+                PerformFromScreen(screen =>
+                {
+                    var versus = new ScreenQueue();
+                    screen.Push(versus);
+                    versus.Join(room, password);
                 });
                 return;
             }
