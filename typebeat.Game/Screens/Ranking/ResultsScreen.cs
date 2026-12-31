@@ -19,7 +19,6 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Input.Events;
 using osu.Framework.Screens;
 using typebeat.Game.Audio;
-using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Input.Bindings;
@@ -27,6 +26,7 @@ using typebeat.Game.Localisation;
 using typebeat.Game.Online.Placeholders;
 using typebeat.Game.Overlays;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using typebeat.Game.Skinning;
@@ -35,10 +35,11 @@ using osuTK;
 namespace typebeat.Game.Screens.Ranking
 {
     [Cached]
-    public abstract partial class ResultsScreen : ScreenWithBeatmapBackground, IKeyBindingHandler<GlobalAction>
+    public abstract partial class ResultsScreen : OsuScreen, IKeyBindingHandler<GlobalAction>
     {
-        protected const float BACKGROUND_BLUR = 10;
         private static readonly float screen_height = 768 - TwoLayerButton.SIZE_EXTENDED.Y;
+
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenSky();
 
         public override bool DisallowExternalBeatmapRulesetChanges => true;
 
@@ -363,12 +364,6 @@ namespace typebeat.Game.Screens.Ranking
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
-
-            ApplyToBackground(b =>
-            {
-                b.BlurAmount.Value = BACKGROUND_BLUR;
-                b.FadeColour(OsuColour.Gray(0.5f), 250);
-            });
 
             bottomPanel.FadeTo(1, 250);
 
