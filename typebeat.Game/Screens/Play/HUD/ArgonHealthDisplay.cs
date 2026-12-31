@@ -2,13 +2,15 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Utils;
+using osuTK;
 using osuTK.Graphics;
 using typebeat.Game.Configuration;
 using typebeat.Game.Localisation.SkinComponents;
@@ -17,38 +19,56 @@ using typebeat.Game.Skinning;
 namespace typebeat.Game.Screens.Play.HUD
 {
     /// <summary>
-    /// Health as a thin rounded bar, which is red while health is below <see cref="LOW_HEALTH_THRESHOLD"/>.
+    /// Health as two staggered rows of keycaps. Each key stands for an equal share of the bar, and the keys drop off
+    /// one by one from the right as health is lost, leaving their empty places behind. The last one stays until the bar is empty.
+    /// Those left are red while health is below <see cref="LOW_HEALTH_THRESHOLD"/>.
     /// </summary>
     public partial class ArgonHealthDisplay : HealthDisplay, ISerialisableDrawable
     {
-        public const float DEFAULT_BAR_HEIGHT = 6;
-        public const float MAX_BAR_HEIGHT = 16;
-
-        internal const double LOW_HEALTH_THRESHOLD = 0.2;
-
-        private static readonly Color4 glow_colour = Color4Extensions.FromHex("#7ED7FD").Opacity(0.5f);
-
-        private static readonly Color4 low_health_colour = new Color4(255, 93, 93, 255);
-        private static readonly Color4 low_health_glow_colour = new Color4(253, 0, 0, 255).Opacity(0.5f);
-
         public bool UsesFixedAnchor { get; set; }
 
         [SettingSource("Bar height")]
-        public BindableFloat BarHeight { get; } = new BindableFloat(DEFAULT_BAR_HEIGHT)
+        public BindableFloat BarHeight { get; } = new BindableFloat(20)
         {
             MinValue = 0,
-            MaxValue = MAX_BAR_HEIGHT,
+            MaxValue = 64,
             Precision = 1
         };
 
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.UseRelativeSize))]
         public BindableBool UseRelativeSize { get; } = new BindableBool(true);
 
-        private readonly Container background;
-        private readonly Container fill;
+        /// <summary>
+        /// How far the keys reach above the display's position, so that in saved layouts they stay clear of what was
+        /// placed under the bar.
+        /// </summary>
+        private const float height_above = 10f;
 
-        private double shownHealth;
+        private const float key_size = 27;
+        private const float key_gap = 9;
+
+        // The widths of the keys in each row, as multiples of an ordinary key. The upper row is the longer one.
+        private static readonly float[][] rows =
+        {
+            new[] { 2.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1.5f },
+            new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 },
+        };
+
+        private static readonly Vector2 rows_size = new Vector2(rows[0].Sum() * key_size + (rows[0].Length - 1) * key_gap, rows.Length * (key_size + key_gap) - key_gap);
+
+        internal const double LOW_HEALTH_THRESHOLD = 0.2;
+
+        /// <summary>The time between two keys when several go or come back at once.</summary>
+        private const double key_interval = 30;
+
+        private readonly Container content;
+
+        // From left to right across both rows, so that the highest ones go first.
+        private readonly HealthKeycap[] keys;
+
+        private int keysShown;
         private bool lowHealth;
+        private double lastKeyTime = double.NegativeInfinity;
 
         public ArgonHealthDisplay()
         {
@@ -58,40 +78,42 @@ namespace typebeat.Game.Screens.Play.HUD
             // and if the user hasn't applied their own modifications
             // (which are applied via `SerialisedDrawableInfo.ApplySerialisedInfo()`).
             Width = 0.98f;
+            Margin = new MarginPadding { Top = -height_above };
 
-            InternalChildren = new Drawable[]
+            keys = createKeys().OrderBy(k => k.X).ToArray();
+
+            InternalChild = content = new Container
             {
-                background = new Container
-                {
-                    RelativeSizeAxes = Axes.Both,
-                    Masking = true,
-                    Child = new Box
-                    {
-                        RelativeSizeAxes = Axes.Both,
-                        Colour = Color4.White.Opacity(0.2f),
-                    },
-                },
-                fill = new Container
-                {
-                    RelativeSizeAxes = Axes.Y,
-                    Masking = true,
-                    EdgeEffect = new EdgeEffectParameters
-                    {
-                        Type = EdgeEffectType.Glow,
-                        Colour = glow_colour,
-                        Radius = 8,
-                    },
-                    Child = new Box { RelativeSizeAxes = Axes.Both },
-                },
+                Size = rows_size,
+                Children = keys,
             };
         }
 
-        /// <summary>How long the filled part is, as a share of the bar.</summary>
-        internal float FilledShare => fill.Alpha > 0 ? fill.Width / DrawWidth : 0;
+        internal int KeysShown => keysShown;
+
+        internal int KeyCount => keys.Length;
 
         internal bool LowHealth => lowHealth;
 
-        private Color4 currentGlowColour => lowHealth ? low_health_glow_colour : glow_colour;
+        private static IEnumerable<HealthKeycap> createKeys()
+        {
+            for (int row = 0; row < rows.Length; row++)
+            {
+                float x = 0;
+
+                foreach (float width in rows[row])
+                {
+                    yield return new HealthKeycap
+                    {
+                        Origin = Anchor.Centre,
+                        Position = new Vector2(x + width * key_size / 2, row * (key_size + key_gap) + key_size / 2),
+                        Size = new Vector2(width * key_size, key_size),
+                    };
+
+                    x += width * key_size + key_gap;
+                }
+            }
+        }
 
         protected override void LoadComplete()
         {
@@ -104,20 +126,17 @@ namespace typebeat.Game.Screens.Play.HUD
             float previousWidth = Width;
             UseRelativeSize.BindValueChanged(v => RelativeSizeAxes = v.NewValue ? Axes.X : Axes.None, true);
             Width = previousWidth;
-
-            BarHeight.BindValueChanged(v =>
-            {
-                Height = v.NewValue;
-                background.CornerRadius = fill.CornerRadius = v.NewValue / 2;
-            }, true);
         }
 
         protected override void Update()
         {
             base.Update();
 
+            Height = BarHeight.Value + height_above;
+            content.Scale = new Vector2(Math.Clamp(DrawWidth / rows_size.X, 0, Height / rows_size.Y));
+
             updateColour();
-            updateFill();
+            updateKeys();
         }
 
         private void updateColour()
@@ -130,30 +149,121 @@ namespace typebeat.Game.Screens.Play.HUD
 
             lowHealth = low;
 
-            fill.FadeColour(low ? low_health_colour : Color4.White, 150, Easing.OutQuint);
-            fill.FadeEdgeEffectTo(currentGlowColour, 150, Easing.OutQuint);
+            foreach (var key in keys)
+                key.SetLowHealth(low);
         }
 
-        private void updateFill()
+        private void updateKeys()
         {
-            // At once while a replay is taken back.
-            shownHealth = Time.Elapsed < 0 ? Current.Value : Interpolation.DampContinuously(shownHealth, Current.Value, 50, Time.Elapsed);
+            // Rounded up, so that an empty row always means an empty bar.
+            int target = Math.Clamp((int)Math.Ceiling(Current.Value * keys.Length - 0.0001), 0, keys.Length);
 
-            if (Precision.AlmostEquals(shownHealth, Current.Value, 0.001))
-                shownHealth = Current.Value;
+            // Nothing pops while a replay is taken back.
+            if (Time.Elapsed < 0)
+            {
+                keysShown = target;
+                lastKeyTime = double.NegativeInfinity;
 
-            // Never shorter than its round ends, so that only an empty bar looks empty.
-            fill.Alpha = shownHealth > 0 ? 1 : 0;
-            fill.Width = Math.Min(DrawWidth, Math.Max(DrawHeight, (float)shownHealth * DrawWidth));
+                for (int i = 0; i < keys.Length; i++)
+                    keys[i].SetShown(i < keysShown);
+
+                return;
+            }
+
+            while (keysShown != target && Time.Current - lastKeyTime >= key_interval)
+            {
+                // Starting from the last one keeps the pace even when frames are longer than the interval.
+                lastKeyTime = Math.Max(lastKeyTime + key_interval, Time.Current - Time.Elapsed);
+
+                if (keysShown > target)
+                    keys[--keysShown].SetShown(false);
+                else
+                    keys[keysShown++].Return();
+            }
         }
 
         protected override void Flash()
         {
             base.Flash();
 
-            fill.FadeEdgeEffectTo(Color4.White, 30, Easing.OutQuint)
-                .Then()
-                .FadeEdgeEffectTo(currentGlowColour, 300, Easing.OutQuint);
+            if (keysShown > 0)
+                keys[keysShown - 1].Flash();
+        }
+
+        private partial class HealthKeycap : CompositeDrawable
+        {
+            private static readonly Color4 glow_colour = Color4Extensions.FromHex("#7ED7FD").Opacity(0.5f);
+
+            private static readonly Color4 low_health_colour = new Color4(255, 93, 93, 255);
+            private static readonly Color4 low_health_glow_colour = new Color4(253, 0, 0, 255).Opacity(0.5f);
+
+            private const float corner_radius = 3;
+
+            private readonly Container cap;
+
+            private Color4 glowColour = glow_colour;
+
+            public HealthKeycap()
+            {
+                InternalChildren = new Drawable[]
+                {
+                    new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Masking = true,
+                        CornerRadius = corner_radius,
+                        BorderThickness = 3,
+                        BorderColour = Color4.White,
+                        Child = new Box
+                        {
+                            RelativeSizeAxes = Axes.Both,
+                            Colour = Color4.Black.Opacity(0.4f),
+                        },
+                    },
+                    cap = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Alpha = 0,
+                        Masking = true,
+                        CornerRadius = corner_radius,
+                        EdgeEffect = new EdgeEffectParameters
+                        {
+                            Type = EdgeEffectType.Glow,
+                            Colour = glow_colour,
+                            Radius = 8,
+                        },
+                        Child = new Box { RelativeSizeAxes = Axes.Both },
+                    },
+                };
+            }
+
+            public void SetShown(bool shown)
+            {
+                cap.FinishTransforms(true);
+                cap.Alpha = shown ? 1 : 0;
+            }
+
+            public void SetLowHealth(bool low)
+            {
+                glowColour = low ? low_health_glow_colour : glow_colour;
+
+                cap.FadeColour(low ? low_health_colour : Color4.White, 150, Easing.OutQuint);
+                cap.FadeEdgeEffectTo(glowColour, 150, Easing.OutQuint);
+            }
+
+            public void Return()
+            {
+                cap.FadeIn(60).ScaleTo(1.25f).ScaleTo(1, 250, Easing.OutQuint);
+            }
+
+            public void Flash()
+            {
+                cap.FadeEdgeEffectTo(Color4.White, 30, Easing.OutQuint)
+                   .Then()
+                   .FadeEdgeEffectTo(glowColour, 300, Easing.OutQuint);
+            }
         }
     }
 }

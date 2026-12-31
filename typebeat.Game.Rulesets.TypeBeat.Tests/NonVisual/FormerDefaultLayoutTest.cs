@@ -35,53 +35,35 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TestScoreHealthAndLeaderboardFollow()
+        public void TestScoreAndHealthSwapPlaces()
         {
             var savedScore = new ArgonScoreCounter { Position = new Vector2(250, 50), Origin = Anchor.TopRight, ShowLabel = { Value = false } };
+            var savedHealth = new ArgonHealthDisplay { Position = new Vector2(50, 20), Width = 300, BarHeight = { Value = 30 } };
 
-            string updated = FormerDefaultLayout.Update(layout(save(savedScore), oldHealth(50, 20))
-                .Replace("\"global\":", $"\"typebeat\":[{component(typeof(DrawableGameplayLeaderboard), 36, 115)}],\"global\":"));
+            string updated = FormerDefaultLayout.Update(layout(
+                JsonConvert.SerializeObject(savedScore.CreateSerialisedInfo(), new Vector2Converter()),
+                JsonConvert.SerializeObject(savedHealth.CreateSerialisedInfo(), new Vector2Converter())));
 
-            var info = JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo;
-            Assert.That(info["typebeat"].Single().Position, Is.EqualTo(ArgonSkin.LEADERBOARD_POSITION));
+            var restored = JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"].Select(c => c.CreateInstance()).ToArray();
 
-            var score = (ArgonScoreCounter)info["global"][0].CreateInstance();
+            var score = (ArgonScoreCounter)restored[0];
             Assert.That((score.Position, score.Origin, score.ShowLabel.Value), Is.EqualTo((ArgonSkin.SCORE_POSITION, Anchor.TopLeft, true)));
 
-            var health = (ArgonHealthDisplay)info["global"][1].CreateInstance();
-            Assert.That((health.Position, health.Width, health.BarHeight.Value), Is.EqualTo((ArgonSkin.HEALTH_POSITION, ArgonSkin.HEALTH_WIDTH, ArgonHealthDisplay.DEFAULT_BAR_HEIGHT)));
+            var health = (ArgonHealthDisplay)restored[1];
+            Assert.That((health.Position, health.Width, health.BarHeight.Value), Is.EqualTo((ArgonSkin.HEALTH_POSITION, ArgonSkin.HEALTH_WIDTH, ArgonSkin.HEALTH_BAR_HEIGHT)));
 
             Assert.That(FormerDefaultLayout.Update(updated), Is.SameAs(updated));
         }
 
         [Test]
-        public void TestNothingMovesIfThePlayerMovedTheScoreOrTheHealth()
+        public void TestNeitherMovesIfThePlayerMovedOne()
         {
-            string movedHealth = layout(component(typeof(ArgonScoreCounter), 250, 50), component(typeof(ArgonHealthDisplay), 50, 400, 300), component(typeof(DrawableGameplayLeaderboard), 36, 115));
-            string movedScore = layout(component(typeof(ArgonScoreCounter), 600, 50), component(typeof(ArgonHealthDisplay), 50, 20, 300), component(typeof(DrawableGameplayLeaderboard), 36, 115));
+            string movedHealth = layout(component(typeof(ArgonScoreCounter), 250, 50), component(typeof(ArgonHealthDisplay), 50, 400, 300));
+            string movedScore = layout(component(typeof(ArgonScoreCounter), 600, 50), component(typeof(ArgonHealthDisplay), 50, 20, 300));
 
             Assert.That(FormerDefaultLayout.Update(movedHealth), Is.SameAs(movedHealth));
             Assert.That(FormerDefaultLayout.Update(movedScore), Is.SameAs(movedScore));
         }
-
-        [Test]
-        public void TestMovedHealthIsAsThinAsTheDefault()
-        {
-            string updated = FormerDefaultLayout.Update(layout(oldHealth(60, 400)));
-
-            var health = (ArgonHealthDisplay)JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"].Single().CreateInstance();
-            Assert.That((health.Position, health.Width, health.BarHeight.Value), Is.EqualTo((new Vector2(60, 400), 300f, ArgonHealthDisplay.DEFAULT_BAR_HEIGHT)));
-
-            health.BarHeight.Value = ArgonHealthDisplay.MAX_BAR_HEIGHT;
-            string thick = layout(save(health));
-            Assert.That(FormerDefaultLayout.Update(thick), Is.SameAs(thick));
-        }
-
-        /// <summary>A health bar as it was saved before it became a line, with a height that is no longer possible.</summary>
-        private static string oldHealth(float x, float y) =>
-            save(new ArgonHealthDisplay { Position = new Vector2(x, y), Width = 300 }).Replace($"\"bar_height\":{ArgonHealthDisplay.DEFAULT_BAR_HEIGHT:0.0}", "\"bar_height\":30.0");
-
-        private static string save(Drawable component) => JsonConvert.SerializeObject(component.CreateSerialisedInfo(), new Vector2Converter());
 
         private static string layout(params string[] components) => $"{{\"Version\":1,\"DrawableInfo\":{{\"global\":[{string.Join(',', components)}]}}}}";
 

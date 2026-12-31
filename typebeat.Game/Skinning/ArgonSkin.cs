@@ -25,14 +25,13 @@ namespace typebeat.Game.Skinning
         /// <summary>Where the score is by default, from the top left: as far from its side as the accuracy is from the other.</summary>
         public static readonly Vector2 SCORE_POSITION = new Vector2(20);
 
-        /// <summary>Where the health display is by default: right under the score's digits, like a line below them.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 63.5f);
+        /// <summary>Where the health display is by default: under the score, level with the left of its digits, and above the leaderboard.</summary>
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 73.5f);
 
-        /// <summary>Where the leaderboard is by default: under the health display.</summary>
-        public static readonly Vector2 LEADERBOARD_POSITION = new Vector2(36, 95.45f);
+        /// <summary>How wide the health display is by default. Its upper row of keys fills this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
+        public const float HEALTH_WIDTH = 211;
 
-        /// <summary>How wide the health display is by default: as wide as the score's six digits.</summary>
-        public const float HEALTH_WIDTH = 163;
+        public const float HEALTH_BAR_HEIGHT = 18;
 
         public static SkinInfo CreateInfo() => new SkinInfo
         {
@@ -128,7 +127,7 @@ namespace typebeat.Game.Skinning
                                     var hitError = container.OfType<HitErrorMeter>().FirstOrDefault();
                                     var hitError2 = container.OfType<HitErrorMeter>().LastOrDefault();
 
-                                    leaderboard?.Position = LEADERBOARD_POSITION;
+                                    leaderboard?.Position = new Vector2(36, 115);
 
                                     Vector2 pos = new Vector2(36, -66);
 
@@ -192,6 +191,7 @@ namespace typebeat.Game.Skinning
                                     health.Origin = Anchor.TopLeft;
                                     health.UseRelativeSize.Value = false;
                                     health.Width = HEALTH_WIDTH;
+                                    health.BarHeight.Value = HEALTH_BAR_HEIGHT;
                                     health.Position = HEALTH_POSITION;
 
                                     if (score != null)

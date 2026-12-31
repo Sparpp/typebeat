@@ -8,7 +8,6 @@ using Newtonsoft.Json.Linq;
 using osu.Framework.Graphics;
 using osu.Framework.Utils;
 using osuTK;
-using typebeat.Game.Screens.Play.HUD;
 
 namespace typebeat.Game.Skinning
 {
@@ -20,7 +19,6 @@ namespace typebeat.Game.Skinning
     {
         private const string score_counter = @"typebeat.Game.Screens.Play.HUD.ArgonScoreCounter";
         private const string health_display = @"typebeat.Game.Screens.Play.HUD.ArgonHealthDisplay";
-        private const string leaderboard = @"typebeat.Game.Screens.Play.HUD.DrawableGameplayLeaderboard";
         private const string wedge_piece = @"typebeat.Game.Screens.Play.HUD.ArgonWedgePiece";
         private const string box_element = @"typebeat.Game.Skinning.Components.BoxElement";
 
@@ -60,17 +58,6 @@ namespace typebeat.Game.Skinning
                 changed = true;
             }
 
-            // The health bar was a curve of this height, and is now a line that is this thick.
-            foreach (var health in components.Where(c => isType(c, health_display)))
-            {
-                if (health[@"Settings"] is not JObject settings || settings[@"bar_height"] is not JValue { Type: JTokenType.Float or JTokenType.Integer } height
-                                                                || (float)height <= ArgonHealthDisplay.MAX_BAR_HEIGHT)
-                    continue;
-
-                settings[@"bar_height"] = ArgonHealthDisplay.DEFAULT_BAR_HEIGHT;
-                changed = true;
-            }
-
             // The score was below the health bar, without its label. Only both together, as either one alone would end up on top of the other.
             foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
             {
@@ -83,15 +70,14 @@ namespace typebeat.Game.Skinning
                 moveTo(score, ArgonSkin.SCORE_POSITION);
                 score[@"Origin"] = (int)Anchor.TopLeft;
 
-                if (score[@"Settings"] is JObject settings)
-                    settings[@"show_label"] = true;
+                if (score[@"Settings"] is JObject scoreSettings)
+                    scoreSettings[@"show_label"] = true;
 
                 moveTo(health, ArgonSkin.HEALTH_POSITION);
                 health[@"Width"] = ArgonSkin.HEALTH_WIDTH;
 
-                // The leaderboard is under both, so it goes along. It is saved with the ruleset's components.
-                foreach (var component in components.Where(c => isAt(c, leaderboard, 36, 115)))
-                    moveTo(component, ArgonSkin.LEADERBOARD_POSITION);
+                if (health[@"Settings"] is JObject healthSettings)
+                    healthSettings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
 
                 changed = true;
             }
