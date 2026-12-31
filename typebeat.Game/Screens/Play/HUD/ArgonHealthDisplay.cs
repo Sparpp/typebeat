@@ -39,10 +39,10 @@ namespace typebeat.Game.Screens.Play.HUD
         public BindableBool UseRelativeSize { get; } = new BindableBool(true);
 
         /// <summary>
-        /// How far below the display's position the line beside it in the default layout points at it. The keys reach
-        /// as far above that position, so that in saved layouts they stay clear of what was placed under the bar.
+        /// How far the keys reach above the display's position, so that in saved layouts they stay clear of what was
+        /// placed under the bar.
         /// </summary>
-        public const float LINE_OFFSET = 10f;
+        private const float height_above = 10f;
 
         private const float key_size = 27;
         private const float key_gap = 9;
@@ -75,7 +75,7 @@ namespace typebeat.Game.Screens.Play.HUD
             // and if the user hasn't applied their own modifications
             // (which are applied via `SerialisedDrawableInfo.ApplySerialisedInfo()`).
             Width = 0.98f;
-            Margin = new MarginPadding { Top = -LINE_OFFSET };
+            Margin = new MarginPadding { Top = -height_above };
 
             keys = createKeys().OrderBy(k => k.X).ToArray();
 
@@ -131,7 +131,7 @@ namespace typebeat.Game.Screens.Play.HUD
         {
             base.Update();
 
-            Height = BarHeight.Value + LINE_OFFSET;
+            Height = BarHeight.Value + height_above;
             content.Scale = new Vector2(Math.Clamp(DrawWidth / rows_size.X, 0, Height / rows_size.Y));
 
             updateKeys();

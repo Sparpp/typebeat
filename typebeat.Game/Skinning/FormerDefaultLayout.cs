@@ -1,0 +1,86 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// See the LICENCE file in the repository root for full licence text.
+
+using System;
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using osu.Framework.Utils;
+
+namespace typebeat.Game.Skinning
+{
+    /// <summary>
+    /// A layout saved from the default skin lists every component where the default layout had it at the time. This brings the
+    /// ones that are still there to where the default layout has them now. What a player moved, resized or added stays as it is.
+    /// </summary>
+    public static class FormerDefaultLayout
+    {
+        private const string score_counter = @"typebeat.Game.Screens.Play.HUD.ArgonScoreCounter";
+        private const string health_display = @"typebeat.Game.Screens.Play.HUD.ArgonHealthDisplay";
+        private const string wedge_piece = @"typebeat.Game.Screens.Play.HUD.ArgonWedgePiece";
+        private const string box_element = @"typebeat.Game.Skinning.Components.BoxElement";
+
+        /// <summary>
+        /// Returns <paramref name="json"/> with its former default components updated, or unchanged if it has none.
+        /// </summary>
+        public static string Update(string json)
+        {
+            if (!json.Contains(score_counter, StringComparison.Ordinal) && !json.Contains(wedge_piece, StringComparison.Ordinal) && !json.Contains(box_element, StringComparison.Ordinal))
+                return json;
+
+            JToken root;
+
+            try
+            {
+                root = JToken.Parse(json);
+            }
+            catch (JsonException)
+            {
+                return json;
+            }
+
+            var components = root.SelectTokens("$..Type")
+                                 .Where(t => t.Type == JTokenType.String)
+                                 .Select(t => t.Parent?.Parent)
+                                 .OfType<JObject>()
+                                 .ToList();
+
+            bool changed = false;
+
+            // The blue shape behind the score and the line to the left of the health bar, which are gone.
+            foreach (var component in components.Where(c => isAt(c, wedge_piece, -50, 15) && isSized(c, 380, 72)
+                                                            || isAt(c, wedge_piece, -46, 20) && isSized(c, 380, 72)
+                                                            || isAt(c, box_element, 0, 30) && isSized(c, 45, 3)).ToList())
+            {
+                component.Remove();
+                changed = true;
+            }
+
+            // The score was below the health bar. Only both together, as either one alone would end up on top of the other.
+            foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
+            {
+                var score = target.FirstOrDefault(c => isAt(c, score_counter, 250, 50));
+                var health = target.FirstOrDefault(c => isAt(c, health_display, 50, 20));
+
+                if (score == null || health == null)
+                    continue;
+
+                score[@"Position"]![@"y"] = ArgonSkin.SCORE_Y;
+                health[@"Position"]![@"y"] = ArgonSkin.HEALTH_Y;
+                changed = true;
+            }
+
+            return changed ? root.ToString(Formatting.None) : json;
+        }
+
+        private static bool isAt(JObject component, string type, float x, float y)
+            => ((string)component[@"Type"]!).Split(',')[0].Trim() == type
+               && component[@"Position"] is JObject position && isValue(position[@"x"], x) && isValue(position[@"y"], y);
+
+        private static bool isSized(JObject component, float width, float height)
+            => isValue(component[@"Width"], width) && isValue(component[@"Height"], height);
+
+        private static bool isValue(JToken? token, float expected)
+            => token?.Type is JTokenType.Float or JTokenType.Integer && Precision.AlmostEquals((float)token, expected, 0.01f);
+    }
+}
