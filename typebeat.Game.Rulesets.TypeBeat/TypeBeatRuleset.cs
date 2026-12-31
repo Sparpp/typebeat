@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using osu.Framework;
 using osu.Framework.Bindables;
@@ -329,7 +328,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// still costs accuracy, completion and rank exactly as it did; what it no longer does is
         /// show up as a SECOND typo number. The player-facing account of typing wrong is one stat,
         /// TYPOS, which counts wrong KEYPRESSES (see
-        /// <see cref="CreateCompletionStatistics"/>), and every uncorrected typo'd cell implied one
+        /// <see cref="CreateStatisticRows"/>), and every uncorrected typo'd cell implied one
         /// of those, so listing the seal-state count beside it offered a smaller number under a
         /// near-identical name and no way to tell which was which. This list is what the judgement
         /// counter, the in-game score table and the results card read, so dropping it here is what
@@ -411,8 +410,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         /// <summary>
-        /// Results-screen statistics: completion alongside the judgement counts. Grades use
-        /// accuracy and missed-character limits; completion remains a separate typing statistic.
+        /// Results-screen statistics.
         ///
         /// <para>TYPOS is ONE number (backlog 140), counting wrong KEYPRESSES as events, and it is
         /// the only typo figure the player is shown: the cells left holding a wrong character at the
@@ -421,57 +419,35 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// it, which is a different statement from backlog 213's fold: a keypress is an event and a
         /// cell is a cell, so the typo count still counts every wrong key including the ones the
         /// player went back and fixed, while an UNCORRECTED typo's CELL is now a missed character
-        /// and is counted in the row above. The row appears only for a score that actually CARRIES
-        /// the stat (<see cref="TypeBeatScoreProcessor.MistypesOf"/>); plays from before it existed
-        /// show no row at all rather than a fabricated 0.</para>
-        ///
-        /// <para>PP closes the table, after the raw counts it is derived from: it is what the whole
-        /// play was worth. Unlike the typo row it is unconditional, because a pp reading is
-        /// always knowable, either as a number or as "this could never have earned any"
-        /// (<see cref="PerformancePointsDisplay"/>, which also owns the gates and the rounding, so
-        /// this table and the live in-game counter can never disagree). No round trip is involved:
-        /// an offline play, an imported <c>.osr</c> and a replay downloaded from the website are all
-        /// priced here on the spot; a play the server DID price shows the server's number.</para>
+        /// and is counted as a miss on the score panel. A score that does not CARRY the stat
+        /// (<see cref="TypeBeatScoreProcessor.MistypesOf"/>), from before it existed, shows a dash
+        /// rather than a fabricated 0.</para>
         /// </summary>
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
-            new StatisticItem("Completion", () => new SimpleStatisticTable(2, CreateCompletionStatistics(score))),
+            new StatisticItem("Statistics", () => new SimpleStatisticTable(2, CreateStatisticRows(score))),
         };
 
         /// <summary>
-        /// The rows of the completion table. Public so a test can pin WHICH rows a score gets
-        /// (notably: none for typos on a play that carries no typo stat) against the very
-        /// list the results screen renders, rather than a second copy of the rule.
+        /// The rows of the statistics table. Public so a test can read the very list the results
+        /// screen renders.
         /// </summary>
         /// <param name="score">The score being shown.</param>
-        public static SimpleStatisticItem[] CreateCompletionStatistics(ScoreInfo score)
+        public static SimpleStatisticItem[] CreateStatisticRows(ScoreInfo score) => new SimpleStatisticItem[]
         {
-            var items = new List<SimpleStatisticItem>
-            {
-                new CompletionStatistic(TypeBeatScoreProcessor.ComputeCompletion(score)),
-            };
+            new TyposStatistic(TypeBeatScoreProcessor.MistypesOf(score)),
+        };
 
-            if (TypeBeatScoreProcessor.MistypesOf(score) is int typos)
+        /// <summary>The number of typos, or a dash for a play that did not count them.</summary>
+        private partial class TyposStatistic : SimpleStatisticItem<int?>
+        {
+            public TyposStatistic(int? typos)
+                : base("Typos")
             {
-                items.Add(new SimpleStatisticItem<int>("Typos")
-                {
-                    Value = typos,
-                });
+                Value = typos;
             }
 
-            return items.ToArray();
-        }
-
-        /// <summary>"98.7%" formatting for the completion statistic.</summary>
-        private partial class CompletionStatistic : SimpleStatisticItem<double>
-        {
-            public CompletionStatistic(double completion)
-                : base("Completion")
-            {
-                Value = completion;
-            }
-
-            protected override LocalisableString DisplayValue(double value) => value.ToString("0.0%", CultureInfo.InvariantCulture);
+            protected override LocalisableString DisplayValue(int? value) => value is int typos ? typos.ToString() : "-";
         }
 
         /// <summary>

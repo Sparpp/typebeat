@@ -329,9 +329,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheResultsScreenTyposRowIsUntouchedByTheFold()
         {
-            var rows = TypeBeatRuleset.CreateCompletionStatistics(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
+            var rows = TypeBeatRuleset.CreateStatisticRows(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
 
-            Assert.That(rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Typos").Value, Is.EqualTo(4));
+            Assert.That(rows.OfType<SimpleStatisticItem<int?>>().Single(r => r.Name == "Typos").Value, Is.EqualTo(4));
         }
 
         // -----------------------------------------------------------------------------------------
