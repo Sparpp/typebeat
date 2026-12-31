@@ -15,7 +15,6 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Screens.Select.Filter;
-using Classic = typebeat.Game.Screens.Select.Legacy;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -44,25 +43,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var criteria = new FilterCriteria { Group = GroupMode.MyMaps, LocalUserId = signedIn ? 5 : null, LocalUserUsername = signedIn ? "player" : null };
             var items = new List<CarouselItem> { new CarouselItem(beatmap) };
 
-            var filters = new ICarouselFilter[]
+            var filter = new BeatmapCarouselFilterGrouping
             {
-                new BeatmapCarouselFilterGrouping
-                {
-                    GetCriteria = () => criteria,
-                    GetCollections = () => new List<BeatmapCollection>(),
-                    GetLocalUserTopRanks = _ => new Dictionary<Guid, ScoreRank>(),
-                    GetFavouriteBeatmapSets = () => new HashSet<int>(),
-                },
-                new Classic.BeatmapCarouselFilterGrouping
-                {
-                    GetCriteria = () => criteria,
-                    GetCollections = () => new List<BeatmapCollection>(),
-                    GetLocalUserTopRanks = _ => new Dictionary<Guid, ScoreRank>(),
-                    GetFavouriteBeatmapSets = () => new HashSet<int>(),
-                },
+                GetCriteria = () => criteria,
+                GetCollections = () => new List<BeatmapCollection>(),
+                GetLocalUserTopRanks = _ => new Dictionary<Guid, ScoreRank>(),
+                GetFavouriteBeatmapSets = () => new HashSet<int>(),
             };
 
-            Assert.That(filters.Select(f => f.Run(items, CancellationToken.None).GetResultSafely().Any()), Is.All.EqualTo(expected));
+            Assert.That(filter.Run(items, CancellationToken.None).GetResultSafely().Any(), Is.EqualTo(expected));
         }
     }
 }

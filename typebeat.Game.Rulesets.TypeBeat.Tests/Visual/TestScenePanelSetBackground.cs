@@ -18,7 +18,6 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Tests.Beatmaps;
 using typebeat.Game.Tests.Visual;
 using Card = typebeat.Game.Screens.Select.PanelSetBackground;
-using ClassicCard = typebeat.Game.Screens.Select.Legacy.PanelSetBackground;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -36,7 +35,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private IRenderer renderer { get; set; } = null!;
 
         [Test]
-        public void TestTheInheritedPictureIsOnTheCard([Values] bool classic)
+        public void TestTheInheritedPictureIsOnTheCard()
         {
             Drawable card = null!;
 
@@ -48,11 +47,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 set.Files.Add(new RealmNamedFileUsage(new RealmFile { Hash = "picture" }, "bg.png"));
 
                 var working = new PicturedBeatmap(plain, audio, renderer);
-                card = classic ? new ClassicCard { Beatmap = working } : new Card { Beatmap = working };
+                card = new Card { Beatmap = working };
                 Child = new Container { Size = new Vector2(100), Child = card };
             });
 
-            AddUntilStep("the picture is there", () => card.ChildrenOfType<Sprite>().Any(s => s is Card.PanelBeatmapBackground or ClassicCard.PanelBeatmapBackground && s.Texture != null));
+            AddUntilStep("the picture is there", () => card.ChildrenOfType<Sprite>().Any(s => s is Card.PanelBeatmapBackground && s.Texture != null));
         }
 
         private class PicturedBeatmap : TestWorkingBeatmap

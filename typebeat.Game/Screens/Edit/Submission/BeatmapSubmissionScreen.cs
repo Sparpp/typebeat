@@ -1375,7 +1375,7 @@ namespace typebeat.Game.Screens.Edit.Submission
                     }
 
                     s.Push(new EditorLoader());
-                }, SongSelectChoice.SCREEN_TYPES);
+                }, [typeof(SongSelect)]);
 
                 return false;
             }

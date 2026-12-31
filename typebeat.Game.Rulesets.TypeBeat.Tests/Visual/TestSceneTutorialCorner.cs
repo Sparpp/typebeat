@@ -135,15 +135,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("back at the menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
         }
 
-        [Test]
-        public void TestNotOnTheClassicMenu()
-        {
-            AddStep("classic main menu", () => Game.LocalConfig.SetValue(OsuSetting.ClassicMainMenu, true));
-            AddAssert("no corner", () => corner.State.Value, () => Is.EqualTo(Visibility.Hidden));
-            AddStep("and back", () => Game.LocalConfig.SetValue(OsuSetting.ClassicMainMenu, false));
-            AddUntilStep("corner there", () => corner.State.Value, () => Is.EqualTo(Visibility.Visible));
-        }
-
         private bool hintShown => corner.ChildrenOfType<TutorialHint>().Single() is { IsLoaded: true, IsPresent: true, Parent.Alpha: > 0 };
 
         private void clickCorner(Vector2 fromCorner) => AddStep($"click {fromCorner} from the corner", () =>

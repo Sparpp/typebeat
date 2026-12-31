@@ -16,11 +16,6 @@ namespace typebeat.Game.Screens.Menu
     [Cached]
     public partial class ToolbarIndependentContainer : Container
     {
-        /// <summary>
-        /// Whether to stay in place. Otherwise this makes way like the rest.
-        /// </summary>
-        public bool Enabled { get; set; } = true;
-
         [Resolved]
         private OsuGame? game { get; set; }
 
@@ -58,7 +53,7 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public void UpdatePlace()
         {
-            if (!Enabled || game == null || Parent == null || areaScale == 0)
+            if (game == null || Parent == null || areaScale == 0)
             {
                 RelativeSizeAxes = Axes.Both;
                 Position = Vector2.Zero;

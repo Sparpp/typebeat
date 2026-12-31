@@ -36,7 +36,6 @@ namespace typebeat.Game.Overlays.Settings.Sections
         [BackgroundDependencyLoader]
         private void load(RulesetStore rulesets)
         {
-            Add(new MainMenuExperimentalSettings());
             Add(new SongSelectExperimentalSettings());
 
             foreach (Ruleset ruleset in rulesets.AvailableRulesets.Select(info => info.CreateInstance()))

@@ -231,7 +231,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             public readonly BeatmapSubmissionOverlay Overlay = new BeatmapSubmissionOverlay();
 
             [Cached]
-            [Cached(typeof(IScreenFooter))]
             private readonly ScreenFooter footer = new ScreenFooter();
 
             public ConfirmScene()

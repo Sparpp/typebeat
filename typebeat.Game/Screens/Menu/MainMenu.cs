@@ -58,9 +58,7 @@ namespace typebeat.Game.Screens.Menu
 
         public override bool? AllowGlobalTrackControl => true;
 
-        private MenuSideFlashes sideFlashes;
-
-        protected MenuButtonSystem Buttons;
+        protected ButtonSystem Buttons;
 
         [Resolved]
         private GameHost host { get; set; }
@@ -77,7 +75,7 @@ namespace typebeat.Game.Screens.Menu
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenDefault();
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         protected override bool PlayExitSound => false;
 
@@ -91,10 +89,8 @@ namespace typebeat.Game.Screens.Menu
 
         private ToolbarIndependentContainer toolbarIndependentContainer;
         private MenuSky sky;
-        private ParallaxContainer buttonsContainer;
         private TutorialCorner tutorialCorner;
         private MenuDiscordButton discordButton;
-        private Bindable<bool> classicMenu;
         private SongTicker songTicker;
         private Container logoTarget;
 
@@ -129,9 +125,22 @@ namespace typebeat.Game.Screens.Menu
                     Children = new Drawable[]
                     {
                         sky = new MenuSky(),
-                        buttonsContainer = new ParallaxContainer
+                        new ParallaxContainer
                         {
                             ParallaxAmount = 0.01f,
+                            Child = Buttons = new ButtonSystem
+                            {
+                                OnSolo = loadSongSelect,
+                                OnMultiplayer = () => this.Push(new Multiplayer()),
+                                OnSettings = () => settings?.ToggleVisibility(),
+                                OnBrowse = () => beatmapListing?.ToggleVisibility(),
+                                OnImportLyrics = () => this.Push(new ImportLyricsScreen()),
+                                OnExit = e =>
+                                {
+                                    exitConfirmedViaHoldOrClick = e is MouseEvent;
+                                    this.Exit();
+                                },
+                            },
                         },
                         tutorialCorner = new TutorialCorner
                         {
@@ -147,7 +156,6 @@ namespace typebeat.Game.Screens.Menu
                     },
                 },
                 logoTarget = new Container { RelativeSizeAxes = Axes.Both, },
-                sideFlashes = new MenuSideFlashes(),
                 songTicker = new SongTicker
                 {
                     Anchor = Anchor.TopRight,
@@ -157,62 +165,14 @@ namespace typebeat.Game.Screens.Menu
                 holdToExitGameOverlay?.CreateProxy() ?? Empty()
             });
 
-            classicMenu = config.GetBindable<bool>(OsuSetting.ClassicMainMenu);
-            classicMenu.ValueChanged += _ =>
-            {
-                var last = Buttons;
-                var logo = last.Logo;
-
-                last.SetOsuLogo(null);
-
-                createButtons();
-                sky.FadeTo(classicMenu.Value ? 0 : 1, 800, Easing.OutQuint);
-                sideFlashes.FadeTo(classicMenu.Value ? 1 : 0, 64);
-                Buttons.SetOsuLogo(logo);
-                Buttons.State = last.State;
-            };
-
-            createButtons();
-            sky.Alpha = classicMenu.Value ? 0 : 1;
-            sideFlashes.Alpha = classicMenu.Value ? 1 : 0;
+            Buttons.StateChanged += onButtonsStateChanged;
 
             reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
-
-            void createButtons()
-            {
-                toolbarIndependentContainer.Enabled = !classicMenu.Value;
-                buttonsContainer.Child = Buttons = classicMenu.Value ? new Legacy.ButtonSystem() : new ButtonSystem();
-
-                Buttons.StateChanged += onButtonsStateChanged;
-
-                Buttons.OnSolo = loadSongSelect;
-                Buttons.OnMultiplayer = () => this.Push(new Multiplayer());
-                Buttons.OnSettings = () => settings?.ToggleVisibility();
-                Buttons.OnBrowse = () => beatmapListing?.ToggleVisibility();
-                Buttons.OnImportLyrics = () => this.Push(new ImportLyricsScreen());
-                Buttons.OnExit = e =>
-                {
-                    exitConfirmedViaHoldOrClick = e is MouseEvent;
-                    this.Exit();
-                };
-            }
         }
 
         private void onButtonsStateChanged(ButtonSystemState state)
         {
-            switch (state)
-            {
-                case ButtonSystemState.Initial:
-                case ButtonSystemState.Exit:
-                    ApplyToBackground(b => b.FadeColour(Color4.White, 500, Easing.OutSine));
-                    break;
-
-                default:
-                    ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.8f), 500, Easing.OutSine));
-                    break;
-            }
-
-            tutorialCorner.State.Value = discordButton.State.Value = !classicMenu.Value && state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
+            tutorialCorner.State.Value = discordButton.State.Value = state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
 
             if (state == ButtonSystemState.TopLevel)
                 showMobileDisclaimerIfNeeded();
@@ -252,8 +212,7 @@ namespace typebeat.Game.Screens.Menu
             base.OnEntering(e);
             Buttons.FadeInFromZero(buttons_fade_in_duration);
 
-            if (!classicMenu.Value)
-                sky.FadeInFromZero(buttons_fade_in_duration);
+            sky.FadeInFromZero(buttons_fade_in_duration);
 
             if (e.Last is IntroScreen && musicController.TrackLoaded)
             {
@@ -282,7 +241,7 @@ namespace typebeat.Game.Screens.Menu
 
             logo.FadeColour(Color4.White, 100, Easing.OutQuint);
 
-            if (resuming || classicMenu.Value)
+            if (resuming)
                 logo.FadeIn(100, Easing.OutQuint);
             else
                 logo.FadeIn(buttons_fade_in_duration);
@@ -294,11 +253,8 @@ namespace typebeat.Game.Screens.Menu
                 Buttons.State = ButtonSystemState.TopLevel;
 
                 this.FadeIn(FADE_IN_DURATION, Easing.OutQuint);
-
-                if (classicMenu.Value)
-                    sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
             }
-            else if (!classicMenu.Value && !returnedToOsuLogo)
+            else if (!returnedToOsuLogo)
                 Buttons.State = ButtonSystemState.TopLevel;
         }
 
@@ -333,9 +289,7 @@ namespace typebeat.Game.Screens.Menu
         {
             base.LogoExiting(logo);
 
-            // The classic menu leaves it to the intro, which has it in the middle at the end.
-            if (!classicMenu.Value)
-                logo.FadeOut(MainMenuTile.SINK_DURATION, Easing.InQuad);
+            logo.FadeOut(MainMenuTile.SINK_DURATION, Easing.InQuad);
 
             logoProxy?.Dispose();
             logoProxy = null;
@@ -348,8 +302,6 @@ namespace typebeat.Game.Screens.Menu
             Buttons.State = ButtonSystemState.EnteringMode;
 
             this.FadeOut(FADE_OUT_DURATION, Easing.InSine);
-
-            sideFlashes.FadeOut(64, Easing.OutQuint);
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -359,8 +311,6 @@ namespace typebeat.Game.Screens.Menu
             // Ensures any playing `ButtonSystem` samples are stopped when returning to MainMenu (as to not overlap with the 'back' sample)
             Buttons.StopSamplePlayback();
             reappearSampleSwoosh?.Play();
-
-            ApplyToBackground(b => (b as BackgroundScreenDefault)?.Next());
 
             musicController.EnsurePlayingSomething();
         }
@@ -442,12 +392,9 @@ namespace typebeat.Game.Screens.Menu
         }
 
         [Resolved]
-        private OsuConfigManager gameConfig { get; set; } = null!;
-
-        [Resolved]
         private SessionStatics sessionStatics { get; set; } = null!;
 
-        private void loadSongSelect() => this.Push(SongSelectChoice.Create(gameConfig));
+        private void loadSongSelect() => this.Push(new SoloSongSelect());
 
         /// <summary>
         /// Opens the tutorial. A new player is no longer told to click it after that.

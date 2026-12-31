@@ -44,8 +44,6 @@ namespace typebeat.Game.Screens.Menu
 
         protected IBindable<bool> MenuMusic { get; private set; }
 
-        private IBindable<bool> classicMenu;
-
         private WorkingBeatmap initialBeatmap;
 
         /// <summary>
@@ -60,8 +58,6 @@ namespace typebeat.Game.Screens.Menu
         protected bool HasBeatdropTrack => beatdropTime != null;
 
         protected ITrack Track { get; private set; }
-
-        private const int exit_delay = 3000;
 
         /// <summary>
         /// How long quitting takes to fade the game and the music out before it closes. This is the short
@@ -81,10 +77,7 @@ namespace typebeat.Game.Screens.Menu
         [CanBeNull]
         private readonly Func<OsuScreen> createNextScreen;
 
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenDefault
-        {
-            Colour = Color4.Black
-        };
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         public override bool? AllowGlobalTrackControl => false;
 
@@ -109,7 +102,6 @@ namespace typebeat.Game.Screens.Menu
             // included): the "Interface voices" setting that gated them was removed in backlog 483,
             // and the game never plays a voice clip on start or quit.
             MenuMusic = config.GetBindable<bool>(OsuSetting.MenuMusic);
-            classicMenu = config.GetBindable<bool>(OsuSetting.ClassicMainMenu);
 
             // The editor's beatdrop demo reboots the game and parks a handoff naming the map it wants
             // heard (see IntroBeatdropDemo). Consuming it here reads and CLEARS it in one step, so the
@@ -327,8 +319,6 @@ namespace typebeat.Game.Screens.Menu
         {
             this.FadeIn(300);
 
-            ApplyToBackground(b => b.FadeColour(Color4.Black, 100));
-
             var track = musicController.CurrentTrack;
 
             // ensure the track doesn't change or loop as we are exiting.
@@ -344,21 +334,10 @@ namespace typebeat.Game.Screens.Menu
             base.OnResuming(e);
         }
 
-        private bool backgroundFaded;
-
-        protected void FadeInBackground(float duration = 0)
-        {
-            ApplyToBackground(b => b.FadeColour(Color4.White, duration));
-            backgroundFaded = true;
-        }
-
         public override void OnSuspending(ScreenTransitionEvent e)
         {
             base.OnSuspending(e);
             initialBeatmap = null;
-
-            if (!backgroundFaded)
-                FadeInBackground(200);
         }
 
         protected void StartTrack()
@@ -431,21 +410,6 @@ namespace typebeat.Game.Screens.Menu
                 logo.MoveTo(new Vector2(0.5f));
                 logo.ScaleTo(Vector2.One);
                 logo.Hide();
-            }
-            // The logo of the other menu has left with its buttons.
-            else if (classicMenu.Value)
-            {
-                const int quick_appear = 350;
-                int initialMovementTime = logo.Alpha > 0.2f ? quick_appear : 0;
-
-                logo.MoveTo(new Vector2(0.5f), initialMovementTime, Easing.OutQuint);
-
-                logo
-                    .ScaleTo(1, initialMovementTime, Easing.OutQuint)
-                    .FadeIn(quick_appear, Easing.OutQuint)
-                    .Then()
-                    .RotateTo(20, exit_delay * 1.5f)
-                    .FadeOut(exit_delay);
             }
         }
 

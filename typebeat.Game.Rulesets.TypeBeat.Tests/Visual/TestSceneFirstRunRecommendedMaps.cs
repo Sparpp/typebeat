@@ -384,7 +384,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     CachedDependencies = new (Type, object)[]
                     {
                         (typeof(ScreenFooter), footer = new ScreenFooter()),
-                        (typeof(IScreenFooter), footer),
                         (typeof(IPerformFromScreenRunner), new ImmediatePerformer()),
                         (typeof(INotificationOverlay), new SilentNotifications()),
                         (typeof(BeatmapModelDownloader), downloader = new BeatmapModelDownloader(beatmapManager, API)),

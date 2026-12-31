@@ -270,8 +270,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
                 footer.Footer.ButtonsStayOut = true;
 
                 dependencies.Cache(footer.Footer);
-                dependencies.CacheAs<IScreenFooter>(footer.Footer);
-                dependencies.Cache(footer.ClassicFooter);
 
                 InternalChildren = new Drawable[]
                 {

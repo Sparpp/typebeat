@@ -22,7 +22,7 @@ using osuTK;
 
 namespace typebeat.Game.Screens.Footer
 {
-    public partial class ScreenFooter : OverlayContainer, IScreenFooter
+    public partial class ScreenFooter : OverlayContainer
     {
         /// <summary>
         /// The back button was pressed.
@@ -53,8 +53,6 @@ namespace typebeat.Game.Screens.Footer
         protected override bool BlockPositionalInput => activeOverlayContent != null;
 
         protected override bool BlockScrollInput => activeOverlayContent != null;
-
-        Bindable<Visibility> IScreenFooter.State => State;
 
         private readonly List<OverlayContainer> overlays = new List<OverlayContainer>();
 

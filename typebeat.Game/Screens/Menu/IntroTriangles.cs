@@ -42,7 +42,7 @@ namespace typebeat.Game.Screens.Menu
 
                 var decouplingClock = new DecouplingFramedClock(null);
 
-                LoadComponentAsync(intro = new TrianglesIntroSequence(logo, () => FadeInBackground())
+                LoadComponentAsync(intro = new TrianglesIntroSequence
                 {
                     RelativeSizeAxes = Axes.Both,
                     Clock = new InterpolatingFramedClock(decouplingClock),
@@ -77,33 +77,21 @@ namespace typebeat.Game.Screens.Menu
 
         private partial class TrianglesIntroSequence : CompositeDrawable
         {
-            private readonly OsuLogo logo;
-            private readonly Action showBackgroundAction;
             private OsuSpriteText welcomeText;
             private Box caret;
 
             private IntroKeyboard keyboard;
 
-            private bool classicMenu;
-
             private readonly IntroKeyLights keyLights = new IntroKeyLights(MENU_LOAD_TIME - keyboard_rest, RNG.Next);
 
             public Action LoadMenu;
-
-            public TrianglesIntroSequence(OsuLogo logo, Action showBackgroundAction)
-            {
-                this.logo = logo;
-                this.showBackgroundAction = showBackgroundAction;
-            }
 
             [Resolved]
             private OsuGameBase game { get; set; }
 
             [BackgroundDependencyLoader]
-            private void load(OsuConfigManager config)
+            private void load()
             {
-                classicMenu = config.Get<bool>(OsuSetting.ClassicMainMenu);
-
                 InternalChildren = new Drawable[]
                 {
                     keyboard = new IntroKeyboard { Alpha = 0 },
@@ -170,7 +158,7 @@ namespace typebeat.Game.Screens.Menu
                 base.LoadComplete();
 
                 // Waits over the game, hidden, from the start. Added at the reveal itself it would first be drawn a frame late,
-                // and the logo would show on its own for that frame.
+                // and the menu would show on its own for that frame.
                 var flash = new GameWideFlash { Alpha = 0 };
                 game.Add(flash);
 
@@ -197,12 +185,6 @@ namespace typebeat.Game.Screens.Menu
                         keyboard.FadeOut().OnComplete(_ =>
                         {
                             keyboard.Expire();
-
-                            // The classic menu starts with the logo in the middle. The other one brings it up itself, in its place.
-                            if (classicMenu)
-                                logo.FadeIn();
-
-                            showBackgroundAction();
 
                             flash.Flash();
 

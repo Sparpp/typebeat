@@ -20,44 +20,46 @@ using osuTK;
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
-    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up as lines come in, until the menu comes up under the white flash. For the
-    /// classic menu the logo comes up with it, never on its own for a frame before the flash.
+    /// The end of the intro: the keyboard stays and grows, its keycaps lighting up as lines come in, until the menu comes up under the white flash. The logo
+    /// is left to the menu, never on its own for a frame before the flash.
     /// </summary>
     public partial class TestSceneIntroReveal : OsuTestScene
     {
         [Resolved]
         private OsuGameBase game { get; set; } = null!;
 
-        [Resolved]
-        private OsuConfigManager config { get; set; } = null!;
-
         private OsuLogo? logo;
         private OsuScreenStack? stack;
 
         /// <summary>
-        /// Whether the keyboard showed in the last frame before the logo did.
+        /// Whether the logo showed in any frame.
         /// </summary>
-        private bool keyboardBeforeLogo;
+        private bool logoShown;
 
         /// <summary>
-        /// How wide the keyboard was in the last frame before the logo showed.
+        /// Whether the keyboard showed in the last frame before the flash.
         /// </summary>
-        private float widthBeforeLogo;
+        private bool keyboardBeforeFlash;
 
         /// <summary>
-        /// How many lines had set out by the last frame before the logo showed.
+        /// How wide the keyboard was in the last frame before the flash.
         /// </summary>
-        private int linesBeforeLogo;
+        private float widthBeforeFlash;
 
         /// <summary>
-        /// Every keycap that lit up before the logo showed.
+        /// How many lines had set out by the last frame before the flash.
+        /// </summary>
+        private int linesBeforeFlash;
+
+        /// <summary>
+        /// Every keycap that lit up before the flash.
         /// </summary>
         private readonly HashSet<int> keysLit = new HashSet<int>();
 
         /// <summary>
-        /// For each frame from the one the logo first shows in: how strong the flash drawn over it is.
+        /// How strong the flash is in the first frame it is drawn in.
         /// </summary>
-        private readonly List<float> flashOverLogo = new List<float>();
+        private float? firstFlash;
 
         protected override void UpdateAfterChildren()
         {
@@ -68,18 +70,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             if (logo == null)
                 return;
 
-            if (logo.Alpha == 0)
-            {
-                var keyboard = stack.ChildrenOfType<IntroKeyboard>().SingleOrDefault();
+            logoShown |= logo.Alpha > 0;
 
-                keyboardBeforeLogo = keyboard?.IsPresent == true;
-                widthBeforeLogo = keyboard?.KeyboardWidth ?? 0;
-                linesBeforeLogo = keyboard?.Lines.Sent.Count ?? 0;
-                keysLit.UnionWith(keyboard?.LitKeys ?? Array.Empty<int>());
+            if (firstFlash != null)
+                return;
+
+            if (flash() > 0)
+            {
+                firstFlash = flash();
                 return;
             }
 
-            flashOverLogo.Add(flash());
+            var keyboard = stack.ChildrenOfType<IntroKeyboard>().SingleOrDefault();
+
+            keyboardBeforeFlash = keyboard?.IsPresent == true;
+            widthBeforeFlash = keyboard?.KeyboardWidth ?? 0;
+            linesBeforeFlash = keyboard?.Lines.Sent.Count ?? 0;
+            keysLit.UnionWith(keyboard?.LitKeys ?? Array.Empty<int>());
         }
 
         private float flash() => game.ChildrenOfType<Box>()
@@ -91,65 +98,47 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Test]
         public void TestLogoIsLeftToTheMenu()
         {
-            runIntro(false);
+            runIntro();
 
-            AddUntilStep("the flash goes off", () => flash() > 0);
-            AddAssert("no logo in the middle", () => flashOverLogo, () => Is.Empty);
-
-            restoreGame();
-        }
-
-        [Test]
-        public void TestLogoNeverShowsBeforeTheFlash()
-        {
-            runIntro(true);
-
-            AddUntilStep("the logo comes up", () => flashOverLogo.Count, () => Is.GreaterThan(1));
-            AddAssert("with the keyboard there until then", () => keyboardBeforeLogo);
-            AddAssert("growing from the size it came in at", () => widthBeforeLogo, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
+            AddUntilStep("the flash goes off", () => firstFlash, () => Is.Not.Null);
+            AddAssert("at full strength from its first frame", () => firstFlash!.Value, () => Is.EqualTo(1).Within(0.01));
+            AddAssert("with the keyboard there until then", () => keyboardBeforeFlash);
+            AddAssert("growing from the size it came in at", () => widthBeforeFlash, () => Is.GreaterThan(IntroKeyboard.START_WIDTH));
             AddAssert("and its keycaps lighting up all over it", () => keysLit.Count, () => Is.GreaterThan(30));
-            AddAssert("and lines coming in all round it", () => linesBeforeLogo, () => Is.GreaterThan(75));
-            AddAssert("under the flash at full strength from its first frame", () => flashOverLogo[0], () => Is.EqualTo(1).Within(0.01));
+            AddAssert("and lines coming in all round it", () => linesBeforeFlash, () => Is.GreaterThan(75));
+            AddAssert("no logo in the middle", () => !logoShown);
 
             restoreGame();
         }
 
         /// <summary>
-        /// The intro is what the menu goes back to when the game closes. The logo of the menu is gone by then, while that of the classic menu goes to the middle.
+        /// The intro is what the menu goes back to when the game closes. The logo of the menu is gone by then.
         /// </summary>
-        [TestCase(false)]
-        [TestCase(true)]
-        public void TestLogoOnTheWayOut(bool classicMenu)
+        [Test]
+        public void TestLogoOnTheWayOut()
         {
             const float menu_y = 0.13f;
 
-            runIntro(classicMenu);
+            runIntro();
 
             AddUntilStep("the flash goes off", () => flash() > 0);
-            AddStep("open a menu", () => stack!.Push(new Menu(!classicMenu, menu_y)));
+            AddStep("open a menu", () => stack!.Push(new Menu(menu_y)));
             AddUntilStep("logo in it", () => logo!.Y == menu_y && logo.Alpha == 1);
             AddStep("close it", () => stack!.CurrentScreen.Exit());
 
-            if (classicMenu)
-                AddUntilStep("logo in the middle", () => logo!.Y == 0.5f && logo.LogoElements.Alpha == 1);
-            else
-            {
-                AddUntilStep("logo gone", () => logo!.Alpha == 0);
-                AddUntilStep("closing", () => game.Alpha < 0.5f);
-                AddAssert("logo not back", () => logo!.Y == menu_y && logo.Alpha == 0);
-            }
+            AddUntilStep("logo gone", () => logo!.Alpha == 0);
+            AddUntilStep("closing", () => game.Alpha < 0.5f);
+            AddAssert("logo not back", () => logo!.Y == menu_y && logo.Alpha == 0);
 
             restoreGame();
         }
 
         private partial class Menu : OsuScreen
         {
-            private readonly bool wordmark;
             private readonly float logoY;
 
-            public Menu(bool wordmark, float logoY)
+            public Menu(float logoY)
             {
-                this.wordmark = wordmark;
                 this.logoY = logoY;
             }
 
@@ -157,7 +146,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 base.LogoArriving(logo, resuming);
 
-                logo.Wordmark = wordmark;
+                logo.Wordmark = true;
                 logo.Y = logoY;
                 logo.FadeIn();
             }
@@ -165,19 +154,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             protected override void LogoExiting(OsuLogo logo)
             {
                 base.LogoExiting(logo);
-
-                if (wordmark)
-                    logo.FadeOut(100);
+                logo.FadeOut(100);
             }
         }
 
-        private void runIntro(bool classicMenu)
+        private void runIntro()
         {
-            AddStep($"run the intro{(classicMenu ? " to the classic menu" : string.Empty)}", () =>
+            AddStep("run the intro", () =>
             {
-                config.SetValue(OsuSetting.ClassicMainMenu, classicMenu);
-
-                flashOverLogo.Clear();
+                logoShown = false;
+                firstFlash = null;
                 keysLit.Clear();
 
                 logo = new OsuLogo
@@ -213,7 +199,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("restore the game", () =>
             {
                 logo = null;
-                config.SetValue(OsuSetting.ClassicMainMenu, false);
                 game.FadeIn();
                 Beatmap.Disabled = false;
             });

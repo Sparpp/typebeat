@@ -15,7 +15,6 @@ using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Overlays;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
-using Classic = typebeat.Game.Screens.Select.Legacy;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -39,9 +38,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private Guid filtered;
 
         [Test]
-        public void TestRenamedCollectionStaysTheFilter([Values] bool classic, [Values("Aaa", "Ccc", "Zzz")] string name)
+        public void TestRenamedCollectionStaysTheFilter([Values("Aaa", "Ccc", "Zzz")] string name)
         {
-            filterByCollection(classic);
+            filterByCollection();
 
             AddStep($"rename it to {name}", () => realm.Write(r => r.Find<BeatmapCollection>(filtered)!.Name = name));
             AddUntilStep("the list has the new name", () => dropdown.Items.Any(i => i.CollectionName.ToString() == name));
@@ -53,9 +52,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestDeletedCollectionIsNoLongerTheFilter([Values] bool classic)
+        public void TestDeletedCollectionIsNoLongerTheFilter()
         {
-            filterByCollection(classic);
+            filterByCollection();
 
             AddStep("delete it", () => realm.Write(r => r.Remove(r.Find<BeatmapCollection>(filtered)!)));
             AddUntilStep("all beatmaps again", () => dropdown.Current.Value, () => Is.InstanceOf<AllBeatmapsCollectionFilterMenuItem>());
@@ -64,7 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("nothing is stored", () => config.Get<string>(OsuSetting.SongSelectCollectionFilter), () => Is.Empty);
         }
 
-        private void filterByCollection(bool classic)
+        private void filterByCollection()
         {
             AddStep("two collections", () =>
             {
@@ -75,7 +74,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     filtered = r.Add(new BeatmapCollection("Bbb", new List<string>())).ID;
                     r.Add(new BeatmapCollection("Ddd", new List<string>()));
                 });
-                Child = dropdown = classic ? new Classic.CollectionDropdown { Width = 300 } : new CollectionDropdown { Width = 300 };
+                Child = dropdown = new CollectionDropdown { Width = 300 };
             });
             AddUntilStep("both are in the list", () => dropdown.Items.Count(i => i.Collection != null), () => Is.EqualTo(2));
             AddStep("filter by the first", () => dropdown.Current.Value = dropdown.Items.Single(i => i.Collection?.ID == filtered));
