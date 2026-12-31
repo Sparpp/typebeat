@@ -32,6 +32,9 @@ namespace typebeat.Game.Screens.Menu
 
         private readonly List<Star> stars = new List<Star>();
 
+        // The lots of the stars that have fallen in a whirl, which do not come back.
+        private readonly HashSet<float> fallen = new HashSet<float>();
+
         /// <param name="source">The shapes and ways of the stars, in the format its first lines tell.</param>
         public MenuSkyStars(TextReader source)
         {
@@ -107,10 +110,25 @@ namespace typebeat.Game.Screens.Menu
 
             for (int i = 0; i < stars.Count; i++)
             {
+                float lot = stars[i].Lot;
+                bool falls = lot < whirl?.Share;
+
+                // Those that are not in the sky right now do not come into it later on either.
+                if (falls && whirl!.Value.Time >= Whirl.FALL_DURATION)
+                    fallen.Add(lot);
+
+                if (fallen.Contains(lot))
+                    continue;
+
                 var move = stars[i].GetMove(time, (double)i / stars.Count, pixel);
 
                 if (move != null && whirl != null)
+                {
                     move = stars[i].GetMove(time, pixel, whirl.Value);
+
+                    if (move == null && falls)
+                        fallen.Add(lot);
+                }
 
                 if (move != null)
                     moves.Add(move);
@@ -118,7 +136,7 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// The stars go round faster and faster while some of them fall into one place. They burst out of it, and all of them slow down to where they would be without this.
+        /// The stars go round faster and faster while some of them fall into one place, which they do not come out of again. The others then slow down to where they would be without this.
         /// </summary>
         /// <param name="Time">The seconds since it began.</param>
         /// <param name="Place">What they fall into.</param>
@@ -126,33 +144,33 @@ namespace typebeat.Game.Screens.Menu
         public readonly record struct Whirl(float Time, Vector2 Place, float Share)
         {
             /// <summary>
-            /// When they burst out, in seconds.
+            /// When all of those that fall are there, in seconds.
             /// </summary>
-            public const float BURST = 1.35f;
+            public const float FALL_DURATION = 1.35f;
 
             /// <summary>
             /// When it is over, in seconds.
             /// </summary>
-            public const float DURATION = BURST + after_burst;
+            public const float DURATION = FALL_DURATION + slowdown;
 
-            private const float after_burst = 1.3f;
+            private const float slowdown = 1.3f;
 
             /// <summary>
             /// How far everything has been turned after a time. It is one turn in all, for everything to be back in its place.
             /// </summary>
             public static float TurnAt(float time)
             {
-                // As fast right after the burst as right before it.
-                const float at_burst = MathF.Tau * (3 / after_burst) / (2.5f / BURST + 3 / after_burst);
+                // Where it is the fastest, as it starts to slow down.
+                const float fastest = MathF.Tau * (3 / slowdown) / (2.5f / FALL_DURATION + 3 / slowdown);
 
-                if (time < BURST)
+                if (time < FALL_DURATION)
                 {
-                    float passed = Math.Max(0, time / BURST);
-                    return at_burst * passed * passed * MathF.Sqrt(passed);
+                    float passed = Math.Max(0, time / FALL_DURATION);
+                    return fastest * passed * passed * MathF.Sqrt(passed);
                 }
 
-                float left = Math.Max(0, 1 - (time - BURST) / after_burst);
-                return MathF.Tau - (MathF.Tau - at_burst) * left * left * left;
+                float left = Math.Max(0, 1 - (time - FALL_DURATION) / slowdown);
+                return MathF.Tau - (MathF.Tau - fastest) * left * left * left;
             }
         }
 
@@ -436,8 +454,8 @@ namespace typebeat.Game.Screens.Menu
             private readonly Whirl whirl;
             private readonly bool falls;
 
-            // When it starts to fall, when it is there, and how long it takes from there to its own place, in seconds.
-            private readonly float start, end, back;
+            // When it starts to fall, and when it is there, in seconds.
+            private readonly float start, end;
 
             public WhirledWay(Whirl whirl, float lot, float orbit)
             {
@@ -448,9 +466,8 @@ namespace typebeat.Game.Screens.Menu
                 float distance = Math.Min(1, orbit / 600);
                 float chance = lot * 7 % 1;
 
-                start = Whirl.BURST * (0.05f + 0.22f * distance + 0.1f * chance);
-                end = Whirl.BURST * (0.88f + 0.07f * distance + 0.05f * chance);
-                back = (Whirl.DURATION - Whirl.BURST) * (0.75f + 0.25f * chance);
+                start = Whirl.FALL_DURATION * (0.05f + 0.22f * distance + 0.1f * chance);
+                end = Whirl.FALL_DURATION * (0.88f + 0.07f * distance + 0.05f * chance);
             }
 
             /// <param name="place">Where a point would be.</param>
@@ -462,26 +479,13 @@ namespace typebeat.Game.Screens.Menu
                 if (!falls)
                     return (place with { Angle = angle }).Position;
 
+                float progress = Math.Clamp((time - start) / (end - start), 0, 1);
+
                 // How much is left of its distance, and of the ellipse, which turns into a circle on the way in.
-                float distance, ellipse;
+                float distance = 1 - progress * progress * MathF.Sqrt(progress);
+                float ellipse = 1 - progress * progress;
 
-                if (time < Whirl.BURST)
-                {
-                    float fallen = Math.Clamp((time - start) / (end - start), 0, 1);
-
-                    distance = 1 - fallen * fallen * MathF.Sqrt(fallen);
-                    ellipse = 1 - fallen * fallen;
-                    angle += 0.9f * MathF.Tau * fallen * fallen;
-                }
-                else
-                {
-                    float left = Math.Clamp(1 - (time - Whirl.BURST) / back, 0, 1);
-                    float cube = left * left * left;
-
-                    distance = 1 - cube * left;
-                    ellipse = 1 - cube;
-                    angle -= 0.7f * cube;
-                }
+                angle += 0.9f * MathF.Tau * progress * progress;
 
                 return Vector2.Lerp(whirl.Place, new Vector2((inner_width * ellipse + place.Orbit) * MathF.Cos(angle), (inner_height * ellipse + place.Orbit) * MathF.Sin(angle)), distance);
             }

@@ -377,7 +377,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Takes the picture out of its row to the middle of the screen, and the rest out of the picture.
         /// </summary>
-        /// <param name="buildUp">Whether the picture holds the rest back until <see cref="MenuSkyStars.Whirl.BURST"/>. Otherwise, everything comes out right away.</param>
+        /// <param name="buildUp">Whether the picture holds the rest back until <see cref="MenuSkyStars.Whirl.FALL_DURATION"/>. Otherwise, everything comes out right away.</param>
         /// <param name="fromRow">Whether the picture comes out of its row. Otherwise, it starts in the middle.</param>
         public void Appear(bool buildUp, bool fromRow)
         {
@@ -397,7 +397,7 @@ namespace typebeat.Game.Screens.Ranking
                 return;
             }
 
-            const double burst = MenuSkyStars.Whirl.BURST * 1000;
+            const double burst = MenuSkyStars.Whirl.FALL_DURATION * 1000;
             const double contraction = 450;
 
             // The same picture is under it, unless that had not loaded.
@@ -412,8 +412,8 @@ namespace typebeat.Game.Screens.Ranking
 
             this.Delay(burst).TransformBindableTo(restProgress, 1, pop_duration, Easing.OutExpo);
 
-            // Not in the way of the stars as they burst out.
-            shade.FadeOut().Delay(burst + 300).FadeIn(1000);
+            // Not in the way of the stars as they fall.
+            shade.FadeOut().Delay(burst).FadeIn(300);
         }
 
         /// <summary>

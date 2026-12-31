@@ -83,7 +83,7 @@ namespace typebeat.Game.Screens.Menu
         public void Whirl(Vector2 screenSpacePlace, float share) => stars.Whirl(screenSpacePlace, share);
 
         /// <summary>
-        /// Lets go of the stars if they have not burst out yet, and they go back the way they came.
+        /// Lets go of the stars that have not fallen yet, and they go back the way they came.
         /// </summary>
         public void StopWhirl() => stars.StopWhirl();
 
@@ -141,7 +141,7 @@ namespace typebeat.Game.Screens.Menu
 
             public void StopWhirl()
             {
-                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.BURST * 1000)
+                if (whirl is { Stop: null } running && Time.Current - running.Start < MenuSkyStars.Whirl.FALL_DURATION * 1000)
                     whirl = running with { Stop = Time.Current };
             }
 
@@ -171,25 +171,25 @@ namespace typebeat.Game.Screens.Menu
                 if (whirl is not var (start, stop, screenSpacePlace, share))
                     return null;
 
-                double passed = ((stop ?? Time.Current) - start) / 1000;
+                double passed = Math.Min(MenuSkyStars.Whirl.DURATION, ((stop ?? Time.Current) - start) / 1000);
                 bool over = passed >= MenuSkyStars.Whirl.DURATION;
 
                 if (stop != null)
                 {
                     // From full speed ahead at that time back to the beginning, where it comes to rest.
                     double duration = Math.Max(0.5, passed);
-                    double progress = (Time.Current - stop.Value) / 1000 / duration;
+                    double progress = Math.Min(1, (Time.Current - stop.Value) / 1000 / duration);
                     double left = 1 - progress;
 
-                    passed = Math.Min(MenuSkyStars.Whirl.BURST, left * left * (passed * (1 + 2 * progress) + duration * progress));
+                    passed = Math.Min(MenuSkyStars.Whirl.FALL_DURATION, left * left * (passed * (1 + 2 * progress) + duration * progress));
                     over = progress >= 1;
                 }
 
-                if (!over)
-                    return new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), share);
+                // Its end is never left out, however long a frame takes, for all of the stars to have fallen.
+                if (over)
+                    whirl = null;
 
-                whirl = null;
-                return null;
+                return new MenuSkyStars.Whirl((float)passed, ToLocalSpace(screenSpacePlace), share);
             }
 
             private void followSong()
