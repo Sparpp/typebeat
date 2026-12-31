@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using osu.Framework;
 using osu.Framework.Graphics;
@@ -300,7 +299,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// still costs accuracy, completion and rank exactly as it did; what it no longer does is
         /// show up as a SECOND typo number. The player-facing account of typing wrong is one stat,
         /// TYPOS, which counts wrong KEYPRESSES (see
-        /// <see cref="CreateCompletionStatistics"/>), and every uncorrected typo'd cell implied one
+        /// <see cref="CreateStatisticRows"/>), and every uncorrected typo'd cell implied one
         /// of those, so listing the seal-state count beside it offered a smaller number under a
         /// near-identical name and no way to tell which was which. This list is what the judgement
         /// counter, the in-game score table and the results card read, so dropping it here is what
@@ -354,7 +353,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// <para>Read by <c>ScoreInfo.GetStatisticsForDisplay</c> (the results panels, the
         /// leaderboard tooltips, the beatmap-set score table) and by the live judgement counter, so
         /// it is the one place the fold is implemented for every surface at once.
-        /// <see cref="CreateCompletionStatistics"/>'s "Missed characters" row folds the same way,
+        /// <see cref="CreateStatisticRows"/>'s "Missed characters" row folds the same way,
         /// and cannot come through here because it reads the score directly.</para>
         /// </summary>
         public override HitResult GetDisplayResultFor(HitResult result)
@@ -384,8 +383,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         }
 
         /// <summary>
-        /// Results-screen statistics: completion alongside the judgement counts. Grades use
-        /// accuracy and missed-character limits; completion remains a separate typing statistic.
+        /// Results-screen statistics.
         ///
         /// <para>TYPOS is ONE number (backlog 140), counting wrong KEYPRESSES as events, and it is
         /// the only typo figure the player is shown: the cells left holding a wrong character at the
@@ -408,11 +406,11 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// </summary>
         public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
         {
-            new StatisticItem("Completion", () => new SimpleStatisticTable(2, CreateCompletionStatistics(score, playableBeatmap))),
+            new StatisticItem("Statistics", () => new SimpleStatisticTable(2, CreateStatisticRows(score, playableBeatmap))),
         };
 
         /// <summary>
-        /// The rows of the completion table. Public so a test can pin WHICH rows a score gets
+        /// The rows of the statistics table. Public so a test can pin WHICH rows a score gets
         /// (notably: none for typos on a play that carries no typo stat) against the very
         /// list the results screen renders, rather than a second copy of the rule.
         /// </summary>
@@ -421,11 +419,10 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// The map it was set on, converted with its mods, which is what the pp row is priced from.
         /// Null is the honest reading of "no map to price against", and shows pp as ineligible.
         /// </param>
-        public static SimpleStatisticItem[] CreateCompletionStatistics(ScoreInfo score, IBeatmap? playableBeatmap = null)
+        public static SimpleStatisticItem[] CreateStatisticRows(ScoreInfo score, IBeatmap? playableBeatmap = null)
         {
             var items = new List<SimpleStatisticItem>
             {
-                new CompletionStatistic(TypeBeatScoreProcessor.ComputeCompletion(score)),
                 new SimpleStatisticItem<int>("Missed characters")
                 {
                     // Backlog 213: a character left holding the WRONG letter is a missed character
@@ -447,18 +444,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
             items.Add(new PerformanceStatistic(PerformancePointsDisplay.ForScore(score, playableBeatmap)));
 
             return items.ToArray();
-        }
-
-        /// <summary>"98.7%" formatting for the completion statistic.</summary>
-        private partial class CompletionStatistic : SimpleStatisticItem<double>
-        {
-            public CompletionStatistic(double completion)
-                : base("Completion")
-            {
-                Value = completion;
-            }
-
-            protected override LocalisableString DisplayValue(double value) => value.ToString("0.0%", CultureInfo.InvariantCulture);
         }
 
         /// <summary>
