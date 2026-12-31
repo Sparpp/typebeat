@@ -131,7 +131,11 @@ namespace typebeat.Game.Screens.Edit.Timing
         {
             base.PopIn();
             if (points?.IsLoaded == true && !bpmTapped)
+            {
                 refresh(null);
+                // The boxes are filled in anew, so what was said about the last ones no longer holds.
+                status.Text = string.Empty;
+            }
         }
 
         protected override void Update()
