@@ -146,27 +146,56 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// Quantizes EVERY word of each of <paramref name="lines"/> through <see cref="QuantizeWords"/>, and every backing
-        /// word through <see cref="QuantizeBackingVocals"/>, as one undo step. A line whose words the first refuses keeps
-        /// those as they were. Returns whether any line changed.
+        /// Quantizes the words and backing vocals as one undo step. A whole-map edit also snaps the
+        /// shared line boundaries. A partial selection must not resize an unselected neighbour.
         /// </summary>
         public static bool QuantizeLines(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, Func<double, double> snap)
         {
             bool changed = false;
+            bool wholeMap = lines.SequenceEqual(OrderedLines(beatmap));
 
             beatmap.BeginChange();
 
-            foreach (var line in lines)
+            for (int i = 0; i < lines.Count; i++)
             {
-                changed |= QuantizeWords(beatmap, line, Enumerable.Range(0, line.Line.Units.Count), snap);
+                var current = lines[i];
+                double target = wholeMap ? snap(current.Line.StartTime) : current.Line.StartTime;
+                changed |= quantizeContents(current);
 
-                var backing = line.Line.BackingVocals;
-                QuantizeBackingVocals(beatmap, line, Enumerable.Range(0, backing.Count).ToArray(), snap);
-                changed |= !backing.SequenceEqual(line.Line.BackingVocals);
+                if (!wholeMap || target == current.Line.StartTime)
+                    continue;
+
+                // Move the bar after the words so a shorter window cannot cut off a subdivision,
+                // a short word that could not snap, or a backing vocal.
+                var previous = i > 0 ? lines[i - 1] : null;
+                double earliest = previous == null ? 0 : previous.Line.StartTime + minimumLineWindow(previous);
+
+                if (target < earliest || target > current.Line.EndTime - minimumLineWindow(current)
+                    || current.Line.Units.Any(u => u.StartTime < target) || current.Line.BackingVocals.Any(w => w.StartTime < target))
+                    continue;
+
+                if (previous != null && (previous.Line.Units.Any(u => u.EndTime > target) || previous.Line.BackingVocals.Any(w => w.EndTime > target)))
+                    continue;
+
+                bool extendsPrevious = target > current.Line.StartTime;
+                SetLineStart(beatmap, current, target);
+                changed = true;
+
+                // The old end may have prevented the previous word from reaching this grid line.
+                if (extendsPrevious && previous != null)
+                    quantizeContents(previous);
             }
 
             beatmap.EndChange();
             return changed;
+
+            bool quantizeContents(TypeBeatHitObject line)
+            {
+                bool wordsChanged = QuantizeWords(beatmap, line, Enumerable.Range(0, line.Line.Units.Count), snap);
+                var backing = line.Line.BackingVocals;
+                QuantizeBackingVocals(beatmap, line, Enumerable.Range(0, backing.Count).ToArray(), snap);
+                return wordsChanged || !backing.SequenceEqual(line.Line.BackingVocals);
+            }
         }
     }
 }
