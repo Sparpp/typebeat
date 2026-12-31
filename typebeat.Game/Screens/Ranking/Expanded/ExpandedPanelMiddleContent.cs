@@ -110,7 +110,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
                                 Margin = new MarginPadding { Top = 40 },
                                 RelativeSizeAxes = Axes.X,
                                 Height = 230,
-                                Child = new AccuracyLetter(score, withFlair)
+                                Child = new AccuracyCircle(score, withFlair)
                                 {
                                     Anchor = Anchor.Centre,
                                     Origin = Anchor.Centre,
@@ -238,7 +238,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             // Score counter value setting must be scheduled so it isn't transferred instantaneously
             ScheduleAfterChildren(() =>
             {
-                using (BeginDelayedSequence(AccuracyLetter.ACCURACY_TRANSFORM_DELAY))
+                using (BeginDelayedSequence(AccuracyCircle.ACCURACY_TRANSFORM_DELAY))
                 {
                     scoreCounter.FadeIn();
                     scoreCounter.Current = scoreManager.GetBindableTotalScore(score);

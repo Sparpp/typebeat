@@ -9,7 +9,6 @@ using NUnit.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
-using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics.Sprites;
@@ -112,7 +111,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         public void OpenedReplayResultsShowCurrentGrade(ScoreRank storedRank, double accuracy, int misses, ScoreRank expected)
         {
             ScoreInfo score = null!;
-            AccuracyLetter meter = null!;
+            AccuracyCircle circle = null!;
             ContractedPanelMiddleContent contracted = null!;
 
             AddStep("open replay result panels", () =>
@@ -128,7 +127,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     RelativeSizeAxes = Axes.Both,
                     Children = new Drawable[]
                     {
-                        meter = new AccuracyLetter(score) { Width = 200, Height = 200 },
+                        circle = new AccuracyCircle(score) { Width = 200, Height = 200 },
                         new Container
                         {
                             X = 220,
@@ -139,10 +138,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     },
                 };
             });
-            AddUntilStep("result panels loaded", () => meter.IsLoaded && contracted.IsLoaded);
+            AddUntilStep("result panels loaded", () => circle.IsLoaded && contracted.IsLoaded);
 
             string letter = DrawableRank.GetRankLetter(expected);
-            AddUntilStep("expanded results display current grade", () => meter.ChildrenOfType<Sprite>().Any(s => s.Texture != null && s.Name == letter));
+            AddUntilStep("expanded results display current grade", () => circle.ChildrenOfType<RankText>().First()
+                .ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddUntilStep("contracted results display current grade", () => contracted.ChildrenOfType<DrawableRank>()
                 .Single().ChildrenOfType<OsuSpriteText>().Any(text => text.Text.ToString() == letter));
             AddAssert("opening results preserves the recorded grade", () => score.Rank == storedRank);
