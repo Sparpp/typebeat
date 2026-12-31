@@ -5,7 +5,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Play.HUD;
-using typebeat.Game.Skinning;
 using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
@@ -15,7 +14,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
     /// </summary>
     internal partial class TutorialCounters : CompositeDrawable
     {
-        private readonly Outlined score;
         private readonly Outlined combo;
         private readonly Outlined pp;
         private readonly Outlined accuracy;
@@ -36,10 +34,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
 
             others.Children = new Drawable[]
             {
-                score = new Outlined(new ArgonScoreCounter())
-                {
-                    Position = ArgonSkin.SCORE_POSITION,
-                },
                 accuracy = new Outlined(new ArgonAccuracyCounter())
                 {
                     Anchor = Anchor.TopRight,
@@ -72,7 +66,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tutorial
         {
             set
             {
-                talkAbout(score, value == TutorialFocus.Score);
                 talkAbout(combo, value == TutorialFocus.Score);
                 talkAbout(pp, value == TutorialFocus.PerformancePoints);
                 talkAbout(accuracy, value == TutorialFocus.Accuracy);

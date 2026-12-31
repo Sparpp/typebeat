@@ -22,11 +22,8 @@ namespace typebeat.Game.Skinning
 {
     public class ArgonSkin : Skin
     {
-        /// <summary>Where the score is by default, from the top left: as far from its side as the accuracy is from the other.</summary>
-        public static readonly Vector2 SCORE_POSITION = new Vector2(20);
-
-        /// <summary>Where the health display is by default: under the score, level with the left of its digits, and above the leaderboard.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 74);
+        /// <summary>Where the health display is by default: level with the accuracy, and as far from its side as that is from the other.</summary>
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 33.5f);
 
         /// <summary>How wide the health display is by default. Its keys fill this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
         public const float HEALTH_WIDTH = 238;
@@ -180,7 +177,6 @@ namespace typebeat.Game.Skinning
                             var mainHUDComponents = new DefaultSkinComponentsContainer(container =>
                             {
                                 var health = container.OfType<ArgonHealthDisplay>().FirstOrDefault();
-                                var score = container.OfType<ArgonScoreCounter>().FirstOrDefault();
                                 var accuracy = container.OfType<ArgonAccuracyCounter>().FirstOrDefault();
                                 var songProgress = container.OfType<ArgonSongProgress>().FirstOrDefault();
                                 var keyCounter = container.OfType<ArgonKeyCounterDisplay>().FirstOrDefault();
@@ -193,13 +189,6 @@ namespace typebeat.Game.Skinning
                                     health.Width = HEALTH_WIDTH;
                                     health.BarHeight.Value = HEALTH_BAR_HEIGHT;
                                     health.Position = HEALTH_POSITION;
-
-                                    if (score != null)
-                                    {
-                                        score.Anchor = Anchor.TopLeft;
-                                        score.Origin = Anchor.TopLeft;
-                                        score.Position = SCORE_POSITION;
-                                    }
 
                                     if (accuracy != null)
                                     {
@@ -233,7 +222,7 @@ namespace typebeat.Game.Skinning
                             {
                                 Children = new Drawable[]
                                 {
-                                    new ArgonScoreCounter(),
+                                    // type!beat: no score counter, as the player's own place on the leaderboard has it.
                                     new ArgonHealthDisplay(),
                                     new ArgonAccuracyCounter(),
                                     // type!beat: hit-error meters intentionally omitted from the default HUD, and the pp counter with

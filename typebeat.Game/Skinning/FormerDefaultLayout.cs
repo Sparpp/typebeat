@@ -5,7 +5,6 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
-using osu.Framework.Graphics;
 using osu.Framework.Utils;
 
 namespace typebeat.Game.Skinning
@@ -26,7 +25,7 @@ namespace typebeat.Game.Skinning
         /// </summary>
         public static string Update(string json)
         {
-            if (!json.Contains(score_counter, StringComparison.Ordinal) && !json.Contains(wedge_piece, StringComparison.Ordinal) && !json.Contains(box_element, StringComparison.Ordinal))
+            if (!json.Contains(score_counter, StringComparison.Ordinal) && !json.Contains(health_display, StringComparison.Ordinal) && !json.Contains(wedge_piece, StringComparison.Ordinal) && !json.Contains(box_element, StringComparison.Ordinal))
                 return json;
 
             JToken root;
@@ -48,37 +47,29 @@ namespace typebeat.Game.Skinning
 
             bool changed = false;
 
-            // The blue shape behind the score and the line to the left of the health bar, which are gone.
-            foreach (var component in components.Where(c => isAt(c, wedge_piece, -50, 15) && isSized(c, 380, 72)
+            // The score, the blue shape behind it and the line to the left of the health bar, which are gone.
+            foreach (var component in components.Where(c => isAt(c, score_counter, 250, 50)
+                                                            || isAt(c, wedge_piece, -50, 15) && isSized(c, 380, 72)
                                                             || isAt(c, wedge_piece, -46, 20) && isSized(c, 380, 72)
                                                             || isAt(c, box_element, 0, 30) && isSized(c, 45, 3)).ToList())
             {
                 component.Remove();
+                components.Remove(component);
                 changed = true;
             }
 
-            // The score was below the health bar, without its label. Only both together, as either one alone would end up on top of the other.
-            foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
+            foreach (var health in components.Where(c => isAt(c, health_display, 50, 20) && isValue(c[@"Width"], 300)))
             {
-                var score = target.FirstOrDefault(c => isAt(c, score_counter, 250, 50));
-                var health = target.FirstOrDefault(c => isAt(c, health_display, 50, 20) && isValue(c[@"Width"], 300));
-
-                if (score == null || health == null)
+                // A score that the player has somewhere else may be where the bar would go.
+                if (components.Any(c => c.Parent == health.Parent && isType(c, score_counter)))
                     continue;
-
-                score[@"Position"]![@"x"] = ArgonSkin.SCORE_POSITION.X;
-                score[@"Position"]![@"y"] = ArgonSkin.SCORE_POSITION.Y;
-                score[@"Origin"] = (int)Anchor.TopLeft;
-
-                if (score[@"Settings"] is JObject scoreSettings)
-                    scoreSettings[@"show_label"] = true;
 
                 health[@"Position"]![@"x"] = ArgonSkin.HEALTH_POSITION.X;
                 health[@"Position"]![@"y"] = ArgonSkin.HEALTH_POSITION.Y;
                 health[@"Width"] = ArgonSkin.HEALTH_WIDTH;
 
-                if (health[@"Settings"] is JObject healthSettings)
-                    healthSettings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
+                if (health[@"Settings"] is JObject settings)
+                    settings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
 
                 changed = true;
             }
@@ -86,9 +77,12 @@ namespace typebeat.Game.Skinning
             return changed ? root.ToString(Formatting.None) : json;
         }
 
+        private static bool isType(JObject component, string type) => ((string)component[@"Type"]!).Split(',')[0].Trim() == type;
+
         private static bool isAt(JObject component, string type, float x, float y)
-            => ((string)component[@"Type"]!).Split(',')[0].Trim() == type
-               && component[@"Position"] is JObject position && isValue(position[@"x"], x) && isValue(position[@"y"], y);
+            => isType(component, type)
+               && component[@"Position"] is JObject position && isValue(position[@"x"], x) && isValue(position[@"y"], y)
+               && (component[@"Scale"] is not JObject scale || isValue(scale[@"x"], 1) && isValue(scale[@"y"], 1));
 
         private static bool isSized(JObject component, float width, float height)
             => isValue(component[@"Width"], width) && isValue(component[@"Height"], height);
