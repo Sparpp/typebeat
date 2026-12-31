@@ -22,8 +22,8 @@ namespace typebeat.Game.Skinning
 {
     public class ArgonSkin : Skin
     {
-        /// <summary>Where the health display is by default: level with the accuracy, and as far from its side as that is from the other.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 33.5f);
+        /// <summary>Where the health display is by default: its top is level with that of the WPM counter's number, and it is as far from its side as the accuracy is from the other.</summary>
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 56.25f);
 
         /// <summary>How wide the health display is by default. Its keys fill this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
         public const float HEALTH_WIDTH = 238;
