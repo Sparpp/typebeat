@@ -269,23 +269,23 @@ namespace typebeat.Game.Screens.Ranking
             {
                 case ScoreRank.XH:
                 case ScoreRank.X:
-                    return 1;
+                    return 0.6f;
 
                 case ScoreRank.SH:
                 case ScoreRank.S:
-                    return 0.8f;
+                    return 0.48f;
 
                 case ScoreRank.A:
-                    return 0.6f;
+                    return 0.36f;
 
                 case ScoreRank.B:
-                    return 0.4f;
+                    return 0.24f;
 
                 case ScoreRank.C:
-                    return 0.2f;
+                    return 0.12f;
 
                 case ScoreRank.D:
-                    return 0.06f;
+                    return 0.04f;
 
                 default:
                     return 0;
