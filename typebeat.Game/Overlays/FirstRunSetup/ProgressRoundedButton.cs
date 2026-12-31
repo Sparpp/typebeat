@@ -26,6 +26,8 @@ namespace typebeat.Game.Overlays.FirstRunSetup
 
         private SpriteIcon tick = null!;
 
+        private bool completeOnLoad;
+
         public ProgressRoundedButton()
         {
             base.Action = () =>
@@ -74,10 +76,20 @@ namespace typebeat.Game.Overlays.FirstRunSetup
                     }
                 },
             });
+
+            if (completeOnLoad)
+                Complete();
         }
 
+        /// <summary>Shows the work as done. Can be called before the button has loaded.</summary>
         public void Complete()
         {
+            if (!IsLoaded)
+            {
+                completeOnLoad = true;
+                return;
+            }
+
             loading.Hide();
             tick.FadeIn(500, Easing.OutQuint);
 
