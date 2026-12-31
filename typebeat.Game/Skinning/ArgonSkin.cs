@@ -26,7 +26,7 @@ namespace typebeat.Game.Skinning
         public static readonly Vector2 SCORE_POSITION = new Vector2(20);
 
         /// <summary>Where the health display is by default: under the score, level with the left of its digits, and above the leaderboard.</summary>
-        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 73.5f);
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 77.25f);
 
         /// <summary>How wide the health display is by default. Its upper row of keys fills this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
         public const float HEALTH_WIDTH = 211;

@@ -11,6 +11,7 @@ using typebeat.Game.Configuration;
 using typebeat.Game.Localisation.SkinComponents;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Skinning;
+using osuTK;
 
 namespace typebeat.Game.Screens.Play.HUD
 {
@@ -78,6 +79,8 @@ namespace typebeat.Game.Screens.Play.HUD
             public ArgonScoreTextComponent(Anchor anchor, LocalisableString? label = null)
                 : base(anchor, label)
             {
+                // A little larger than the digits of the other counters. The label is as large as theirs.
+                NumberContainer.Scale = new Vector2(1.15f);
             }
         }
     }
