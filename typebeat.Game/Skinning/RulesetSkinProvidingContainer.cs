@@ -55,9 +55,9 @@ namespace typebeat.Game.Skinning
         }
 
         [BackgroundDependencyLoader]
-        private void load(SkinManager skinManager)
+        private void load()
         {
-            InternalChild = new BeatmapSkinProvidingContainer(GetRulesetTransformedSkin(beatmapSkin), GetRulesetTransformedSkin(skinManager.DefaultClassicSkin))
+            InternalChild = new BeatmapSkinProvidingContainer(GetRulesetTransformedSkin(beatmapSkin))
             {
                 Child = Content,
                 BeatmapSkins = BeatmapSkins,

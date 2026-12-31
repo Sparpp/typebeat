@@ -63,6 +63,7 @@ namespace typebeat.Game.Overlays
             AddStep<ScreenGameplayPreset>();
             AddStep<ScreenRecommendedMaps>(() => recommendedBeatmapSets.Value?.Count != 0);
             AddStep<ScreenLocalAligner>(() => !RuntimeInfo.IsMobile);
+            AddStep<ScreenTutorial>();
 
             Header.Title = FirstRunSetupOverlayStrings.FirstRunSetupTitle;
             Header.Description = FirstRunSetupOverlayStrings.FirstRunSetupDescription;
@@ -159,6 +160,20 @@ namespace typebeat.Game.Overlays
 
             if (CurrentStepIndex == null)
                 showFirstRunSetup.Value = false;
+        }
+
+        /// <summary>
+        /// Finishes the setup, whose last step this is for, and opens the tutorial.
+        /// </summary>
+        public void PlayTutorial()
+        {
+            ShowNextStep();
+
+            performer.PerformFromScreen(screen =>
+            {
+                if (screen is MainMenu menu)
+                    menu.OpenTutorial();
+            }, new[] { typeof(MainMenu) });
         }
 
         protected override void Dispose(bool isDisposing)

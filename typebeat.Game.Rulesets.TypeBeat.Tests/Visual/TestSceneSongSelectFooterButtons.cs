@@ -315,16 +315,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The ring and the classic song select have lists of their own.
+        /// The ring has a list of its own.
         /// </summary>
         [Test]
-        public void TestTheOtherOptionsListsFitToo([Values] bool classic, [Values(1.4f, 1.6f)] float uiScale)
+        public void TestTheRingsOptionsListFitsToo([Values(1.4f, 1.6f)] float uiScale)
         {
             AddStep("interface scaled up", () =>
             {
                 Game.LocalConfig.SetValue(OsuSetting.UIScale, uiScale);
-                Game.LocalConfig.SetValue(OsuSetting.SongSelectRing, !classic);
-                Game.LocalConfig.SetValue(OsuSetting.ClassicSongSelect, classic);
+                Game.LocalConfig.SetValue(OsuSetting.SongSelectRing, true);
             });
             // An online map has the longest list.
             AddStep("a map", () => Game.Realm.Write(r =>
@@ -339,7 +338,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 r.Add(set);
             }));
 
-            PushAndConfirm(() => SongSelectChoice.Create(Game.LocalConfig));
+            PushAndConfirm(() => new SoloSongSelect());
 
             AddUntilStep("a map is selected", () => Game.Beatmap.IsDefault, () => Is.False);
             AddUntilStep("open the options", () =>
@@ -361,7 +360,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("leave song select", () => Game.ScreenStack.CurrentScreen.Exit());
             AddUntilStep("in the main menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
 
-            OsuPopover? list() => Game.ChildrenOfType<OsuPopover>().SingleOrDefault(p => p is HandWedgeOptions.OptionsPopover or Screens.Select.Legacy.FooterButtonOptions.Popover);
+            HandWedgeOptions.OptionsPopover? list() => Game.ChildrenOfType<HandWedgeOptions.OptionsPopover>().SingleOrDefault();
         }
 
         /// <summary>

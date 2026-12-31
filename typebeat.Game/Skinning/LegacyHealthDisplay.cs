@@ -8,6 +8,7 @@ using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Shapes;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Graphics.Textures;
 using osu.Framework.Utils;
@@ -164,7 +165,13 @@ namespace typebeat.Game.Skinning
                 // required for sizing correctly..
                 var firstFrame = getTexture(skin, "colour-0");
 
-                if (firstFrame == null)
+                if (skin == null)
+                {
+                    // No skin in use has health bar pictures: draw a plain bar, so health can still be read.
+                    InternalChild = new Box { Size = new Vector2(400, 10) };
+                    Size = InternalChild.Size;
+                }
+                else if (firstFrame == null)
                 {
                     InternalChild = new Sprite { Texture = getTexture(skin, "colour") };
                     Size = InternalChild.Size;

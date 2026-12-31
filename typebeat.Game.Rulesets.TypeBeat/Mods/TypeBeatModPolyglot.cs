@@ -6,8 +6,10 @@
 using System;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -58,7 +60,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "PG";
 
-        public override LocalisableString Description => "Play the lyrics under their original language";
+        public override IconUsage? Icon => OsuIcon.ModPolyglot;
+
+        public override LocalisableString Description => "Type the lyrics under their original language";
+
+        public override LocalisableString Remark => "Do you speak this?";
 
         /// <summary>CONVERSION: the question the game asks changes (which text), nothing is tightened or loosened.</summary>
         public override ModType Type => ModType.Conversion;

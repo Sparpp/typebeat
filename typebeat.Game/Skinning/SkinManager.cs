@@ -38,11 +38,6 @@ namespace typebeat.Game.Skinning
     /// </remarks>
     public class SkinManager : ModelManager<SkinInfo>, ISkinSource, IStorageResourceProvider, IModelImporter<SkinInfo>
     {
-        /// <summary>
-        /// The default "classic" skin.
-        /// </summary>
-        public Skin DefaultClassicSkin { get; }
-
         private readonly AudioManager audio;
 
         private readonly Scheduler scheduler;
@@ -64,8 +59,6 @@ namespace typebeat.Game.Skinning
         private Skin argonSkin { get; }
 
         private Skin trianglesSkin { get; }
-
-        private Skin retroSkin { get; }
 
         private static readonly Live<SkinInfo> random_skin_info = new SkinInfo
         {
@@ -100,8 +93,6 @@ namespace typebeat.Game.Skinning
 
             var defaultSkins = new[]
             {
-                retroSkin = new RetroSkin(this),
-                DefaultClassicSkin = new DefaultLegacySkin(this),
                 trianglesSkin = new TrianglesSkin(this),
                 argonSkin = new ArgonSkin(this),
                 new ArgonProSkin(this),
@@ -111,6 +102,13 @@ namespace typebeat.Game.Skinning
             // argon row predates its rename to "Default" on older installs).
             realm.Write(r =>
             {
+                // Built-in skins that no longer ship. A player who had one selected gets Default.
+                foreach (var id in SkinInfo.REMOVED_SKINS)
+                {
+                    if (r.Find<SkinInfo>(id) is SkinInfo removed)
+                        r.Remove(removed);
+                }
+
                 foreach (var skin in defaultSkins)
                 {
                     var existing = r.Find<SkinInfo>(skin.SkinInfo.ID);
@@ -154,7 +152,7 @@ namespace typebeat.Game.Skinning
             Realm.Run(realm =>
             {
                 // Only the default (argon) skin is surfaced from the built-ins; the legacy osu
-                // skin lineage (argon pro / triangles / classic / retro) stays registered in
+                // skin lineage (argon pro / triangles) stays registered in
                 // realm (resource fallbacks, and users who selected one keep it) but is not
                 // offered. User-imported/created skins list as always.
                 skins.Add(realm.Find<SkinInfo>(SkinInfo.ARGON_SKIN).ToLive(Realm));
@@ -344,8 +342,8 @@ namespace typebeat.Game.Skinning
                 // This handles cases where a user skin doesn't have the required resources for complete display of
                 // certain elements.
 
-                if (CurrentSkin.Value is LegacySkin && CurrentSkin.Value != DefaultClassicSkin)
-                    yield return DefaultClassicSkin;
+                if (CurrentSkin.Value is LegacySkin)
+                    yield return argonSkin;
 
                 if (CurrentSkin.Value != trianglesSkin)
                     yield return trianglesSkin;
@@ -448,15 +446,6 @@ namespace typebeat.Game.Skinning
 
             if (Guid.TryParse(guidString, out var guid))
                 skinInfo = Query(s => s.ID == guid);
-
-            if (skinInfo == null)
-            {
-                if (guid == SkinInfo.CLASSIC_SKIN)
-                    skinInfo = DefaultClassicSkin.SkinInfo;
-
-                if (guid == SkinInfo.RETRO_SKIN)
-                    skinInfo = retroSkin.SkinInfo;
-            }
 
             // A saved skin that no longer exists falls back to Default, the only built-in the settings list offers.
             CurrentSkinInfo.Value = skinInfo ?? argonSkin.SkinInfo;

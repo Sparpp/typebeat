@@ -95,6 +95,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString TactileUpgradedLibrary => new TranslatableString(getKey(@"tactile_upgraded_library"), @"Tactile has upgraded your library, so you'll move back with the next update that can open it.");
 
         /// <summary>
+        /// "Tactile is the same as Linear right now."
+        /// </summary>
+        public static LocalisableString TactileSameAsLinear => new TranslatableString(getKey(@"tactile_same_as_linear"), @"Tactile is the same as Linear right now.");
+
+        /// <summary>
         /// "You are running the latest release ({0})"
         /// </summary>
         public static LocalisableString RunningLatestRelease(string version) => new TranslatableString(getKey(@"running_latest_release"), @"You are running the latest release ({0})", version);

@@ -10,11 +10,6 @@ namespace typebeat.Game.Localisation
         private const string prefix = @"typebeat.Game.Resources.Localisation.BeatmapLeaderboardWedge";
 
         /// <summary>
-        /// "Scope"
-        /// </summary>
-        public static LocalisableString Scope => new TranslatableString(getKey(@"scope"), @"Scope");
-
-        /// <summary>
         /// "Showing"
         /// </summary>
         public static LocalisableString Showing => new TranslatableString(getKey(@"showing"), @"Showing");
@@ -35,19 +30,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString Country => new TranslatableString(getKey(@"country"), @"Country");
 
         /// <summary>
-        /// "Friend"
-        /// </summary>
-        public static LocalisableString Friend => new TranslatableString(getKey(@"friend"), @"Friend");
-
-        /// <summary>
         /// "Team"
         /// </summary>
         public static LocalisableString Team => new TranslatableString(getKey(@"team"), @"Team");
-
-        /// <summary>
-        /// "Sort"
-        /// </summary>
-        public static LocalisableString Sort => new TranslatableString(getKey(@"sort"), @"Sort");
 
         /// <summary>
         /// "Score"
@@ -73,11 +58,6 @@ namespace typebeat.Game.Localisation
         /// "Date"
         /// </summary>
         public static LocalisableString Date => new TranslatableString(getKey(@"date"), @"Date");
-
-        /// <summary>
-        /// "Unranked map, these scores don't count"
-        /// </summary>
-        public static LocalisableString UnrankedBoard => new TranslatableString(getKey(@"unranked_board"), @"Unranked map, these scores don't count");
 
         /// <summary>
         /// "Personal Best"

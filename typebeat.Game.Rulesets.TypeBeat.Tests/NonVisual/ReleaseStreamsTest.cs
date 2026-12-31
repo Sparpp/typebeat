@@ -43,6 +43,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(ReleaseStreams.Channel($"{linear}-tactile", ReleaseStream.Tactile), Is.EqualTo($"{linear}-tactile"));
         });
 
+        /// <summary>The website answers for every platform at once, by the names of Linear's channels.</summary>
+        [TestCase(@"{""tactile"":[""win"",""osx-x64""]}", "win", true)]
+        [TestCase(@"{""tactile"":[""win"",""osx-x64""]}", "win-tactile", true)]
+        [TestCase(@"{""tactile"":[""win"",""osx-x64""]}", "osx-x64-tactile", true)]
+        [TestCase(@"{""tactile"":[""win"",""osx-x64""]}", "osx", false)]
+        [TestCase(@"{""tactile"":[]}", "win", false)]
+        public void TactileDiffersWhereTheWebsiteSaysSo(string answer, string installed, bool expected)
+            => Assert.That(ReleaseStreams.TactileDiffers(answer, installed), Is.EqualTo(expected));
+
+        [Test]
+        public void TheWebsiteIsAskedBesideTheFeed([Values("https://example.org/releases", "https://example.org/releases/")] string feed)
+            => Assert.That(ReleaseStreams.ComparisonUrl(feed), Is.EqualTo("https://example.org/releases/streams"));
+
         /// <summary>
         /// Updates are downloaded and applied without asking. With older builds allowed for everybody, whoever controlled the feed could put
         /// every player back on a build with known holes.

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using JetBrains.Annotations;
 using Newtonsoft.Json;
 using typebeat.Game.Database;
@@ -19,8 +20,20 @@ namespace typebeat.Game.Skinning
         internal static readonly Guid TRIANGLES_SKIN = new Guid("2991CFD8-2140-469A-BCB9-2EC23FBCE4AD");
         internal static readonly Guid ARGON_SKIN = new Guid("CFFA69DE-B3E3-4DEE-8563-3C4F425C05D0");
         internal static readonly Guid ARGON_PRO_SKIN = new Guid("9FC9CF5D-0F16-4C71-8256-98868321AC43");
-        internal static readonly Guid CLASSIC_SKIN = new Guid("81F02CD3-EEC6-4865-AC23-FAE26A386187");
-        internal static readonly Guid RETRO_SKIN = new Guid("0555C76A-CC6B-4BB4-9548-DF76BA72EF25");
+
+        /// <summary>
+        /// The IDs of the "classic" and "retro" built-in skins, which no longer ship.
+        /// </summary>
+        internal static readonly Guid[] REMOVED_SKINS =
+        {
+            new Guid("81F02CD3-EEC6-4865-AC23-FAE26A386187"),
+            new Guid("0555C76A-CC6B-4BB4-9548-DF76BA72EF25"),
+        };
+
+        /// <summary>
+        /// The classes of <see cref="REMOVED_SKINS"/>, which a player's edited copy of one still names.
+        /// </summary>
+        private static readonly string[] removed_skin_types = { "typebeat.Game.Skinning.DefaultLegacySkin", "typebeat.Game.Skinning.RetroSkin" };
         internal static readonly Guid RANDOM_SKIN = new Guid("D39DFEFB-477C-4372-B1EA-2BCEA5FB8908");
 
         [PrimaryKey]
@@ -49,6 +62,10 @@ namespace typebeat.Game.Skinning
 
             if (type == null)
             {
+                // An edited copy of a removed built-in skin keeps its own files and layout. Default fills in the rest.
+                if (removed_skin_types.Contains(InstantiationInfo.Split(',')[0]))
+                    return new LegacySkin(this, resources);
+
                 // Since the class was renamed from "DefaultSkin" to "TrianglesSkin", the type retrieval would fail
                 // for user modified skins. This aims to amicably handle that.
                 // If we ever add more default skins in the future this will need some kind of proper migration rather than

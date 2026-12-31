@@ -40,8 +40,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
             return ofSong(upload.Metadata, copy.Metadata, say)
                    .Concat(ofDifficulty(upload, uploadStoryboard, copy, copyStoryboard, say))
-                   .Concat(timing(upload, copy, say))
-                   .Concat(kiai(upload, copy, say));
+                   .Concat(timing(upload, copy, say));
         }
 
         private static IEnumerable<ReviewSettingChange> ofSong(BeatmapMetadata a, BeatmapMetadata b, Func<string, string, string> say)
@@ -186,43 +185,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
                 ReviewAnchors.CaptureSetting(MapReviewWire.SCREEN_TIMING, key, label));
         }
 
-        private static IEnumerable<ReviewSettingChange> kiai(IBeatmap upload, IBeatmap copy, Func<string, string, string> say)
-        {
-            var a = kiaiOf(upload);
-            var b = kiaiOf(copy);
-
-            if (a.Count == b.Count && a.Zip(b).All(p => !differs(p.First.Start, p.Second.Start) && !differs(p.First.End, p.Second.End)))
-                yield break;
-
-            string sections = string.Join(", ", b.Select(k => double.IsPositiveInfinity(k.End)
-                ? $"from {ReviewChangeText.Time(k.Start)} to the end"
-                : ReviewChangeText.Span(k.Start, k.End)));
-
-            yield return new ReviewSettingChange(b.Count == 0 ? say("There should be no kiai", "kiai removed") : say($"Kiai should be {sections}", $"kiai is now {sections}"));
-        }
-
-        /// <summary>The map's kiai sections, read off its effect points however they were written.</summary>
-        private static List<(double Start, double End)> kiaiOf(IBeatmap beatmap)
-        {
-            var sections = new List<(double Start, double End)>();
-            double? from = null;
-
-            foreach (var point in beatmap.ControlPointInfo.EffectPoints)
-            {
-                if (point.KiaiMode && from == null)
-                    from = point.Time;
-                else if (!point.KiaiMode && from is double start)
-                {
-                    sections.Add((start, point.Time));
-                    from = null;
-                }
-            }
-
-            if (from is double open)
-                sections.Add((open, double.PositiveInfinity));
-
-            return sections;
-        }
 
         private static ReviewSettingChange song(LocalisableString caption, string text) => new ReviewSettingChange(text, setup(EditorSetupStrings.MetadataHeader, caption), true);
 

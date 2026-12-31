@@ -138,7 +138,7 @@ namespace typebeat.Game
 
         protected ScalingContainer ScreenContainer { get; private set; }
 
-        protected Container ScreenOffsetContainer { get; private set; }
+        protected internal Container ScreenOffsetContainer { get; private set; }
 
         private Container overlayOffsetContainer;
 
@@ -322,7 +322,6 @@ namespace typebeat.Game
                 overlay.Hide();
 
             ScreenFooter.ActiveOverlay?.Hide();
-            screenStackFooter.ClassicFooter.ActiveOverlay?.Hide();
 
             if (hideToolbar) Toolbar.Hide();
         }
@@ -476,27 +475,23 @@ namespace typebeat.Game
             applySafeAreaConsiderations = LocalConfig.GetBindable<bool>(OsuSetting.SafeAreaConsiderations);
             applySafeAreaConsiderations.BindValueChanged(apply => SafeAreaContainer.SafeAreaOverrideEdges = apply.NewValue ? SafeAreaOverrideEdges : Edges.All, true);
 
-            classicSongSelect = LocalConfig.GetBindable<bool>(OsuSetting.ClassicSongSelect);
-            classicSongSelect.BindValueChanged(_ => Scheduler.AddOnce(swapSongSelect));
-
             songSelectRing = LocalConfig.GetBindable<bool>(OsuSetting.SongSelectRing);
             songSelectRing.BindValueChanged(_ => Scheduler.AddOnce(swapSongSelect));
         }
 
-        private Bindable<bool> classicSongSelect;
-
         private Bindable<bool> songSelectRing;
 
         /// <summary>
-        /// Song select turned classic, or its cards into a ring, or back, in the settings while it is open (or while a map was being played from it): it is
+        /// Song select's cards turned into a ring, or back, in the settings while it is open (or while a map was being played from it): it is
         /// swapped for the one chosen, through the main menu as it was reached.
         /// </summary>
         private void swapSongSelect()
         {
-            if (ScreenStack.CurrentScreen is not IScreen current || !SongSelectChoice.IsSoloSongSelect(current) || SongSelectChoice.IsChosen(current, LocalConfig))
+            // One still loading takes up the setting as it is.
+            if (ScreenStack.CurrentScreen is not SoloSongSelect { IsLoaded: true } current || current.Ring == songSelectRing.Value)
                 return;
 
-            PerformFromScreen(menu => menu.Push(SongSelectChoice.Create(LocalConfig)), new[] { typeof(MainMenu) });
+            PerformFromScreen(menu => menu.Push(new SoloSongSelect()), new[] { typeof(MainMenu) });
         }
 
         private ExternalLinkOpener externalLinkOpener;
@@ -753,7 +748,7 @@ namespace typebeat.Game
                 }
             }, validScreens: new[]
             {
-                typeof(SongSelect), typeof(Screens.Select.Legacy.SongSelect), typeof(IHandlePresentBeatmap)
+                typeof(SongSelect), typeof(IHandlePresentBeatmap)
             });
         }
 
@@ -815,7 +810,7 @@ namespace typebeat.Game
                     osuScreen.Beatmap.Value = BeatmapManager.GetWorkingBeatmap(beatmap, true);
 
                 screen.Push(new EditorLoader(reviewId, withAnswered));
-            }, validScreens: SongSelectChoice.SOLO_SCREEN_TYPES);
+            }, validScreens: new[] { typeof(SoloSongSelect) });
         }
 
         /// <summary>
@@ -907,7 +902,7 @@ namespace typebeat.Game
             // song select leaderboard).
             IEnumerable<Type> validScreens =
                 Beatmap.Value.BeatmapInfo.Equals(databasedBeatmap) && Ruleset.Value.Equals(databasedScore.ScoreInfo.Ruleset)
-                    ? SongSelectChoice.SCREEN_TYPES
+                    ? new[] { typeof(SongSelect) }
                     : Array.Empty<Type>();
 
             PerformFromScreen(screen =>
@@ -1217,8 +1212,6 @@ namespace typebeat.Game
                                     RelativeSizeAxes = Axes.Both,
                                     Child = screenStackFooter = new ScreenStackFooter(ScreenStack, backReceptor)
                                     {
-                                        // TODO: this is really really weird and should not exist.
-                                        RequestLogoInFront = inFront => ScreenContainer.ChangeChildDepth(logoContainer, inFront ? float.MinValue : 0),
                                         BackButtonPressed = handleBackButton
                                     },
                                 },
@@ -1246,8 +1239,6 @@ namespace typebeat.Game
             Add(new ScrollAdjustsVolume(requireAltPressed: true));
 
             Dependencies.Cache(ScreenFooter);
-            Dependencies.CacheAs<IScreenFooter>(ScreenFooter);
-            Dependencies.Cache(screenStackFooter.ClassicFooter);
 
             ScreenStack.ScreenPushed += screenPushed;
             ScreenStack.ScreenExited += screenExited;
@@ -1790,6 +1781,7 @@ namespace typebeat.Game
             overlayOffsetContainer.Padding = new MarginPadding { Top = toolbarOffset };
 
             adjustGlobalScreenOffset();
+            menuScreen?.UpdatePlace();
 
             GlobalCursorDisplay.ShowCursor = (ScreenStack.CurrentScreen as IOsuScreen)?.CursorVisible ?? false;
         }
@@ -1819,8 +1811,8 @@ namespace typebeat.Game
 
         protected virtual void ScreenChanged([CanBeNull] IOsuScreen current, [CanBeNull] IOsuScreen newScreen)
         {
-            // Back to a song select of the kind no longer chosen (see swapSongSelect).
-            if (SongSelectChoice.IsSoloSongSelect(newScreen))
+            // Back to a song select that isn't as chosen any more (see swapSongSelect).
+            if (newScreen is SoloSongSelect)
                 Scheduler.AddOnce(swapSongSelect);
 
             SentrySdk.ConfigureScope(scope =>

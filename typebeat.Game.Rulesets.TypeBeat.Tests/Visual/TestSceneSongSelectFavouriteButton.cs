@@ -18,7 +18,6 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
-using Classic = typebeat.Game.Screens.Select.Legacy;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -29,11 +28,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     [TestFixture]
     public partial class TestSceneSongSelectFavouriteButton : OsuTestScene
     {
-        /// <summary>
-        /// Whether it is the heart of the classic song select.
-        /// </summary>
-        protected virtual bool InClassic => false;
-
         [Cached]
         private readonly OverlayColourProvider colourProvider = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
 
@@ -42,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private readonly List<PostBeatmapFavouriteRequest> requests = new List<PostBeatmapFavouriteRequest>();
 
-        private OsuClickableContainer button = null!;
+        private BeatmapTitleWedge.FavouriteButton button = null!;
         private APIBeatmapSet first = null!;
 
         [SetUpSteps]
@@ -63,7 +57,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     return true;
                 };
 
-                Child = button = InClassic ? new Classic.BeatmapTitleWedge.FavouriteButton() : new BeatmapTitleWedge.FavouriteButton();
+                Child = button = new BeatmapTitleWedge.FavouriteButton();
                 select(first = new APIBeatmapSet { OnlineID = 1, FavouriteCount = 5 });
             });
             AddAssert("its count is shown", text, () => Is.EqualTo("5"));
@@ -117,15 +111,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("no notification", () => notifications.Posted, () => Is.Empty);
         }
 
-        private void select(APIBeatmapSet? set)
-        {
-            if (button is Classic.BeatmapTitleWedge.FavouriteButton classicButton)
-                classicButton.SetBeatmapSet(set);
-            else
-                ((BeatmapTitleWedge.FavouriteButton)button).SetBeatmapSet(set);
-        }
+        private void select(APIBeatmapSet? set) => button.SetBeatmapSet(set);
 
-        private string text() => (button is Classic.BeatmapTitleWedge.FavouriteButton classicButton ? classicButton.Text : ((BeatmapTitleWedge.FavouriteButton)button).Text).ToString();
+        private string text() => button.Text.ToString();
 
         private class RecordingNotifications : INotificationOverlay
         {

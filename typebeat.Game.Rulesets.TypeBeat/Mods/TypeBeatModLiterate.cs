@@ -2,8 +2,10 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System.Linq;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Rulesets.TypeBeat.Objects;
 
@@ -40,7 +42,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override string Acronym => "LT";
 
-        public override LocalisableString Description => "Case and punctuation enabled";
+        public override IconUsage? Icon => OsuIcon.ModLiterate;
+
+        public override LocalisableString Description => "Play with proper capitalization and punctuation";
+
+        public override LocalisableString Remark => "Very proper";
 
         public override ModType Type => ModType.DifficultyIncrease;
 

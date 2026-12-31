@@ -92,8 +92,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             // of the candidates (this is what stops the line jittering as the glyph is substituted).
             AddAssert("pool was width-grouped against the real font", () =>
                 display.ShimmerPool.Count > 1 && display.ShimmerPool.Count < FreestyleGlyphs.CANDIDATES.Length);
-            AddAssert("slot wears the freestyle colour", () => display.CellColour(slot).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
-            AddAssert("ordinary cells do not", () => !display.CellColour(0).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
+            AddAssert("open slot wears the freestyle colour, dimmed", () => display.CellColour(slot).Equals((ColourInfo)new FreestyleColours(TypeBeatStyle.FreestyleChar).Open));
+            AddAssert("ordinary cells do not", () => !display.CellColour(0).Equals(display.CellColour(slot)));
 
             string firstGlyph = null!;
             float width = 0;
@@ -119,7 +119,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("slot accepted the arbitrary key", () => engine.Lines[0].Cells[slot].State == CellState.Correct
                                                               && engine.Lines[0].Cells[slot].TypedChar == 'x');
             AddAssert("the pressed char is displayed", () => display.CellText(slot) == "x");
-            AddAssert("still the freestyle colour once filled", () => display.CellColour(slot).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
+            AddAssert("the full freestyle colour once filled", () => display.CellColour(slot).Equals((ColourInfo)TypeBeatStyle.FreestyleChar));
 
             // The shimmer must be frozen now: let several shimmer ticks pass and re-check.
             AddWaitStep("let the shimmer clock run", 10);

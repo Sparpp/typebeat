@@ -144,7 +144,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             "ReleaseStream = Lazer",
             "PMFriendsOnly = False",
             "WasSupporter = False",
+            "ScalingBackgroundDim = 0.9",
+            "ClassicMainMenu = True",
+            "ClassicSongSelect = True",
+            "BeatmapLeaderboardSortMode = Score",
+            "BeatmapDetailModsFilter = True",
         };
+
+        /// <summary>Everything Tactile had is in Linear, so whoever was on it starts on Linear again, and can pick Tactile anew.</summary>
+        [Test]
+        public void EverybodyIsMovedToLinearOnce()
+        {
+            config.Dispose();
+            File.WriteAllLines(Path.Combine(tempPath, "game.ini"), new[] { "UpdateStream = Tactile" });
+
+            config = new OsuConfigManager(new NativeStorage(tempPath));
+            Assert.That(config.Get<ReleaseStream>(OsuSetting.ReleaseStreamChoice), Is.EqualTo(ReleaseStream.Linear));
+
+            config.SetValue(OsuSetting.ReleaseStreamChoice, ReleaseStream.Tactile);
+            config.Save();
+            config.Dispose();
+
+            config = new OsuConfigManager(new NativeStorage(tempPath));
+            Assert.That(config.Get<ReleaseStream>(OsuSetting.ReleaseStreamChoice), Is.EqualTo(ReleaseStream.Tactile));
+        }
 
         [Test]
         public void StoredLinesForTheRetiredLegacySettingsAreDroppedWithoutMigration()

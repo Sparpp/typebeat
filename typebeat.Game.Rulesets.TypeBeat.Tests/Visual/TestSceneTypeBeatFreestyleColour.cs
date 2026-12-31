@@ -44,8 +44,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             create(teal);
 
             AddAssert("the playable map kept the colour through conversion", () => drawableRuleset.Beatmap.FreestyleColour == teal);
-            AddAssert("open slot wears the map colour", () => display.CellColour(slot).Equals((ColourInfo)teal));
-            AddAssert("ordinary cells do not", () => !display.CellColour(0).Equals((ColourInfo)teal));
+            AddAssert("open slot wears the map colour, dimmed", () => display.CellColour(slot).Equals((ColourInfo)new FreestyleColours(teal).Open));
+            AddAssert("ordinary cells do not", () => !display.CellColour(0).Equals(display.CellColour(slot)));
 
             AddStep("type a, b, x", () =>
             {
@@ -54,7 +54,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.Key(Key.X);
             });
             AddAssert("slot filled", () => engine.Lines[0].Cells[slot].State == CellState.Correct);
-            AddAssert("still the map colour once filled", () => display.CellColour(slot).Equals((ColourInfo)teal));
+            AddAssert("the full map colour once filled", () => display.CellColour(slot).Equals((ColourInfo)teal));
         }
 
         private void create(Colour4? colour)

@@ -23,7 +23,7 @@ namespace typebeat.Game.Screens.Edit.GameplayTest
         {
             base.OnEntering(e);
 
-            MetadataInfo.FinishTransforms(true);
+            MetadataInfo?.FinishTransforms(true);
         }
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)

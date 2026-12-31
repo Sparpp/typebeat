@@ -11,7 +11,7 @@ namespace typebeat.Game.Screens.Select
 {
     /// <summary>
     /// Sits behind the contents of one of song select's wings (the panels either side of the hand) and handles the mouse
-    /// there: the hand neither turns nor reveals the background over a wing, and it goes back to the selection when the
+    /// there: the hand neither turns nor reveals the background over a wing, and it can go back to the selection when the
     /// mouse comes into one.
     /// </summary>
     internal partial class WingInteractionContainer : Container
@@ -27,8 +27,8 @@ namespace typebeat.Game.Screens.Select
 
         private InputManager inputManager = null!;
 
-        /// <param name="resetCarouselPosition">Run when the mouse comes into the wing.</param>
-        public WingInteractionContainer(Action resetCarouselPosition)
+        /// <param name="resetCarouselPosition">Run when the mouse comes into the wing, if set.</param>
+        public WingInteractionContainer(Action? resetCarouselPosition = null)
         {
             this.resetCarouselPosition = resetCarouselPosition;
         }

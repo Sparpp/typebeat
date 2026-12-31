@@ -94,21 +94,26 @@ namespace typebeat.Desktop.Updater
                 string[] feeds = UpdateFeed.InCheckOrder(preferOriginFeed);
                 var check = new StreamUpdateCheck(FindInstall(), downloader, ReleaseStreams.OfBuild(game.Version), ReleaseStream, RealmAccess.SchemaVersion, log);
                 StreamUpdateCheck.Result found;
+                string feed = feeds[0];
 
                 check.DiscardLeftStream();
 
                 try
                 {
-                    found = await check.FindAsync(feeds[0]).ConfigureAwait(false);
+                    found = await check.FindAsync(feed).ConfigureAwait(false);
                 }
                 catch (Exception e)
                 {
                     // either host's path may be broken for a given network, so one retry against the
                     // other feed before giving up for this cycle.
-                    log($"Update check against {feeds[0]} failed ({e.Message}), retrying against {feeds[1]}");
+                    log($"Update check against {feed} failed ({e.Message}), retrying against {feeds[1]}");
 
-                    found = await check.FindAsync(feeds[1]).ConfigureAwait(false);
+                    feed = feeds[1];
+                    found = await check.FindAsync(feed).ConfigureAwait(false);
                 }
+
+                if (await check.TactileDiffersAsync(feed).ConfigureAwait(false) is bool differs)
+                    SetTactileDiffers(differs);
 
                 if (cancellationToken.IsCancellationRequested)
                 {

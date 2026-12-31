@@ -311,8 +311,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(groups.Except(retired).SkipLast(1), Is.EqualTo(BeatmapLanguageExtensions.DisplayOrder));
                 Assert.That(groups.SkipLast(3).TakeLast(2), Is.EqualTo(retired), "behind the ones it names, before Instrumental and Other");
                 Assert.That(groups.Last(), Is.EqualTo(BeatmapLanguage.Unspecified));
-                Assert.That(Enum.GetValues<BeatmapLanguage>().Select(l => typebeat.Game.Screens.Select.Legacy.BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single()),
-                    Is.EqualTo(Enum.GetValues<BeatmapLanguage>().Select(l => BeatmapCarouselFilterGrouping.DefineGroupByLanguage(l).Single())), "the older song select groups the same way");
             });
         }
 

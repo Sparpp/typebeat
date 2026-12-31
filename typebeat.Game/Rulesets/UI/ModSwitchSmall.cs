@@ -43,9 +43,6 @@ namespace typebeat.Game.Rulesets.UI
         [BackgroundDependencyLoader]
         private void load(TextureStore textures, OsuColour colours, OverlayColourProvider? colourProvider)
         {
-            FillFlowContainer contentFlow;
-            ModSwitchTiny tinySwitch;
-
             InternalChildren = new[]
             {
                 background = new Sprite
@@ -56,35 +53,23 @@ namespace typebeat.Game.Rulesets.UI
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
                 },
-                contentFlow = new FillFlowContainer
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Anchor = Anchor.Centre,
-                    Origin = Anchor.Centre,
-                    Direction = FillDirection.Vertical,
-                    Child = tinySwitch = new ModSwitchTiny(mod)
+                mod.Icon != null
+                    ? modIcon = new SpriteIcon
                     {
-                        Anchor = Anchor.TopCentre,
-                        Origin = Anchor.TopCentre,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Size = new Vector2(37, 26),
+                        Icon = mod.Icon.Value
+                    }
+                    // Nothing but the acronym to tell the mod by.
+                    : new ModSwitchTiny(mod)
+                    {
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
                         Scale = new Vector2(0.6f),
                         Active = { BindTarget = Active }
                     }
-                }
             };
-
-            if (mod.Icon != null)
-            {
-                contentFlow.Insert(-1, modIcon = new SpriteIcon
-                {
-                    Anchor = Anchor.TopCentre,
-                    Origin = Anchor.TopCentre,
-                    Size = new Vector2(37, 26),
-                    // arbitrary adjustment for better vertical alignment
-                    Margin = new MarginPadding { Top = -1 },
-                    Icon = mod.Icon.Value
-                });
-                tinySwitch.Scale = new Vector2(0.3f);
-            }
 
             var modTypeColour = colours.ForModType(mod.Type);
 

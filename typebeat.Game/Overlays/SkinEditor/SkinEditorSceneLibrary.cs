@@ -6,7 +6,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Screens;
-using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
@@ -25,9 +24,6 @@ namespace typebeat.Game.Overlays.SkinEditor
         public const float BUTTON_HEIGHT = 40;
 
         private const float padding = 10;
-
-        [Resolved(CanBeNull = true)]
-        private OsuConfigManager? gameConfig { get; set; }
 
         [Resolved]
         private IPerformFromScreenRunner? performer { get; set; }
@@ -79,11 +75,11 @@ namespace typebeat.Game.Overlays.SkinEditor
                                     Origin = Anchor.CentreLeft,
                                     Action = () => performer?.PerformFromScreen(screen =>
                                     {
-                                        if (SongSelectChoice.IsSongSelect(screen))
+                                        if (screen is SongSelect)
                                             return;
 
-                                        screen.Push(SongSelectChoice.Create(gameConfig));
-                                    }, SongSelectChoice.SCREEN_TYPES)
+                                        screen.Push(new SoloSongSelect());
+                                    }, new[] { typeof(SongSelect) })
                                 },
                                 new SceneButton
                                 {

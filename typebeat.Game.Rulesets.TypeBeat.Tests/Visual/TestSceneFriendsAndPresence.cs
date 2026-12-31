@@ -15,6 +15,7 @@ using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -28,7 +29,6 @@ using typebeat.Game.Overlays.Dashboard.UserSearch;
 using typebeat.Game.Overlays.Notifications;
 using typebeat.Game.Overlays.Profile;
 using typebeat.Game.Overlays.Profile.Header.Components;
-using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Tests.Visual;
 using typebeat.Game.Tests.Visual.Metadata;
 using typebeat.Game.Users;
@@ -257,12 +257,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             }));
             AddUntilStep("loaded", () => button.IsLoaded);
 
-            AddAssert("offers to add", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsAdd.ToString()));
+            AddAssert("offers to add", () => button.TooltipText.ToString(), () => Is.EqualTo(FollowStrings.Follow.ToString()));
 
             AddStep("follow", () => button.TriggerClick());
             AddUntilStep("added on the server", () => requests, () => Is.EqualTo(new[] { $"add {friend_a}" }));
             AddUntilStep("counted", () => followerCount(), () => Is.EqualTo("5"));
-            AddAssert("offers to remove", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsRemove.ToString()));
+            AddAssert("offers to remove", () => button.TooltipText.ToString(), () => Is.EqualTo(FollowStrings.Unfollow.ToString()));
 
             // The game's LocalUserState refetches the list (GetFriendsRequest) after each change; the test API's does not.
             AddStep("the refetched list holds the friend", () => dummyApi.LocalUserState.Friends.AddRange(serverFriends));
@@ -270,7 +270,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("unfollow", () => button.TriggerClick());
             AddUntilStep("removed on the server", () => requests, () => Is.EqualTo(new[] { $"add {friend_a}", $"delete {friend_a}" }));
             AddUntilStep("uncounted", () => followerCount(), () => Is.EqualTo("4"));
-            AddAssert("offers to add again", () => button.TooltipText.ToString(), () => Is.EqualTo(FriendsStrings.ButtonsAdd.ToString()));
+            AddAssert("offers to add again", () => button.TooltipText.ToString(), () => Is.EqualTo(FollowStrings.Follow.ToString()));
 
             string? followerCount() => button.ChildrenOfType<typebeat.Game.Graphics.Sprites.OsuSpriteText>().FirstOrDefault()?.Text.ToString();
         }

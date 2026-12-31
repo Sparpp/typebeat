@@ -405,6 +405,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Custom));
             Assert.That(snapshot(), Is.EqualTo(before));
+            Assert.That(presets.Entries, Is.EqualTo(new[] { presets.Minimal, presets.Functional, presets.Custom }), "Custom remembered nothing else to keep");
+        }
+
+        [Test]
+        public void WhatCustomRememberedIsKeptWhenMinimalMovesUnderAPlayer()
+        {
+            start(false);
+
+            ruleset.SetValue(TypeBeatRulesetSetting.LineSpacing, 150f);
+            presets.Select(presets.Minimal);
+            presets.Dispose();
+            presets = null!;
+
+            // A player on the older Minimal, whose row says no playhead.
+            ruleset.SetValue(TypeBeatRulesetSetting.SungCaretStyle, CaretStyle.None);
+            var before = snapshot();
+
+            start(true);
+
+            Assert.That(presets.Current.Value, Is.SameAs(presets.Custom));
+            Assert.That(snapshot(), Is.EqualTo(before), "relabelled, not moved");
+
+            var kept = presets.Entries.Single(p => p.Kind == GameplayPresetKind.Saved);
+            Assert.That(kept.Name, Is.EqualTo("Custom (2)"));
+
+            restart();
+            Assert.That(presets.Entries.Count(p => p.Kind == GameplayPresetKind.Saved), Is.EqualTo(1), "kept once");
+
+            presets.Select(presets.Entries.Single(p => p.Kind == GameplayPresetKind.Saved));
+            Assert.That(ruleset.Get<float>(TypeBeatRulesetSetting.LineSpacing), Is.EqualTo(150f));
         }
 
         [Test]
@@ -677,7 +707,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(presets.Current.Value, Is.SameAs(presets.Functional));
 
-            // What the owner chose it to turn on against Minimal (backlog 586).
+            // What the owner chose it to turn on (backlog 586); Minimal has the Line playhead too.
             Assert.Multiple(() =>
             {
                 Assert.That(ruleset.Get<bool>(TypeBeatRulesetSetting.SpaceSkipsWord), Is.True);

@@ -22,6 +22,8 @@ namespace typebeat.Game.Screens.Play
         [Cached(typeof(IGameplayLeaderboardProvider))]
         private readonly SoloGameplayLeaderboardProvider leaderboardProvider = new SoloGameplayLeaderboardProvider();
 
+        protected override bool BackQuitsBeforePlaying => true;
+
         public SoloPlayer([CanBeNull] PlayerConfiguration configuration = null)
             : base(configuration)
         {

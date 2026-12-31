@@ -18,6 +18,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 
         public override LocalisableString Description => "Any key is the right key, just keep the rhythm";
 
+        public override LocalisableString Remark => "asdfghjkl";
+
         public void ApplyToEngine(TypingEngine engine) => engine.MashingEnabled = true;
     }
 }

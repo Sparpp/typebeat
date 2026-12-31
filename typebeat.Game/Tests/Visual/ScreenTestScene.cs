@@ -35,11 +35,7 @@ namespace typebeat.Game.Tests.Visual
         protected DialogOverlay DialogOverlay { get; private set; }
 
         [Cached]
-        [Cached(typeof(IScreenFooter))]
         protected ScreenFooter ScreenFooter { get; private set; }
-
-        [Cached]
-        protected Screens.Select.Legacy.ScreenFooter ClassicFooter { get; private set; }
 
         protected ScreenTestScene()
         {
@@ -78,7 +74,6 @@ namespace typebeat.Game.Tests.Visual
             });
 
             ScreenFooter = screenStackFooter.Footer;
-            ClassicFooter = screenStackFooter.ClassicFooter;
             Stack.ScreenPushed += (_, newScreen) => Logger.Log($"{nameof(ScreenTestScene)} screen changed → {newScreen}");
             Stack.ScreenExited += (_, newScreen) => Logger.Log($"{nameof(ScreenTestScene)} screen changed ← {newScreen}");
         }

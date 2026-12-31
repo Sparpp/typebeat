@@ -106,6 +106,83 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         private static double snap(double time) => Math.Round(time / grid) * grid;
 
+        [Test]
+        public void QuantizeAllSnapsLineStartsIndependentlyOfWords()
+        {
+            var map = new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                line(1040, 1970, 1250, 1750),
+                line(1970, 3040, 2250, 2750),
+                line(3040, 4000, 3250, 3750),
+            }));
+            var lines = TypeBeatEditorOperations.OrderedLines(map);
+
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(map, lines, snap), Is.True);
+            Assert.That(lines.Select(l => l.Line.StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d }));
+            Assert.That(lines.Select(l => l.StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d }));
+            Assert.That(lines.Select(l => l.Line.EndTime), Is.EqualTo(new[] { 2000d, 3000d, 4000d }));
+            Assert.That(lines.Select(l => l.Line.Units.Single().StartTime), Is.EqualTo(new[] { 1250d, 2250d, 3250d }));
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(map, lines, snap), Is.False);
+        }
+
+        [Test]
+        public void QuantizeAllMakesRoomForThePreviousWord()
+        {
+            var map = new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                line(1000, 1970, 1000, 1970),
+                line(1970, 3000, 1970, 2500),
+            }));
+            var lines = TypeBeatEditorOperations.OrderedLines(map);
+
+            TypeBeatEditorOperations.QuantizeLines(map, lines, snap);
+            Assert.That(lines[0].Line.Units.Single().EndTime, Is.EqualTo(2000));
+            Assert.That(lines[0].Line.EndTime, Is.EqualTo(2000));
+            Assert.That(lines[1].Line.StartTime, Is.EqualTo(2000));
+            Assert.That(lines[1].Line.Units.Single().StartTime, Is.EqualTo(2000));
+        }
+
+        /// <summary>Each line is one word that lasts until the next line, so no line has room to move before the one after it has.</summary>
+        [Test]
+        public void QuantizeAllSnapsBackToBackLinesInOneGo()
+        {
+            var map = new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                line(970, 1970, 970, 1970),
+                line(1970, 2970, 1970, 2970),
+                line(2970, 3970, 2970, 3970),
+                line(3970, 5000, 3970, 4500),
+            }));
+            var lines = TypeBeatEditorOperations.OrderedLines(map);
+
+            TypeBeatEditorOperations.QuantizeLines(map, lines, snap);
+
+            Assert.That(lines.Select(l => l.Line.StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d, 4000d }));
+            Assert.That(lines.Select(l => l.Line.Units.Single().StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d, 4000d }));
+            Assert.That(lines.Select(l => l.Line.Units.Single().EndTime), Is.EqualTo(new[] { 2000d, 3000d, 4000d, 4500d }));
+        }
+
+        [Test]
+        public void QuantizingASelectionLeavesItsLeadInAlone()
+        {
+            var map = new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                line(1000, 1970, 1000, 1500),
+                line(1970, 3000, 2250, 2500),
+            }));
+            var lines = TypeBeatEditorOperations.OrderedLines(map);
+
+            Assert.That(TypeBeatEditorOperations.QuantizeLines(map, new[] { lines[1] }, snap), Is.False);
+            Assert.That(lines[0].Line.EndTime, Is.EqualTo(1970));
+            Assert.That(lines[1].Line.StartTime, Is.EqualTo(1970));
+        }
+
+        private static LyricLine line(double start, double end, double wordStart, double wordEnd) => new LyricLine
+        {
+            RawText = "test", StartTime = start, EndTime = end, SingEndTime = wordEnd,
+            Units = new[] { new TimedUnit { Text = "test", StartTime = wordStart, EndTime = wordEnd } },
+        };
+
         private static TypeBeatHitObject first(EditorBeatmap map) => map.HitObjects.OfType<TypeBeatHitObject>().Single();
 
         private static EditorBeatmap create(params TimedUnit[] units) => new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]

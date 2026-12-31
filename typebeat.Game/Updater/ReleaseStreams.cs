@@ -3,7 +3,9 @@
 
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
 using typebeat.Game.Configuration;
 
 namespace typebeat.Game.Updater
@@ -39,6 +41,20 @@ namespace typebeat.Game.Updater
         /// <summary>The streams whose builds are offered to somebody on a stream. Tactile takes Linear's builds too, whenever they are newer.</summary>
         public static ReleaseStream[] OfferedOn(ReleaseStream chosen)
             => chosen == ReleaseStream.Tactile ? new[] { ReleaseStream.Linear, ReleaseStream.Tactile } : new[] { ReleaseStream.Linear };
+
+        /// <summary>
+        /// Where the website says which platforms have a Tactile build that isn't the same as Linear's, beside the feeds in <paramref name="feedUrl"/>.
+        /// </summary>
+        public static string ComparisonUrl(string feedUrl) => $"{feedUrl.TrimEnd('/')}/streams";
+
+        /// <summary>
+        /// Whether Tactile has a build of its own for an install, one that isn't the same as Linear's.
+        /// </summary>
+        /// <param name="comparison">What the website answered at <see cref="ComparisonUrl"/>: <c>{"tactile":["win"]}</c>, the Linear channels of the
+        /// platforms that have one.</param>
+        /// <param name="installedChannel">The channel the install came from, of either stream.</param>
+        public static bool TactileDiffers(string comparison, string installedChannel)
+            => ((JArray)JObject.Parse(comparison)["tactile"]!).Values<string>().Contains(Channel(installedChannel, ReleaseStream.Linear));
 
         /// <summary>
         /// Whether an older build than the running one may be installed: only to leave Tactile. Anywhere else the feed is trusted for what the

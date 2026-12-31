@@ -18,7 +18,6 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Threading;
-using osu.Framework.Utils;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
@@ -118,9 +117,12 @@ namespace typebeat.Game.Screens.Select
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;
 
-        private Sample? swishSample;
+        /// <summary>
+        /// A riffle of five cards, after versions of it that are cut to one, two, three and four cards.
+        /// </summary>
+        private Sample?[] appearSamples = Array.Empty<Sample?>();
 
-        private readonly List<ScheduledDelegate> scoreSfxDelegates = new List<ScheduledDelegate>();
+        private ScheduledDelegate? appearSampleDelegate;
 
         [BackgroundDependencyLoader]
         private void load(AudioManager audio)
@@ -205,7 +207,14 @@ namespace typebeat.Game.Screens.Select
                 }
             };
 
-            swishSample = audio.Samples.Get(@"SongSelect/leaderboard-score");
+            appearSamples = new Sample?[]
+            {
+                audio.Samples.Get(@"SongSelect/leaderboard-score-1"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-2"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-3"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score-4"),
+                audio.Samples.Get(@"SongSelect/leaderboard-score"),
+            };
         }
 
         protected override void LoadComplete()
@@ -357,6 +366,24 @@ namespace typebeat.Game.Screens.Select
                 int delay = 200;
                 int i = 0;
 
+                int scoreCount = loadedScores.Count();
+
+                // Once for the whole list, as its first row appears, with a card for each score up to five.
+                if (scoreCount > 0)
+                {
+                    var appearSample = appearSamples[Math.Min(scoreCount, appearSamples.Length) - 1];
+
+                    appearSampleDelegate = Scheduler.AddDelayed(() =>
+                    {
+                        var chan = appearSample?.GetChannel();
+                        if (chan == null) return;
+
+                        // From the side the leaderboard is on.
+                        chan.Balance.Value = OsuGameBase.SFX_STEREO_STRENGTH / 2;
+                        chan.Play();
+                    }, delay);
+                }
+
                 foreach (var d in loadedScores)
                 {
                     d.Y = (BeatmapLeaderboardScore.HEIGHT + SPACING_BETWEEN_SCORES) * i;
@@ -368,24 +395,6 @@ namespace typebeat.Game.Screens.Select
                      .Delay(delay)
                      .FadeIn(300, Easing.OutQuint)
                      .MoveToX(0f, 300, Easing.OutQuint);
-
-                    bool visible = d.ScreenSpaceDrawQuad.TopLeft.Y < d.Parent!.ChildMaskingBounds.BottomLeft.Y;
-
-                    if (visible)
-                    {
-                        var del = Scheduler.AddDelayed(() =>
-                        {
-                            var chan = swishSample?.GetChannel();
-                            if (chan == null) return;
-
-                            // From the right, where the leaderboard is.
-                            chan.Balance.Value = OsuGameBase.SFX_STEREO_STRENGTH / 2;
-                            chan.Frequency.Value = 0.98f + RNG.NextDouble(0.04f);
-                            chan.Play();
-                        }, delay);
-
-                        scoreSfxDelegates.Add(del);
-                    }
 
                     delay += 30;
                     i++;
@@ -438,8 +447,7 @@ namespace typebeat.Game.Screens.Select
             personalBestDisplay.FadeOut(300, Easing.OutQuint);
             scoresScroll.TransformTo(nameof(scoresScroll.Padding), new MarginPadding(), 300, Easing.OutQuint);
 
-            scoreSfxDelegates.ForEach(d => d.Cancel());
-            scoreSfxDelegates.Clear();
+            appearSampleDelegate?.Cancel();
         }
 
         private void onLeaderboardScoreClicked(ScoreInfo score) => songSelect?.PresentScore(score);

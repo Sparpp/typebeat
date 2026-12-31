@@ -15,7 +15,7 @@ namespace typebeat.Game.Screens.Edit.Submission
     public partial class ScreenContentPermissions : WizardScreen
     {
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuColour colours)
         {
             Content.Add(new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: CONTENT_FONT_SIZE))
             {
@@ -24,6 +24,26 @@ namespace typebeat.Game.Screens.Edit.Submission
                 Anchor = Anchor.TopCentre,
                 Origin = Anchor.TopCentre,
                 Text = BeatmapSubmissionStrings.ContentPermissionsDisclaimer,
+            });
+
+            OsuTextFlowContainer ranking;
+
+            Content.Add(ranking = new OsuTextFlowContainer(cp => cp.Font = OsuFont.Default.With(size: 24))
+            {
+                RelativeSizeAxes = Axes.X,
+                AutoSizeAxes = Axes.Y,
+                Colour = colours.Red1,
+            });
+
+            ranking.AddText(BeatmapSubmissionStrings.RankedThreadDisclaimer);
+            ranking.AddParagraph(BeatmapSubmissionStrings.AutoAlignerDisclaimer);
+            ranking.AddText(BeatmapSubmissionStrings.AutoAlignerDisclaimerNot, cp => cp.Font = cp.Font.With(weight: FontWeight.Bold));
+            ranking.AddText(BeatmapSubmissionStrings.AutoAlignerDisclaimerEnd);
+            ranking.AddParagraph(BeatmapSubmissionStrings.TimingTip, cp =>
+            {
+                // Slanted, as the font has no italics. A slanted word takes up more room, which would widen the gaps.
+                cp.Shear = OsuGame.SHEAR;
+                cp.Margin = new MarginPadding { Right = -OsuGame.SHEAR.X * cp.Font.Size };
             });
         }
 

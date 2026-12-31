@@ -31,16 +31,14 @@ namespace typebeat.Game.Tests.Visual
     {
         private TrianglesSkin trianglesSkin;
         private Skin metricsSkin;
-        private Skin legacySkin;
         private Skin argonSkin;
         private Skin specialSkin;
-        private Skin retroSkin;
 
         [Resolved]
         private GameHost host { get; set; }
 
         protected SkinnableTestScene()
-            : base(2, 3)
+            : base(2, 2)
         {
         }
 
@@ -52,9 +50,7 @@ namespace typebeat.Game.Tests.Visual
             argonSkin = new ArgonSkin(this);
             trianglesSkin = new TrianglesSkin(this);
             metricsSkin = new TestLegacySkin(new SkinInfo { Name = "metrics-skin" }, new NamespacedResourceStore<byte[]>(dllStore, "Resources/metrics_skin"), this, true);
-            legacySkin = new DefaultLegacySkin(this);
             specialSkin = new TestLegacySkin(new SkinInfo { Name = "special-skin" }, new NamespacedResourceStore<byte[]>(dllStore, "Resources/special_skin"), this, true);
-            retroSkin = new RetroSkin(this);
         }
 
         private readonly List<Drawable> createdDrawables = new List<Drawable>();
@@ -68,9 +64,7 @@ namespace typebeat.Game.Tests.Visual
             Cell(0).Child = createProvider(argonSkin, creationFunction, beatmap);
             Cell(1).Child = createProvider(trianglesSkin, creationFunction, beatmap);
             Cell(2).Child = createProvider(metricsSkin, creationFunction, beatmap);
-            Cell(3).Child = createProvider(legacySkin, creationFunction, beatmap);
-            Cell(4).Child = createProvider(specialSkin, creationFunction, beatmap);
-            Cell(5).Child = createProvider(retroSkin, creationFunction, beatmap);
+            Cell(3).Child = createProvider(specialSkin, creationFunction, beatmap);
         }
 
         protected IEnumerable<Drawable> CreatedDrawables => createdDrawables;

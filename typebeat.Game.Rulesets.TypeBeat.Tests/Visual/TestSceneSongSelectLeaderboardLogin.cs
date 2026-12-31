@@ -27,7 +27,6 @@ using typebeat.Game.Screens;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
-using Classic = typebeat.Game.Screens.Select.Legacy;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
@@ -107,14 +106,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestBoardFollowsTheLogin([Values] bool classic, [Values(BeatmapDetailTab.Friends, BeatmapDetailTab.Global)] BeatmapDetailTab scope)
+        public void TestBoardFollowsTheLogin([Values(BeatmapDetailTab.Friends, BeatmapDetailTab.Global)] BeatmapDetailTab scope)
         {
             AddStep("signed out", () =>
             {
                 dummyAPI.SessionVerificationMethod = null;
                 dummyAPI.Logout();
             });
-            openSongSelect(classic, scope);
+            openSongSelect(scope);
             AddUntilStep("the board of a guest", () => isGuestBoard(scope));
 
             AddStep("sign in", () => dummyAPI.Login("player", "password"));
@@ -143,40 +142,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>The country and team boards are gone; a settings file can still name them.</summary>
         [Test]
-        public void TestABoardThatIsGoneFallsBackToGlobal([Values] bool classic, [Values(BeatmapDetailTab.Country, BeatmapDetailTab.Team)] BeatmapDetailTab scope)
+        public void TestABoardThatIsGoneFallsBackToGlobal([Values(BeatmapDetailTab.Country, BeatmapDetailTab.Team)] BeatmapDetailTab scope)
         {
-            openSongSelect(classic, scope);
+            openSongSelect(scope);
             AddUntilStep("the global board", rows, () => Is.EqualTo(2));
             AddAssert("asked for as such", () => leaderboardManager.CurrentCriteria?.Scope, () => Is.EqualTo(BeatmapLeaderboardScope.Global));
         }
 
-        [Test]
-        public void TestSelectedModsOnlyFiltersTheLocalScores()
-        {
-            AddStep("\"Selected mods\" on", () => config.SetValue(OsuSetting.BeatmapDetailModsFilter, true));
-            openSongSelect(true, BeatmapDetailTab.Global);
-            AddUntilStep("the global board", rows, () => Is.EqualTo(2));
-            AddAssert("it cannot be used there", () => !selectedMods().Active.Value && !selectedMods().Enabled.Value);
-
-            AddStep("local scores", () => scope().Value = BeatmapLeaderboardScope.Local);
-            AddUntilStep("it is on there", () => selectedMods().Active.Value && selectedMods().Enabled.Value);
-            AddUntilStep("it filters", () => leaderboardManager.CurrentCriteria?.ExactMods, () => Is.Not.Null);
-
-            AddStep("global scores", () => scope().Value = BeatmapLeaderboardScope.Global);
-            AddUntilStep("the global board", rows, () => Is.EqualTo(2));
-            AddAssert("the setting was left alone", () => config.Get<bool>(OsuSetting.BeatmapDetailModsFilter));
-            AddStep("\"Selected mods\" off", () => config.SetValue(OsuSetting.BeatmapDetailModsFilter, false));
-
-            ShearedToggleButton selectedMods() => songSelect.ChildrenOfType<Classic.BeatmapDetailsArea.Header>().Single().ChildrenOfType<ShearedToggleButton>().Single();
-            Bindable<BeatmapLeaderboardScope> scope() => songSelect.ChildrenOfType<ShearedDropdown<BeatmapLeaderboardScope>>().Single().Current;
-        }
-
-        private void openSongSelect(bool classic, BeatmapDetailTab scope)
+        private void openSongSelect(BeatmapDetailTab scope)
         {
             AddStep("open song select", () =>
             {
                 config.SetValue(OsuSetting.BeatmapDetailTab, scope);
-                LoadScreen(songSelect = classic ? new Classic.SoloSongSelect() : new SoloSongSelect());
+                LoadScreen(songSelect = new SoloSongSelect());
             });
             AddUntilStep("a map is selected", () => songSelect.IsLoaded && !Beatmap.IsDefault);
         }
@@ -185,17 +163,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         private bool signInShown() => songSelect.ChildrenOfType<LoginPlaceholder>().Any(p => p.LifetimeEnd == double.MaxValue);
 
-        private int rows() => list<BeatmapLeaderboardScore>().Length + list<Classic.BeatmapLeaderboardScore>().Length;
+        private int rows() => scores().Length;
 
-        private int ownScores() => list<BeatmapLeaderboardScore>().Count(s => s.Highlight == BeatmapLeaderboardScore.HighlightType.Own)
-                                   + list<Classic.BeatmapLeaderboardScore>().Count(s => s.Highlight == Classic.BeatmapLeaderboardScore.HighlightType.Own);
+        private int ownScores() => scores().Count(s => s.Highlight == BeatmapLeaderboardScore.HighlightType.Own);
 
         /// <summary>
         /// The scores in the list, without the ones on their way out and the personal best under it.
         /// </summary>
-        private T[] list<T>()
-            where T : Drawable
-            => songSelect.ChildrenOfType<T>().Where(s => s.LifetimeEnd == double.MaxValue && s.FindClosestParent<OsuScrollContainer>() != null).ToArray();
+        private BeatmapLeaderboardScore[] scores() => songSelect.ChildrenOfType<BeatmapLeaderboardScore>().Where(s => s.LifetimeEnd == double.MaxValue && s.FindClosestParent<OsuScrollContainer>() != null).ToArray();
 
         private static SoloScoreInfo score(int id, int user) => new SoloScoreInfo
         {

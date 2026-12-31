@@ -291,6 +291,7 @@ namespace typebeat.Game.Screens
         protected virtual void LogoArriving(OsuLogo logo, bool resuming)
         {
             logo.Action = null;
+            logo.Interactive = true;
             logo.FadeOut(300, Easing.OutQuint);
 
             logo.Origin = Anchor.Centre;
@@ -300,6 +301,8 @@ namespace typebeat.Game.Screens
 
             logo.Triangles = true;
             logo.Ripple = true;
+            logo.Visualiser = true;
+            logo.Wordmark = false;
         }
 
         private void applyArrivingDefaults(bool isResuming)

@@ -22,7 +22,7 @@ using osuTK;
 
 namespace typebeat.Game.Screens.Footer
 {
-    public partial class ScreenFooter : OverlayContainer, IScreenFooter
+    public partial class ScreenFooter : OverlayContainer
     {
         /// <summary>
         /// The back button was pressed.
@@ -53,8 +53,6 @@ namespace typebeat.Game.Screens.Footer
         protected override bool BlockPositionalInput => activeOverlayContent != null;
 
         protected override bool BlockScrollInput => activeOverlayContent != null;
-
-        Bindable<Visibility> IScreenFooter.State => State;
 
         private readonly List<OverlayContainer> overlays = new List<OverlayContainer>();
 
@@ -108,6 +106,11 @@ namespace typebeat.Game.Screens.Footer
         /// How far down the screen what may cover the column of buttons reaches (<see cref="OsuScreen.FooterButtonsCoveredTo"/>).
         /// </summary>
         public float? ButtonsCoveredTo { private get; set; }
+
+        /// <summary>
+        /// Whether the buttons are out whatever the mouse does.
+        /// </summary>
+        public bool ButtonsStayOut { private get; set; }
 
         private Bindable<bool> touchActive = null!;
 
@@ -170,7 +173,7 @@ namespace typebeat.Game.Screens.Footer
             float height = Parent?.DrawHeight ?? DrawHeight;
 
             // A finger cannot come near the buttons to bring them out. In two columns they have a place of their own.
-            buttonRow.StayOut = touchActive.Value || buttonRow.TwoColumns;
+            buttonRow.StayOut = ButtonsStayOut || touchActive.Value || buttonRow.TwoColumns;
 
             // The column of buttons down the left edge, from a fixed point above the middle of the screen's height: the top of the
             // column when it held two buttons 116 long, centred. More buttons reach further down, and the column never moves while an

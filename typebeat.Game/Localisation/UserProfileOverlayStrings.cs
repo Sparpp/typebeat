@@ -25,6 +25,11 @@ namespace typebeat.Game.Localisation
         public static LocalisableString UnrankedBeatmapsTitle => new TranslatableString(getKey(@"unranked_beatmaps_title"), @"Unranked Beatmaps");
 
         /// <summary>
+        /// "Guest beatmaps"
+        /// </summary>
+        public static LocalisableString GuestBeatmapsTitle => new TranslatableString(getKey(@"guest_beatmaps_title"), @"Guest beatmaps");
+
+        /// <summary>
         /// "Recent Plays"
         /// </summary>
         public static LocalisableString RecentPlaysTitle => new TranslatableString(getKey(@"recent_plays_title"), @"Recent Plays");

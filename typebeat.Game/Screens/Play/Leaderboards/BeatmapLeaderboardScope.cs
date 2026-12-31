@@ -14,7 +14,7 @@ namespace typebeat.Game.Screens.Play.Leaderboards
         [LocalisableDescription(typeof(BeatmapLeaderboardWedgeStrings), nameof(BeatmapLeaderboardWedgeStrings.Global))]
         Global,
 
-        [LocalisableDescription(typeof(BeatmapLeaderboardWedgeStrings), nameof(BeatmapLeaderboardWedgeStrings.Friend))]
+        [LocalisableDescription(typeof(FollowStrings), nameof(FollowStrings.Following))]
         Friend,
     }
 }

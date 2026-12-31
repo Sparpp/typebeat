@@ -42,11 +42,13 @@ using osuTK.Graphics;
 
 namespace typebeat.Game.Screens.Menu
 {
-    public partial class MainMenu : OsuScreen, IHandlePresentBeatmap, IKeyBindingHandler<GlobalAction>, ISamplePlaybackDisabler
+    public partial class MainMenu : OsuScreen, IHandlePresentBeatmap, IKeyBindingHandler<GlobalAction>
     {
         public const float FADE_IN_DURATION = 300;
 
         public const float FADE_OUT_DURATION = 400;
+
+        private const double buttons_fade_in_duration = 500;
 
         public override bool HideOverlaysOnEnter => Buttons == null || Buttons.State == ButtonSystemState.Initial;
 
@@ -55,8 +57,6 @@ namespace typebeat.Game.Screens.Menu
         public override bool AllowExternalScreenChange => true;
 
         public override bool? AllowGlobalTrackControl => true;
-
-        private MenuSideFlashes sideFlashes;
 
         protected ButtonSystem Buttons;
 
@@ -75,11 +75,7 @@ namespace typebeat.Game.Screens.Menu
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
-        // used to stop kiai fountain samples when navigating to other screens
-        IBindable<bool> ISamplePlaybackDisabler.SamplePlaybackDisabled => samplePlaybackDisabled;
-        private readonly Bindable<bool> samplePlaybackDisabled = new Bindable<bool>();
-
-        protected override BackgroundScreen CreateBackground() => new BackgroundScreenDefault();
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         protected override bool PlayExitSound => false;
 
@@ -91,11 +87,12 @@ namespace typebeat.Game.Screens.Menu
         private bool exitConfirmedViaDialog;
         private bool exitConfirmedViaHoldOrClick;
 
-        private ParallaxContainer buttonsContainer;
+        private ToolbarIndependentContainer toolbarIndependentContainer;
+        private MenuSky sky;
+        private TutorialCorner tutorialCorner;
+        private MenuDiscordButton discordButton;
         private SongTicker songTicker;
         private Container logoTarget;
-        private MenuTipDisplay menuTipDisplay;
-        private FillFlowContainer bottomElementsFlow;
 
         private Sample reappearSampleSwoosh;
 
@@ -123,71 +120,62 @@ namespace typebeat.Game.Screens.Menu
             AddRangeInternal(new[]
             {
                 new ScrollAdjustsVolume(),
-                buttonsContainer = new ParallaxContainer
+                toolbarIndependentContainer = new ToolbarIndependentContainer
                 {
-                    ParallaxAmount = 0.01f,
                     Children = new Drawable[]
                     {
-                        Buttons = new ButtonSystem
+                        sky = new MenuSky(),
+                        new ParallaxContainer
                         {
-                            OnSolo = loadSongSelect,
-                            OnMultiplayer = () => this.Push(new Multiplayer()),
-                            OnExit = e =>
+                            ParallaxAmount = 0.01f,
+                            Child = Buttons = new ButtonSystem
                             {
-                                exitConfirmedViaHoldOrClick = e is MouseEvent;
-                                this.Exit();
-                            }
-                        }
-                    }
+                                OnSolo = loadSongSelect,
+                                OnMultiplayer = () => this.Push(new Multiplayer()),
+                                OnSettings = () => settings?.ToggleVisibility(),
+                                OnBrowse = () => beatmapListing?.ToggleVisibility(),
+                                OnImportLyrics = () => this.Push(new ImportLyricsScreen()),
+                                OnExit = e =>
+                                {
+                                    exitConfirmedViaHoldOrClick = e is MouseEvent;
+                                    this.Exit();
+                                },
+                            },
+                        },
+                        tutorialCorner = new TutorialCorner
+                        {
+                            Anchor = Anchor.BottomRight,
+                            Origin = Anchor.BottomRight,
+                            Action = OpenTutorial,
+                        },
+                        discordButton = new MenuDiscordButton
+                        {
+                            Anchor = Anchor.BottomLeft,
+                            Origin = Anchor.BottomLeft,
+                        },
+                    },
                 },
                 logoTarget = new Container { RelativeSizeAxes = Axes.Both, },
-                sideFlashes = new MenuSideFlashes(),
                 songTicker = new SongTicker
                 {
                     Anchor = Anchor.TopRight,
                     Origin = Anchor.TopRight,
                     Margin = new MarginPadding { Right = 15, Top = 5 }
                 },
-                new KiaiMenuFountains(),
-                bottomElementsFlow = new FillFlowContainer
-                {
-                    AutoSizeAxes = Axes.Both,
-                    Direction = FillDirection.Vertical,
-                    Anchor = Anchor.BottomCentre,
-                    Origin = Anchor.BottomCentre,
-                    Spacing = new Vector2(5),
-                    Children = new Drawable[]
-                    {
-                        menuTipDisplay = new MenuTipDisplay
-                        {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                        }
-                    }
-                },
                 holdToExitGameOverlay?.CreateProxy() ?? Empty()
             });
 
-            Buttons.StateChanged += state =>
-            {
-                switch (state)
-                {
-                    case ButtonSystemState.Initial:
-                    case ButtonSystemState.Exit:
-                        ApplyToBackground(b => b.FadeColour(Color4.White, 500, Easing.OutSine));
-                        break;
-
-                    default:
-                        ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.8f), 500, Easing.OutSine));
-                        break;
-                }
-            };
-
-            Buttons.OnSettings = () => settings?.ToggleVisibility();
-            Buttons.OnBrowse = () => beatmapListing?.ToggleVisibility();
-            Buttons.OnImportLyrics = () => this.Push(new ImportLyricsScreen());
+            Buttons.StateChanged += onButtonsStateChanged;
 
             reappearSampleSwoosh = audio.Samples.Get(@"Menu/reappear-swoosh");
+        }
+
+        private void onButtonsStateChanged(ButtonSystemState state)
+        {
+            tutorialCorner.State.Value = discordButton.State.Value = state is ButtonSystemState.TopLevel or ButtonSystemState.Play ? Visibility.Visible : Visibility.Hidden;
+
+            if (state == ButtonSystemState.TopLevel)
+                showMobileDisclaimerIfNeeded();
         }
 
         protected override void LoadComplete()
@@ -196,12 +184,35 @@ namespace typebeat.Game.Screens.Menu
             GetContainingInputManager();
         }
 
-        public void ReturnToOsuLogo() => Buttons.State = ButtonSystemState.Initial;
+        /// <summary>
+        /// Puts what stays where it is as the toolbar comes and goes back in place. Called every frame after the screens have made way for the toolbar.
+        /// </summary>
+        public void UpdatePlace()
+        {
+            if (Parent == null)
+                return;
+
+            toolbarIndependentContainer.UpdatePlace();
+            Buttons.PlaceLogo();
+        }
+
+        private bool returnedToOsuLogo;
+
+        /// <summary>
+        /// Puts the buttons and the toolbar away, until the player is back at the menu.
+        /// </summary>
+        public void ReturnToOsuLogo()
+        {
+            returnedToOsuLogo = true;
+            Buttons.State = ButtonSystemState.Initial;
+        }
 
         public override void OnEntering(ScreenTransitionEvent e)
         {
             base.OnEntering(e);
-            Buttons.FadeInFromZero(500);
+            Buttons.FadeInFromZero(buttons_fade_in_duration);
+
+            sky.FadeInFromZero(buttons_fade_in_duration);
 
             if (e.Last is IntroScreen && musicController.TrackLoaded)
             {
@@ -229,7 +240,11 @@ namespace typebeat.Game.Screens.Menu
             Buttons.SetOsuLogo(logo);
 
             logo.FadeColour(Color4.White, 100, Easing.OutQuint);
-            logo.FadeIn(100, Easing.OutQuint);
+
+            if (resuming)
+                logo.FadeIn(100, Easing.OutQuint);
+            else
+                logo.FadeIn(buttons_fade_in_duration);
 
             logoProxy = logo.ProxyToContainer(logoTarget);
 
@@ -238,37 +253,24 @@ namespace typebeat.Game.Screens.Menu
                 Buttons.State = ButtonSystemState.TopLevel;
 
                 this.FadeIn(FADE_IN_DURATION, Easing.OutQuint);
-                buttonsContainer.MoveTo(new Vector2(0, 0), FADE_IN_DURATION, Easing.OutQuint);
-
-                sideFlashes.Delay(FADE_IN_DURATION).FadeIn(64, Easing.InQuint);
             }
-            else
-            {
-                // copy out old action to avoid accidentally capturing logo.Action in closure, causing a self-reference loop.
-                var previousAction = logo.Action;
-
-                // we want to hook into logo.Action to display certain overlays, but also preserve the return value of the old action.
-                // therefore pass the old action to displayLogin, so that it can return that value.
-                // this ensures that the OsuLogo sample does not play when it is not desired.
-                logo.Action = () => onLogoClick(previousAction);
-            }
+            else if (!returnedToOsuLogo)
+                Buttons.State = ButtonSystemState.TopLevel;
         }
 
-        private bool onLogoClick(Func<bool> originalAction)
+        private void showMobileDisclaimerIfNeeded()
         {
-            if (showMobileDisclaimer.Value)
-            {
-                mobileDisclaimerSchedule?.Cancel();
-                mobileDisclaimerSchedule = Scheduler.AddDelayed(() =>
-                {
-                    dialogOverlay.Push(new MobileDisclaimerDialog(() =>
-                    {
-                        showMobileDisclaimer.Value = false;
-                    }));
-                }, 500);
-            }
+            if (!showMobileDisclaimer.Value)
+                return;
 
-            return originalAction.Invoke();
+            mobileDisclaimerSchedule?.Cancel();
+            mobileDisclaimerSchedule = Scheduler.AddDelayed(() =>
+            {
+                dialogOverlay.Push(new MobileDisclaimerDialog(() =>
+                {
+                    showMobileDisclaimer.Value = false;
+                }));
+            }, 500);
         }
 
         protected override void LogoSuspending(OsuLogo logo)
@@ -287,6 +289,8 @@ namespace typebeat.Game.Screens.Menu
         {
             base.LogoExiting(logo);
 
+            logo.FadeOut(MainMenuTile.SINK_DURATION, Easing.InQuad);
+
             logoProxy?.Dispose();
             logoProxy = null;
         }
@@ -298,15 +302,6 @@ namespace typebeat.Game.Screens.Menu
             Buttons.State = ButtonSystemState.EnteringMode;
 
             this.FadeOut(FADE_OUT_DURATION, Easing.InSine);
-            buttonsContainer.MoveTo(new Vector2(-800, 0), FADE_OUT_DURATION, Easing.InSine);
-
-            sideFlashes.FadeOut(64, Easing.OutQuint);
-
-            bottomElementsFlow
-                .ScaleTo(0.9f, 1000, Easing.OutQuint)
-                .FadeOut(500, Easing.OutQuint);
-
-            samplePlaybackDisabled.Value = true;
         }
 
         public override void OnResuming(ScreenTransitionEvent e)
@@ -317,18 +312,7 @@ namespace typebeat.Game.Screens.Menu
             Buttons.StopSamplePlayback();
             reappearSampleSwoosh?.Play();
 
-            ApplyToBackground(b => (b as BackgroundScreenDefault)?.Next());
-
             musicController.EnsurePlayingSomething();
-
-            // Cycle tip on resuming
-            menuTipDisplay.ShowNextTip();
-
-            bottomElementsFlow
-                .ScaleTo(1, 1000, Easing.OutQuint)
-                .FadeIn(1000, Easing.OutQuint);
-
-            samplePlaybackDisabled.Value = false;
         }
 
         public override bool OnExiting(ScreenExitEvent e)
@@ -373,9 +357,6 @@ namespace typebeat.Game.Screens.Menu
 
             this.FadeOut(3000);
 
-            bottomElementsFlow
-                .FadeOut(500, Easing.OutQuint);
-
             return base.OnExiting(e);
         }
 
@@ -411,9 +392,20 @@ namespace typebeat.Game.Screens.Menu
         }
 
         [Resolved]
-        private OsuConfigManager gameConfig { get; set; } = null!;
+        private SessionStatics sessionStatics { get; set; } = null!;
 
-        private void loadSongSelect() => this.Push(SongSelectChoice.Create(gameConfig));
+        private void loadSongSelect() => this.Push(new SoloSongSelect());
+
+        /// <summary>
+        /// Opens the tutorial. A new player is no longer told to click it after that.
+        /// </summary>
+        public void OpenTutorial()
+        {
+            sessionStatics.SetValue(Static.ShowTutorialHint, false);
+
+            if (Ruleset.Value.CreateInstance().CreateTutorial() is OsuScreen tutorial)
+                this.Push(tutorial);
+        }
 
         private partial class MobileDisclaimerDialog : PopupDialog
         {

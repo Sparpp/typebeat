@@ -383,9 +383,19 @@ namespace typebeat.Game.Localisation
         public static LocalisableString NoReviewsYet => new TranslatableString(getKey(@"no_reviews_yet"), @"No reviews yet");
 
         /// <summary>
-        /// "Hide"
+        /// "Show flags"
         /// </summary>
-        public static LocalisableString HideReview => new TranslatableString(getKey(@"hide_review"), @"Hide");
+        public static LocalisableString ShowFlags => new TranslatableString(getKey(@"show_flags"), @"Show flags");
+
+        /// <summary>
+        /// "Hide flags"
+        /// </summary>
+        public static LocalisableString HideFlags => new TranslatableString(getKey(@"hide_flags"), @"Hide flags");
+
+        /// <summary>
+        /// "Hide review"
+        /// </summary>
+        public static LocalisableString HideReview => new TranslatableString(getKey(@"hide_review"), @"Hide review");
 
         /// <summary>
         /// "Unhide"

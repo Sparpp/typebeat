@@ -22,7 +22,7 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         [BackgroundDependencyLoader]
         private void load()
         {
-            PlayerSettings.Expire();
+            PlayerSettings?.Expire();
         }
 
         protected override void LogoArriving(OsuLogo logo, bool resuming)

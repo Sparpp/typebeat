@@ -26,16 +26,20 @@ namespace typebeat.Game.Graphics
         public static IconUsage Chat => get(OsuIconMapping.Chat);
         public static IconUsage Clock => get(OsuIconMapping.Clock);
         public static IconUsage CrossCircle => get(OsuIconMapping.CrossCircle);
+        public static IconUsage Discord => get(OsuIconMapping.Discord);
         public static IconUsage GameplayC => get(OsuIconMapping.GameplayC);
         public static IconUsage Global => get(OsuIconMapping.Global);
+        public static IconUsage GraduationCap => get(OsuIconMapping.GraduationCap);
         public static IconUsage Graphics => get(OsuIconMapping.Graphics);
         public static IconUsage Home => get(OsuIconMapping.Home);
+        public static IconUsage Import => get(OsuIconMapping.Import);
         public static IconUsage Input => get(OsuIconMapping.Input);
         public static IconUsage Maintenance => get(OsuIconMapping.Maintenance);
         public static IconUsage Music => get(OsuIconMapping.Music);
         public static IconUsage Notification => get(OsuIconMapping.Notification);
         public static IconUsage Online => get(OsuIconMapping.Online);
         public static IconUsage Play => get(OsuIconMapping.Play);
+        public static IconUsage PlaySquare => get(OsuIconMapping.PlaySquare);
         public static IconUsage Player => get(OsuIconMapping.Player);
         public static IconUsage PrevCircle => get(OsuIconMapping.PrevCircle);
         public static IconUsage Settings => get(OsuIconMapping.Settings);
@@ -59,14 +63,22 @@ namespace typebeat.Game.Graphics
         public static IconUsage ModClassic => get(OsuIconMapping.ModClassic);
         public static IconUsage ModDaycore => get(OsuIconMapping.ModDaycore);
         public static IconUsage ModDoubleTime => get(OsuIconMapping.ModDoubleTime);
+        public static IconUsage ModDyslexia => get(OsuIconMapping.ModDyslexia);
         public static IconUsage ModEasy => get(OsuIconMapping.ModEasy);
         public static IconUsage ModFlashlight => get(OsuIconMapping.ModFlashlight);
+        public static IconUsage ModFletcher => get(OsuIconMapping.ModFletcher);
+        public static IconUsage ModGatekeeper => get(OsuIconMapping.ModGatekeeper);
         public static IconUsage ModHalfTime => get(OsuIconMapping.ModHalfTime);
         public static IconUsage ModHardRock => get(OsuIconMapping.ModHardRock);
+        public static IconUsage ModLiterate => get(OsuIconMapping.ModLiterate);
         public static IconUsage ModMuted => get(OsuIconMapping.ModMuted);
         public static IconUsage ModNightcore => get(OsuIconMapping.ModNightcore);
         public static IconUsage ModNoFail => get(OsuIconMapping.ModNoFail);
+        public static IconUsage ModPolyglot => get(OsuIconMapping.ModPolyglot);
+        public static IconUsage ModRecite => get(OsuIconMapping.ModRecite);
         public static IconUsage ModRelax => get(OsuIconMapping.ModRelax);
+        public static IconUsage ModShorthand => get(OsuIconMapping.ModShorthand);
+        public static IconUsage ModSpaceless => get(OsuIconMapping.ModSpaceless);
         public static IconUsage ModSuddenDeath => get(OsuIconMapping.ModSuddenDeath);
         public static IconUsage ModWindDown => get(OsuIconMapping.ModWindDown);
         public static IconUsage ModWindUp => get(OsuIconMapping.ModWindUp);
@@ -96,17 +108,26 @@ namespace typebeat.Game.Graphics
             [Description(@"cross-circle")]
             CrossCircle,
 
+            [Description(@"discord")]
+            Discord,
+
             [Description(@"gameplay-c")]
             GameplayC,
 
             [Description(@"global")]
             Global,
 
+            [Description(@"graduation-cap")]
+            GraduationCap,
+
             [Description(@"graphics")]
             Graphics,
 
             [Description(@"home")]
             Home,
+
+            [Description(@"import")]
+            Import,
 
             [Description(@"input")]
             Input,
@@ -125,6 +146,9 @@ namespace typebeat.Game.Graphics
 
             [Description(@"play")]
             Play,
+
+            [Description(@"play-square")]
+            PlaySquare,
 
             [Description(@"player")]
             Player,
@@ -170,17 +194,29 @@ namespace typebeat.Game.Graphics
             [Description(@"Mods/mod-double-time")]
             ModDoubleTime,
 
+            [Description(@"Mods/mod-dyslexia")]
+            ModDyslexia,
+
             [Description(@"Mods/mod-easy")]
             ModEasy,
 
             [Description(@"Mods/mod-flashlight")]
             ModFlashlight,
 
+            [Description(@"Mods/mod-fletcher")]
+            ModFletcher,
+
+            [Description(@"Mods/mod-gatekeeper")]
+            ModGatekeeper,
+
             [Description(@"Mods/mod-half-time")]
             ModHalfTime,
 
             [Description(@"Mods/mod-hard-rock")]
             ModHardRock,
+
+            [Description(@"Mods/mod-literate")]
+            ModLiterate,
 
             [Description(@"Mods/mod-muted")]
             ModMuted,
@@ -191,8 +227,20 @@ namespace typebeat.Game.Graphics
             [Description(@"Mods/mod-no-fail")]
             ModNoFail,
 
+            [Description(@"Mods/mod-polyglot")]
+            ModPolyglot,
+
+            [Description(@"Mods/mod-recite")]
+            ModRecite,
+
             [Description(@"Mods/mod-relax")]
             ModRelax,
+
+            [Description(@"Mods/mod-shorthand")]
+            ModShorthand,
+
+            [Description(@"Mods/mod-spaceless")]
+            ModSpaceless,
 
             [Description(@"Mods/mod-sudden-death")]
             ModSuddenDeath,

@@ -330,7 +330,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void TheResultsScreenMissedCharacterRowCountsUncorrectedTypos()
         {
-            var rows = TypeBeatRuleset.CreateCompletionStatistics(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
+            var rows = TypeBeatRuleset.CreateStatisticRows(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
             var missed = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Missed characters");
             var typos = rows.OfType<SimpleStatisticItem<int>>().Single(r => r.Name == "Typos");
 

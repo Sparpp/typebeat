@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Screens;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
@@ -438,7 +439,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
             AddUntilStep("the intro skip is offered", () => introOverlay.InSkipPeriod);
 
-            pauseWithEscape(() => pausedAt = gameplayTime);
+            // Escape leaves the map this early, so the pause key pauses it.
+            AddStep("pause with the middle mouse button", () => InputManager.Click(MouseButton.Middle));
+            waitForPauseMenu(() => pausedAt = gameplayTime);
 
             AddStep("press the forward mouse button", () => InputManager.Click(MouseButton.Button2));
             assertNothingSkippedWhilePaused(() => introOverlay, () => pausedAt);
@@ -449,6 +452,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("press Space", () => InputManager.Key(Key.Space));
             assertSkipJumpsTo(() => introOverlay, 7900);
             AddAssert("exactly one skip recorded", () => introOverlay.SkipCount == 1);
+        }
+
+        /// <summary>
+        /// Before the first lyric there is nothing to come back to, so Escape leaves the map without the pause menu.
+        /// Once the first lyric has been reached it pauses, and the screen takes no back press of its own.
+        /// </summary>
+        [Test]
+        public void TestEscapeLeavesBeforeTheFirstLyric()
+        {
+            AddStep("push the map ten seconds into the song", () => introMs = 10_000);
+            AddStep("reload the player with the intro", () => LoadPlayer());
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            AddAssert("a back press would leave", () => Player.AllowUserExit);
+
+            AddStep("press Escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("the player was left", () => !Player.IsCurrentScreen());
+            AddAssert("without the pause menu", () => pauseOverlay.State.Value == Visibility.Hidden);
+
+            AddStep("reload the player with the intro", () => LoadPlayer());
+            AddUntilStep("player loaded", () => Player.IsLoaded && Player.Alpha == 1);
+            AddStep("go to the first lyric", () => Player.Seek(11_100));
+            AddUntilStep("the first lyric was reached", () => frameStableTime > 11_000);
+            AddAssert("a back press would not leave", () => !Player.AllowUserExit);
+            pauseWithEscape(() => { });
+            AddAssert("still on the player", () => Player.IsCurrentScreen());
         }
 
         /// <summary>
@@ -473,6 +501,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private void pauseWithEscape(Action notePausedAt)
         {
             AddStep("pause with Escape", () => InputManager.Key(Key.Escape));
+            waitForPauseMenu(notePausedAt);
+        }
+
+        private void waitForPauseMenu(Action notePausedAt)
+        {
             AddUntilStep("paused, with the pause menu up", () => Player.GameplayClockContainer.IsPaused.Value && pauseOverlay.State.Value == Visibility.Visible);
             AddStep("note where the clock stopped", notePausedAt);
         }

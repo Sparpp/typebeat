@@ -1,6 +1,8 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using osu.Framework.IO.Stores;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
@@ -11,6 +13,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
     /// </summary>
     internal sealed class FreestylePool
     {
+        private static readonly ConditionalWeakTable<FontStore, Dictionary<string, char[]>> by_font = new ConditionalWeakTable<FontStore, Dictionary<string, char[]>>();
+
         private string? measuredFamily;
         private char[]? measured;
 
@@ -28,6 +32,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             }
 
             return measured;
+        }
+
+        /// <summary>
+        /// The largest group sharing an advance in the font named <paramref name="fontName"/>, measured once.
+        /// </summary>
+        public static char[] ForFont(FontStore? fonts, string fontName)
+        {
+            if (fonts == null)
+                return FreestyleGlyphs.FIXED_WIDTH_POOL;
+
+            var pools = by_font.GetOrCreateValue(fonts);
+
+            lock (pools)
+            {
+                if (!pools.TryGetValue(fontName, out char[]? pool))
+                    pools[fontName] = pool = measure(fonts, fontName);
+
+                return pool;
+            }
         }
 
         // On its own: what a lambda captures is created when its method begins, and the one above is called for every word on every frame.

@@ -12,11 +12,11 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
 using typebeat.Game.Overlays.Notifications;
-using typebeat.Game.Resources.Localisation.Web;
 
 namespace typebeat.Game.Overlays.Profile.Header.Components
 {
@@ -35,17 +35,17 @@ namespace typebeat.Game.Overlays.Profile.Header.Components
                 switch (status.Value)
                 {
                     case FriendStatus.Self:
-                        return FriendsStrings.ButtonsDisabled;
+                        return FollowStrings.CannotFollowYourself;
 
                     case FriendStatus.None:
-                        return FriendsStrings.ButtonsAdd;
+                        return FollowStrings.Follow;
 
                     case FriendStatus.NotMutual:
                     case FriendStatus.Mutual:
-                        return FriendsStrings.ButtonsRemove;
+                        return FollowStrings.Unfollow;
                 }
 
-                return FriendsStrings.TitleCompact;
+                return FollowStrings.Following;
             }
         }
 

@@ -25,11 +25,6 @@ namespace typebeat.Game.Localisation
         public static LocalisableString MenuCursorSize => new TranslatableString(getKey(@"menu_cursor_size"), @"Menu cursor size");
 
         /// <summary>
-        /// "Menu tips"
-        /// </summary>
-        public static LocalisableString ShowMenuTips => new TranslatableString(getKey(@"show_menu_tips"), @"Menu tips");
-
-        /// <summary>
         /// "Parallax"
         /// </summary>
         public static LocalisableString Parallax => new TranslatableString(getKey(@"parallax"), @"Parallax");
@@ -123,11 +118,6 @@ namespace typebeat.Game.Localisation
         /// "True random"
         /// </summary>
         public static LocalisableString TrueRandom => new TranslatableString(getKey(@"true_random"), @"True random");
-
-        /// <summary>
-        /// "Selected Mods"
-        /// </summary>
-        public static LocalisableString SelectedMods => new TranslatableString(getKey(@"selected_mods"), @"Selected Mods");
 
         /// <summary>
         /// "hold for menu"

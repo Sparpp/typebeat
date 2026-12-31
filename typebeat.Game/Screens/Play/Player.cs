@@ -58,7 +58,8 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         public event Action OnGameplayStarted;
 
-        public override bool AllowUserExit => false; // handled by HoldForMenuButton
+        // Handled by HoldForMenuButton, except that the button takes no keys until this screen has begun to fade in.
+        public override bool AllowUserExit => canQuitBeforePlaying;
 
         /// <summary>
         /// Raised after all gameplay has finished.
@@ -488,7 +489,6 @@ namespace typebeat.Game.Screens.Play
                         BreakTracker = breakTracker,
                         Alpha = working.Beatmap.LetterboxInBreaks ? 1 : 0,
                     },
-                    new KiaiGameplayFountains(),
                 },
             };
 
@@ -528,6 +528,7 @@ namespace typebeat.Game.Screens.Play
                         HoldToQuit =
                         {
                             Action = () => PerformExitWithConfirmation(),
+                            BackAction = () => OnBackButton(),
                             IsPaused = { BindTarget = GameplayClockContainer.IsPaused },
                             ReplayLoaded = { BindTarget = DrawableRuleset.HasReplayLoaded },
                         },
@@ -704,6 +705,29 @@ namespace typebeat.Game.Screens.Play
             }
 
             return playable;
+        }
+
+        /// <summary>
+        /// Whether the back key leaves at once, without the pause menu, while nothing of the map has been played yet.
+        /// </summary>
+        protected virtual bool BackQuitsBeforePlaying => false;
+
+        /// <summary>
+        /// Whether the back key would leave at once right now: the first object has not been reached, and nothing was typed early.
+        /// </summary>
+        private bool canQuitBeforePlaying =>
+            BackQuitsBeforePlaying && IsLoaded && pausingSupportedByCurrentState
+            && ScoreProcessor.JudgedHits == 0
+            && GameplayClockContainer.CurrentTime < DrawableRuleset.Objects.FirstOrDefault()?.StartTime;
+
+        public override bool OnBackButton()
+        {
+            if (canQuitBeforePlaying)
+                PerformExit();
+            else
+                PerformExitWithConfirmation();
+
+            return true;
         }
 
         /// <summary>

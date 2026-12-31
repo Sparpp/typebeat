@@ -5,6 +5,7 @@ using System;
 using System.Linq;
 using NUnit.Framework;
 using osu.Framework.Allocation;
+using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
@@ -122,7 +123,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     InputManager.Click(MouseButton.Left);
                 });
                 AddUntilStep($"the leaderboard shows {scope}", () => area.ChildrenOfType<BeatmapLeaderboardWedge>().Single().Scope.Value, () => Is.EqualTo(scope));
-                AddAssert("the line says so", () => string.Join(' ', dropdown.Parent!.ChildrenOfType<OsuSpriteText>().Take(2).Select(t => t.Text.ToString())), () => Is.EqualTo($"Showing {scope}..."));
+                AddAssert("the line says so", () => string.Join(' ', dropdown.Parent!.ChildrenOfType<OsuSpriteText>().Take(2).Select(t => t.Text.ToString())), () => Is.EqualTo($"Showing {scope.GetLocalisableDescription()}..."));
                 AddUntilStep("the list is closed", () => menuOf(dropdown).State, () => Is.EqualTo(MenuState.Closed));
             }
         }

@@ -6,10 +6,12 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions;
 using osu.Framework.Extensions.EnumExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Input.Bindings;
 using osu.Framework.IO.Stores;
 using osu.Framework.Localisation;
@@ -30,7 +32,9 @@ using typebeat.Game.Rulesets.Replays.Types;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
+using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Skinning;
 using typebeat.Game.Storyboards;
@@ -405,6 +409,37 @@ namespace typebeat.Game.Rulesets
         public virtual (string Typed, string Original) GetLyrics(IBeatmap beatmap) => (string.Empty, string.Empty);
 
         /// <summary>
+        /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics, a word split into
+        /// syllables as one entry per syllable, a held letter as one of its own, in the song's own script where the map has it. The main menu types them out
+        /// (see <see cref="Screens.Menu.MenuLyrics"/>).
+        /// Empty for a ruleset with no lyrics.
+        /// </summary>
+        public virtual IReadOnlyList<SungWord> GetSungWords(IBeatmap beatmap) => Array.Empty<SungWord>();
+
+        /// <summary>
+        /// A freestyle character (<see cref="SungWord.FREESTYLE"/>) of <paramref name="beatmap"/> for the main menu's lyrics, looking as in a play.
+        /// Null for a ruleset without them.
+        /// </summary>
+        /// <param name="beatmap">The map it is of.</param>
+        /// <param name="config">The settings of this ruleset.</param>
+        /// <param name="font">The font of the lyrics.</param>
+        /// <param name="position">Where it is in its line.</param>
+        public virtual FreestyleCharacter? CreateFreestyleCharacter(IBeatmap beatmap, IRulesetConfigManager? config, FontUsage font, int position) => null;
+
+        /// <summary>
+        /// Every word sung in the background of <paramref name="beatmap"/>, line by line. The main menu pops them up over the lyrics it
+        /// types out. Empty for a ruleset with no lyrics.
+        /// </summary>
+        public virtual IReadOnlyList<BackingWord> GetBackingWords(IBeatmap beatmap) => Array.Empty<BackingWord>();
+
+        /// <summary>
+        /// How smoothly the player set the typing caret to move, as the time it takes to close half the distance to its place (ms), where zero
+        /// puts it there at once. The caret of the main menu's lyrics moves the same. Null for a ruleset with no such setting.
+        /// </summary>
+        /// <param name="config">The settings of this ruleset.</param>
+        public virtual IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config) => null;
+
+        /// <summary>
         /// The drain length of <paramref name="beatmap"/> in milliseconds: the time that is actually
         /// gameplay, which song select and the IPC data source show beside the map length. Defaults
         /// to <see cref="BeatmapExtensions.CalculateDrainLength"/> (the playable length minus break
@@ -447,6 +482,11 @@ namespace typebeat.Game.Rulesets
         /// on a clock of its own, is the usual answer.
         /// </summary>
         public virtual Drawable? CreateGameplayPreview() => null;
+
+        /// <summary>
+        /// A screen that teaches this ruleset. The main menu opens it. Null for a ruleset without one.
+        /// </summary>
+        public virtual OsuScreen? CreateTutorial() => null;
 
         /// <summary>
         /// Creates the <see cref="IRulesetConfigManager"/> for this <see cref="Ruleset"/>.
