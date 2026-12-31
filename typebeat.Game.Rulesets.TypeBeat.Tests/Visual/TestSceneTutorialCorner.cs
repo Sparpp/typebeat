@@ -8,7 +8,11 @@ using osu.Framework.Extensions.IEnumerableExtensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.UserInterfaceV2;
 using typebeat.Game.Input;
+using typebeat.Game.Localisation;
+using typebeat.Game.Overlays;
+using typebeat.Game.Overlays.FirstRunSetup;
 using typebeat.Game.Rulesets.TypeBeat.Tutorial;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Tests.Visual;
@@ -44,6 +48,39 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 InputManager.Click(MouseButton.Left);
             });
             AddUntilStep("in the tutorial", () => Game.ScreenStack.CurrentScreen is TutorialScreen { IsLoaded: true });
+
+            AddStep("press escape", () => InputManager.Key(Key.Escape));
+            AddUntilStep("back at the menu", () => Game.ScreenStack.CurrentScreen is MainMenu && corner.State.Value == Visibility.Visible);
+            AddAssert("no longer told", () => !hintShown);
+        }
+
+        [Test]
+        public void TestTheSetupEndsWithIt()
+        {
+            FirstRunSetupOverlay setup = null!;
+
+            AddUntilStep("told", () => hintShown);
+            AddStep("open the setup", () =>
+            {
+                setup = Game.ChildrenOfType<FirstRunSetupOverlay>().Single();
+                Game.LocalConfig.SetValue(OsuSetting.ShowFirstRunSetup, true);
+                setup.Show();
+            });
+            AddUntilStep("go to its last step", () =>
+            {
+                if (setup.CurrentScreen is ScreenTutorial { IsLoaded: true })
+                    return true;
+
+                if (setup.CurrentScreen is { IsLoaded: true })
+                    setup.NextButton?.TriggerClick();
+
+                return false;
+            });
+            AddAssert("nothing after it", () => setup.NextButton!.Text, () => Is.EqualTo(CommonStrings.Finish));
+
+            AddStep("play the tutorial", () => setup.CurrentScreen.ChildrenOfType<RoundedButton>().Single().TriggerClick());
+            AddUntilStep("in the tutorial", () => Game.ScreenStack.CurrentScreen is TutorialScreen { IsLoaded: true });
+            AddAssert("the setup is over", () => setup.State.Value == Visibility.Hidden && setup.Completed && !Game.LocalConfig.Get<bool>(OsuSetting.ShowFirstRunSetup));
 
             AddStep("press escape", () => InputManager.Key(Key.Escape));
             AddUntilStep("back at the menu", () => Game.ScreenStack.CurrentScreen is MainMenu && corner.State.Value == Visibility.Visible);

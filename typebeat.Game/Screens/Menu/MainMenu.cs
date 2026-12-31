@@ -137,7 +137,7 @@ namespace typebeat.Game.Screens.Menu
                         {
                             Anchor = Anchor.BottomRight,
                             Origin = Anchor.BottomRight,
-                            Action = openTutorial,
+                            Action = OpenTutorial,
                         },
                         discordButton = new MenuDiscordButton
                         {
@@ -444,10 +444,18 @@ namespace typebeat.Game.Screens.Menu
         [Resolved]
         private OsuConfigManager gameConfig { get; set; } = null!;
 
+        [Resolved]
+        private SessionStatics sessionStatics { get; set; } = null!;
+
         private void loadSongSelect() => this.Push(SongSelectChoice.Create(gameConfig));
 
-        private void openTutorial()
+        /// <summary>
+        /// Opens the tutorial. A new player is no longer told to click it after that.
+        /// </summary>
+        public void OpenTutorial()
         {
+            sessionStatics.SetValue(Static.ShowTutorialHint, false);
+
             if (Ruleset.Value.CreateInstance().CreateTutorial() is OsuScreen tutorial)
                 this.Push(tutorial);
         }

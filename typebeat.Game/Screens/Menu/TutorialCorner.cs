@@ -226,7 +226,6 @@ namespace typebeat.Game.Screens.Menu
         protected override bool OnClick(ClickEvent e)
         {
             sampleClick?.Play();
-            showHint.Value = false;
             Action?.Invoke();
             return true;
         }
