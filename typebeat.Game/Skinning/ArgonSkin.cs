@@ -25,8 +25,13 @@ namespace typebeat.Game.Skinning
         /// <summary>Where the score is by default, from the top left: as far from its side as the accuracy is from the other.</summary>
         public static readonly Vector2 SCORE_POSITION = new Vector2(20);
 
-        /// <summary>Where the health display is by default: under the score and above the leaderboard.</summary>
-        public const float HEALTH_Y = 74;
+        /// <summary>Where the health display is by default: under the score, level with the left of its digits, and above the leaderboard.</summary>
+        public static readonly Vector2 HEALTH_POSITION = new Vector2(23.5f, 74);
+
+        /// <summary>How wide the health display is by default. Its keys fill this, as <see cref="HEALTH_BAR_HEIGHT"/> leaves room for them.</summary>
+        public const float HEALTH_WIDTH = 238;
+
+        public const float HEALTH_BAR_HEIGHT = 31;
 
         public static SkinInfo CreateInfo() => new SkinInfo
         {
@@ -182,14 +187,12 @@ namespace typebeat.Game.Skinning
 
                                 if (health != null)
                                 {
-                                    const float components_x_offset = 50;
-
                                     health.Anchor = Anchor.TopLeft;
                                     health.Origin = Anchor.TopLeft;
                                     health.UseRelativeSize.Value = false;
-                                    health.Width = 300;
-                                    health.BarHeight.Value = 30f;
-                                    health.Position = new Vector2(components_x_offset, HEALTH_Y);
+                                    health.Width = HEALTH_WIDTH;
+                                    health.BarHeight.Value = HEALTH_BAR_HEIGHT;
+                                    health.Position = HEALTH_POSITION;
 
                                     if (score != null)
                                     {

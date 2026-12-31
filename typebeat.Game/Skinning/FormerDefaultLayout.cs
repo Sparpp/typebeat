@@ -61,7 +61,7 @@ namespace typebeat.Game.Skinning
             foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
             {
                 var score = target.FirstOrDefault(c => isAt(c, score_counter, 250, 50));
-                var health = target.FirstOrDefault(c => isAt(c, health_display, 50, 20));
+                var health = target.FirstOrDefault(c => isAt(c, health_display, 50, 20) && isValue(c[@"Width"], 300));
 
                 if (score == null || health == null)
                     continue;
@@ -70,10 +70,16 @@ namespace typebeat.Game.Skinning
                 score[@"Position"]![@"y"] = ArgonSkin.SCORE_POSITION.Y;
                 score[@"Origin"] = (int)Anchor.TopLeft;
 
-                if (score[@"Settings"] is JObject settings)
-                    settings[@"show_label"] = true;
+                if (score[@"Settings"] is JObject scoreSettings)
+                    scoreSettings[@"show_label"] = true;
 
-                health[@"Position"]![@"y"] = ArgonSkin.HEALTH_Y;
+                health[@"Position"]![@"x"] = ArgonSkin.HEALTH_POSITION.X;
+                health[@"Position"]![@"y"] = ArgonSkin.HEALTH_POSITION.Y;
+                health[@"Width"] = ArgonSkin.HEALTH_WIDTH;
+
+                if (health[@"Settings"] is JObject healthSettings)
+                    healthSettings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
+
                 changed = true;
             }
 

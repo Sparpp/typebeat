@@ -50,8 +50,8 @@ namespace typebeat.Game.Screens.Play.HUD
         // The widths of the keys in each row, as multiples of an ordinary key. Both rows come out equally long.
         private static readonly float[][] rows =
         {
-            new[] { 2.5f, 1, 1, 1, 1, 1, 1, 1.5f },
-            new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 7 / 6f },
+            new[] { 2.5f, 1, 1, 1, 1, 1, 1, 1, 1.5f },
+            new[] { 1.5f, 1, 1, 1, 1, 1, 1, 1, 1, 7 / 6f },
         };
 
         private static readonly Vector2 rows_size = new Vector2(rows[0].Sum() * key_size + (rows[0].Length - 1) * key_gap, rows.Length * (key_size + key_gap) - key_gap);
@@ -74,7 +74,7 @@ namespace typebeat.Game.Screens.Play.HUD
         {
             // sane default width specification.
             // this only matters if the health display isn't part of the default skin
-            // (in which case width will be set to 300 via `ArgonSkin.GetDrawableComponent()`),
+            // (in which case width will be set via `ArgonSkin.GetDrawableComponent()`),
             // and if the user hasn't applied their own modifications
             // (which are applied via `SerialisedDrawableInfo.ApplySerialisedInfo()`).
             Width = 0.98f;

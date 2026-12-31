@@ -39,16 +39,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         {
             var savedScore = new ArgonScoreCounter { Position = new Vector2(250, 50), Origin = Anchor.TopRight, ShowLabel = { Value = false } };
 
-            string updated = FormerDefaultLayout.Update(layout(JsonConvert.SerializeObject(savedScore.CreateSerialisedInfo(), new Vector2Converter()), component(typeof(ArgonHealthDisplay), 50, 20, 300)));
+            var savedHealth = new ArgonHealthDisplay { Position = new Vector2(50, 20), Width = 300, BarHeight = { Value = 30 } };
+
+            string updated = FormerDefaultLayout.Update(layout(
+                JsonConvert.SerializeObject(savedScore.CreateSerialisedInfo(), new Vector2Converter()),
+                JsonConvert.SerializeObject(savedHealth.CreateSerialisedInfo(), new Vector2Converter())));
 
             Assert.That(read(updated), Is.EqualTo(new[]
             {
                 (typeof(ArgonScoreCounter), ArgonSkin.SCORE_POSITION.X, ArgonSkin.SCORE_POSITION.Y),
-                (typeof(ArgonHealthDisplay), 50f, ArgonSkin.HEALTH_Y),
+                (typeof(ArgonHealthDisplay), ArgonSkin.HEALTH_POSITION.X, ArgonSkin.HEALTH_POSITION.Y),
             }));
 
-            var score = (ArgonScoreCounter)JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"][0].CreateInstance();
+            var restored = JsonConvert.DeserializeObject<SkinLayoutInfo>(updated)!.DrawableInfo["global"].Select(c => c.CreateInstance()).ToArray();
+            var score = (ArgonScoreCounter)restored[0];
+            var health = (ArgonHealthDisplay)restored[1];
             Assert.That((score.Origin, score.ShowLabel.Value), Is.EqualTo((Anchor.TopLeft, true)));
+            Assert.That((health.Width, health.BarHeight.Value), Is.EqualTo((ArgonSkin.HEALTH_WIDTH, ArgonSkin.HEALTH_BAR_HEIGHT)));
 
             Assert.That(FormerDefaultLayout.Update(updated), Is.SameAs(updated));
         }
