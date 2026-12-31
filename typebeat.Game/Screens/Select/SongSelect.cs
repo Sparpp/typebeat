@@ -591,6 +591,13 @@ namespace typebeat.Game.Screens.Select
         /// </summary>
         private const float wing_spacing = 10;
 
+        private static float wingWidthFor(float screenWidth) => Math.Min(screenWidth * wing_width_share, max_wing_width);
+
+        /// <summary>
+        /// The width of the leaderboard, between the wings.
+        /// </summary>
+        public static float LeaderboardWidthFor(float screenWidth) => Math.Max(0, screenWidth - wingWidthFor(screenWidth) * 2 - wing_spacing * 2);
+
         /// <summary>
         /// The least height the details scroll in on their own.
         /// </summary>
@@ -659,7 +666,7 @@ namespace typebeat.Game.Screens.Select
 
             // The hand fills the space the panels are in (see load) at any scale, so its size places them against it.
             var screenSize = carousel.DrawSize * handScale;
-            float wingWidth = Math.Min(screenSize.X * wing_width_share, max_wing_width);
+            float wingWidth = wingWidthFor(screenSize.X);
 
             // Each wing is a plain rectangle, as low as it may reach above the hand at its inner edge.
             if ((screenSize, handScale) != lastLayout)
@@ -699,8 +706,6 @@ namespace typebeat.Game.Screens.Select
             // Only as far as the panels are seen, so the mouse does the same in the empty space under them as elsewhere.
             leftWingInteraction.Height = Math.Min(titleWedge.LayoutSize.Y + detailsArea.Height, leftWingScroll.Height);
 
-            float gapWidth = Math.Max(0, screenSize.X - wingWidth * 2);
-
             // The centre column ends above the highest point of the hand (above the group label while that stands on it).
             float columnBottom = carousel.GroupLabelAboveRow ? HandGeometry.PanelBottomAboveGroupLabel(screenSize, handScale) : centreBottom;
 
@@ -708,7 +713,7 @@ namespace typebeat.Game.Screens.Select
             if (Ring)
                 columnBottom = Math.Min(columnBottom, leftWing.Padding.Top + leftWingInteraction.Height);
 
-            centreColumn.Size = new Vector2(Math.Max(0, gapWidth - wing_spacing * 2), Math.Max(0, columnBottom));
+            centreColumn.Size = new Vector2(LeaderboardWidthFor(screenSize.X), Math.Max(0, columnBottom));
 
             rightCluster.Width = Math.Max(0, wingWidth - OsuGame.SCREEN_EDGE_MARGIN);
 

@@ -44,17 +44,20 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         public const int MAX_ROWS = 50;
 
-        private const float width = 460;
+        /// <summary>
+        /// The width a panel is laid out in, before it is enlarged.
+        /// </summary>
+        private const float panel_width = 460;
 
         /// <summary>
-        /// How much of the screen's width the list takes up, by being shown larger than in song select.
+        /// How much of the screen's width a panel is enlarged to. The rows are as wide as in song select.
         /// </summary>
-        private const float screen_portion = 0.7f;
+        private const float panel_screen_portion = 0.7f;
 
         /// <summary>
-        /// The least height to show, so that a row fits with its panel, also in the box of the user's best score.
+        /// The most of the height a panel takes up, so that its row fits above it, also in the box of the user's best score.
         /// </summary>
-        private const float min_view_height = 290;
+        private const float max_panel_height_portion = 2 / 3f;
 
         private const float edge_padding = 15;
 
@@ -130,7 +133,6 @@ namespace typebeat.Game.Screens.Ranking
         private bool introPending;
         private ScheduledDelegate? introDelegate;
 
-        private Container zoomed = null!;
         private MotionBlurContainer blur = null!;
         private ResultsScrollContainer scroll = null!;
         private EntryContainer content = null!;
@@ -156,23 +158,19 @@ namespace typebeat.Game.Screens.Ranking
                 new OsuContextMenuContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    // Everything in it is laid out in the size of song select.
-                    Child = zoomed = new Container
+                    Child = blur = new MotionBlurContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Child = blur = new MotionBlurContainer
+                        Child = scroll = new ResultsScrollContainer
                         {
                             RelativeSizeAxes = Axes.Both,
-                            Child = scroll = new ResultsScrollContainer
+                            ScrollbarVisible = false,
+                            UserScrolled = stopMotion,
+                            Child = content = new EntryContainer
                             {
-                                RelativeSizeAxes = Axes.Both,
-                                ScrollbarVisible = false,
-                                UserScrolled = stopMotion,
-                                Child = content = new EntryContainer
-                                {
-                                    Anchor = Anchor.TopCentre,
-                                    Origin = Anchor.TopCentre,
-                                },
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                EntriesUpdated = placeEntries,
                             },
                         },
                     },
@@ -453,13 +451,36 @@ namespace typebeat.Game.Screens.Ranking
         private float viewHeight => scroll.DrawHeight;
 
         /// <summary>
+        /// Where the list starts. Further down while a panel is open that would not get to the middle otherwise, as the first ones'.
+        /// </summary>
+        /// <param name="final">Whether for when nothing is opening or closing any more.</param>
+        private float listTop(bool final)
+        {
+            float y = edge_padding;
+            float room = 0;
+
+            foreach (var e in entries)
+            {
+                float shown = final ? e.FinalPanelShown : e.PanelShown;
+
+                if (shown > 0)
+                    room += shown * Math.Max(0, viewHeight / 2 - (y + e.PanelMiddle));
+
+                // As if closed, which all others are in the end when one is open.
+                y += e.GapHeight + e.HeadHeight + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
+            }
+
+            return edge_padding + room;
+        }
+
+        /// <summary>
         /// Where an entry starts in the list.
         /// </summary>
         /// <param name="entry">The entry.</param>
         /// <param name="final">Whether for when nothing is opening or closing any more.</param>
         private float topOf(Entry entry, bool final)
         {
-            float y = edge_padding;
+            float y = listTop(final);
 
             foreach (var e in entries)
             {
@@ -502,28 +523,37 @@ namespace typebeat.Game.Screens.Ranking
         /// </summary>
         private float scrollTargetOfPanel(Entry entry)
         {
-            float top = topOf(entry, true) + entry.GapHeight;
-            float middle = top + entry.HeadHeight + entry.PanelHeight - ScorePanel.HEIGHT / 2;
+            float top = topOf(entry, true);
 
-            return Math.Max(0, Math.Min(middle - viewHeight / 2, top - BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES));
+            return Math.Max(0, Math.Min(top + entry.PanelMiddle - viewHeight / 2, top + entry.GapHeight - BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES));
         }
 
         private float clampToContent(float target) => Math.Clamp(target, 0, Math.Max(0, contentHeight(true) - viewHeight));
 
         private void updateLayout()
         {
-            float zoom = Math.Max(1, Math.Min(DrawWidth * screen_portion / width, DrawHeight / min_view_height));
-            zoomed.Scale = new Vector2(zoom);
-            zoomed.Size = new Vector2(1 / zoom);
+            float panelScale = Math.Max(1, Math.Min(DrawWidth * panel_screen_portion / panel_width, DrawHeight * max_panel_height_portion / ScorePanel.HEIGHT));
+            float rowWidth = SongSelect.LeaderboardWidthFor(DrawWidth);
 
-            content.Width = Math.Min(width, DrawWidth / zoom - edge_padding * 2);
+            foreach (var e in entries)
+            {
+                e.PanelScale = panelScale;
+                e.RowWidth = rowWidth;
+            }
+
+            content.Width = Math.Min(panel_width * panelScale, DrawWidth - edge_padding * 2);
             content.Height = Math.Max(contentHeight(true), contentHeight(false));
 
             // An entry gets to the top on its own, wherever it is in the list.
             if (motion != null)
                 content.Height = Math.Max(content.Height, Math.Max(motion.From, motion.To) + viewHeight);
 
-            float y = edge_padding;
+            placeEntries();
+        }
+
+        private void placeEntries()
+        {
+            float y = listTop(false);
 
             foreach (var e in entries)
             {
@@ -656,7 +686,18 @@ namespace typebeat.Game.Screens.Ranking
         {
             public bool BlockHover;
 
+            /// <summary>
+            /// Called once the entries have their heights for this frame, so that those below a panel move along with it.
+            /// </summary>
+            public Action? EntriesUpdated;
+
             public override bool PropagatePositionalInputSubTree => !BlockHover && base.PropagatePositionalInputSubTree;
+
+            protected override void UpdateAfterChildren()
+            {
+                base.UpdateAfterChildren();
+                EntriesUpdated?.Invoke();
+            }
         }
 
         /// <summary>
@@ -742,11 +783,44 @@ namespace typebeat.Game.Screens.Ranking
             /// <summary>
             /// The height of the panel with the space around it.
             /// </summary>
-            public float PanelHeight => panel_top + ScorePanel.HEIGHT;
+            public float PanelHeight => panel_top + ScorePanel.HEIGHT * PanelScale;
 
-            public float CurrentHeight => GapHeight + HeadHeight + dropdown.Height;
+            /// <summary>
+            /// How much larger than it is laid out the panel is shown.
+            /// </summary>
+            public float PanelScale
+            {
+                get => dropdown.Scale.X;
+                set
+                {
+                    dropdown.Scale = new Vector2(value);
+                    dropdown.Width = 1 / value;
+                }
+            }
 
-            public float FinalHeight => GapHeight + HeadHeight + (panelShown ? PanelHeight : 0);
+            public float RowWidth
+            {
+                set => head.Width = value;
+            }
+
+            /// <summary>
+            /// Where the middle of the panel is when it is open.
+            /// </summary>
+            public float PanelMiddle => GapHeight + HeadHeight + panel_top + ScorePanel.HEIGHT * PanelScale / 2;
+
+            /// <summary>
+            /// How much of the panel has dropped down, from 0 to 1.
+            /// </summary>
+            public float PanelShown => dropdown.Height / ScorePanel.HEIGHT;
+
+            /// <summary>
+            /// The same for when it is not opening or closing any more.
+            /// </summary>
+            public float FinalPanelShown => panelShown ? 1 : 0;
+
+            public float CurrentHeight => GapHeight + HeadHeight + PanelShown * PanelHeight;
+
+            public float FinalHeight => GapHeight + HeadHeight + FinalPanelShown * PanelHeight;
 
             public ColourInfo HeadColour
             {
@@ -794,7 +868,12 @@ namespace typebeat.Game.Screens.Ranking
                         }),
                     },
                     dropdown = new Container { RelativeSizeAxes = Axes.X, Masking = true },
-                    head = new Container { RelativeSizeAxes = Axes.X, Height = HeadHeight },
+                    head = new Container
+                    {
+                        Anchor = Anchor.TopCentre,
+                        Origin = Anchor.TopCentre,
+                        Height = HeadHeight,
+                    },
                 };
 
                 rowContainer = new Container { RelativeSizeAxes = Axes.X, Height = row_height };
@@ -872,15 +951,12 @@ namespace typebeat.Game.Screens.Ranking
 
                 if (Panel == null)
                 {
-                    dropdown.Add(Panel = new ScorePanel(Score, withFlair)
-                    {
-                        Y = panel_top,
-                    });
+                    dropdown.Add(Panel = new ScorePanel(Score, withFlair));
                 }
                 else
                     Panel.PlayFocusSample();
 
-                resize(PanelHeight);
+                resize(ScorePanel.HEIGHT);
             }
 
             public void HidePanel()
@@ -906,8 +982,8 @@ namespace typebeat.Game.Screens.Ranking
                 base.Update();
 
                 head.Y = dots.Alpha > 0 ? gap_height : 0;
-                dropdown.Y = head.Y + head.Height;
-                Height = dropdown.Y + dropdown.Height;
+                dropdown.Y = head.Y + head.Height + panel_top;
+                Height = CurrentHeight;
             }
 
             /// <summary>

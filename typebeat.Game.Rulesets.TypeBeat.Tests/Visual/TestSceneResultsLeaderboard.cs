@@ -47,10 +47,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("its panel is open", () => leaderboard.OpenPanel?.Score == scores[rank - 1]);
             AddAssert("row in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(row(rank)!.ScreenSpaceDrawQuad.TopLeft));
             AddAssert("panel in view", () => leaderboard.ScreenSpaceDrawQuad.Contains(leaderboard.OpenPanel!.ScreenSpaceDrawQuad.BottomRight));
-
-            // The first one is above the middle where the list starts.
-            if (rank > 1)
-                AddAssert("panel in the middle", panelIsInTheMiddle);
+            AddAssert("panel in the middle", panelIsInTheMiddle);
         }
 
         [Test]
