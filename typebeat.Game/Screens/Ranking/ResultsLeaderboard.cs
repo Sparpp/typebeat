@@ -46,7 +46,24 @@ namespace typebeat.Game.Screens.Ranking
         public const int MAX_ROWS = 50;
 
         private const float width = 460;
+
+        /// <summary>
+        /// How much of the screen's width the list takes up, by being shown larger than in song select.
+        /// </summary>
+        private const float screen_portion = 0.8f;
+
+        /// <summary>
+        /// The least height to show, so that a row fits with its panel, also in the box of the user's best score.
+        /// </summary>
+        private const float min_view_height = 290;
+
         private const float edge_padding = 15;
+
+        /// <summary>
+        /// The space above the open row while it is <see cref="Isolate"/>d, small to leave room for the statistics.
+        /// </summary>
+        private const float isolated_padding = 4;
+
         private const float row_height = BeatmapLeaderboardScore.HEIGHT;
         private const float row_pitch = row_height + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
 
@@ -107,7 +124,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// How far down the open row and its panel reach while they are <see cref="Isolate"/>d.
         /// </summary>
-        public float IsolatedHeight => open == null ? 0 : edge_padding + open.HeadHeight + open.PanelHeight;
+        public float IsolatedHeight => open == null ? 0 : (isolated_padding + open.HeadHeight - open.TitleHeight + open.PanelHeight) * zoomed.Scale.Y;
 
         private List<ScoreInfo> scores = new List<ScoreInfo>();
         private List<Entry> entries = new List<Entry>();
@@ -129,6 +146,7 @@ namespace typebeat.Game.Screens.Ranking
         private bool introPending;
         private ScheduledDelegate? introDelegate;
 
+        private Container zoomed = null!;
         private MotionBlurContainer blur = null!;
         private ResultsScrollContainer scroll = null!;
         private EntryContainer content = null!;
@@ -151,24 +169,29 @@ namespace typebeat.Game.Screens.Ranking
         {
             InternalChildren = new Drawable[]
             {
-                blur = new MotionBlurContainer
+                new OsuContextMenuContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Child = new OsuContextMenuContainer
+                    // Everything in it is laid out in the size of song select.
+                    Child = zoomed = new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Child = scroll = new ResultsScrollContainer
+                        Child = blur = new MotionBlurContainer
                         {
                             RelativeSizeAxes = Axes.Both,
-                            ScrollbarVisible = false,
-                            UserScrolled = stopMotion,
-                            // The statistics are around the open score while nothing else is here.
-                            AllowsInputAt = pos => !isolated || open?.ReceivePositionalInputAt(pos) == true,
-                            AllowsScroll = () => !isolated,
-                            Child = content = new EntryContainer
+                            Child = scroll = new ResultsScrollContainer
                             {
-                                Anchor = Anchor.TopCentre,
-                                Origin = Anchor.TopCentre,
+                                RelativeSizeAxes = Axes.Both,
+                                ScrollbarVisible = false,
+                                UserScrolled = stopMotion,
+                                // The statistics are around the open score while nothing else is here.
+                                AllowsInputAt = pos => !isolated || open?.ReceivePositionalInputAt(pos) == true,
+                                AllowsScroll = () => !isolated,
+                                Child = content = new EntryContainer
+                                {
+                                    Anchor = Anchor.TopCentre,
+                                    Origin = Anchor.TopCentre,
+                                },
                             },
                         },
                     },
@@ -488,7 +511,7 @@ namespace typebeat.Game.Screens.Ranking
                     e.FadeOut(150, Easing.OutQuint);
             }
 
-            move(topOf(open, true) + open.GapHeight - edge_padding, reveal_duration, reveal_easing);
+            move(topOf(open, true) + open.GapHeight + open.TitleHeight - isolated_padding, reveal_duration, reveal_easing);
         }
 
         /// <summary>
@@ -574,7 +597,11 @@ namespace typebeat.Game.Screens.Ranking
 
         private void updateLayout()
         {
-            content.Width = Math.Min(width, DrawWidth - edge_padding * 2);
+            float zoom = Math.Max(1, Math.Min(DrawWidth * screen_portion / width, DrawHeight / min_view_height));
+            zoomed.Scale = new Vector2(zoom);
+            zoomed.Size = new Vector2(1 / zoom);
+
+            content.Width = Math.Min(width, DrawWidth / zoom - edge_padding * 2);
             content.Height = Math.Max(contentHeight(true), contentHeight(false));
 
             // An entry gets to the top on its own, wherever it is in the list.
@@ -787,6 +814,8 @@ namespace typebeat.Game.Screens.Ranking
             /// </summary>
             private const float box_height = 80;
 
+            private const float title_height = 24;
+
             private const float panel_top = BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
 
             public readonly ScoreInfo Score;
@@ -809,6 +838,11 @@ namespace typebeat.Game.Screens.Ranking
             public float GapHeight => HasGap ? gap_height : 0;
 
             public float HeadHeight => boxed ? box_height : row_height;
+
+            /// <summary>
+            /// The part of <see cref="HeadHeight"/> above the row.
+            /// </summary>
+            public float TitleHeight => boxed ? title_height : 0;
 
             /// <summary>
             /// The height of the panel with the space around it.
@@ -882,20 +916,15 @@ namespace typebeat.Game.Screens.Ranking
 
                 head.Children = new Drawable[]
                 {
-                    new WedgeBackground(),
-                    // The background keeps the menu container around the list from getting the clicks.
-                    new OsuContextMenuContainer
+                    new BoxBackground { RelativeSizeAxes = Axes.Both },
+                    new Container
                     {
                         RelativeSizeAxes = Axes.Both,
-                        Child = new Container
+                        Padding = new MarginPadding { Vertical = 5, Horizontal = 10 },
+                        Children = new Drawable[]
                         {
-                            RelativeSizeAxes = Axes.Both,
-                            Padding = new MarginPadding { Vertical = 5, Horizontal = 10 },
-                            Children = new Drawable[]
-                            {
-                                title = new OsuSpriteText { Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold) },
-                                rowContainer,
-                            },
+                            title = new OsuSpriteText { Font = OsuFont.Style.Caption1.With(weight: FontWeight.SemiBold) },
+                            rowContainer,
                         },
                     },
                 };
@@ -985,6 +1014,19 @@ namespace typebeat.Game.Screens.Ranking
                 head.Y = dots.Alpha > 0 ? gap_height : 0;
                 dropdown.Y = head.Y + head.Height;
                 Height = dropdown.Y + dropdown.Height;
+            }
+
+            /// <summary>
+            /// Lets the right clicks through to the menu container around the list, which the background would take.
+            /// </summary>
+            private partial class BoxBackground : Container
+            {
+                public override bool PropagatePositionalInputSubTree => false;
+
+                public BoxBackground()
+                {
+                    Child = new WedgeBackground();
+                }
             }
         }
     }
