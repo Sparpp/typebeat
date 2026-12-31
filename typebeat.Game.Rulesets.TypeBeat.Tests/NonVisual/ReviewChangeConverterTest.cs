@@ -1104,6 +1104,33 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(signatures(convert(chart(up, withBeat), one)), Is.EqualTo(new[] { "lines 4 other Snap this line to 1/4" }));
         }
 
+        /// <summary>Snapping the whole map moves the line starts too. Snapping every line on its own does not, nor did the whole map before it was noted.</summary>
+        [Test]
+        public void TestSnappingAsksForTheLineStartsOnlyWhereTheyWereSnapped()
+        {
+            var up = Enumerable.Range(0, 4).Select(i => lineFrom(1030 + i * 3000, word($"a{i}", 1510 + i * 3000, 1990 + i * 3000), word($"b{i}", 2010 + i * 3000, 2490 + i * 3000))).ToArray();
+
+            string whole = edited(up, (editor, lines) => quantize(editor, lines, 4), withBeat);
+            string oneByOne = edited(up, (editor, lines) => eachLine(editor, lines), withBeat);
+            string before = edited(up, (editor, lines) =>
+            {
+                eachLine(editor, lines);
+                editor.ReviewEdits = ReviewEditLog.Write(new[] { new ReviewQuantize(4, null) });
+            }, withBeat);
+
+            Assert.That(decodeLines(whole).Select(l => l.StartTime), Is.EqualTo(new[] { 1000d, 4000d, 7000d, 10000d }));
+            Assert.That(decodeLines(oneByOne).Select(l => l.StartTime), Is.EqualTo(up.Select(l => l.StartTime)));
+
+            foreach (string local in new[] { whole, oneByOne, before })
+                Assert.That(signatures(convert(chart(up, withBeat), local)), Is.EqualTo(new[] { "difficulty other Snap the whole map to 1/16" }));
+
+            static void eachLine(EditorBeatmap editor, IReadOnlyList<TypeBeatHitObject> lines)
+            {
+                foreach (var line in lines)
+                    quantize(editor, new[] { line }, 4);
+            }
+        }
+
         [Test]
         public void TestNewTimingIsOneFlagAndLaterFixesAreExact()
         {

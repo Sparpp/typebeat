@@ -142,6 +142,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(lines[1].Line.Units.Single().StartTime, Is.EqualTo(2000));
         }
 
+        /// <summary>Each line is one word that lasts until the next line, so no line has room to move before the one after it has.</summary>
+        [Test]
+        public void QuantizeAllSnapsBackToBackLinesInOneGo()
+        {
+            var map = new EditorBeatmap(OriginalTextFormatTest.BuildBeatmap(new[]
+            {
+                line(970, 1970, 970, 1970),
+                line(1970, 2970, 1970, 2970),
+                line(2970, 3970, 2970, 3970),
+                line(3970, 5000, 3970, 4500),
+            }));
+            var lines = TypeBeatEditorOperations.OrderedLines(map);
+
+            TypeBeatEditorOperations.QuantizeLines(map, lines, snap);
+
+            Assert.That(lines.Select(l => l.Line.StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d, 4000d }));
+            Assert.That(lines.Select(l => l.Line.Units.Single().StartTime), Is.EqualTo(new[] { 1000d, 2000d, 3000d, 4000d }));
+            Assert.That(lines.Select(l => l.Line.Units.Single().EndTime), Is.EqualTo(new[] { 2000d, 3000d, 4000d, 4500d }));
+        }
+
         [Test]
         public void QuantizingASelectionLeavesItsLeadInAlone()
         {

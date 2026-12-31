@@ -147,6 +147,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 quantized(-2, 1),
                 new ReviewQuantize(3, null),
                 retimed(0, 2),
+                new ReviewQuantize(4, null, true),
             };
 
             string written = ReviewEditLog.Write(edits)!;
@@ -154,7 +155,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(written, Does.Match("^[A-Za-z0-9_-]+$"), "nothing the map's file could read as a comment, a section or another line");
             Assert.That(read.Select(e => e.GetType()), Is.EqualTo(edits.Select(e => e.GetType())));
-            Assert.That(new[] { read[0], read[1], read[3] }, Is.EqualTo(new[] { edits[0], edits[1], edits[3] }));
+            Assert.That(new[] { read[0], read[1], read[3], read[5] }, Is.EqualTo(new[] { edits[0], edits[1], edits[3], edits[5] }));
             Assert.That(((ReviewQuantize)read[2]).Sheet!.On, Is.EqualTo(new[] { 1 }));
 
             var sung = ((ReviewRetime)read[4]).Sheet;

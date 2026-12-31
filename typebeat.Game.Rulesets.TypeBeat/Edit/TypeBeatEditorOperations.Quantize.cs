@@ -147,16 +147,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
         /// <summary>
         /// Quantizes the words and backing vocals as one undo step. A whole-map edit also snaps the
-        /// shared line boundaries. A partial selection must not resize an unselected neighbour.
+        /// shared line boundaries, unless <paramref name="lineStarts"/> says otherwise. A partial
+        /// selection must not resize an unselected neighbour.
         /// </summary>
-        public static bool QuantizeLines(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, Func<double, double> snap)
+        public static bool QuantizeLines(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, Func<double, double> snap, bool? lineStarts = null)
         {
             bool changed = false;
-            bool wholeMap = lines.SequenceEqual(OrderedLines(beatmap));
+            bool wholeMap = lineStarts ?? lines.SequenceEqual(OrderedLines(beatmap));
 
             beatmap.BeginChange();
 
-            for (int i = 0; i < lines.Count; i++)
+            // Back again too: a line whose only word reaches the next bar waits for that bar to move.
+            foreach (int i in wholeMap ? Enumerable.Range(0, lines.Count).Concat(Enumerable.Range(0, lines.Count).Reverse()) : Enumerable.Range(0, lines.Count))
             {
                 var current = lines[i];
                 double target = wholeMap ? snap(current.Line.StartTime) : current.Line.StartTime;
