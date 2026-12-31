@@ -32,8 +32,9 @@ namespace typebeat.Game.Screens.Menu
 
         private readonly List<Star> stars = new List<Star>();
 
-        // The lots of the stars that have fallen in a whirl, which do not come back.
-        private readonly HashSet<float> fallen = new HashSet<float>();
+        // The stars that are caught in a whirl, and those that have fallen in one, which do not come back. Both are as of the same time around the loop.
+        private HashSet<int> caught = new HashSet<int>(), fallen = new HashSet<int>();
+        private int caughtIn;
 
         /// <param name="source">The shapes and ways of the stars, in the format its first lines tell.</param>
         public MenuSkyStars(TextReader source)
@@ -56,7 +57,7 @@ namespace typebeat.Game.Screens.Menu
                 }
             }
 
-            drawLots();
+            linkLoops();
 
             static double number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
 
@@ -68,71 +69,112 @@ namespace typebeat.Game.Screens.Menu
         }
 
         /// <summary>
-        /// Gives every star its lot. Where the loop starts over, others are in the places of those it ends with, and they get the same one.
+        /// Where the loop starts over, others are in the places of those it ends with. This finds out which.
         /// </summary>
-        private void drawLots()
+        private void linkLoops()
         {
             var starting = stars.Where(s => s.From <= 0).Select(s => (Star: s, s.PlaceAt(0).Position)).ToArray();
-            int[] groups = Enumerable.Range(0, stars.Count).ToArray();
 
             for (int i = 0; i < stars.Count; i++)
             {
+                // Steps of the golden ratio, for any number of them to be spread evenly.
+                stars[i].Lot = i * 0.618034f % 1;
+
                 if (stars[i].To < LOOP)
                     continue;
 
                 var end = stars[i].PlaceAt(LOOP).Position;
-                int next = groups[stars.IndexOf(starting.MinBy(s => (s.Position - end).LengthSquared).Star)];
-
-                for (int j = 0; j < groups.Length; j++)
-                {
-                    if (groups[j] == next)
-                        groups[j] = groups[i];
-                }
+                starting.MinBy(s => (s.Position - end).LengthSquared).Star.Before = i;
             }
-
-            var order = groups.Distinct().ToList();
-
-            // Steps of the golden ratio, for any number of them to be spread evenly.
-            for (int i = 0; i < stars.Count; i++)
-                stars[i].Lot = order.IndexOf(groups[i]) * 0.618034f % 1;
         }
+
+        /// <summary>
+        /// Which star it was, when stars were last caught, that is this one now.
+        /// </summary>
+        /// <param name="star">The star.</param>
+        /// <param name="loop">Which time around the loop it is now.</param>
+        private int whenCaught(int star, int loop)
+        {
+            while (loop-- > caughtIn && stars[star].Before is int before)
+                star = before;
+
+            return star;
+        }
+
+        private bool isOneOf(HashSet<int> some, int star, int loop) => some.Count > 0 && some.Contains(whenCaught(star, loop));
+
+        /// <summary>
+        /// Chooses the stars that the next <see cref="Whirl"/> is for: those on the closest orbits.
+        /// </summary>
+        /// <param name="time">In seconds. The loop starts over as often as it has to.</param>
+        /// <param name="share">How many of the stars that can be seen are caught, from 0 for none to 1 for all.</param>
+        /// <param name="view">Half the size of what can be seen of the sky.</param>
+        public void Catch(double time, float share, Vector2 view)
+        {
+            int loop = loopOf(time);
+
+            fallen = Enumerable.Range(0, stars.Count).Where(i => isOneOf(fallen, i, loop)).ToHashSet();
+            caughtIn = loop;
+            time -= loop * LOOP;
+
+            // What is not in the sky goes by where it comes into it, or where it has left it.
+            var places = stars.Select(s => s.PlaceAt(time)).ToArray();
+            float[] seen = places.Where((p, i) => time >= stars[i].From && time < stars[i].To && Math.Abs(p.Position.X) < view.X && Math.Abs(p.Position.Y) < view.Y)
+                                 .Select(p => p.Orbit).Order().ToArray();
+
+            int count = (int)MathF.Round(seen.Length * share);
+            float furthest = share >= 1 ? float.PositiveInfinity : count > 0 ? seen[count - 1] : float.NegativeInfinity;
+
+            caught = Enumerable.Range(0, stars.Count).Where(i => places[i].Orbit <= furthest).ToHashSet();
+        }
+
+        private static int loopOf(double time) => (int)Math.Floor(time / LOOP);
 
         /// <summary>
         /// Gets the stars that are in the sky.
         /// </summary>
-        /// <param name="time">In seconds of the loop.</param>
+        /// <param name="time">In seconds. The loop starts over as often as it has to.</param>
         /// <param name="pixel">The size of a pixel of the screen.</param>
         /// <param name="moves">What each of them does around this time. Cleared first.</param>
-        /// <param name="whirl">The whirl they are in, if any.</param>
+        /// <param name="whirl">The whirl that those of the last <see cref="Catch"/> are in, if any.</param>
         public void GetMoves(double time, float pixel, List<Move> moves, Whirl? whirl = null)
         {
             moves.Clear();
 
+            // Those that are not in the sky right now do not come into it later on either.
+            if (whirl?.Time >= Whirl.DURATION)
+            {
+                fallen.UnionWith(caught);
+                whirl = null;
+            }
+
+            int loop = loopOf(time);
+
             for (int i = 0; i < stars.Count; i++)
             {
-                float lot = stars[i].Lot;
-                bool falls = lot < whirl?.Share;
-
-                // Those that are not in the sky right now do not come into it later on either.
-                if (falls && whirl!.Value.Time >= Whirl.DURATION)
-                    fallen.Add(lot);
-
-                if (fallen.Contains(lot))
+                if (isOneOf(fallen, i, loop) || (whirl != null && isOneOf(caught, i, loop)))
                     continue;
 
-                double starTime = falls ? (time - whirl!.Value.Lag % LOOP + LOOP) % LOOP : time;
-                var move = stars[i].GetMove(starTime, (double)i / stars.Count, pixel);
-
-                if (move != null && falls)
-                {
-                    move = stars[i].GetMove(starTime, pixel, whirl!.Value);
-
-                    if (move == null)
-                        fallen.Add(lot);
-                }
-
-                if (move != null)
+                if (stars[i].GetMove(time - loop * LOOP, (double)i / stars.Count, pixel) is Move move)
                     moves.Add(move);
+            }
+
+            if (whirl == null)
+                return;
+
+            // They are behind, so the loop can start over later for them.
+            time -= whirl.Value.Lag;
+            loop = loopOf(time);
+
+            for (int i = 0; i < stars.Count; i++)
+            {
+                if (isOneOf(fallen, i, loop) || !isOneOf(caught, i, loop) || stars[i].GetMove(time - loop * LOOP, (double)i / stars.Count, pixel) == null)
+                    continue;
+
+                if (stars[i].GetMove(time - loop * LOOP, pixel, whirl.Value) is Move move)
+                    moves.Add(move);
+                else
+                    fallen.Add(whenCaught(i, loop));
             }
         }
 
@@ -141,9 +183,8 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         /// <param name="Time">The seconds since it began.</param>
         /// <param name="Place">What they fall into.</param>
-        /// <param name="Share">How many of the stars fall, from 0 for none to 1 for all.</param>
         /// <param name="Lag">How far those that fall are behind the others on their ways, in seconds of the loop.</param>
-        public readonly record struct Whirl(float Time, Vector2 Place, float Share, double Lag = 0)
+        public readonly record struct Whirl(float Time, Vector2 Place, double Lag = 0)
         {
             /// <summary>
             /// When all of those that fall are there, in seconds.
@@ -202,9 +243,14 @@ namespace typebeat.Game.Screens.Menu
             public readonly double From, To;
 
             /// <summary>
-            /// From 0 to 1, other for every star. Those with the lowest ones fall in a <see cref="Whirl"/>.
+            /// From 0 to 1, other for every star, for no two to fall quite the same way in a <see cref="Whirl"/>.
             /// </summary>
             public float Lot;
+
+            /// <summary>
+            /// The star that ends the loop where this one starts it, if this one does.
+            /// </summary>
+            public int? Before;
 
             private readonly bool dim;
 

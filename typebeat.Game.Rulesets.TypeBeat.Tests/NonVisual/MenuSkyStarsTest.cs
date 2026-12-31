@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -66,8 +67,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void TestWhirlLeavesTheOtherStarsAlone()
         {
             var without = bounds(20);
-            var during = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place, 0.4f, 0.5));
-            var others = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, 0.4f, 0.5));
+
+            stars.Catch(20, 0.4f, view);
+
+            var during = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place, 0.5));
+            var others = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, 0.5));
 
             Assert.That(others, Is.Not.Empty);
             Assert.That(others, Is.SubsetOf(without));
@@ -76,55 +80,108 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [TestCase(20)]
-        [TestCase(1)]
+        [TestCase(MenuSkyStars.LOOP + 1)]
         public void TestStarsThatFallCanBeBehind(double time)
         {
-            var before = bounds((time - 2 + MenuSkyStars.LOOP) % MenuSkyStars.LOOP);
-            var now = bounds(time, new MenuSkyStars.Whirl(0, whirl_place, 1, 2));
+            var before = bounds(time - 2);
+
+            stars.Catch(time - 2, 1, view);
+            var now = bounds(time, new MenuSkyStars.Whirl(0, whirl_place, 2));
 
             Assert.That(now, Has.Length.EqualTo(before.Length));
 
             foreach (var star in now)
-                Assert.That(before.Min(other => Vector2.Distance(star.Min, other.Min) + Vector2.Distance(star.Max, other.Max)), Is.LessThan(1));
+                Assert.That(distanceToClosest(star, before), Is.LessThan(1));
         }
 
         [Test]
         public void TestStarsThatFellDoNotComeBack()
         {
-            double[] times = Enumerable.Range(0, 45).Select(i => i * 2.0).ToArray();
+            double[] times = Enumerable.Range(10, 90).Select(i => i * 2.0).ToArray();
             int[] before = times.Select(t => bounds(t).Length).ToArray();
 
+            stars.Catch(20, 1, view);
+
             // Stopped before any was there.
-            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place, 1));
+            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION / 2, whirl_place));
             Assert.That(times.Select(t => bounds(t).Length), Is.EqualTo(before));
 
             // Stopped when some were.
-            int left = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION * 0.95f, whirl_place, 1)).Length;
-            Assert.That(left, Is.GreaterThan(0).And.LessThan(before[10]));
+            int left = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION * 0.95f, whirl_place)).Length;
+            Assert.That(left, Is.GreaterThan(0).And.LessThan(before[0]));
             Assert.That(bounds(20), Has.Length.EqualTo(left));
 
-            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, 1));
+            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place));
             Assert.That(times.Select(t => bounds(t).Length), Is.All.Zero);
         }
 
-        [Test]
-        public void TestMoreStarsFallForAHigherShare()
+        [TestCase(0.06f)]
+        [TestCase(0.2f)]
+        [TestCase(0.4f)]
+        [TestCase(0.6f)]
+        [TestCase(0.8f)]
+        public void TestTheClosestStarsFall(float share)
         {
-            int all = bounds(20).Length, last = 0;
+            var all = bounds(20);
 
-            foreach (float share in new[] { 0.06f, 0.2f, 0.4f, 0.6f, 0.8f, 1 })
+            stars.Catch(20, share, view);
+
+            var left = bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place));
+            var fell = all.Except(left).ToArray();
+
+            Assert.That((float)fell.Count(isSeen) / all.Count(isSeen), Is.EqualTo(share).Within(0.03f));
+
+            // These go by the middle of what is not quite round.
+            Assert.That(fell.Max(orbitOf), Is.LessThan(left.Min(orbitOf) + 20));
+        }
+
+        [Test]
+        public void TestTheOthersGoOnWhereTheLoopStartsOver()
+        {
+            stars.Catch(20, 0.4f, view);
+            bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place));
+
+            for (int loop = 1; loop <= 3; loop++)
             {
-                int fallen = all - bounds(20, new MenuSkyStars.Whirl(MenuSkyStars.Whirl.DURATION, whirl_place, share)).Length;
+                var end = bounds(MenuSkyStars.LOOP * loop - 1e-6);
+                var start = bounds(MenuSkyStars.LOOP * loop);
 
-                Assert.That(fallen, Is.GreaterThan(last));
-                Assert.That((float)fallen / all, Is.EqualTo(share).Within(0.1f));
-                last = fallen;
+                Assert.That(end, Is.Not.Empty);
+                Assert.That(end, Has.Length.EqualTo(start.Length));
+
+                foreach (var star in end)
+                    Assert.That(distanceToClosest(star, start), Is.LessThan(1));
             }
-
-            Assert.That(last, Is.EqualTo(all));
         }
 
         private static readonly Vector2 whirl_place = new Vector2(20, -10);
+        private static readonly Vector2 view = new Vector2(952, 536);
+
+        private static bool isSeen((Vector2 Min, Vector2 Max) star) => (star.Min + star.Max) / 2 is var middle && Math.Abs(middle.X) < view.X && Math.Abs(middle.Y) < view.Y;
+
+        private static float distanceToClosest((Vector2 Min, Vector2 Max) star, (Vector2 Min, Vector2 Max)[] others)
+            => others.Min(other => Vector2.Distance(star.Min, other.Min) + Vector2.Distance(star.Max, other.Max));
+
+        /// <summary>
+        /// How far out the ellipse is that a star is on.
+        /// </summary>
+        private static float orbitOf((Vector2 Min, Vector2 Max) star)
+        {
+            var middle = (star.Min + star.Max) / 2;
+            float closer = -100, further = 2000;
+
+            while (further - closer > 0.1f)
+            {
+                float orbit = (closer + further) / 2;
+
+                if (Vector2.Divide(middle, new Vector2(690 + orbit, 107 + orbit)).LengthSquared > 1)
+                    closer = orbit;
+                else
+                    further = orbit;
+            }
+
+            return closer;
+        }
 
         private (Vector2 Min, Vector2 Max)[] bounds(double time, MenuSkyStars.Whirl? whirl = null)
         {
@@ -133,7 +190,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             return moves.Select(move =>
             {
-                float progress = (float)((time - move.From) / (move.To - move.From));
+                float progress = (float)((time % MenuSkyStars.LOOP - move.From) / (move.To - move.From));
                 var points = move.Points.Select(p => Vector2.Lerp(p.From, p.To, progress)).ToArray();
 
                 return (points.Aggregate(Vector2.ComponentMin), points.Aggregate(Vector2.ComponentMax));
