@@ -133,6 +133,7 @@ namespace typebeat.Game.Screens.Ranking
         private bool introPending;
         private ScheduledDelegate? introDelegate;
 
+        private MotionBlurContainer blur = null!;
         private ResultsScrollContainer scroll = null!;
         private EntryContainer content = null!;
         private LoadingSpinner loading = null!;
@@ -157,16 +158,20 @@ namespace typebeat.Game.Screens.Ranking
                 new OsuContextMenuContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    Child = scroll = new ResultsScrollContainer
+                    Child = blur = new MotionBlurContainer
                     {
                         RelativeSizeAxes = Axes.Both,
-                        ScrollbarVisible = false,
-                        UserScrolled = stopMotion,
-                        Child = content = new EntryContainer
+                        Child = scroll = new ResultsScrollContainer
                         {
-                            Anchor = Anchor.TopCentre,
-                            Origin = Anchor.TopCentre,
-                            EntriesUpdated = placeEntries,
+                            RelativeSizeAxes = Axes.Both,
+                            ScrollbarVisible = false,
+                            UserScrolled = stopMotion,
+                            Child = content = new EntryContainer
+                            {
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                EntriesUpdated = placeEntries,
+                            },
                         },
                     },
                 },
@@ -361,7 +366,7 @@ namespace typebeat.Game.Screens.Ranking
             if (inView)
                 move(to, 800 + distance * 1.5, Easing.InOutCubic, sounds: true, completed: () => openEntry(target));
             else
-                move(to, Math.Min(1900, 900 + distance * 0.45), Easing.InOutCubic, sounds: true, completed: () => openEntry(target));
+                move(to, Math.Min(1900, 900 + distance * 0.45), Easing.InOutCubic, sounds: true, blurred: true, completed: () => openEntry(target));
         }
 
         #endregion
@@ -587,17 +592,19 @@ namespace typebeat.Game.Screens.Ranking
 
         #region Scrolling
 
-        private record Motion(double Start, double Duration, float From, float To, Easing Easing, bool Sounds, Action? Completed);
+        private record Motion(double Start, double Duration, float From, float To, Easing Easing, bool Sounds, bool Blurred, Action? Completed);
 
         private Motion? motion;
+        private float lastPosition;
         private int lastRow;
         private double lastSoundTime;
 
-        private void move(float to, double duration, Easing easing, bool sounds = false, Action? completed = null)
+        private void move(float to, double duration, Easing easing, bool sounds = false, bool blurred = false, Action? completed = null)
         {
             stopMotion();
 
-            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, easing, sounds, completed);
+            motion = new Motion(Time.Current, duration, (float)scroll.Current, to, easing, sounds, blurred, completed);
+            lastPosition = motion.From;
             lastRow = rowInMiddle(motion.From);
 
             // Rows going by under the mouse are not hovered.
@@ -611,6 +618,7 @@ namespace typebeat.Game.Screens.Ranking
             introPending = false;
 
             motion = null;
+            blur.Strength = 0;
             content.BlockHover = false;
         }
 
@@ -626,6 +634,10 @@ namespace typebeat.Game.Screens.Ranking
 
             scroll.ScrollTo(position, false);
 
+            if (motion.Blurred && Time.Elapsed > 0)
+                // The way of a sixtieth of a second, whatever the frame rate.
+                blur.Strength = Math.Abs(position - lastPosition) / (float)Time.Elapsed * (1000f / 60);
+
             if (motion.Sounds)
             {
                 int row = rowInMiddle(position);
@@ -637,6 +649,8 @@ namespace typebeat.Game.Screens.Ranking
                     lastSoundTime = Time.Current;
                 }
             }
+
+            lastPosition = position;
 
             if (progress >= 1)
             {
@@ -684,6 +698,22 @@ namespace typebeat.Game.Screens.Ranking
                 base.UpdateAfterChildren();
                 EntriesUpdated?.Invoke();
             }
+        }
+
+        /// <summary>
+        /// Blurs what is in it up and down, as a camera does with something that moves.
+        /// </summary>
+        private partial class MotionBlurContainer : BufferedContainer
+        {
+            /// <summary>
+            /// How far things move in a sixtieth of a second.
+            /// </summary>
+            public float Strength
+            {
+                set => BlurSigma = new Vector2(0, Math.Min(max_sigma, value * 0.3f) * DrawInfo.Matrix.ExtractScale().Y);
+            }
+
+            private const float max_sigma = 18;
         }
 
         private partial class ResultsScrollContainer : OsuScrollContainer
