@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Audio;
@@ -26,7 +27,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 {
     /// <summary>
     /// The letter of the rank on the results screen, which fills from the bottom up to the player's accuracy,
-    /// in the colour of the rank it has got to.
+    /// its colour sliding from that of one rank to that of the next as it climbs.
     /// </summary>
     public partial class AccuracyLetter : CompositeDrawable
     {
@@ -71,6 +72,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         private readonly ScoreRank displayRank;
         private readonly ScoreProcessor scoreProcessor;
 
+        private static readonly ScoreRank[] ranks = { ScoreRank.D, ScoreRank.C, ScoreRank.B, ScoreRank.A, ScoreRank.S, ScoreRank.X };
+
+        /// <summary>
+        /// The colour the fill has at the level where each rank starts, up to the rank of this score.
+        /// </summary>
+        private readonly List<(double level, Color4 colour)> colourStops = new List<(double level, Color4 colour)>();
+
         private Container letter = null!;
         private Container fill = null!;
         private Drawable glow = null!;
@@ -103,6 +111,12 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
             scoreProcessor = score.Ruleset.CreateInstance().CreateScoreProcessor();
             gradeProgress = scoreProcessor.GradeProgress(score);
+
+            foreach (var rank in ranks)
+            {
+                if (rank == ScoreRank.D || getRank(rank) <= displayRank)
+                    colourStops.Add((rank == ScoreRank.D ? 0 : scoreProcessor.AccuracyCutoffFromRank(rank), OsuColour.ForRank(rank)));
+            }
         }
 
         [BackgroundDependencyLoader]
@@ -155,7 +169,6 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                         RelativeSizeAxes = Axes.Both,
                         Height = 0,
                         Masking = true,
-                        Colour = OsuColour.ForRank(ScoreRank.D),
                         Child = create().With(s =>
                         {
                             s.Anchor = Anchor.BottomLeft;
@@ -223,12 +236,12 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     });
                 }
 
-                if (displayRank != ScoreRank.F)
+                if (withFlair && displayRank != ScoreRank.F)
                 {
-                    // A colour and a sound for each rank the fill passes.
+                    // One sound for each rank the fill passes.
                     int passed = 0;
 
-                    foreach (var rank in new[] { ScoreRank.D, ScoreRank.C, ScoreRank.B, ScoreRank.A, ScoreRank.S, ScoreRank.X })
+                    foreach (var rank in ranks)
                     {
                         if (getRank(rank) > displayRank)
                             continue;
@@ -237,11 +250,6 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
                         using (BeginDelayedSequence(inverseEasing(ACCURACY_TRANSFORM_EASING, share) * ACCURACY_TRANSFORM_DURATION))
                         {
-                            fill.FadeColour(OsuColour.ForRank(getRank(rank)), 80);
-
-                            if (!withFlair)
-                                continue;
-
                             Schedule(() =>
                             {
                                 var dink = rank == ScoreRank.X ? badgeMaxSound : badgeTickSound;
@@ -295,11 +303,32 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         {
             base.Update();
 
+            fill.Colour = colourAt(fill.Height);
+
             if (isTicking && Clock.CurrentTime - lastTickPlaybackTime >= tickPlaybackRate.Value)
             {
                 scoreTickSound?.Play();
                 lastTickPlaybackTime = Clock.CurrentTime;
             }
+        }
+
+        private Color4 colourAt(double level)
+        {
+            int next = colourStops.FindIndex(s => s.level > level);
+
+            if (next < 0)
+                return colourStops[^1].colour;
+
+            var from = colourStops[next - 1];
+            var to = colourStops[next];
+
+            float amount = (float)((level - from.level) / (to.level - from.level));
+
+            return new Color4(
+                float.Lerp(from.colour.R, to.colour.R, amount),
+                float.Lerp(from.colour.G, to.colour.G, amount),
+                float.Lerp(from.colour.B, to.colour.B, amount),
+                1);
         }
 
         private string impactSampleName
