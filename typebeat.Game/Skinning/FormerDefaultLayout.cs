@@ -5,8 +5,10 @@ using System;
 using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using osu.Framework.Graphics;
 using osu.Framework.Utils;
 using osuTK;
+using typebeat.Game.Screens.Play.HUD;
 
 namespace typebeat.Game.Skinning
 {
@@ -49,30 +51,45 @@ namespace typebeat.Game.Skinning
 
             bool changed = false;
 
-            // The score, the blue shape behind it and the line to the left of the health bar, which are gone.
-            foreach (var component in components.Where(c => isAt(c, score_counter, 250, 50)
-                                                            || isAt(c, wedge_piece, -50, 15) && isSized(c, 380, 72)
+            // The blue shape behind the score and the line to the left of the health bar, which are gone.
+            foreach (var component in components.Where(c => isAt(c, wedge_piece, -50, 15) && isSized(c, 380, 72)
                                                             || isAt(c, wedge_piece, -46, 20) && isSized(c, 380, 72)
                                                             || isAt(c, box_element, 0, 30) && isSized(c, 45, 3)).ToList())
             {
                 component.Remove();
-                components.Remove(component);
                 changed = true;
             }
 
-            foreach (var health in components.Where(c => isAt(c, health_display, 50, 20) && isValue(c[@"Width"], 300)))
+            // The health bar was a curve of this height, and is now a line that is this thick.
+            foreach (var health in components.Where(c => isType(c, health_display)))
             {
-                // A score that the player has somewhere else may be where the bar would go.
-                if (components.Any(c => c.Parent == health.Parent && isType(c, score_counter)))
+                if (health[@"Settings"] is not JObject settings || settings[@"bar_height"] is not JValue { Type: JTokenType.Float or JTokenType.Integer } height
+                                                                || (float)height <= ArgonHealthDisplay.MAX_BAR_HEIGHT)
                     continue;
+
+                settings[@"bar_height"] = ArgonHealthDisplay.DEFAULT_BAR_HEIGHT;
+                changed = true;
+            }
+
+            // The score was below the health bar, without its label. Only both together, as either one alone would end up on top of the other.
+            foreach (var target in components.GroupBy(c => c.Parent).Where(g => g.Key != null))
+            {
+                var score = target.FirstOrDefault(c => isAt(c, score_counter, 250, 50));
+                var health = target.FirstOrDefault(c => isAt(c, health_display, 50, 20) && isValue(c[@"Width"], 300));
+
+                if (score == null || health == null)
+                    continue;
+
+                moveTo(score, ArgonSkin.SCORE_POSITION);
+                score[@"Origin"] = (int)Anchor.TopLeft;
+
+                if (score[@"Settings"] is JObject settings)
+                    settings[@"show_label"] = true;
 
                 moveTo(health, ArgonSkin.HEALTH_POSITION);
                 health[@"Width"] = ArgonSkin.HEALTH_WIDTH;
 
-                if (health[@"Settings"] is JObject settings)
-                    settings[@"bar_height"] = ArgonSkin.HEALTH_BAR_HEIGHT;
-
-                // The leaderboard is under the health, so it goes along. It is saved with the ruleset's components.
+                // The leaderboard is under both, so it goes along. It is saved with the ruleset's components.
                 foreach (var component in components.Where(c => isAt(c, leaderboard, 36, 115)))
                     moveTo(component, ArgonSkin.LEADERBOARD_POSITION);
 
