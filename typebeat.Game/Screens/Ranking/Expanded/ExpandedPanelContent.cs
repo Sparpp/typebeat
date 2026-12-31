@@ -1,7 +1,6 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -16,6 +15,7 @@ using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
+using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.HUD;
@@ -86,10 +86,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             if (realmAccess.Run(r => r.Find<BeatmapInfo>(score.BeatmapInfo!.ID)) != null)
                 starDifficulty = beatmapDifficultyCache.GetDifficultyAsync(score.BeatmapInfo!, score.Ruleset, score.Mods).GetResultSafely() ?? starDifficulty;
 
+            var ruleset = score.Ruleset.CreateInstance();
+
             var topStatistics = new List<StatisticDisplay>
             {
                 new AccuracyStatistic(score.Accuracy),
-                new ComboStatistic(score.MaxCombo, score.Ruleset.CreateInstance().GetMaximumAchievableCombo(score, starDifficulty.DifficultyAttributes)),
+                new CounterStatistic(BeatmapsetsStrings.ShowScoreboardHeadersCombo, score.MaxCombo, ruleset.GetMaximumAchievableCombo(score, starDifficulty.DifficultyAttributes)),
+                new TyposStatistic(ruleset.GetTypoCount(score)),
                 new PerformanceStatistic(score),
             };
 
@@ -201,13 +204,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
                 Spacing = new Vector2(0, 4),
                 Children = new Drawable[]
                 {
-                    createStatisticsRow(topStatistics.ToArray<Drawable>(), new[]
-                    {
-                        new Dimension(),
-                        // For the combo, which has the full one and a word beside it.
-                        new Dimension(GridSizeMode.Relative, 0.44f),
-                        new Dimension(),
-                    }),
+                    createStatisticsRow(topStatistics.ToArray<Drawable>()),
                     createStatisticsRow(bottomStatistics.Where(s => s.Result <= HitResult.Perfect).ToArray<Drawable>()),
                     createStatisticsRow(bottomStatistics.Where(s => s.Result > HitResult.Perfect).ToArray<Drawable>()),
                 },
@@ -260,12 +257,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             };
         }
 
-        private static GridContainer createStatisticsRow(Drawable[] statistics, Dimension[]? columns = null) => new GridContainer
+        private static GridContainer createStatisticsRow(Drawable[] statistics) => new GridContainer
         {
             RelativeSizeAxes = Axes.X,
             AutoSizeAxes = Axes.Y,
             Content = new[] { statistics },
-            ColumnDimensions = columns ?? Array.Empty<Dimension>(),
             RowDimensions = new[] { new Dimension(GridSizeMode.AutoSize) },
             Alpha = statistics.Length > 0 ? 1 : 0,
         };

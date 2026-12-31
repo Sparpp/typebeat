@@ -1,6 +1,7 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
+using System;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Extensions.LocalisationExtensions;
@@ -11,6 +12,7 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Localisation;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
+using osuTK;
 
 namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
 {
@@ -21,7 +23,13 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
     {
         protected SpriteText HeaderText { get; private set; } = null!;
 
+        /// <summary>
+        /// The least space left beside the value, both sides together.
+        /// </summary>
+        private const float content_padding = 6;
+
         private readonly LocalisableString header;
+        private Container contentContainer = null!;
         private Drawable content = null!;
 
         /// <summary>
@@ -43,7 +51,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
                 RelativeSizeAxes = Axes.X,
                 AutoSizeAxes = Axes.Y,
                 Direction = FillDirection.Vertical,
-                Children = new[]
+                Children = new Drawable[]
                 {
                     new CircularContainer
                     {
@@ -66,24 +74,30 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
                             }
                         }
                     },
-                    new Container
+                    contentContainer = new Container
                     {
                         Anchor = Anchor.TopCentre,
                         Origin = Anchor.TopCentre,
-                        AutoSizeAxes = Axes.Both,
-                        Children = new[]
+                        AutoSizeAxes = Axes.X,
+                        Child = content = CreateContent().With(d =>
                         {
-                            content = CreateContent().With(d =>
-                            {
-                                d.Anchor = Anchor.TopCentre;
-                                d.Origin = Anchor.TopCentre;
-                                d.Alpha = 0;
-                                d.AlwaysPresent = true;
-                            }),
-                        }
+                            d.Anchor = Anchor.Centre;
+                            d.Origin = Anchor.Centre;
+                            d.Alpha = 0;
+                            d.AlwaysPresent = true;
+                        }),
                     }
                 }
             };
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+
+            // Such as a combo of four digits with the full one beside it.
+            content.Scale = new Vector2(content.DrawWidth > 0 ? Math.Min(1, (ChildSize.X - content_padding) / content.DrawWidth) : 1);
+            contentContainer.Height = content.DrawHeight;
         }
 
         /// <summary>

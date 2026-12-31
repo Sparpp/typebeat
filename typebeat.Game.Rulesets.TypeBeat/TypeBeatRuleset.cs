@@ -398,6 +398,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
                 : base.GetMaximumAchievableCombo(score, attributes);
 
+        public override int? GetTypoCount(ScoreInfo score) => TypeBeatScoreProcessor.MistypesOf(score);
+
         public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {
             if (!score.Passed || score.Rank == ScoreRank.F)

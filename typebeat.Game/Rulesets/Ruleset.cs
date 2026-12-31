@@ -563,6 +563,11 @@ namespace typebeat.Game.Rulesets
         public virtual bool CanSpectateFrom(LegacyReplayFrame firstFrame) => true;
 
         /// <summary>
+        /// How many typos were made in a play, or null where that was not counted.
+        /// </summary>
+        public virtual int? GetTypoCount(ScoreInfo score) => null;
+
+        /// <summary>
         /// Creates the statistics for a <see cref="ScoreInfo"/> to be displayed in the results screen.
         /// </summary>
         /// <param name="score">The <see cref="ScoreInfo"/> to create the statistics for. The score is guaranteed to have <see cref="ScoreInfo.HitEvents"/> populated.</param>
