@@ -28,7 +28,6 @@ using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Graphics.UserInterfaceV2;
-using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Overlays;
 using osuTK;
@@ -155,7 +154,6 @@ namespace typebeat.Game.Screens.ImportLyrics
         private LabelledTextBox titleBox = null!;
         private FormMultiEnumDropdown<BeatmapLanguage> languageDropdown = null!;
         private TooltipCheckbox automaticAlignmentCheckbox = null!;
-        private OsuTextFlowContainer timingWarning = null!;
         private TooltipCheckbox serverAlignerCheckbox = null!;
         private OsuCheckbox estimatedVocalsCheckbox = null!;
         private TooltipCheckbox isolateVocalsCheckbox = null!;
@@ -207,7 +205,7 @@ namespace typebeat.Game.Screens.ImportLyrics
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour osuColour)
+        private void load()
         {
             InternalChild = new PopoverContainer
             {
@@ -280,13 +278,6 @@ namespace typebeat.Game.Screens.ImportLyrics
                                         LabelText = "automatic alignment",
                                         Current = { Value = false },
                                     },
-                                    timingWarning = new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 24, weight: FontWeight.Bold))
-                                    {
-                                        RelativeSizeAxes = Axes.X,
-                                        AutoSizeAxes = Axes.Y,
-                                        Text = BeatmapSubmissionStrings.TimingDisclaimer,
-                                        Colour = osuColour.Red1,
-                                    },
                                     serverAlignerCheckbox = new TooltipCheckbox
                                     {
                                         RelativeSizeAxes = Axes.X,
@@ -357,7 +348,6 @@ namespace typebeat.Game.Screens.ImportLyrics
                 if (!auto.NewValue)
                     estimatedVocalsCheckbox.Current.Value = false;
                 estimatedVocalsCheckbox.Current.Disabled = !auto.NewValue;
-                timingWarning.Alpha = auto.NewValue ? 1 : 0;
 
                 // The server aligner is a way of doing automatic alignment, so turning automatic
                 // alignment off turns it off too (and that is remembered: the player chose it).
