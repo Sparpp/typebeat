@@ -3,7 +3,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using osu.Framework.Allocation;
@@ -59,11 +58,6 @@ namespace typebeat.Game.Screens.Ranking
 
         private const float edge_padding = 15;
 
-        /// <summary>
-        /// The space above the open row while it is <see cref="Isolate"/>d, small to leave room for the statistics.
-        /// </summary>
-        private const float isolated_padding = 4;
-
         private const float row_height = BeatmapLeaderboardScore.HEIGHT;
         private const float row_pitch = row_height + BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
 
@@ -86,11 +80,6 @@ namespace typebeat.Game.Screens.Ranking
         public readonly Bindable<ScoreInfo?> SelectedScore = new Bindable<ScoreInfo?>();
 
         /// <summary>
-        /// Invoked on a click on the open <see cref="ScorePanel"/>.
-        /// </summary>
-        public Action? PanelClicked;
-
-        /// <summary>
         /// Shows the replay of a score, from its row's context menu.
         /// </summary>
         public Action<ScoreInfo>? ShowReplay;
@@ -103,7 +92,7 @@ namespace typebeat.Game.Screens.Ranking
         /// <summary>
         /// Whether scores are on show and settled, and the user can scroll them.
         /// </summary>
-        public bool IsSettled => !isolated && presented && !introPending && motion == null && entries.Count > 0;
+        public bool IsSettled => presented && !introPending && motion == null && entries.Count > 0;
 
         public bool IsScrolledToStart => IsSettled && scroll.ScrollableExtent > 0 && scroll.Current <= 100;
 
@@ -120,11 +109,6 @@ namespace typebeat.Game.Screens.Ranking
         /// The panel under the row that is open.
         /// </summary>
         public ScorePanel? OpenPanel => open?.Panel;
-
-        /// <summary>
-        /// How far down the open row and its panel reach while they are <see cref="Isolate"/>d.
-        /// </summary>
-        public float IsolatedHeight => open == null ? 0 : (isolated_padding + open.HeadHeight - open.TitleHeight + open.PanelHeight) * zoomed.Scale.Y;
 
         private List<ScoreInfo> scores = new List<ScoreInfo>();
         private List<Entry> entries = new List<Entry>();
@@ -184,9 +168,6 @@ namespace typebeat.Game.Screens.Ranking
                                 RelativeSizeAxes = Axes.Both,
                                 ScrollbarVisible = false,
                                 UserScrolled = stopMotion,
-                                // The statistics are around the open score while nothing else is here.
-                                AllowsInputAt = pos => !isolated || open?.ReceivePositionalInputAt(pos) == true,
-                                AllowsScroll = () => !isolated,
                                 Child = content = new EntryContainer
                                 {
                                     Anchor = Anchor.TopCentre,
@@ -288,12 +269,7 @@ namespace typebeat.Game.Screens.Ranking
                 else
                 {
                     foreach (var e in loaded)
-                    {
-                        if (isolated)
-                            e.Alpha = 0;
-                        else
-                            e.FadeInFromZero(300, Easing.OutQuint);
-                    }
+                        e.FadeInFromZero(300, Easing.OutQuint);
 
                     if (anchor != null)
                     {
@@ -322,7 +298,6 @@ namespace typebeat.Game.Screens.Ranking
             return new Entry(score, highlight, boxed ? PersonalBest?.TotalScores : null, boxed)
             {
                 Clicked = toggle,
-                PanelClicked = () => PanelClicked?.Invoke(),
                 ShowReplay = ShowReplay,
             };
         }
@@ -332,13 +307,6 @@ namespace typebeat.Game.Screens.Ranking
         private void playIntro(bool scrollToScore)
         {
             updateLayout();
-
-            if (isolated)
-            {
-                introPending = false;
-                isolateOpen();
-                return;
-            }
 
             var target = entries.FirstOrDefault(e => e.Score == focus);
             double start = 0;
@@ -409,12 +377,6 @@ namespace typebeat.Game.Screens.Ranking
 
         private void toggle(Entry entry)
         {
-            if (isolated)
-            {
-                PanelClicked?.Invoke();
-                return;
-            }
-
             if (open == entry)
                 close();
             else
@@ -430,6 +392,17 @@ namespace typebeat.Game.Screens.Ranking
 
             if (entry != null && open != entry)
                 openEntry(entry);
+        }
+
+        /// <summary>
+        /// Drops down the panel of a score, or takes it back up.
+        /// </summary>
+        public void Toggle(ScoreInfo score)
+        {
+            var entry = entries.FirstOrDefault(e => e.Score == score);
+
+            if (entry != null)
+                toggle(entry);
         }
 
         private void openEntry(Entry entry)
@@ -465,75 +438,9 @@ namespace typebeat.Game.Screens.Ranking
             move(clampToContent(topOf(closed, true) - onScreen), reveal_duration, reveal_easing);
         }
 
-        private bool isolated;
-
-        /// <summary>
-        /// Where the open entry was in the view before it was <see cref="Isolate"/>d.
-        /// </summary>
-        private float onScreenBefore;
-
-        /// <summary>
-        /// Moves the open row and its panel to the top and hides the others, for the statistics to be shown under it.
-        /// The selected score opens first where none is.
-        /// </summary>
-        public void Isolate()
-        {
-            if (isolated)
-                return;
-
-            isolated = true;
-
-            // Otherwise, when the scores are there.
-            if (entries.Count > 0)
-                isolateOpen();
-        }
-
-        private void isolateOpen()
-        {
-            stopMotion();
-
-            if (open == null)
-            {
-                var selected = entries.FirstOrDefault(e => e.Score == SelectedScore.Value);
-
-                if (selected == null)
-                    return;
-
-                openEntry(selected);
-            }
-
-            Debug.Assert(open != null);
-            onScreenBefore = topOf(open, true) - (motion?.To ?? (float)scroll.Current);
-
-            foreach (var e in entries)
-            {
-                if (e != open)
-                    e.FadeOut(150, Easing.OutQuint);
-            }
-
-            move(topOf(open, true) + open.GapHeight + open.TitleHeight - isolated_padding, reveal_duration, reveal_easing);
-        }
-
-        /// <summary>
-        /// Brings the others back.
-        /// </summary>
-        public void Restore()
-        {
-            if (!isolated)
-                return;
-
-            isolated = false;
-
-            foreach (var e in entries)
-                e.FadeIn(150, Easing.OutQuint);
-
-            if (open != null)
-                move(clampToContent(topOf(open, true) - onScreenBefore), reveal_duration, reveal_easing);
-        }
-
         protected override bool OnKeyDown(KeyDownEvent e)
         {
-            if (open != null && !isolated && (e.Key == Key.Left || e.Key == Key.Right))
+            if (open != null && (e.Key == Key.Left || e.Key == Key.Right))
             {
                 var next = entries.ElementAtOrDefault(entries.IndexOf(open) + (e.Key == Key.Left ? -1 : 1));
 
@@ -607,8 +514,6 @@ namespace typebeat.Game.Screens.Ranking
             // An entry gets to the top on its own, wherever it is in the list.
             if (motion != null)
                 content.Height = Math.Max(content.Height, Math.Max(motion.From, motion.To) + viewHeight);
-            else if (isolated)
-                content.Height = Math.Max(content.Height, (float)scroll.Current + viewHeight);
 
             float y = edge_padding;
 
@@ -771,18 +676,8 @@ namespace typebeat.Game.Screens.Ranking
             /// </summary>
             public double? InstantScrollTarget;
 
-            public Func<Vector2, bool>? AllowsInputAt;
-
-            public Func<bool>? AllowsScroll;
-
-            // Masked, so this is for everything in it too.
-            public override bool ReceivePositionalInputAt(Vector2 screenSpacePos)
-                => base.ReceivePositionalInputAt(screenSpacePos) && AllowsInputAt?.Invoke(screenSpacePos) != false;
-
-            protected override bool OnDragStart(DragStartEvent e) => AllowsScroll?.Invoke() != false && base.OnDragStart(e);
-
             protected override bool OnScroll(ScrollEvent e)
-                => AllowsScroll?.Invoke() != false && !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed && base.OnScroll(e);
+                => !e.ControlPressed && !e.AltPressed && !e.ShiftPressed && !e.SuperPressed && base.OnScroll(e);
 
             protected override void OnUserScroll(double value, bool animated = true, double? distanceDecay = null)
             {
@@ -814,14 +709,11 @@ namespace typebeat.Game.Screens.Ranking
             /// </summary>
             private const float box_height = 80;
 
-            private const float title_height = 24;
-
             private const float panel_top = BeatmapLeaderboardWedge.SPACING_BETWEEN_SCORES;
 
             public readonly ScoreInfo Score;
 
             public Action<Entry>? Clicked;
-            public Action? PanelClicked;
             public Action<ScoreInfo>? ShowReplay;
 
             public ScorePanel? Panel { get; private set; }
@@ -838,11 +730,6 @@ namespace typebeat.Game.Screens.Ranking
             public float GapHeight => HasGap ? gap_height : 0;
 
             public float HeadHeight => boxed ? box_height : row_height;
-
-            /// <summary>
-            /// The part of <see cref="HeadHeight"/> above the row.
-            /// </summary>
-            public float TitleHeight => boxed ? title_height : 0;
 
             /// <summary>
             /// The height of the panel with the space around it.
@@ -980,7 +867,6 @@ namespace typebeat.Game.Screens.Ranking
                     dropdown.Add(Panel = new ScorePanel(Score, withFlair)
                     {
                         Y = panel_top,
-                        Clicked = () => PanelClicked?.Invoke(),
                     });
                 }
                 else

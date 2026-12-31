@@ -140,32 +140,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("back to the score of the screen", () => leaderboard.SelectedScore.Value == scores[29]);
         }
 
-        [Test]
-        public void StatisticsOpenTheSelectedScore([Values] bool beforeTheScores)
-        {
-            create(20);
-            AddStep("select", () => leaderboard.SelectedScore.Value = scores[4]);
-
-            if (beforeTheScores)
-                AddStep("open the statistics", () => leaderboard.Isolate());
-
-            AddStep("present", () => leaderboard.Present(scores[4], true, true));
-
-            if (!beforeTheScores)
-            {
-                AddUntilStep("settled", () => leaderboard.IsSettled);
-                AddStep("open the statistics", () => leaderboard.Isolate());
-            }
-
-            AddUntilStep("the score is open", () => leaderboard.OpenPanel?.Score == scores[4]);
-            AddUntilStep("at the top, alone", () => row(5)!.ScreenSpaceDrawQuad.TopLeft.Y - leaderboard.ScreenSpaceDrawQuad.TopLeft.Y < row(5)!.ScreenSpaceDrawQuad.Height
-                                                    && leaderboard.ChildrenOfType<BeatmapLeaderboardScore>().Where(r => r.Score != scores[4]).All(r => r.Parent!.Parent!.Parent!.Alpha == 0));
-
-            AddStep("close the statistics", () => leaderboard.Restore());
-            AddUntilStep("the others are back", () => leaderboard.IsSettled && leaderboard.ChildrenOfType<BeatmapLeaderboardScore>().All(r => r.Parent!.Parent!.Parent!.Alpha == 1));
-            AddAssert("the score is still open", () => leaderboard.OpenPanel?.Score == scores[4]);
-        }
-
         private void create(int count) => AddStep("create", () =>
         {
             scores = Enumerable.Range(1, count).Select(i => new ScoreInfo(new BeatmapInfo { Ruleset = new TypeBeatRuleset().RulesetInfo }, new TypeBeatRuleset().RulesetInfo)

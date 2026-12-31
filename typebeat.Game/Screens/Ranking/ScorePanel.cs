@@ -12,7 +12,6 @@ using osu.Framework.Graphics.Audio;
 using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Input.Events;
 using osu.Framework.Utils;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Ranking.Expanded;
@@ -37,11 +36,6 @@ namespace typebeat.Game.Screens.Ranking
         private const double content_fade_duration = 50;
 
         private static readonly ColourInfo background_colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#555"), Color4Extensions.FromHex("#333"));
-
-        /// <summary>
-        /// Invoked on a click on this <see cref="ScorePanel"/>.
-        /// </summary>
-        public Action? Clicked;
 
         public readonly ScoreInfo Score;
 
@@ -117,12 +111,6 @@ namespace typebeat.Game.Screens.Ranking
 
             channel.Frequency.Value = 0.99 + RNG.NextDouble(0.2);
             channel.Play();
-        }
-
-        protected override bool OnClick(ClickEvent e)
-        {
-            Clicked?.Invoke();
-            return true;
         }
     }
 }

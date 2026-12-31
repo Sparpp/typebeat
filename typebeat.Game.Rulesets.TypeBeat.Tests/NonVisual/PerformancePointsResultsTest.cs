@@ -35,7 +35,6 @@ using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Ranking.Expanded.Statistics;
-using typebeat.Game.Screens.Ranking.Statistics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {

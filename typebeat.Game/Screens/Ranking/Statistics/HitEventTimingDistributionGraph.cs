@@ -151,7 +151,7 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                         axisFlow = new Container
                         {
                             RelativeSizeAxes = Axes.X,
-                            Height = StatisticItem.FONT_SIZE,
+                            Height = SimpleStatisticItem.FONT_SIZE,
                         }
                     },
                 },
@@ -173,7 +173,7 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                 Text = "0",
                 Colour = Color4.Pink,
                 Y = 2,
-                Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
+                Font = OsuFont.GetFont(size: SimpleStatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
             });
 
             for (int i = 1; i <= axis_points; i++)
@@ -190,7 +190,7 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                     X = -position / 2,
                     Alpha = alpha,
                     Text = axisValue.ToString("-0"),
-                    Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
+                    Font = OsuFont.GetFont(size: SimpleStatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
                 });
 
                 axisFlow.Add(new OsuSpriteText
@@ -201,7 +201,7 @@ namespace typebeat.Game.Screens.Ranking.Statistics
                     X = position / 2,
                     Alpha = alpha,
                     Text = axisValue.ToString("+0"),
-                    Font = OsuFont.GetFont(size: StatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
+                    Font = OsuFont.GetFont(size: SimpleStatisticItem.FONT_SIZE, weight: FontWeight.SemiBold)
                 });
             }
         }

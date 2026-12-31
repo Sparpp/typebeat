@@ -35,7 +35,6 @@ using typebeat.Game.Scoring;
 using typebeat.Game.Screens;
 using typebeat.Game.Screens.Edit.Setup;
 using typebeat.Game.Screens.Menu;
-using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Storyboards;
 using osuTK;
@@ -328,7 +327,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// still costs accuracy, completion and rank exactly as it did; what it no longer does is
         /// show up as a SECOND typo number. The player-facing account of typing wrong is one stat,
         /// TYPOS, which counts wrong KEYPRESSES (see
-        /// <see cref="CreateStatisticRows"/>), and every uncorrected typo'd cell implied one
+        /// <see cref="GetTypoCount"/>), and every uncorrected typo'd cell implied one
         /// of those, so listing the seal-state count beside it offered a smaller number under a
         /// near-identical name and no way to tell which was which. This list is what the judgement
         /// counter, the in-game score table and the results card read, so dropping it here is what
@@ -398,21 +397,8 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 ? Math.Min(attributes.MaxCombo, base.GetMaximumAchievableCombo(score, attributes))
                 : base.GetMaximumAchievableCombo(score, attributes);
 
-        public override int? GetTypoCount(ScoreInfo score) => TypeBeatScoreProcessor.MistypesOf(score);
-
-        public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
-        {
-            if (!score.Passed || score.Rank == ScoreRank.F)
-                return ScoreRank.F;
-
-            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics);
-            foreach (var mod in score.Mods.OfType<IApplicableToScoreProcessor>())
-                rank = mod.AdjustRank(rank, score.Accuracy);
-            return rank;
-        }
-
         /// <summary>
-        /// Results-screen statistics.
+        /// The typos on the results screen.
         ///
         /// <para>TYPOS is ONE number (backlog 140), counting wrong KEYPRESSES as events, and it is
         /// the only typo figure the player is shown: the cells left holding a wrong character at the
@@ -425,31 +411,17 @@ namespace typebeat.Game.Rulesets.TypeBeat
         /// (<see cref="TypeBeatScoreProcessor.MistypesOf"/>), from before it existed, shows a dash
         /// rather than a fabricated 0.</para>
         /// </summary>
-        public override StatisticItem[] CreateStatisticsForScore(ScoreInfo score, IBeatmap playableBeatmap) => new[]
-        {
-            new StatisticItem("Statistics", () => new SimpleStatisticTable(2, CreateStatisticRows(score))),
-        };
+        public override int? GetTypoCount(ScoreInfo score) => TypeBeatScoreProcessor.MistypesOf(score);
 
-        /// <summary>
-        /// The rows of the statistics table. Public so a test can read the very list the results
-        /// screen renders.
-        /// </summary>
-        /// <param name="score">The score being shown.</param>
-        public static SimpleStatisticItem[] CreateStatisticRows(ScoreInfo score) => new SimpleStatisticItem[]
+        public override ScoreRank GetDisplayRankForScore(ScoreInfo score)
         {
-            new TyposStatistic(TypeBeatScoreProcessor.MistypesOf(score)),
-        };
+            if (!score.Passed || score.Rank == ScoreRank.F)
+                return ScoreRank.F;
 
-        /// <summary>The number of typos, or a dash for a play that did not count them.</summary>
-        private partial class TyposStatistic : SimpleStatisticItem<int?>
-        {
-            public TyposStatistic(int? typos)
-                : base("Typos")
-            {
-                Value = typos;
-            }
-
-            protected override LocalisableString DisplayValue(int? value) => value is int typos ? typos.ToString() : "-";
+            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics);
+            foreach (var mod in score.Mods.OfType<IApplicableToScoreProcessor>())
+                rank = mod.AdjustRank(rank, score.Accuracy);
+            return rank;
         }
 
         /// <summary>

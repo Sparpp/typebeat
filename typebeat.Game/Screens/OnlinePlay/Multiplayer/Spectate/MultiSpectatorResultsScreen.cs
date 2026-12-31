@@ -20,7 +20,11 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         {
             base.LoadComplete();
 
-            Scheduler.AddDelayed(() => StatisticsPanel.ToggleVisibility(), 1000);
+            Scheduler.AddDelayed(() =>
+            {
+                if (SelectedScore.Value != null)
+                    Leaderboard.Open(SelectedScore.Value);
+            }, 1000);
         }
 
         protected override Task<ScoreInfo[]> FetchScores() => Task.FromResult<ScoreInfo[]>([]);

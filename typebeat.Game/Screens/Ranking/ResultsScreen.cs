@@ -29,7 +29,6 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
-using typebeat.Game.Screens.Ranking.Statistics;
 using typebeat.Game.Skinning;
 using osuTK;
 
@@ -66,8 +65,6 @@ namespace typebeat.Game.Screens.Ranking
         private bool skipExitTransition;
 
         private bool shouldFlair;
-
-        protected StatisticsPanel StatisticsPanel { get; private set; } = null!;
 
         private Drawable bottomPanel = null!;
         private FillFlowContainer buttons = null!;
@@ -127,24 +124,11 @@ namespace typebeat.Game.Screens.Ranking
                                     {
                                         RelativeSizeAxes = Axes.Both,
                                         ScrollbarVisible = false,
-                                        Child = new Container
-                                        {
-                                            RelativeSizeAxes = Axes.Both,
-                                            Children = new Drawable[]
-                                            {
-                                                StatisticsPanel = new StatisticsPanel
-                                                {
-                                                    RelativeSizeAxes = Axes.Both,
-                                                    Score = { BindTarget = SelectedScore },
-                                                },
-                                            }
-                                        }
                                     },
                                     Leaderboard = new ResultsLeaderboard
                                     {
                                         RelativeSizeAxes = Axes.Both,
                                         SelectedScore = { BindTarget = SelectedScore },
-                                        PanelClicked = () => StatisticsPanel.ToggleVisibility(),
                                         ShowReplay = game == null ? null : score => game.PresentScore(score, ScorePresentType.Gameplay),
                                     },
                                 }
@@ -245,8 +229,6 @@ namespace typebeat.Game.Screens.Ranking
         {
             base.LoadComplete();
 
-            StatisticsPanel.State.BindValueChanged(onStatisticsStateChanged, true);
-
             fetchScores(null);
 
             // A play is not held back for long by a slow connection. The others get around it when they arrive.
@@ -257,8 +239,6 @@ namespace typebeat.Game.Screens.Ranking
         protected override void Update()
         {
             base.Update();
-
-            StatisticsPanel.TopSpace = Leaderboard.IsolatedHeight;
 
             if (Leaderboard.IsScrolledToStart)
                 fetchScores(-1);
@@ -411,35 +391,6 @@ namespace typebeat.Game.Screens.Ranking
             return false;
         }
 
-        public override bool OnBackButton()
-        {
-            if (StatisticsPanel.State.Value == Visibility.Visible)
-            {
-                StatisticsPanel.Hide();
-                return true;
-            }
-
-            return false;
-        }
-
-        private void onStatisticsStateChanged(ValueChangedEvent<Visibility> state)
-        {
-            if (state.NewValue == Visibility.Visible)
-            {
-                Leaderboard.Isolate();
-
-                // Dim background.
-                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.4f), 400, Easing.OutQuint));
-            }
-            else if (state.OldValue == Visibility.Visible)
-            {
-                Leaderboard.Restore();
-
-                // Un-dim background.
-                ApplyToBackground(b => b.FadeColour(OsuColour.Gray(0.5f), 250, Easing.OutQuint));
-            }
-        }
-
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
         {
             if (e.Repeat)
@@ -457,11 +408,8 @@ namespace typebeat.Game.Screens.Ranking
                     break;
 
                 case GlobalAction.Select:
-                    // The statistics are for the open panel, so that comes first.
-                    if (Leaderboard.OpenPanel != null)
-                        StatisticsPanel.ToggleVisibility();
-                    else if (SelectedScore.Value != null)
-                        Leaderboard.Open(SelectedScore.Value);
+                    if (SelectedScore.Value != null)
+                        Leaderboard.Toggle(SelectedScore.Value);
 
                     return true;
             }

@@ -30,7 +30,6 @@ using NUnit.Framework;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Ranking.Statistics;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 {
@@ -327,11 +326,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         /// player went back and fixed, where MISS counts CELLS, so the fold leaves it alone.
         /// </summary>
         [Test]
-        public void TheResultsScreenTyposRowIsUntouchedByTheFold()
+        public void TheResultsScreenTyposAreUntouchedByTheFold()
         {
-            var rows = TypeBeatRuleset.CreateStatisticRows(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4));
-
-            Assert.That(rows.OfType<SimpleStatisticItem<int?>>().Single(r => r.Name == "Typos").Value, Is.EqualTo(4));
+            Assert.That(new TypeBeatRuleset().GetTypoCount(scored(great: 90, unfixedTypos: 3, misses: 7, mistypes: 4)), Is.EqualTo(4));
         }
 
         // -----------------------------------------------------------------------------------------
