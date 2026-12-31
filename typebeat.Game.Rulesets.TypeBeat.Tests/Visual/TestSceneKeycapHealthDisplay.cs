@@ -50,6 +50,32 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestLowHealth()
+        {
+            bool lowWhileFilling = false;
+
+            AddStep("full bar", () =>
+            {
+                healthProcessor.Health.Value = 1;
+                Child = display = new ArgonHealthDisplay();
+                lowWhileFilling = false;
+                display.OnUpdate += _ => lowWhileFilling |= display.LowHealth;
+            });
+            AddUntilStep("every key in place", () => display.KeysShown == display.KeyCount);
+            AddAssert("not low while it filled up", () => !lowWhileFilling);
+
+            AddStep("at the threshold", () => healthProcessor.Health.Value = ArgonHealthDisplay.LOW_HEALTH_THRESHOLD);
+            AddWaitStep("wait", 2);
+            AddAssert("not low", () => !display.LowHealth);
+
+            AddStep("below it", () => healthProcessor.Health.Value = ArgonHealthDisplay.LOW_HEALTH_THRESHOLD - 0.01);
+            AddUntilStep("low", () => display.LowHealth);
+
+            AddStep("recover", () => healthProcessor.Health.Value = 0.5);
+            AddUntilStep("not low any more", () => !display.LowHealth);
+        }
+
+        [Test]
         public void TestKeysAreBackAtOnceWhenTakenBack()
         {
             ManualClock clock = null!;

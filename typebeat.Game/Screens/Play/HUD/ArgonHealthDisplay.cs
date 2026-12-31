@@ -10,7 +10,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
-using osu.Framework.Utils;
 using osuTK;
 using osuTK.Graphics;
 using typebeat.Game.Configuration;
@@ -22,6 +21,7 @@ namespace typebeat.Game.Screens.Play.HUD
     /// <summary>
     /// Health as two staggered rows of keycaps. Each key stands for an equal share of the bar, and the keys drop off
     /// one by one from the right as health is lost, leaving their empty places behind. The last one stays until the bar is empty.
+    /// Those left are red while health is below <see cref="LOW_HEALTH_THRESHOLD"/>.
     /// </summary>
     public partial class ArgonHealthDisplay : HealthDisplay, ISerialisableDrawable
     {
@@ -56,6 +56,8 @@ namespace typebeat.Game.Screens.Play.HUD
 
         private static readonly Vector2 rows_size = new Vector2(rows[0].Sum() * key_size + (rows[0].Length - 1) * key_gap, rows.Length * (key_size + key_gap) - key_gap);
 
+        internal const double LOW_HEALTH_THRESHOLD = 0.2;
+
         /// <summary>The time between two keys when several go or come back at once.</summary>
         private const double key_interval = 30;
 
@@ -65,6 +67,7 @@ namespace typebeat.Game.Screens.Play.HUD
         private readonly HealthKeycap[] keys;
 
         private int keysShown;
+        private bool lowHealth;
         private double lastKeyTime = double.NegativeInfinity;
 
         public ArgonHealthDisplay()
@@ -84,15 +87,13 @@ namespace typebeat.Game.Screens.Play.HUD
                 Size = rows_size,
                 Children = keys,
             };
-
-            // In front of every key, and of the empty places.
-            foreach (var key in keys)
-                content.Add(key.CreateFallingProxy());
         }
 
         internal int KeysShown => keysShown;
 
         internal int KeyCount => keys.Length;
+
+        internal bool LowHealth => lowHealth;
 
         private static IEnumerable<HealthKeycap> createKeys()
         {
@@ -134,7 +135,22 @@ namespace typebeat.Game.Screens.Play.HUD
             Height = BarHeight.Value + height_above;
             content.Scale = new Vector2(Math.Clamp(DrawWidth / rows_size.X, 0, Height / rows_size.Y));
 
+            updateColour();
             updateKeys();
+        }
+
+        private void updateColour()
+        {
+            // Not `Current`, which starts from nothing at the beginning of a play.
+            bool low = HealthProcessor.Health.Value < LOW_HEALTH_THRESHOLD;
+
+            if (low == lowHealth)
+                return;
+
+            lowHealth = low;
+
+            foreach (var key in keys)
+                key.SetLowHealth(low);
         }
 
         private void updateKeys()
@@ -142,7 +158,7 @@ namespace typebeat.Game.Screens.Play.HUD
             // Rounded up, so that an empty row always means an empty bar.
             int target = Math.Clamp((int)Math.Ceiling(Current.Value * keys.Length - 0.0001), 0, keys.Length);
 
-            // Nothing falls while a replay is taken back.
+            // Nothing pops while a replay is taken back.
             if (Time.Elapsed < 0)
             {
                 keysShown = target;
@@ -160,7 +176,7 @@ namespace typebeat.Game.Screens.Play.HUD
                 lastKeyTime = Math.Max(lastKeyTime + key_interval, Time.Current - Time.Elapsed);
 
                 if (keysShown > target)
-                    keys[--keysShown].Drop();
+                    keys[--keysShown].SetShown(false);
                 else
                     keys[keysShown++].Return();
             }
@@ -178,17 +194,14 @@ namespace typebeat.Game.Screens.Play.HUD
         {
             private static readonly Color4 glow_colour = Color4Extensions.FromHex("#7ED7FD").Opacity(0.5f);
 
-            private static readonly Color4 lost_colour = new Color4(255, 147, 147, 255);
-            private static readonly Color4 lost_colour_late = new Color4(255, 93, 93, 255);
-            private static readonly Color4 lost_glow_colour = new Color4(253, 0, 0, 255);
+            private static readonly Color4 low_health_colour = new Color4(255, 93, 93, 255);
+            private static readonly Color4 low_health_glow_colour = new Color4(253, 0, 0, 255).Opacity(0.5f);
 
             private const float corner_radius = 3;
-            private const double fall_duration = 550;
 
             private readonly Container cap;
 
-            // Apart from the cap, so that a key can be back in its place while the one that was lost still falls.
-            private readonly Container falling;
+            private Color4 glowColour = glow_colour;
 
             public HealthKeycap()
             {
@@ -207,36 +220,37 @@ namespace typebeat.Game.Screens.Play.HUD
                             Colour = Color4.Black.Opacity(0.4f),
                         },
                     },
-                    cap = createCap(glow_colour),
-                    falling = createCap(lost_glow_colour.Opacity(0.5f)),
+                    cap = new Container
+                    {
+                        RelativeSizeAxes = Axes.Both,
+                        Anchor = Anchor.Centre,
+                        Origin = Anchor.Centre,
+                        Alpha = 0,
+                        Masking = true,
+                        CornerRadius = corner_radius,
+                        EdgeEffect = new EdgeEffectParameters
+                        {
+                            Type = EdgeEffectType.Glow,
+                            Colour = glow_colour,
+                            Radius = 8,
+                        },
+                        Child = new Box { RelativeSizeAxes = Axes.Both },
+                    },
                 };
             }
-
-            public Drawable CreateFallingProxy() => falling.CreateProxy();
-
-            private static Container createCap(Color4 glow) => new Container
-            {
-                RelativeSizeAxes = Axes.Both,
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-                Alpha = 0,
-                Masking = true,
-                CornerRadius = corner_radius,
-                EdgeEffect = new EdgeEffectParameters
-                {
-                    Type = EdgeEffectType.Glow,
-                    Colour = glow,
-                    Radius = 8,
-                },
-                Child = new Box { RelativeSizeAxes = Axes.Both },
-            };
 
             public void SetShown(bool shown)
             {
                 cap.FinishTransforms(true);
                 cap.Alpha = shown ? 1 : 0;
-                falling.ClearTransforms();
-                falling.Alpha = 0;
+            }
+
+            public void SetLowHealth(bool low)
+            {
+                glowColour = low ? low_health_glow_colour : glow_colour;
+
+                cap.FadeColour(low ? low_health_colour : Color4.White, 150, Easing.OutQuint);
+                cap.FadeEdgeEffectTo(glowColour, 150, Easing.OutQuint);
             }
 
             public void Return()
@@ -244,32 +258,11 @@ namespace typebeat.Game.Screens.Play.HUD
                 cap.FadeIn(60).ScaleTo(1.25f).ScaleTo(1, 250, Easing.OutQuint);
             }
 
-            public void Drop()
-            {
-                cap.FinishTransforms(true);
-                cap.Alpha = 0;
-
-                float tilt = RNG.NextSingle(-1, 1);
-
-                falling.ClearTransforms();
-                falling.Alpha = 1;
-                falling.Position = Vector2.Zero;
-                falling.Rotation = 0;
-                falling.Colour = lost_colour;
-
-                falling.FadeColour(lost_colour_late, fall_duration)
-                       .MoveToX(tilt * key_size / 2, fall_duration)
-                       .MoveToY(key_size * 3, fall_duration, Easing.In)
-                       .RotateTo(tilt * 45, fall_duration)
-                       .Delay(fall_duration / 2)
-                       .FadeOut(fall_duration / 2);
-            }
-
             public void Flash()
             {
                 cap.FadeEdgeEffectTo(Color4.White, 30, Easing.OutQuint)
                    .Then()
-                   .FadeEdgeEffectTo(glow_colour, 300, Easing.OutQuint);
+                   .FadeEdgeEffectTo(glowColour, 300, Easing.OutQuint);
             }
         }
     }
