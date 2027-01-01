@@ -304,7 +304,14 @@ namespace typebeat.Game.Screens.Play.Danmu
                 Layer.AddNow(posted.Text);
                 Scheduler.AddDelayed(() => checkState(posted.Id), STATE_CHECK_DELAY);
             });
-            request.Failure += e => Logger.Log($"Could not send a danmu: {e.Message}");
+            // A refusal from the server (silenced, no linked Discord account, too many posts) is told as chat tells one.
+            request.Failure += e =>
+            {
+                if (e is APIException refusal)
+                    Logger.Log(refusal.Message, level: LogLevel.Important);
+                else
+                    Logger.Log($"Could not send a danmu: {e.Message}");
+            };
 
             api.Queue(request);
         }
