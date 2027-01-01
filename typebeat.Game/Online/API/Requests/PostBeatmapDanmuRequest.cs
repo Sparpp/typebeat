@@ -9,7 +9,7 @@ using typebeat.Game.Online.API.Requests.Responses;
 namespace typebeat.Game.Online.API.Requests
 {
     /// <summary>
-    /// Posts the player's danmu on a difficulty, replacing their earlier one there. The score token is the one of the play it
+    /// Posts a danmu of the player's on a difficulty. The website keeps their latest few there. The score token is the one of the play it
     /// was written in.
     /// </summary>
     public class PostBeatmapDanmuRequest : APIRequest<APIDanmuPosted>
