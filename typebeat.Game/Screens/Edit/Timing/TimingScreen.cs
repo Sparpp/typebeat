@@ -6,8 +6,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Audio;
-using osu.Framework.Audio.Sample;
 using osu.Framework.Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -318,7 +316,7 @@ namespace typebeat.Game.Screens.Edit.Timing
         private partial class TapBpmPopover : OsuPopover
         {
             private readonly TimingScreen screen;
-            private Sample? tick;
+            private readonly EditorTick tick = new EditorTick();
 
             public TapBpmPopover(TimingScreen screen)
             {
@@ -326,15 +324,17 @@ namespace typebeat.Game.Screens.Edit.Timing
             }
 
             [BackgroundDependencyLoader]
-            private void load(AudioManager audio)
+            private void load()
             {
-                tick = audio.Samples.Get(@"UI/metronome-tick");
-
-                Child = new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 14))
+                Children = new Drawable[]
                 {
-                    Width = 300,
-                    AutoSizeAxes = Axes.Y,
-                    Text = "The song is playing. Tap Space on every beat to set the BPM.\n\nPress Esc to stop.",
+                    tick,
+                    new OsuTextFlowContainer(t => t.Font = OsuFont.Default.With(size: 14))
+                    {
+                        Width = 300,
+                        AutoSizeAxes = Axes.Y,
+                        Text = "The song is playing. Tap Space on every beat to set the BPM.\n\nPress Esc to stop.",
+                    },
                 };
             }
 
@@ -365,7 +365,7 @@ namespace typebeat.Game.Screens.Edit.Timing
                 if (!e.Repeat)
                 {
                     screen.tap();
-                    tick?.Play();
+                    tick.Play();
                 }
 
                 return true;
