@@ -354,6 +354,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestBackingVocalsAreAsFarApartAsInAPlay()
+        {
+            playBacking(new BackingVocal("ooh", 10000, 10500, 0.4), new BackingVocal("ah", 10000, 10500, 0.55));
+
+            AddAssert("as far apart for their size", () => (words()[1].X - words()[0].X) / (words()[0].Font.Size * words()[0].Scale.X),
+                () => Is.EqualTo(0.15f * LyricLineDisplay.DESIGN_WIDTH / (TypeBeatStyle.LYRIC_FONT_SIZE * LyricLineDisplay.BACKING_FONT_RATIO)).Within(1).Percent);
+        }
+
+        [Test]
+        public void TestBackingVocalsStayOnTheScreen()
+        {
+            playBacking(new BackingVocal("ooh", 10000, 10500, 0.05), new BackingVocal("ah", 10000, 10500, 0.95));
+
+            AddAssert("on it", () => words().All(w => buttons.ScreenSpaceDrawQuad.AABBFloat.Contains(w.ScreenSpaceDrawQuad.Centre)));
+        }
+
+        private OsuSpriteText[] words() => buttons.ChildrenOfType<MenuLyrics>().Single().ChildrenOfType<OsuSpriteText>().Where(t => t.Text == "ooh" || t.Text == "ah").ToArray();
+
+        private void playBacking(params BackingVocal[] words)
+        {
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.WithBacking(MenuLyricsTest.Map(new[] { new TimedUnit { Text = "paper", StartTime = 10000, EndTime = 10500 } }), 0, words));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+                MusicController.CurrentTrack.Seek(11000);
+            });
+            AddUntilStep("they popped up", () => buttons.ChildrenOfType<MenuLyrics>().Single().ShownBacking.Count(), () => Is.EqualTo(words.Length));
+        }
+
+        [Test]
         public void TestBackingVocalsPopUpAsTheyAreSung()
         {
             AddStep("play a song", () =>
