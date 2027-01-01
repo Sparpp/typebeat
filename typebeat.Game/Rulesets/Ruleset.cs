@@ -411,7 +411,7 @@ namespace typebeat.Game.Rulesets
 
         /// <summary>
         /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics, a word split into
-        /// syllables as one entry per syllable, a held letter as one of its own, in the song's own script where the map has it. The main menu types them out
+        /// syllables or by pauses as one entry per part, a held letter as one of its own, in the song's own script where the map has it. The main menu types them out
         /// (see <see cref="Screens.Menu.MenuLyrics"/>).
         /// Empty for a ruleset with no lyrics.
         /// </summary>
