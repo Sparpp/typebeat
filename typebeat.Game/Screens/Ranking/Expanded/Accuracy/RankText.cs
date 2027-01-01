@@ -23,7 +23,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
 
         private BufferedContainer flash = null!;
         private BufferedContainer superFlash = null!;
+        private Drawable? animatedX;
         private GlowingSpriteText rankText = null!;
+        private OsuSpriteText flashText = null!;
 
         public RankText(ScoreRank rank)
         {
@@ -45,11 +47,6 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                 {
                     Anchor = Anchor.Centre,
                     Origin = Anchor.Centre,
-                    GlowColour = OsuColour.ForRank(rank),
-                    TextColour = rank == ScoreRank.EX ? DrawableRank.GetRankLetterColour(rank) : Color4.White,
-                    Spacing = new Vector2(rank == ScoreRank.SSS ? -9 : -15, 0),
-                    Text = DrawableRank.GetRankLetter(rank),
-                    Font = OsuFont.Numeric.With(size: rank == ScoreRank.SSS ? 54 : 76),
                     UseFullGlyphHeight = false
                 },
                 superFlash = new BufferedContainer(cachedFrameBuffer: true)
@@ -83,19 +80,38 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                     Scale = new Vector2(1.8f),
                     Children = new[]
                     {
-                        new OsuSpriteText
+                        flashText = new OsuSpriteText
                         {
                             Anchor = Anchor.Centre,
                             Origin = Anchor.Centre,
-                            Spacing = new Vector2(rank == ScoreRank.SSS ? -9 : -15, 0),
-                            Text = DrawableRank.GetRankLetter(rank),
-                            Font = OsuFont.Numeric.With(size: rank == ScoreRank.SSS ? 54 : 76),
                             UseFullGlyphHeight = false,
                             Shadow = false
                         },
                     },
                 },
             };
+
+            SetLetters(rank, DrawableRank.GetRankLetter(rank));
+        }
+
+        // Reuse the same glyphs and flash buffers throughout the cycle.
+        internal void SetLetters(ScoreRank colourRank, string letters)
+        {
+            bool triple = letters.Length == 3;
+            flash.Colour = rankText.GlowColour = OsuColour.ForRank(colourRank);
+            bool showX = colourRank == ScoreRank.EX && letters == "X";
+            if (showX && animatedX == null)
+            {
+                animatedX = DrawableRank.CreateAnimatedX(76, false, true);
+                AddInternal(animatedX);
+            }
+            if (animatedX != null)
+                animatedX.Alpha = showX ? 1 : 0;
+            rankText.Alpha = showX ? 0.38f : 1;
+            rankText.TextColour = colourRank == ScoreRank.SSS ? DrawableRank.GetRankLetterColour(colourRank) : (osu.Framework.Graphics.Colour.ColourInfo)Color4.White;
+            rankText.Spacing = flashText.Spacing = new Vector2(triple ? -9 : -15, 0);
+            rankText.Font = flashText.Font = OsuFont.Numeric.With(size: triple ? 54 : 76);
+            rankText.Text = flashText.Text = letters;
         }
 
         public void Appear()
@@ -119,7 +135,8 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
                 return;
             }
 
-            flash.Colour = OsuColour.ForRank(rank);
+            if (animatedX != null)
+                animatedX.ScaleTo(1.05f).ScaleTo(1, 3000, Easing.OutQuint);
 
             if (rank >= ScoreRank.S)
                 rankText.ScaleTo(1.05f).ScaleTo(1, 3000, Easing.OutQuint);

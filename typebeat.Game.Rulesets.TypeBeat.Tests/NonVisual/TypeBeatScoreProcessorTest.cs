@@ -36,6 +36,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
             Assert.That(processor.Statistics[perfect ? HitResult.Perfect : HitResult.Great], Is.EqualTo(1));
             Assert.That(processor.Accuracy.Value, Is.EqualTo(perfect ? 1.01 : 1));
+            Assert.That(processor.TotalScoreWithoutMods.Value, Is.EqualTo(perfect ? 1_010_000 : 1_000_000));
+            Assert.That(processor.TotalScore.Value, Is.EqualTo(perfect ? 1_010_000 : 1_000_000));
             Assert.That(processor.Rank.Value, Is.EqualTo(perfect ? ScoreRank.EX : ScoreRank.SSS));
         }
 
@@ -48,6 +50,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             processor.ApplyResult(new JudgementResult(cells[1], cells[1].CreateJudgement()) { Type = HitResult.Great, JudgedTimeOffset = 51 });
 
             Assert.That(processor.Accuracy.Value, Is.EqualTo(1.005).Within(1e-9));
+            Assert.That(processor.TotalScoreWithoutMods.Value, Is.EqualTo(1_005_000));
             Assert.That(processor.Rank.Value, Is.EqualTo(ScoreRank.SSS));
             Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, processor.Statistics, true), Is.EqualTo(ScoreRank.SSS));
             Assert.That(TypeBeatScoreProcessor.RankFromStatistics(1.01, new Dictionary<HitResult, int>(), true), Is.Not.EqualTo(ScoreRank.EX));

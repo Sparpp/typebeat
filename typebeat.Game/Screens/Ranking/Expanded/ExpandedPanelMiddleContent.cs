@@ -18,6 +18,7 @@ using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play.HUD;
+using typebeat.Game.Screens.Play;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using typebeat.Game.Screens.Ranking.Expanded.Statistics;
 using osuTK;
@@ -74,7 +75,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded
             var topStatistics = new List<StatisticDisplay>
             {
                 new AccuracyStatistic(score.Accuracy),
-                new ComboStatistic(score.MaxCombo, score.Ruleset.CreateInstance().GetMaximumAchievableCombo(score, starDifficulty.DifficultyAttributes)),
+                new ComboStatistic(score.MaxCombo, score.Ruleset.CreateInstance().GetMaximumAchievableCombo(score, starDifficulty.DifficultyAttributes), CompletionAnnouncement.ForScore(score) == "ALL JUSTICE"),
                 new PerformanceStatistic(score),
             };
 
@@ -117,6 +118,12 @@ namespace typebeat.Game.Screens.Ranking.Expanded
                                     RelativeSizeAxes = Axes.Both,
                                     FillMode = FillMode.Fit,
                                 }
+                            },
+                            new CompletionLettering(CompletionAnnouncement.ForScore(score), 18)
+                            {
+                                Anchor = Anchor.TopCentre,
+                                Origin = Anchor.TopCentre,
+                                Alpha = string.IsNullOrEmpty(CompletionAnnouncement.ForScore(score)) ? 0 : 1,
                             },
                             scoreCounter = new TotalScoreCounter(!withFlair)
                             {

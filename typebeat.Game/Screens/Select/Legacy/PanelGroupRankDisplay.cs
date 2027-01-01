@@ -35,6 +35,7 @@ namespace typebeat.Game.Screens.Select.Legacy
         private Drawable iconContainer = null!;
         private Box backgroundBorder = null!;
         private Box contentBackground = null!;
+        private Drawable animatedX = null!;
         private OsuSpriteText starRatingText = null!;
         private CircularContainer countPill = null!;
         private OsuSpriteText countText = null!;
@@ -101,6 +102,12 @@ namespace typebeat.Game.Screens.Select.Legacy
                             Origin = Anchor.CentreLeft,
                             UseFullGlyphHeight = false,
                             Font = OsuFont.Style.Heading2,
+                        },
+                        animatedX = new typebeat.Game.Screens.Play.CompletionLettering("X", OsuFont.Style.Heading2, false)
+                        {
+                            Anchor = Anchor.CentreLeft,
+                            Origin = Anchor.CentreLeft,
+                            Alpha = 0,
                         }
                     }
                 },
@@ -183,6 +190,8 @@ namespace typebeat.Game.Screens.Select.Legacy
             }
 
             starRatingText.Text = group.Title;
+            starRatingText.Alpha = rank == ScoreRank.EX ? 0 : 1;
+            animatedX.Alpha = rank == ScoreRank.EX ? 1 : 0;
 
             ColourInfo colour = ColourInfo.GradientHorizontal(rankColour.Darken(0.6f), rankColour.Darken(0.8f));
 

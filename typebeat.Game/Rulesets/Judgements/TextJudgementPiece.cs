@@ -3,6 +3,7 @@
 
 using osu.Framework.Allocation;
 using osu.Framework.Extensions;
+using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Sprites;
 using typebeat.Game.Graphics;
@@ -30,7 +31,7 @@ namespace typebeat.Game.Rulesets.Judgements
             AddInternal(JudgementText = CreateJudgementText());
 
             JudgementText.Colour = colours.ForHitResult(Result);
-            JudgementText.Text = Result.GetDescription().ToUpperInvariant();
+            JudgementText.Text = colours.HitResultLabel(Result, Result.GetDescription()).ToUpper();
         }
 
         protected abstract SpriteText CreateJudgementText();

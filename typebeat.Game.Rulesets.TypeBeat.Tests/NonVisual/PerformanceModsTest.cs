@@ -44,7 +44,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             var tw = new TypeBeatModTypewriter();
             Assert.That(tw.Ranked, Is.False);
             var calculator = new TypeBeatScoreMultiplierCalculator(new ScoreMultiplierContext(new BeatmapDifficulty()));
-            Assert.That(calculator.CalculateFor(new Mod[] { tw }), Is.EqualTo(1.0).Within(1e-9));
+            Assert.That(calculator.CalculateFor(new Mod[] { tw }), Is.EqualTo(1.04).Within(1e-9));
+            Assert.That(calculator.CalculateFor(new Mod[] { tw, new TypeBeatModPerfectJudgements() }), Is.EqualTo(1.04).Within(1e-9));
+            Assert.That(calculator.CalculateFor(new Mod[] { new TypeBeatModPerfectJudgements() }), Is.EqualTo(1.0).Within(1e-9));
         }
 
         [Test]
@@ -99,13 +101,55 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void WaitingForEnterFailsAtAudioEnd()
+        public void CanCatchUpAfterAudioEnds()
         {
             var e = engine();
+            var hp = new TypeBeatHealthProcessor();
+            using var feed = TypeBeatHealthFeed.Attach(e, () => hp);
             e.ProcessKey('a', 1000);
             e.ProcessKey('b', 1400);
-            Assert.That(e.ProcessEnter(4000), Is.False);
-            Assert.That(e.ModFailed, Is.True);
+            Assert.That(e.ProcessEnter(4000), Is.True);
+            Assert.That(e.ProcessKey('c', 4100), Is.True);
+            Assert.That(e.ProcessKey('d', 4200), Is.True);
+            e.Update(4201);
+            double left = hp.Health.Value;
+            e.Update(20000);
+            Assert.That(e.IsFinished && !e.ModFailed, Is.True);
+            Assert.That(hp.Health.Value, Is.EqualTo(left));
+        }
+
+        [TestCase(0, 10000, 0.3375)]
+        [TestCase(10000, 20000, 0.5625)]
+        [TestCase(49000, 51000, 0.268875)]
+        [TestCase(50000, 60000, 1.35)]
+        public void LinearRampAndCap(double start, double end, double expected)
+            => Assert.That(TypeBeatHealthFeed.TypewriterDrain(start, end, 0, null), Is.EqualTo(expected).Within(1e-10));
+
+        [Test]
+        public void SplitAcrossLyricsAndAudio()
+        {
+            double total = TypeBeatHealthFeed.TypewriterDrain(0, 14000, 2000, 12000);
+            Assert.That(total, Is.EqualTo(0.7875).Within(1e-10));
+            double split = 0;
+            for (int t = 0; t < 14000; t += 37)
+                split += TypeBeatHealthFeed.TypewriterDrain(t, System.Math.Min(14000, t + 37), 2000, 12000);
+            Assert.That(split, Is.EqualTo(total).Within(1e-10));
+            Assert.That(TypeBeatHealthFeed.TypewriterDrain(1000, 2000, 5000, 1000), Is.EqualTo(0.225).Within(1e-10));
+        }
+
+        [Test]
+        public void OnlyFinalOutroDrainsAndRepeatTicksAreFree()
+        {
+            var e = engine(30000);
+            var hp = new TypeBeatHealthProcessor();
+            using var feed = TypeBeatHealthFeed.Attach(e, () => hp);
+            e.Update(30000);
+            Assert.That(hp.Health.Value, Is.EqualTo(1));
+            e.Update(31800);
+            e.Update(31800);
+            e.Update(31700);
+            e.Update(31800);
+            Assert.That(hp.Health.Value, Is.EqualTo(1 - 0.023625).Within(1e-9));
         }
 
         [TestCase(false)]
@@ -137,16 +181,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
-        public void TimeoutClosesEveryLineOnce()
+        public void EmptyHealthClosesEveryLineOnce()
         {
             var e = engine();
+            var hp = new TypeBeatHealthProcessor();
+            using var feed = TypeBeatHealthFeed.Attach(e, () => hp);
             int seals = 0, finishes = 0, failures = 0;
             e.LineSealed += _ => seals++;
             e.Finished += () => finishes++;
             e.ModFailure += () => failures++;
             e.ProcessKey('a', 1000);
             e.Update(4000);
-            e.Update(4100);
+            Assert.That(e.ModFailed, Is.False);
+            e.Update(8500);
+            e.Update(9000);
+            Assert.That(hp.HasFailed, Is.True);
             Assert.That((seals, finishes, failures), Is.EqualTo((2, 1, 1)));
             Assert.That(e.IsFinished, Is.True);
             Assert.That(e.Lines[0].Cells[0].State, Is.EqualTo(CellState.Correct));
@@ -165,16 +214,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         [TestCase(1)]
         [TestCase(1.5)]
-        public void AudioEndFailsOnceEvenOnLastLine(double rate)
+        public void AudioEndStartsSuddenDeathOnLastLine(double rate)
         {
             var e = engine();
+            var hp = new TypeBeatHealthProcessor();
+            using var feed = TypeBeatHealthFeed.Attach(e, () => hp);
             int failures = 0;
             e.ModFailure += () => failures++;
             e.ProcessEnter(1200);
-            e.Update(3999, rate);
-            Assert.That(e.ModFailed, Is.False);
-            Assert.That(e.ProcessKey('c', 4000), Is.False);
-            e.Update(4100, rate);
+            e.Update(4000, rate);
+            double remaining = hp.Health.Value;
+            Assert.That(e.ProcessKey('c', 4000), Is.True);
+            e.Update(5000, rate);
+            Assert.That(hp.Health.Value, Is.EqualTo(remaining - 0.225).Within(1e-9));
+            e.Update(9000, rate);
+            e.Update(10000, rate);
             Assert.That(failures, Is.EqualTo(1));
         }
 

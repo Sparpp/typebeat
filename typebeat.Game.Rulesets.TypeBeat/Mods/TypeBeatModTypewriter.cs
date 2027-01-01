@@ -7,13 +7,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Mods
 {
     public class TypeBeatModTypewriter : Mod, IApplicableToTypingEngine
     {
+        public const double MULTIPLIER = 1.04;
+
         public override string Name => "Typewriter";
         public override string Acronym => "TW";
         public override ModType Type => ModType.DifficultyIncrease;
         public override LocalisableString Description => "Let's go back to the good old days where you can't take back your mistakes!";
         public override bool Ranked => false;
 #pragma warning disable CS0672
-        public override double ScoreMultiplier => 1.04;
+        public override double ScoreMultiplier => MULTIPLIER;
         public override bool ValidForMultiplayer => false;
         public override bool ValidForMultiplayerAsFreeMod => false;
 

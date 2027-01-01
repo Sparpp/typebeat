@@ -5,8 +5,11 @@ using System;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Platform;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics;
+using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 
@@ -58,6 +61,42 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             config = new OsuConfigManager(new NativeStorage(tempPath));
 
             Assert.That(config.Get<double>(OsuSetting.DimLevel), Is.EqualTo(stored), "a stored dim survives the new default");
+        }
+
+        [TestCase(OsuSetting.CyclePassingRanks)]
+        [TestCase(OsuSetting.ShowJusticeJudgement)]
+        [TestCase(OsuSetting.ShowGoodJudgement)]
+        [TestCase(OsuSetting.ShowBadJudgement)]
+        public void CosmeticSettingIsOptInAndPersists(OsuSetting setting)
+        {
+            Assert.That(config.Get<bool>(setting), Is.False);
+            config.SetValue(setting, true);
+            config.Save();
+            config.Dispose();
+            config = new OsuConfigManager(new NativeStorage(tempPath));
+
+            Assert.That(config.Get<bool>(setting), Is.True);
+            Assert.That(config.Get<bool>(OsuSetting.SSSTakeover), Is.False);
+        }
+
+        [Test]
+        public void JudgementLabelsAreIndependent([Values] bool justice, [Values] bool good, [Values] bool bad)
+        {
+            var palette = new OsuColour(config);
+            var original = new OsuColour();
+            config.SetValue(OsuSetting.ShowJusticeJudgement, justice);
+            config.SetValue(OsuSetting.ShowGoodJudgement, good);
+            config.SetValue(OsuSetting.ShowBadJudgement, bad);
+
+            Assert.That(palette.HitResultLabel(HitResult.Perfect, "Perfect").ToString(), Is.EqualTo(justice ? "Justice" : "Perfect"));
+            Assert.That(palette.HitResultLabel(HitResult.Ok, "OK").ToString(), Is.EqualTo(good ? "Good" : "OK"));
+            Assert.That(palette.HitResultLabel(HitResult.Meh, "Meh").ToString(), Is.EqualTo(bad ? "Bad" : "Meh"));
+            Assert.That(palette.HitResultLabel(HitResult.Good, "Typo").ToString(), Is.EqualTo("Typo"));
+            Assert.That(palette.HitResultLabel(HitResult.Great, "Great").ToString(), Is.EqualTo("Great"));
+            Assert.That(palette.HitResultLabel(HitResult.Miss, "Miss").ToString(), Is.EqualTo("Miss"));
+            Assert.That(palette.ForHitResult(HitResult.Perfect), Is.EqualTo(justice ? Color4Extensions.FromHex("FFD447") : original.ForHitResult(HitResult.Perfect)));
+            Assert.That(palette.ForHitResult(HitResult.Ok), Is.EqualTo(original.ForHitResult(HitResult.Ok)));
+            Assert.That(palette.ForHitResult(HitResult.Meh), Is.EqualTo(original.ForHitResult(HitResult.Meh)));
         }
 
         [Test]

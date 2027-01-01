@@ -39,7 +39,21 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         public readonly ScoreRank Rank;
 
         private Drawable rankContainer = null!;
-        private Drawable overlay = null!;
+        private CircularContainer overlay = null!;
+        private DrawableRank letter = null!;
+
+        internal void SetLetters(string text)
+        {
+            letter.SetLetters(text);
+            overlay.EdgeEffect = createGlow(text.Length);
+        }
+
+        private EdgeEffectParameters createGlow(int letters) => new EdgeEffectParameters
+        {
+            Type = EdgeEffectType.Glow,
+            Colour = OsuColour.ForRank(Rank).Opacity(0.2f),
+            Radius = 10,
+        };
 
         /// <summary>
         /// Creates a new <see cref="RankBadge"/>.
@@ -64,20 +78,15 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             {
                 Origin = Anchor.Centre,
                 Size = new Vector2(28, 14),
-                Children = new[]
+                Children = new Drawable[]
                 {
-                    new DrawableRank(Rank),
+                    letter = new DrawableRank(Rank),
                     overlay = new CircularContainer
                     {
                         RelativeSizeAxes = Axes.Both,
                         Blending = BlendingParameters.Additive,
                         Masking = true,
-                        EdgeEffect = new EdgeEffectParameters
-                        {
-                            Type = EdgeEffectType.Glow,
-                            Colour = OsuColour.ForRank(Rank).Opacity(0.2f),
-                            Radius = 10,
-                        },
+                        EdgeEffect = createGlow(1),
                         Child = new Box
                         {
                             RelativeSizeAxes = Axes.Both,

@@ -59,6 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // UNRANKED. The score multiplier and the pp multiplier are separate numbers (the pp
             // side prices Hard Rock flat at 1.0, as Easy and No Fail have their own flat terms),
             // and this is the one with a ceiling to respect.
+            Single<TypeBeatModTypewriter>(hasMultiplier: TypeBeatModTypewriter.MULTIPLIER);
             Single<TypeBeatModHardRock>(hasMultiplier: 1.10);
             // Sudden Death (1.0x), Gatekeeper (1.0x): both deliberately absent. Gatekeeper swaps one
             // wrong-key model for another rather than adding a handicap on top of the same model,

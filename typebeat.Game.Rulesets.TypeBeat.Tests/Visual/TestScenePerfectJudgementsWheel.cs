@@ -80,7 +80,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             var expected = perfect == 100 ? ScoreRank.EX : ScoreRank.SSS;
             AddUntilStep("final badge appears", () => wheel.ChildrenOfType<RankBadge>().Any(b => b.Rank == expected && b.Alpha == 1));
             if (expected == ScoreRank.EX)
+            {
                 AddUntilStep("X replaces SSS", () => wheel.ChildrenOfType<RankBadge>().Single(b => b.Rank == ScoreRank.SSS).Alpha == 0);
+                AddUntilStep("X covers the full inner ring", () =>
+                    wheel.ChildrenOfType<GradedCircles>().Single().ChildrenOfType<CircularProgress>()
+                         .All(c => c.Name == "X inner ring" ? c.Progress == 1 && c.Rotation == 0 : c.Progress == 0));
+            }
             else
                 AddAssert("X stays hidden", () => !wheel.ChildrenOfType<RankBadge>().Any(b => b.Rank == ScoreRank.EX));
 

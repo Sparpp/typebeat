@@ -432,9 +432,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     audioLength = audioSource.Track.Length;
                     audioSource = null;
                 }
+                // An unloaded track has no known cutoff yet. The last lyric only starts the ramp.
                 Engine.AudioEndTime = audioLength - lyricOffset.Value;
-                if (Engine.AudioEndTime == null && Engine.Lines.Count > 0)
-                    Engine.AudioEndTime = Engine.Lines[^1].EndTime;
             }
 
             // The playfield updates before the lyric subtree's children, so fixing the source

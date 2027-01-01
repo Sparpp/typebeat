@@ -18,7 +18,6 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Backgrounds;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
@@ -353,34 +352,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                             Origin = Anchor.TopRight,
                             Children = new Drawable[]
                             {
-                                new Container
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Right = grade_width },
-                                    Child = new Box
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank)),
-                                    },
-                                },
-                                new Box
-                                {
-                                    RelativeSizeAxes = Axes.Y,
-                                    Width = grade_width,
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                    Colour = OsuColour.ForRank(displayRank),
-                                },
-                                new TrianglesV2
-                                {
-                                    Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                    SpawnRatio = 2,
-                                    Velocity = 0.7f,
-                                    Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank).Darken(0.2f)),
-                                },
+                                DrawableRank.CreateLeaderboardBackground(displayRank, backgroundColour, grade_width, sheared),
                                 new Container
                                 {
                                     Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
@@ -388,7 +360,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                                     Origin = Anchor.CentreRight,
                                     RelativeSizeAxes = Axes.Y,
                                     Width = grade_width,
-                                    Child = new OsuSpriteText
+                                    Child = displayRank == ScoreRank.EX ? DrawableRank.CreateAnimatedX(14, false, false) : new OsuSpriteText
                                     {
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.Centre,
@@ -396,7 +368,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                                         Colour = DrawableRank.GetRankLetterColour(displayRank),
                                         Font = OsuFont.Numeric.With(size: displayRank == ScoreRank.SSS ? 11 : 14),
                                         Text = DrawableRank.GetRankLetter(displayRank),
-                                        ShadowColour = Color4.Black.Opacity(0.3f),
+                                        ShadowColour = Color4.Black.Opacity(displayRank == ScoreRank.SSS ? 0.8f : 0.3f),
                                         ShadowOffset = new Vector2(0, 0.08f),
                                         Shadow = true,
                                         UseFullGlyphHeight = false,
@@ -423,7 +395,7 @@ namespace typebeat.Game.Screens.Select.Legacy
                                             new Box
                                             {
                                                 RelativeSizeAxes = Axes.Both,
-                                                Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank).Opacity(0.5f)),
+                                                Colour = DrawableRank.GetLeaderboardScoreTint(displayRank, backgroundColour),
                                             },
                                             new FillFlowContainer
                                             {

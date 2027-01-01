@@ -10,21 +10,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
         public bool ModFailed { get; private set; }
         public event Action? ModFailure;
 
+        // Both input and regular updates can advance the same clock. The health feed
+        // owns the high-water mark and only charges the newly elapsed interval.
+        internal event Action<double>? TypewriterTimeAdvanced;
+
         private bool typewriterExpired(double time)
         {
-            if (ModFailed || isFinished || lines.Count == 0 || AudioEndTime is not double end || time < end)
+            if (ModFailed || isFinished || lines.Count == 0 || !double.IsFinite(time))
                 return ModFailed;
 
-            // A hold ending exactly at the audio boundary still earns its tail.
-            creditTicksDueBy(end);
-            completeHoldsDueBy(end);
-            tryCommitJapanesePending();
-            tryCommitPendingKeys();
             if (activeLineIndex == lines.Count - 1 && IsLineComplete && !holdOpenOn(activeLineIndex))
                 return false;
 
-            failTypewriter(end);
-            return true;
+            raise(TypewriterTimeAdvanced, time);
+            return ModFailed;
+        }
+
+        internal void FailTypewriterOnEmptyHealth(double time)
+        {
+            if (Typewriter && !ModFailed && !isFinished)
+                failTypewriter(time);
         }
 
         private void failTypewriter(double time)

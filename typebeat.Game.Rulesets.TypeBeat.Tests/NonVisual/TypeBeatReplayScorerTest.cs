@@ -58,7 +58,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(account.MaxCombo, Is.EqualTo(13));
             Assert.That(account.Accuracy, Is.EqualTo(1.01));
             Assert.That(account.Rank, Is.EqualTo(ScoreRank.EX));
-            // The precision bonus is earned before the 1.00x mod multiplier.
+            // PF awards the precision bonus once through the raw score.
             Assert.That(account.TotalScoreWithoutMods, Is.EqualTo(1_010_000));
             Assert.That(account.TotalScore, Is.EqualTo(1_010_000));
         }

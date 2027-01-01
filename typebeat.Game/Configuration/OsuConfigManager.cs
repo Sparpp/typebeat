@@ -154,7 +154,15 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.ClassicSongSelect, false);
             SetDefault(OsuSetting.SongSelectRing, false);
+            SetDefault(OsuSetting.ShowCompletionAnimation, true);
+            SetDefault(OsuSetting.CompletionVoice, true);
+            SetDefault(OsuSetting.CompletionSfx, true);
+            SetDefault(OsuSetting.CompletionDuration, 3.0, 1.0, 5.0, 0.1);
             SetDefault(OsuSetting.SSSTakeover, false);
+            SetDefault(OsuSetting.CyclePassingRanks, false);
+            SetDefault(OsuSetting.ShowJusticeJudgement, false);
+            SetDefault(OsuSetting.ShowGoodJudgement, false);
+            SetDefault(OsuSetting.ShowBadJudgement, false);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -654,6 +662,22 @@ namespace typebeat.Game.Configuration
 
         /// <summary>Replace the SS badge and segment when earning SSS without PF.</summary>
         SSSTakeover,
+        ShowCompletionAnimation,
+        CompletionVoice,
+        CompletionSfx,
+        CompletionDuration,
+
+        /// <summary>Step through the passing grades on the results wheel.</summary>
+        CyclePassingRanks,
+
+        /// <summary>Use the golden-orange Justice label for Perfect judgements.</summary>
+        ShowJusticeJudgement,
+
+        /// <summary>Display OK as Good without changing the recorded judgement.</summary>
+        ShowGoodJudgement,
+
+        /// <summary>Display Meh as Bad without changing the recorded judgement.</summary>
+        ShowBadJudgement,
 
         // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted

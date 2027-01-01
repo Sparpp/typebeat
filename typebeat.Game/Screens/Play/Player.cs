@@ -916,6 +916,16 @@ namespace typebeat.Game.Screens.Play
         /// Even if the user requests an exit, it will forcefully proceed to the results screen (see special case in <see cref="OnExiting"/>).
         /// </remarks>
         private ScheduledDelegate resultsDisplayDelegate;
+        [Resolved]
+        private OsuConfigManager completionConfig { get; set; }
+
+        [Resolved]
+        private osu.Framework.Audio.AudioManager completionAudio { get; set; }
+
+        private CompletionCelebration completionCelebration;
+        private double completionCelebrationEnd;
+        private bool completionCelebrationQueued;
+        private ScheduledDelegate completionCelebrationDelegate;
 
         /// <summary>
         /// A task which asynchronously prepares a completed score for display at results.
@@ -943,6 +953,15 @@ namespace typebeat.Game.Screens.Play
             {
                 resultsDisplayDelegate?.Cancel();
                 resultsDisplayDelegate = null;
+                completionCelebrationDelegate?.Cancel();
+                completionCelebrationDelegate = null;
+                completionCelebrationQueued = false;
+                if (completionCelebration != null)
+                {
+                    RemoveInternal(completionCelebration, true);
+                    completionCelebration = null;
+                }
+                completionCelebrationEnd = 0;
 
                 GameplayState.HasPassed = false;
                 ValidForResume = true;
@@ -955,6 +974,38 @@ namespace typebeat.Game.Screens.Play
                 return;
 
             GameplayState.HasPassed = true;
+
+            // Start the celebration on the screen's real-time clock, independently of
+            // score preparation and the storyboard outro. Repeated completion callbacks
+            // (e.g. storyboard end) must not restart it.
+            if (!completionCelebrationQueued && Configuration.ShowResults
+                && (completionConfig.Get<bool>(OsuSetting.ShowCompletionAnimation)
+                    || completionConfig.Get<bool>(OsuSetting.CompletionVoice)
+                    || completionConfig.Get<bool>(OsuSetting.CompletionSfx)))
+            {
+                completionCelebrationQueued = true;
+                completionCelebrationDelegate = Scheduler.AddDelayed(() =>
+                {
+                    completionCelebrationDelegate = null;
+                    if (!this.IsCurrentScreen() || !ScoreProcessor.HasCompleted.Value || GameplayState.HasFailed)
+                        return;
+
+                    // All final judgement updates have settled by this point.
+                    string announcement = CompletionAnnouncement.ForScore(Score.ScoreInfo);
+                    if (string.IsNullOrEmpty(announcement))
+                        return;
+
+                    // Audio-only completion has no banner lifetime and does not hold the results screen.
+                    CompletionCelebration.PlayAudio(completionAudio, announcement,
+                        completionConfig.Get<bool>(OsuSetting.CompletionVoice), completionConfig.Get<bool>(OsuSetting.CompletionSfx));
+                    if (!completionConfig.Get<bool>(OsuSetting.ShowCompletionAnimation))
+                        return;
+
+                    double duration = completionConfig.Get<double>(OsuSetting.CompletionDuration) * 1000;
+                    AddInternal(completionCelebration = new CompletionCelebration(announcement, duration));
+                    completionCelebrationEnd = Time.Current + duration;
+                }, RESULTS_DISPLAY_DELAY);
+            }
 
             // Setting this early in the process means that even if something were to go wrong in the order of events following, there
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
@@ -1005,11 +1056,10 @@ namespace typebeat.Game.Screens.Play
                     // If the asynchronous preparation has not completed, keep repeating this delegate.
                     return;
 
-                resultsDisplayDelegate?.Cancel();
-
                 if (prepareScoreForDisplayTask.GetResultSafely() == null)
                 {
                     // If score import did not occur, we do not want to show the results screen.
+                    resultsDisplayDelegate?.Cancel();
                     return;
                 }
 
@@ -1017,6 +1067,11 @@ namespace typebeat.Game.Screens.Play
                     // This player instance may already be in the process of exiting.
                     return;
 
+                // The result can be prepared in parallel, but never interrupt the configured celebration.
+                if (completionCelebrationDelegate != null || Time.Current < completionCelebrationEnd)
+                    return;
+
+                resultsDisplayDelegate?.Cancel();
                 OnShowingResults?.Invoke();
                 this.Push(CreateResults(prepareScoreForDisplayTask.GetResultSafely()));
             }, Time.Current + delay, 50);

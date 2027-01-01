@@ -448,7 +448,7 @@ namespace typebeat.Game
 
             dependencies.Cache(SessionStatics = new SessionStatics());
             dependencies.Cache(hitErrorTracker = new SessionAverageHitErrorTracker());
-            dependencies.Cache(Colours = new OsuColour());
+            dependencies.Cache(Colours = new OsuColour(LocalConfig));
 
             RegisterImportHandler(BeatmapManager);
             RegisterImportHandler(ScoreManager);
