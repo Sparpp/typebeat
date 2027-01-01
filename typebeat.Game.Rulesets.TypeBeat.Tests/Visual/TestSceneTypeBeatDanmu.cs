@@ -76,6 +76,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
         /// <summary>What the server answers instead of taking a danmu, and instead of letting one it took be shown.</summary>
         private string? refusalOfPost;
+        private int erasedByPost;
 
         private string? refusalByCheck;
 
@@ -105,6 +106,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 posted.Clear();
                 stateChecks.Clear();
                 refusalOfPost = refusalByCheck = null;
+                erasedByPost = 0;
                 onServer = new List<APIDanmu>();
             });
             AddStep("answer the requests", () => ((DummyAPIAccess)API).HandleRequest = request =>
@@ -128,7 +130,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                             return true;
                         }
 
-                        post.TriggerSuccess(new APIDanmuPosted { Id = 9, Time = post.Time, Text = post.Text, State = APIDanmuState.HELD });
+                        post.TriggerSuccess(new APIDanmuPosted { Id = 9, Time = post.Time, Text = post.Text, State = APIDanmuState.HELD, Erased = erasedByPost });
                         return true;
 
                     case GetDanmuStateRequest state:
@@ -259,13 +261,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             press(Key.H);
             AddStep("send", () => InputManager.Key(Key.Enter));
 
-            AddUntilStep("the answer shows", () => danmu.Refusal.Alpha == 1 && danmu.Refusal.Message == "not now");
+            AddUntilStep("the answer shows", () => danmu.Answer.Alpha == 1 && danmu.Answer.Message == "not now");
             AddAssert("the box is shut and nothing flies", () => danmu.Box.Alpha == 0 && !danmu.Layer.Flying.Any());
 
             press(Key.A);
-            AddAssert("typing reaches the play meanwhile", () => engine.CaretIndex == 1 && danmu.Refusal.Alpha == 1);
+            AddAssert("typing reaches the play meanwhile", () => engine.CaretIndex == 1 && danmu.Answer.Alpha == 1);
 
-            AddUntilStep("and it goes", () => danmu.Refusal.Alpha, () => Is.Zero);
+            AddUntilStep("and it goes", () => danmu.Answer.Alpha, () => Is.Zero);
         }
 
         [Test]
@@ -282,10 +284,25 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("open the box again", () => InputManager.Key(Key.F7));
             AddUntilStep("the box has the keyboard", () => danmu.Box.HasFocus);
             AddUntilStep("the check has answered", () => stateChecks.Count, () => Is.EqualTo(1));
-            AddAssert("not over the box", () => danmu.Box.Alpha == 1 && danmu.Refusal.Alpha == 0);
+            AddAssert("not over the box", () => danmu.Box.Alpha == 1 && danmu.Answer.Alpha == 0);
 
             AddStep("close the box", () => InputManager.Key(Key.Escape));
-            AddUntilStep("told now", () => danmu.Refusal.Alpha == 1 && danmu.Refusal.Message == "not that");
+            AddUntilStep("told now", () => danmu.Answer.Alpha == 1 && danmu.Answer.Message == "not that");
+        }
+
+        [Test]
+        public void TestThePlayerIsToldThatTheirOldestWent()
+        {
+            AddStep("the server drops one for it", () => erasedByPost = 1);
+            load();
+
+            AddStep("open the box", () => InputManager.Key(Key.F7));
+            AddUntilStep("the box has the keyboard", () => danmu.Box.HasFocus);
+            press(Key.H);
+            AddStep("send", () => InputManager.Key(Key.Enter));
+
+            AddUntilStep("told", () => danmu.Answer.Alpha == 1 && danmu.Answer.Message == "Erased 1 oldest danmu");
+            AddAssert("the new one flies", () => danmu.Layer.Flying.Count(), () => Is.EqualTo(1));
         }
 
         [Test]

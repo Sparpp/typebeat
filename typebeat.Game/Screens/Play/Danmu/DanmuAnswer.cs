@@ -7,10 +7,10 @@ using osu.Framework.Graphics.Containers;
 namespace typebeat.Game.Screens.Play.Danmu
 {
     /// <summary>
-    /// The server's answer to a danmu it did not take, in red where the box was. It only shows: the play has its keyboard back,
-    /// and nothing here takes a click.
+    /// The server's answer to a danmu, in red where the box was: why it was not taken, or that an older one went for it. It only
+    /// shows: the play has its keyboard back, and nothing here takes a click.
     /// </summary>
-    public partial class DanmuRefusal : Container
+    public partial class DanmuAnswer : Container
     {
         /// <summary>How long a message stays.</summary>
         public const double DURATION = 3000;
@@ -20,7 +20,7 @@ namespace typebeat.Game.Screens.Play.Danmu
         public override bool HandlePositionalInput => false;
         public override bool HandleNonPositionalInput => false;
 
-        public DanmuRefusal()
+        public DanmuAnswer()
         {
             Anchor = Anchor.BottomCentre;
             Origin = Anchor.BottomCentre;

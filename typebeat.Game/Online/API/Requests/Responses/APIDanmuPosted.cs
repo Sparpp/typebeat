@@ -19,5 +19,9 @@ namespace typebeat.Game.Online.API.Requests.Responses
         /// <summary>"held" until the server's check has looked at it.</summary>
         [JsonProperty("state")]
         public string State { get; set; } = string.Empty;
+
+        /// <summary>How many of the player's oldest danmu on the difficulty went to make room for this one.</summary>
+        [JsonProperty("erased")]
+        public int Erased { get; set; }
     }
 }

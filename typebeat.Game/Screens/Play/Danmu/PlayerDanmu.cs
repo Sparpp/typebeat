@@ -16,6 +16,7 @@ using osu.Framework.Logging;
 using typebeat.Game.Configuration;
 using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Input.Bindings;
+using typebeat.Game.Localisation;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -58,7 +59,7 @@ namespace typebeat.Game.Screens.Play.Danmu
 
         public DanmuBox Box { get; }
 
-        public DanmuRefusal Refusal { get; }
+        public DanmuAnswer Answer { get; }
 
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
@@ -106,7 +107,7 @@ namespace typebeat.Game.Screens.Play.Danmu
                     Alpha = 0,
                     ReadOnly = mode != DanmuMode.Write,
                 },
-                Refusal = new DanmuRefusal { Y = -BOX_BOTTOM },
+                Answer = new DanmuAnswer { Y = -BOX_BOTTOM },
             };
         }
 
@@ -239,7 +240,7 @@ namespace typebeat.Game.Screens.Play.Danmu
             drawableRuleset.GameplayInputSuspended.Value = true;
             gameplay.RecordDanmuFrame(DanmuFrameKind.Open, 0);
 
-            Refusal.Dismiss();
+            Answer.Dismiss();
             Box.Text = string.Empty;
             Box.Alpha = 1;
             GetContainingFocusManager()?.ChangeFocus(Box);
@@ -292,10 +293,10 @@ namespace typebeat.Game.Screens.Play.Danmu
 
             drawableRuleset.GameplayInputSuspended.Value = false;
 
-            if (waitingRefusal is string message)
+            if (waitingAnswer is string message)
             {
-                waitingRefusal = null;
-                tellRefusal(message);
+                waitingAnswer = null;
+                tell(message);
             }
         }
 
@@ -312,13 +313,17 @@ namespace typebeat.Game.Screens.Play.Danmu
             request.Success += posted => Schedule(() =>
             {
                 Layer.AddNow(posted.Text);
+
+                if (posted.Erased > 0)
+                    tell(DanmuStrings.ErasedOldest(posted.Erased).ToString());
+
                 Scheduler.AddDelayed(() => checkState(posted.Id), STATE_CHECK_DELAY);
             });
             // A refusal from the server: silenced, no linked Discord account, too many posts.
             request.Failure += e =>
             {
                 if (e is APIException refusal)
-                    tellRefusal(refusal.Message);
+                    tell(refusal.Message);
                 else
                     Logger.Log($"Could not send a danmu: {e.Message}");
             };
@@ -333,26 +338,26 @@ namespace typebeat.Game.Screens.Play.Danmu
             request.Success += state =>
             {
                 if (state.State == APIDanmuState.REFUSED && !string.IsNullOrEmpty(state.Message))
-                    tellRefusal(state.Message);
+                    tell(state.Message);
             };
             request.Failure += e => Logger.Log($"Could not read the state of danmu {id}: {e.Message}");
 
             api.Queue(request);
         }
 
-        /// <summary>A refusal that came while the next danmu was being written, told once the box is shut.</summary>
-        private string? waitingRefusal;
+        /// <summary>An answer that came while the next danmu was being written, told once the box is shut.</summary>
+        private string? waitingAnswer;
 
         /// <summary>
         /// Tells the player what the server answered, where the box was: a notification is held back until the player stops
-        /// typing. Once the play is over it is a notification, as chat tells a refusal.
+        /// typing. Once the play is over it is a notification, as chat tells one.
         /// </summary>
-        private void tellRefusal(string message)
+        private void tell(string message)
         {
             if (writing)
-                waitingRefusal = message;
+                waitingAnswer = message;
             else if (!IsDisposed && !playHasEnded)
-                Refusal.Show(message);
+                Answer.Show(message);
             else
                 Logger.Log(message, level: LogLevel.Important);
         }

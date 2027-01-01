@@ -24,6 +24,11 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString BoxPlaceholder => new TranslatableString(getKey(@"box_placeholder"), @"Write a danmu");
 
+        /// <summary>
+        /// "Erased {0} oldest danmu"
+        /// </summary>
+        public static LocalisableString ErasedOldest(int count) => new TranslatableString(getKey(@"erased_oldest"), @"Erased {0} oldest danmu", count);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }
