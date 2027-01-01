@@ -58,6 +58,8 @@ namespace typebeat.Game.Screens.Play.Danmu
 
         public DanmuBox Box { get; }
 
+        public DanmuRefusal Refusal { get; }
+
         [Resolved]
         private IAPIProvider api { get; set; } = null!;
 
@@ -104,6 +106,7 @@ namespace typebeat.Game.Screens.Play.Danmu
                     Alpha = 0,
                     ReadOnly = mode != DanmuMode.Write,
                 },
+                Refusal = new DanmuRefusal { Y = -BOX_BOTTOM },
             };
         }
 
@@ -236,6 +239,7 @@ namespace typebeat.Game.Screens.Play.Danmu
             drawableRuleset.GameplayInputSuspended.Value = true;
             gameplay.RecordDanmuFrame(DanmuFrameKind.Open, 0);
 
+            Refusal.Dismiss();
             Box.Text = string.Empty;
             Box.Alpha = 1;
             GetContainingFocusManager()?.ChangeFocus(Box);
@@ -287,6 +291,12 @@ namespace typebeat.Game.Screens.Play.Danmu
             recorded = string.Empty;
 
             drawableRuleset.GameplayInputSuspended.Value = false;
+
+            if (waitingRefusal is string message)
+            {
+                waitingRefusal = null;
+                tellRefusal(message);
+            }
         }
 
         private void post(int time, string text)
@@ -304,11 +314,11 @@ namespace typebeat.Game.Screens.Play.Danmu
                 Layer.AddNow(posted.Text);
                 Scheduler.AddDelayed(() => checkState(posted.Id), STATE_CHECK_DELAY);
             });
-            // A refusal from the server (silenced, no linked Discord account, too many posts) is told as chat tells one.
+            // A refusal from the server: silenced, no linked Discord account, too many posts.
             request.Failure += e =>
             {
                 if (e is APIException refusal)
-                    Logger.Log(refusal.Message, level: LogLevel.Important);
+                    tellRefusal(refusal.Message);
                 else
                     Logger.Log($"Could not send a danmu: {e.Message}");
             };
@@ -322,13 +332,29 @@ namespace typebeat.Game.Screens.Play.Danmu
 
             request.Success += state =>
             {
-                // Told as chat tells a refusal from the server.
                 if (state.State == APIDanmuState.REFUSED && !string.IsNullOrEmpty(state.Message))
-                    Logger.Log(state.Message, level: LogLevel.Important);
+                    tellRefusal(state.Message);
             };
             request.Failure += e => Logger.Log($"Could not read the state of danmu {id}: {e.Message}");
 
             api.Queue(request);
+        }
+
+        /// <summary>A refusal that came while the next danmu was being written, told once the box is shut.</summary>
+        private string? waitingRefusal;
+
+        /// <summary>
+        /// Tells the player what the server answered, where the box was: a notification is held back until the player stops
+        /// typing. Once the play is over it is a notification, as chat tells a refusal.
+        /// </summary>
+        private void tellRefusal(string message)
+        {
+            if (writing)
+                waitingRefusal = message;
+            else if (!IsDisposed && !playHasEnded)
+                Refusal.Show(message);
+            else
+                Logger.Log(message, level: LogLevel.Important);
         }
 
         protected override void Dispose(bool isDisposing)

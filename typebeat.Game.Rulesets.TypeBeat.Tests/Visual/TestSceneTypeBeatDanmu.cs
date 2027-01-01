@@ -74,6 +74,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         private readonly List<GetDanmuStateRequest> stateChecks = new List<GetDanmuStateRequest>();
         private List<APIDanmu> onServer = new List<APIDanmu>();
 
+        /// <summary>What the server answers instead of taking a danmu, and instead of letting one it took be shown.</summary>
+        private string? refusalOfPost;
+
+        private string? refusalByCheck;
+
         private bool greekMap;
 
         [Cached(typeof(SpectatorClient))]
@@ -99,6 +104,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 posted.Clear();
                 stateChecks.Clear();
+                refusalOfPost = refusalByCheck = null;
                 onServer = new List<APIDanmu>();
             });
             AddStep("answer the requests", () => ((DummyAPIAccess)API).HandleRequest = request =>
@@ -115,12 +121,21 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
                     case PostBeatmapDanmuRequest post:
                         posted.Add(post);
+
+                        if (refusalOfPost != null)
+                        {
+                            post.TriggerFailure(new APIException(refusalOfPost, null));
+                            return true;
+                        }
+
                         post.TriggerSuccess(new APIDanmuPosted { Id = 9, Time = post.Time, Text = post.Text, State = APIDanmuState.HELD });
                         return true;
 
                     case GetDanmuStateRequest state:
                         stateChecks.Add(state);
-                        state.TriggerSuccess(new APIDanmuState { Id = state.DanmuId, State = APIDanmuState.SHOWN });
+                        state.TriggerSuccess(refusalByCheck != null
+                            ? new APIDanmuState { Id = state.DanmuId, State = APIDanmuState.REFUSED, Message = refusalByCheck }
+                            : new APIDanmuState { Id = state.DanmuId, State = APIDanmuState.SHOWN });
                         return true;
                 }
 
@@ -231,6 +246,46 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(new[] { (0x0B, 0), (0x0C, 'h'), (0x0F, 0) }));
 
             AddStep("stop listening", () => spectatorClient.OnNewFrames -= onFrames);
+        }
+
+        [Test]
+        public void TestARefusalIsToldInThePlayWithoutTakingItsKeyboard()
+        {
+            AddStep("the server takes none", () => refusalOfPost = "not now");
+            load();
+
+            AddStep("open the box", () => InputManager.Key(Key.F7));
+            AddUntilStep("the box has the keyboard", () => danmu.Box.HasFocus);
+            press(Key.H);
+            AddStep("send", () => InputManager.Key(Key.Enter));
+
+            AddUntilStep("the answer shows", () => danmu.Refusal.Alpha == 1 && danmu.Refusal.Message == "not now");
+            AddAssert("the box is shut and nothing flies", () => danmu.Box.Alpha == 0 && !danmu.Layer.Flying.Any());
+
+            press(Key.A);
+            AddAssert("typing reaches the play meanwhile", () => engine.CaretIndex == 1 && danmu.Refusal.Alpha == 1);
+
+            AddUntilStep("and it goes", () => danmu.Refusal.Alpha, () => Is.Zero);
+        }
+
+        [Test]
+        public void TestARefusalWaitsWhileTheNextDanmuIsWritten()
+        {
+            AddStep("the check refuses all", () => refusalByCheck = "not that");
+            load();
+
+            AddStep("open the box", () => InputManager.Key(Key.F7));
+            AddUntilStep("the box has the keyboard", () => danmu.Box.HasFocus);
+            press(Key.H);
+            AddStep("send", () => InputManager.Key(Key.Enter));
+
+            AddStep("open the box again", () => InputManager.Key(Key.F7));
+            AddUntilStep("the box has the keyboard", () => danmu.Box.HasFocus);
+            AddUntilStep("the check has answered", () => stateChecks.Count, () => Is.EqualTo(1));
+            AddAssert("not over the box", () => danmu.Box.Alpha == 1 && danmu.Refusal.Alpha == 0);
+
+            AddStep("close the box", () => InputManager.Key(Key.Escape));
+            AddUntilStep("told now", () => danmu.Refusal.Alpha == 1 && danmu.Refusal.Message == "not that");
         }
 
         [Test]
