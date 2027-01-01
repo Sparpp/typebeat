@@ -26,6 +26,7 @@ namespace typebeat.Game.Screens.Menu
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, and the letter a little larger meanwhile, with the backing vocals popping up over them.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
+    /// They are in that difficulty's own font where it has one and the player lets maps choose their font, as in a play.
     /// Where there are none, in a song without lyrics or a longer break from the singing, a <see cref="MenuSpectrum"/> takes their place.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
@@ -126,12 +127,20 @@ namespace typebeat.Game.Screens.Menu
         public IEnumerable<string> ShownBacking => backing.Where(t => t.Alpha > 0).Select(t => t.Text.ToString());
 
         /// <summary>
+        /// The font the lyrics are typed out in, or null for the game's own.
+        /// </summary>
+        public string? FontFamily { get; private set; }
+
+        /// <summary>The difficulty the lines are typed from: the highest of the playing set with the same song. Null before load.</summary>
+        public WorkingBeatmap? Source => source;
+
+        /// <summary>
         /// The difficulty the lyrics are from.
         /// </summary>
         private WorkingBeatmap source = null!;
 
         // Null until the source is loaded.
-        private Task<IReadOnlyList<Line>>? reading;
+        private Task<(IReadOnlyList<Line> Lines, string? Font)>? reading;
 
         // Null until they are read.
         private IReadOnlyList<Line>? lines;
@@ -198,9 +207,11 @@ namespace typebeat.Game.Screens.Menu
             };
         }
 
-        private static FontUsage font => OsuFont.GetFont(size: font_size, weight: FontWeight.Bold);
+        private FontUsage font => fontOf(font_size);
 
-        private static OsuSpriteText createText(string text, float brightness) => new OsuSpriteText
+        private FontUsage fontOf(float size) => FontFamily == null ? OsuFont.GetFont(size: size, weight: FontWeight.Bold) : new FontUsage(FontFamily, size);
+
+        private OsuSpriteText createText(string text, float brightness) => new OsuSpriteText
         {
             Shadow = false,
             Colour = OsuColour.Gray(brightness),
@@ -294,7 +305,7 @@ namespace typebeat.Game.Screens.Menu
 
             if (lines == null && reading?.IsCompletedSuccessfully == true)
             {
-                lines = reading.GetResultSafely();
+                (lines, FontFamily) = reading.GetResultSafely();
                 content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
             }
 
@@ -328,7 +339,7 @@ namespace typebeat.Game.Screens.Menu
                         Alpha = 0,
                         Shadow = false,
                         Text = word.Text,
-                        Font = OsuFont.GetFont(size: backing_font_size, weight: FontWeight.Bold),
+                        Font = fontOf(backing_font_size),
                     });
                 }
             }
@@ -496,7 +507,7 @@ namespace typebeat.Game.Screens.Menu
             }) ?? playing;
         }
 
-        private IReadOnlyList<Line> readLines(WorkingBeatmap working)
+        private (IReadOnlyList<Line> Lines, string? Font) readLines(WorkingBeatmap working)
         {
             try
             {
@@ -504,15 +515,18 @@ namespace typebeat.Game.Screens.Menu
 
                 var read = LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
 
+                string? font = read.Count > 0 ? ruleset.GetMenuLyricFont(working, rulesetConfigs.GetConfigFor(ruleset), fonts) : null;
+
+                // For what the map's font, or the game's own, has no letter for.
                 fonts?.EnsureCoverage(read.SelectMany(l => l.Text.Where(c => c != SungWord.FREESTYLE).Concat(l.Backing.SelectMany(w => w.Text))));
 
-                return read;
+                return (read, font);
             }
             catch (Exception e)
             {
                 // The menu does without them rather than going down with a map that cannot be read.
                 Logger.Log($"Could not read the lyrics of the menu's song: {e.Message}");
-                return Array.Empty<Line>();
+                return (Array.Empty<Line>(), null);
             }
         }
 

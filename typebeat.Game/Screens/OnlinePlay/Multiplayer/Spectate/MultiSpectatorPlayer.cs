@@ -13,6 +13,7 @@ using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
 using FontWeight = typebeat.Game.Graphics.FontWeight;
@@ -36,6 +37,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer.Spectate
         public event Action? OnGameplayCompleted;
 
         private readonly AudioAdjustments clockAdjustmentsFromMods = new AudioAdjustments();
+
+        // The grid of players shows no danmu.
+        protected override DanmuMode DanmuMode => DanmuMode.None;
         private readonly SpectatorPlayerClock spectatorPlayerClock;
 
         // purposefully cached as empty - the multi spectator screen already has one leaderboard, on the left of all the player instances

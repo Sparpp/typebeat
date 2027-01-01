@@ -15,9 +15,9 @@ namespace typebeat.Game.Localisation
         public static LocalisableString HeaderTitle => new TranslatableString(getKey(@"header_title"), @"chat");
 
         /// <summary>
-        /// "join the real-time discussion"
+        /// "talk with other players"
         /// </summary>
-        public static LocalisableString HeaderDescription => new TranslatableString(getKey(@"header_description"), @"join the real-time discussion");
+        public static LocalisableString HeaderDescription => new TranslatableString(getKey(@"header_description_players"), @"talk with other players");
 
         /// <summary>
         /// "Mention"
@@ -35,11 +35,33 @@ namespace typebeat.Game.Localisation
         public static LocalisableString ReportConfirmation => new TranslatableString(getKey(@"report_confirmation"), @"Chat moderators have been alerted. Thanks for your help");
 
         /// <summary>
-        /// "Chat moderators have been alerted. You have reported a private message so they will not be able to read history to maintain your privacy. Please make sure to include as much details as you can.
-        /// You can also block a user via the block button on their user profile, or by right-clicking on their name in the chat and selecting &quot;Block&quot;."
+        /// "Thanks, your report was sent. You can also block this player from the menu on their name."
         /// </summary>
-        public static LocalisableString ReportConfirmationPM => new TranslatableString(getKey(@"report_confirmation_pm"), @"Chat moderators have been alerted. You have reported a private message so they will not be able to read history to maintain your privacy. Please make sure to include as much details as you can.
-You can also block a user via the block button on their user profile, or by right-clicking on their name in the chat and selecting ""Block"".");
+        public static LocalisableString ReportConfirmationPM => new TranslatableString(getKey(@"report_confirmation_direct_message"),
+            @"Thanks, your report was sent. You can also block this player from the menu on their name.");
+
+        /// <summary>
+        /// "Usage: /watch [user]"
+        /// </summary>
+        public static LocalisableString WatchUsage => new TranslatableString(getKey(@"watch_usage"), @"Usage: /watch [user]");
+
+        // What /np posts: "<verb> [song] +mods". The message goes to the other players, so it is always sent in English
+        // (see NowPlayingCommand).
+
+        /// <summary>
+        /// "is typing"
+        /// </summary>
+        public static LocalisableString NowPlayingTyping => new TranslatableString(getKey(@"now_playing_typing"), @"is typing");
+
+        /// <summary>
+        /// "is mapping"
+        /// </summary>
+        public static LocalisableString NowPlayingMapping => new TranslatableString(getKey(@"now_playing_mapping"), @"is mapping");
+
+        /// <summary>
+        /// "is listening to"
+        /// </summary>
+        public static LocalisableString NowPlayingListening => new TranslatableString(getKey(@"now_playing_listening"), @"is listening to");
 
         private static string getKey(string key) => $@"{prefix}:{key}";
     }

@@ -149,7 +149,7 @@ namespace typebeat.Game.Online.API
             authentication.TokenString = config.Get<string>(OsuSetting.Token);
             authentication.Token.ValueChanged += onTokenChanged;
 
-            AddInternal(localUserState = new LocalUserState(this));
+            AddInternal(localUserState = new LocalUserState(this, config));
 
             if (HasLogin)
             {

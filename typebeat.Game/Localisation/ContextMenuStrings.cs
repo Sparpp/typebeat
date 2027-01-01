@@ -34,6 +34,27 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString DuelPlayer => new TranslatableString(getKey(@"duel_player"), @"Duel");
 
+        /// <summary>
+        /// "Direct message"
+        /// </summary>
+        public static LocalisableString DirectMessage => new TranslatableString(getKey(@"direct_message"), @"Direct message");
+
+        /// <summary>
+        /// "Block"
+        /// </summary>
+        public static LocalisableString BlockPlayer => new TranslatableString(getKey(@"block_player"), @"Block");
+
+        /// <summary>
+        /// "Unblock"
+        /// </summary>
+        public static LocalisableString UnblockPlayer => new TranslatableString(getKey(@"unblock_player"), @"Unblock");
+
+        /// <summary>
+        /// "Block {0}? They won't be able to message you, and you won't see their messages."
+        /// </summary>
+        public static LocalisableString ConfirmBlockPlayer(string username) =>
+            new TranslatableString(getKey(@"confirm_block_player"), @"Block {0}? They won't be able to message you, and you won't see their messages.", username);
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

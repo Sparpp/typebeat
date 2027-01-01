@@ -102,6 +102,28 @@ namespace typebeat.Game.Localisation
         /// </summary>
         public static LocalisableString NotifyOnMapUpload => new TranslatableString(getKey(@"notify_on_map_upload"), @"Notify me when others upload maps I work on");
 
+        /// <summary>
+        /// "Notify me when someone mentions my name"
+        /// </summary>
+        public static LocalisableString NotifyOnChatMention => new TranslatableString(getKey(@"notify_on_chat_mention"), @"Notify me when someone mentions my name");
+
+        /// <summary>
+        /// "Notify me when I get a direct message"
+        /// </summary>
+        public static LocalisableString NotifyOnDirectMessage => new TranslatableString(getKey(@"notify_on_direct_message"), @"Notify me when I get a direct message");
+
+        /// <summary>
+        /// "Only accept direct messages from players I follow"
+        /// </summary>
+        public static LocalisableString DirectMessagesFromFollowedOnly => new TranslatableString(getKey(@"direct_messages_from_followed_only"),
+            @"Only accept direct messages from players I follow");
+
+        /// <summary>
+        /// "Players you don't follow can't start a conversation with you."
+        /// </summary>
+        public static LocalisableString DirectMessagesFromFollowedOnlyTooltip => new TranslatableString(getKey(@"direct_messages_from_followed_only_tooltip"),
+            @"Players you don't follow can't start a conversation with you.");
+
         private static string getKey(string key) => $@"{prefix}:{key}";
     }
 }

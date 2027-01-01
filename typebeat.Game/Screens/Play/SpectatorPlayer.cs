@@ -14,6 +14,7 @@ using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.Replays.Types;
 using typebeat.Game.Scoring;
+using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Ranking;
 
@@ -25,6 +26,10 @@ namespace typebeat.Game.Screens.Play
         protected SpectatorClient SpectatorClient { get; private set; } = null!;
 
         private readonly Score score;
+
+        protected override DanmuMode DanmuMode => DanmuMode.Watch;
+
+        protected override long? DanmuWatchedUser => score.ScoreInfo.User?.OnlineID;
 
         /// <summary>
         /// The watched session's frames as the spectator client logs them (see

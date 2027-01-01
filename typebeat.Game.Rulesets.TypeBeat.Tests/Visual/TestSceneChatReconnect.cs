@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -24,7 +25,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 {
     /// <summary>
     /// A room's chat while the connection its messages arrive on drops and comes back. The server sends nothing again, so what
-    /// was said in between has to be fetched, and each message still shows once.
+    /// was said in between has to be fetched, and each message still shows once. Also the order the server tells of a direct
+    /// message's new channel and its first message in.
     /// </summary>
     [HeadlessTest]
     public partial class TestSceneChatReconnect : OsuTestScene
@@ -95,6 +97,53 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddUntilStep("it is fetched", () => channel.Messages.Any(m => m.Content == "mine" && m is not LocalEchoMessage));
             AddStep("the server answers", () => heldAnswers!.Single().Invoke());
             AddUntilStep("it is here once", () => contents(), () => Is.EqualTo(new[] { "before", "mine" }));
+        }
+
+        /// <summary>
+        /// The first message of a direct message that has no channel yet goes to <c>chat/new</c>, and the server tells of the new
+        /// channel (<c>chat.channel.join</c>, named after the other player) before the message itself. The message lands once, in
+        /// the conversation it was typed in, which takes the channel's id.
+        /// </summary>
+        [Test]
+        public void TestTheFirstDirectMessageLandsInItsConversation()
+        {
+            const int pm_id = 90;
+            Channel pm = null!;
+
+            AddStep("serve the first message", () => api.HandleRequest = request =>
+            {
+                if (request is not CreateNewPrivateMessageRequest create)
+                    return handleRequest(request);
+
+                var sent = (Message)typeof(CreateNewPrivateMessageRequest).GetField("message", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(create)!;
+                var answer = new Message(500) { ChannelId = pm_id, Content = sent.Content, Sender = api.LocalUser.Value, Timestamp = DateTimeOffset.Now, Uuid = sent.Uuid };
+
+                api.Socket.Receive(new SocketMessage
+                {
+                    Event = "chat.channel.join",
+                    Data = JObject.FromObject(new { channel_id = pm_id, type = "PM", name = other.Username, users = new[] { api.LocalUser.Value.Id, other.Id } }),
+                });
+                api.Socket.Receive(new SocketMessage
+                {
+                    Event = "chat.message.new",
+                    Data = JObject.FromObject(new { messages = new[] { answer }, users = new[] { api.LocalUser.Value } }),
+                });
+
+                create.TriggerSuccess(new CreateNewPrivateMessageResponse { ChannelID = pm_id, Message = answer });
+                return true;
+            });
+
+            // Opening it is refused here, so the conversation has no channel yet when the message is sent.
+            AddStep("open a direct message", () => pm = manager.JoinChannel(new Channel(other)));
+            AddWaitStep("let the opening fail", 3);
+            AddAssert("no channel yet", () => pm.Id, () => Is.Zero);
+
+            AddStep("send the first message", () => manager.PostMessage("hi", target: pm));
+
+            AddUntilStep("the conversation took the channel's id", () => pm.Id, () => Is.EqualTo(pm_id));
+            AddUntilStep("the message is in it once", () => pm.Messages.Select(m => m.Content), () => Is.EqualTo(new[] { "hi" }));
+            AddUntilStep("and no longer pending", () => pm.Messages.OfType<LocalEchoMessage>(), () => Is.Empty);
+            AddAssert("one conversation with the player", () => manager.JoinedChannels.Count(c => c.Type == ChannelType.PM), () => Is.EqualTo(1));
         }
 
         private string[] contents() => channel.Messages.Select(m => m.Content).ToArray();

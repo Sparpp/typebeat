@@ -15,6 +15,7 @@ using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Sprites;
 using osu.Framework.Platform;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -44,8 +45,18 @@ namespace typebeat.Game.Online.Chat
         [Resolved]
         private GameHost host { get; set; }
 
+        private Bindable<bool> notifyOnUsername;
+        private Bindable<bool> notifyOnPrivateMessage;
+
         private readonly IBindable<APIUser> localUser = new Bindable<APIUser>();
         private readonly IBindableList<Channel> joinedChannels = new BindableList<Channel>();
+
+        [BackgroundDependencyLoader]
+        private void load(OsuConfigManager config)
+        {
+            notifyOnUsername = config.GetBindable<bool>(OsuSetting.NotifyOnChatMention);
+            notifyOnPrivateMessage = config.GetBindable<bool>(OsuSetting.NotifyOnDirectMessage);
+        }
 
         protected override void LoadComplete()
         {
@@ -118,8 +129,7 @@ namespace typebeat.Game.Online.Chat
         /// <returns>Whether a notification was fired.</returns>
         private bool checkForPMs(Channel channel, Message message)
         {
-            // Always on: the "NotifyOnPrivateMessage" setting (default on, no control) was removed in backlog 483.
-            if (channel.Type != ChannelType.PM)
+            if (!notifyOnPrivateMessage.Value || channel.Type != ChannelType.PM)
                 return false;
 
             notifications.Post(new PrivateMessageNotification(message, channel));
@@ -128,7 +138,9 @@ namespace typebeat.Game.Online.Chat
 
         private void checkForMentions(Channel channel, Message message)
         {
-            // Always on: the "NotifyOnUsernameMentioned" setting (default on, no control) was removed in backlog 483.
+            if (!notifyOnUsername.Value)
+                return;
+
             var match = MatchUsername(message.Content, localUser.Value.Username);
             if (!match.Success)
                 return;
@@ -187,7 +199,7 @@ namespace typebeat.Game.Online.Chat
 
         public partial class MentionNotification : UserAvatarNotification
         {
-            public override string PopInSampleName => "UI/notification-mention";
+            // No sound of its own: a mention plays the default notification sound.
 
             private readonly Message message;
             private readonly Channel channel;

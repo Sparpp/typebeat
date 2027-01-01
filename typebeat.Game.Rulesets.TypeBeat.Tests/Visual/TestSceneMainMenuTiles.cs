@@ -13,9 +13,12 @@ using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Fonts;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Menu;
@@ -182,6 +185,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             {
                 AddStep($"seek to {time}", () => MusicController.CurrentTrack.Seek(time));
                 AddUntilStep($"typed \"{text}\"", () => buttons.ChildrenOfType<MenuLyrics>().Single().TypedText, () => Is.EqualTo(text));
+            }
+        }
+
+        [Test]
+        public void TestLyricsAreInTheMapsFont()
+        {
+            AddStep("let maps choose their font", () => mapFonts(true));
+
+            play("a song without a font of its own", null);
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+            AddAssert("in the game's own font", () => lyrics().FontFamily, () => Is.Null);
+
+            play("a song with its own font", LyricFontManager.OPEN_DYSLEXIC);
+            AddUntilStep("in the map's font", () => lyrics().FontFamily, () => Is.EqualTo(LyricFontManager.OPEN_DYSLEXIC));
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+            AddUntilStep("the backing vocal popped up", () => lyrics().ShownBacking, () => Is.EqualTo(new[] { "ooh" }));
+            AddAssert("its letters and backing vocal are in it", () => lyrics().ChildrenOfType<OsuSpriteText>().Where(t => t.Text.ToString().Length > 0).Select(t => t.Font.Family),
+                () => Is.Not.Empty.And.All.EqualTo(LyricFontManager.OPEN_DYSLEXIC));
+
+            AddStep("keep maps from choosing their font", () => mapFonts(false));
+            play("it again", LyricFontManager.OPEN_DYSLEXIC);
+            AddUntilStep("in the game's own font", () => lyrics().FontFamily, () => Is.Null);
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+
+            AddStep("let maps choose their font again", () => mapFonts(true));
+
+            MenuLyrics lyrics() => buttons.ChildrenOfType<MenuLyrics>().Single();
+
+            void mapFonts(bool on) => ((TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!).SetValue(TypeBeatRulesetSetting.UseMapFonts, on);
+
+            void play(string which, string? font)
+            {
+                AddStep($"play {which}", () =>
+                {
+                    var map = MenuLyricsTest.WithBacking(MenuLyricsTest.Map(new[] { new TimedUnit { Text = "paper", StartTime = 10000, EndTime = 10500 } }),
+                        0, new BackingVocal("ooh", 10200, 10600));
+
+                    if (font != null)
+                        map.BeatmapInfo.Metadata.LyricFont = font;
+
+                    Beatmap.Value = CreateWorkingBeatmap(map);
+                    MusicController.Play();
+                    MusicController.CurrentTrack.Stop();
+                    MusicController.CurrentTrack.Seek(10900);
+                });
             }
         }
 
