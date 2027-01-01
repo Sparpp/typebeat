@@ -131,6 +131,9 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public string? FontFamily { get; private set; }
 
+        /// <summary>The difficulty the lines are typed from: the highest of the playing set with the same song. Null before load.</summary>
+        public WorkingBeatmap? Source => source;
+
         /// <summary>
         /// The difficulty the lyrics are from.
         /// </summary>
