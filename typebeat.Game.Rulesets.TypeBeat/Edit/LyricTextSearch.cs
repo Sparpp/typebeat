@@ -13,27 +13,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
     /// <summary>
     /// Finding and replacing text in the line list (<see cref="LyricSearchBar"/>). Matches are made on the text a row SHOWS
     /// (no subdivision pipes, no hold marks), and a replacement is written into the text its box EDITS, so the
-    /// subdivisions and holds around it, and those inside it that still fit, are kept.
+    /// subdivisions and holds around it, and those inside it that still fit, are kept. A search with pipes of its own only
+    /// finds words divided in those places, and its replacement says where they are divided instead.
     /// </summary>
     public static class LyricTextSearch
     {
         /// <summary>Longest a pattern may take on one line before it counts as invalid.</summary>
         private static readonly TimeSpan timeout = TimeSpan.FromMilliseconds(50);
 
-        /// <summary>The expression that finds <paramref name="query"/>, or null when it is empty or not a valid regular expression.</summary>
-        public static Regex? Compile(string query, bool matchCase, bool wholeWord, bool useRegex)
+        /// <summary>What to find in the lines.</summary>
+        /// <param name="Expression">Finds the text, in what a row shows.</param>
+        /// <param name="Cuts">
+        /// Where the searched text has its pipes, as places in a match: 0 is before its first character, its length is after its
+        /// last. Null when it has none, which finds the text however it is divided.
+        /// </param>
+        public sealed record Search(Regex Expression, IReadOnlySet<int>? Cuts);
+
+        /// <summary>The search for <paramref name="query"/>, or null when it is empty or not a valid regular expression.</summary>
+        public static Search? Compile(string query, bool matchCase, bool wholeWord, bool useRegex)
         {
             if (query.Length == 0)
                 return null;
 
-            string pattern = useRegex ? query : Regex.Escape(query);
+            // In an expression a pipe means "or".
+            string text = useRegex ? query : LineListPanel.RestTextOf(query);
+            var cuts = text.Length == query.Length || text.Length == 0 ? null : cutsIn(LyricEscapes.Mask(query));
+
+            string pattern = useRegex ? query : Regex.Escape(cuts == null ? query : text);
             var options = RegexOptions.CultureInvariant | (matchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
 
             try
             {
                 // On its own first: "a)(b" is only valid inside the brackets a whole word search adds.
                 var regex = new Regex(pattern, options, timeout);
-                return wholeWord ? new Regex($@"(?<!\w)(?:{pattern})(?!\w)", options, timeout) : regex;
+                return new Search(wholeWord ? new Regex($@"(?<!\w)(?:{pattern})(?!\w)", options, timeout) : regex, cuts);
             }
             catch (ArgumentException)
             {
@@ -42,21 +55,24 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         }
 
         /// <summary>
-        /// Every match in <paramref name="text"/> that has a character in it and cuts no escape in half. Throws
-        /// <see cref="RegexMatchTimeoutException"/>.
+        /// Every match in the text a row shows for <paramref name="boxText"/> that has a character in it and cuts no escape in
+        /// half. Throws <see cref="RegexMatchTimeoutException"/>.
         /// </summary>
-        public static IReadOnlyList<Match> MatchesIn(Regex regex, string text)
+        public static IReadOnlyList<Match> MatchesIn(Search search, string boxText)
         {
+            string text = ShownTextOf(boxText);
             string mask = LyricEscapes.Mask(text);
+            var cuts = search.Cuts == null ? null : cutsIn(LyricEscapes.Mask(HoldTickMarkers.WithoutMarks(boxText)));
             var found = new List<Match>();
-            var match = regex.Match(text);
+            var match = search.Expression.Match(text);
 
             while (match.Success)
             {
-                // Starts on the mark of an escape, or ends on its backslash. A match it overlaps may still be whole.
-                if (match.Length > 0 && ((match.Index > 0 && mask[match.Index - 1] == '\0') || mask[match.Index + match.Length - 1] == '\0'))
+                // Divided in other places, starts on the mark of an escape, or ends on its backslash. A match it overlaps may
+                // still be one.
+                if (match.Length > 0 && ((match.Index > 0 && mask[match.Index - 1] == '\0') || mask[match.Index + match.Length - 1] == '\0' || !dividedAsSearched(match)))
                 {
-                    match = regex.Match(text, match.Index + 1);
+                    match = search.Expression.Match(text, match.Index + 1);
                     continue;
                 }
 
@@ -67,6 +83,40 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             }
 
             return found;
+
+            bool dividedAsSearched(Match match)
+            {
+                if (search.Cuts == null)
+                    return true;
+
+                for (int i = 0; i <= match.Length; i++)
+                {
+                    bool searched = search.Cuts.Contains(i);
+
+                    // Next to the match, a cut that was not searched for doesn't matter.
+                    if (cuts!.Contains(match.Index + i) != searched && (searched || (i > 0 && i < match.Length)))
+                        return false;
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>Before which characters of <paramref name="text"/> without its pipes those pipes stand.</summary>
+        private static HashSet<int> cutsIn(string text)
+        {
+            var cuts = new HashSet<int>();
+            int character = 0;
+
+            foreach (char c in text)
+            {
+                if (c == Typeability.SPLIT_MARKER)
+                    cuts.Add(character);
+                else
+                    character++;
+            }
+
+            return cuts;
         }
 
         /// <summary>The text a row shows for the text its box edits.</summary>
@@ -79,12 +129,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return preserveCase ? withCaseOf(match.Value, result) : result;
         }
 
-        /// <summary><paramref name="boxText"/> with each of the <paramref name="found"/> matches in its shown text replaced.</summary>
-        public static string ReplaceMatches(string boxText, IEnumerable<Match> found, Func<Match, string> replacementFor)
+        /// <summary><paramref name="boxText"/> with each of the matches <paramref name="search"/> <paramref name="found"/> in it replaced.</summary>
+        public static string ReplaceMatches(string boxText, Search search, IEnumerable<Match> found, Func<Match, string> replacementFor)
         {
             // From the last one back, so the places of those before it still hold.
             foreach (var match in found.OrderByDescending(m => m.Index))
-                boxText = Replace(boxText, match.Index, match.Length, replacementFor(match));
+                boxText = Replace(boxText, match.Index, match.Length, replacementFor(match), search.Cuts);
 
             return boxText;
         }
@@ -111,11 +161,15 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         /// <summary>
         /// <paramref name="boxText"/> with the shown characters from <paramref name="start"/> replaced. A pipe or hold mark
         /// among them stays when its letter does: in what the two texts begin or end with alike, or by place when they are
-        /// as long as each other. A <paramref name="replacement"/> with pipes of its own says where the cuts are instead.
+        /// as long as each other. A <paramref name="replacement"/> with pipes of its own says where the cuts are instead, as
+        /// does any for a search that had some (<paramref name="searchedCuts"/>, see <see cref="Search"/>).
         /// An escape is one letter: <paramref name="start"/> and <paramref name="length"/> never cut one (<see cref="MatchesIn"/>).
         /// </summary>
-        public static string Replace(string boxText, int start, int length, string replacement)
+        public static string Replace(string boxText, int start, int length, string replacement, IReadOnlySet<int>? searchedCuts = null)
         {
+            bool fromCut = searchedCuts?.Contains(0) == true;
+            bool toCut = searchedCuts?.Contains(length) == true;
+
             string shown = LyricEscapes.Mask(ShownTextOf(boxText));
             int end = start + length;
 
@@ -133,9 +187,19 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             int from = letters[start];
             int to = marksEnd(letters[start + length - 1]);
 
-            string middle = replacement.Contains(Typeability.SPLIT_MARKER)
+            // The pipes searched for at either end are replaced too.
+            if (fromCut && from > 0 && boxText[from - 1] == Typeability.SPLIT_MARKER)
+                from--;
+
+            if (toCut && to < boxText.Length && boxText[to] == Typeability.SPLIT_MARKER)
+                to++;
+
+            var cuts = searchedCuts != null || replacement.Contains(Typeability.SPLIT_MARKER) ? cutsIn(replacement) : null;
+
+            // Hold marks of its own say what is held, as its pipes say where it is divided.
+            string middle = cuts != null && HoldTickMarkers.MarkMask(replacement).Contains(true)
                 ? replacement
-                : withDividers(letters.AsSpan(start, length).ToArray(), replacement);
+                : withDividers(letters.AsSpan(start, length).ToArray(), cuts == null ? replacement : LineListPanel.RestTextOf(replacement), cuts);
 
             return LyricEscapes.Escape(joinEmptyPieces(boxText[..from] + middle + boxText[to..], from, from + middle.Length));
 
@@ -150,7 +214,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 return end;
             }
 
-            string withDividers(int[] replaced, string text)
+            string withDividers(int[] replaced, string text, IReadOnlySet<int>? cuts)
             {
                 int prefix = 0;
                 int shorter = Math.Min(length, text.Length);
@@ -163,13 +227,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 while (suffix < shorter - prefix && alike(boxText[replaced[length - 1 - suffix]], text[text.Length - 1 - suffix]))
                     suffix++;
 
-                var pipes = new HashSet<int>();
+                var pipes = cuts?.ToHashSet() ?? new HashSet<int>();
                 var marks = new Dictionary<int, string>();
 
                 for (int i = 0; i < length; i++)
                 {
-                    if (i > 0 && boxText[(replaced[i - 1] + 1)..replaced[i]].Contains(Typeability.SPLIT_MARKER)
-                              && (i <= prefix ? i : placeOf(i)) is int cut)
+                    if (cuts == null && i > 0 && boxText[(replaced[i - 1] + 1)..replaced[i]].Contains(Typeability.SPLIT_MARKER)
+                                     && (i <= prefix ? i : placeOf(i)) is int cut)
                         pipes.Add(cut);
 
                     string held = boxText[(replaced[i] + 1)..marksEnd(replaced[i])];
