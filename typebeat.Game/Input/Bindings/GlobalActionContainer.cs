@@ -224,6 +224,7 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(InputKey.F2, GlobalAction.ExportReplay),
             new KeyBinding(InputKey.Plus, GlobalAction.IncreaseOffset),
             new KeyBinding(InputKey.Minus, GlobalAction.DecreaseOffset),
+            new KeyBinding(InputKey.F7, GlobalAction.WriteDanmu),
         };
 
         private static IEnumerable<KeyBinding> replayKeyBindings => new[]
@@ -690,6 +691,10 @@ namespace typebeat.Game.Input.Bindings
 
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorIncreasePlaybackSpeed))]
         EditorIncreasePlaybackSpeed,
+
+        /// <summary>Opens the danmu box in a play, and closes it again without sending.</summary>
+        [LocalisableDescription(typeof(DanmuStrings), nameof(DanmuStrings.WriteDanmu))]
+        WriteDanmu,
     }
 
     public enum GlobalActionCategory

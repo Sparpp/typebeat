@@ -224,6 +224,7 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always);
             SetDefault(OsuSetting.ShowHealthDisplayWhenCantFail, true);
+            SetDefault(OsuSetting.ShowDanmu, true);
             SetDefault(OsuSetting.ReplaySettingsOverlay, true);
             SetDefault(OsuSetting.ReplayPlaybackControlsExpanded, true);
             SetDefault(OsuSetting.GameplayLeaderboard, true);
@@ -657,6 +658,9 @@ namespace typebeat.Game.Configuration
         /// (<c>pm_friends_only</c>); this is the local copy, synced both ways. Named apart from the retired PMFriendsOnly below.
         /// </summary>
         DirectMessagesFromFollowedOnly,
+
+        /// <summary>Whether other players' danmu fly across plays and the main menu.</summary>
+        ShowDanmu,
 
         // NOTE: the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted
