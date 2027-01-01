@@ -9,6 +9,7 @@ using NUnit.Framework;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
+using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
@@ -17,6 +18,7 @@ using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Chat;
+using typebeat.Game.Overlays.Chat.ChannelList;
 using typebeat.Game.Overlays.Toolbar;
 using typebeat.Game.Screens.Play;
 using typebeat.Game.Tests.Visual;
@@ -122,6 +124,20 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddStep("press F8 again", () => InputManager.Key(Key.F8));
             AddUntilStep("chat hidden", () => chat.State.Value, () => Is.EqualTo(Visibility.Hidden));
+        }
+
+        [Test]
+        public void TestTheChannelListNamesTheChannels()
+        {
+            AddStep("in two channels", () =>
+            {
+                channelManager.JoinChannel(new Channel { Id = 501, Name = "#typebeat", Type = ChannelType.Public });
+                channelManager.JoinChannel(new Channel { Id = 502, Name = "#lobby", Type = ChannelType.Public });
+            });
+            AddStep("press F8", () => InputManager.Key(Key.F8));
+            AddUntilStep("both are named in the list",
+                () => chat.ChildrenOfType<ChannelListItem>().SelectMany(i => i.ChildrenOfType<SpriteText>()).Select(t => t.Text.ToString()),
+                () => Is.SupersetOf(new[] { "#typebeat", "#lobby" }));
         }
 
         [Test]
