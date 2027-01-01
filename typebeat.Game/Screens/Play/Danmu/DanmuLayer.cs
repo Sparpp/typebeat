@@ -30,8 +30,11 @@ namespace typebeat.Game.Screens.Play.Danmu
 
         private double currentTime => TimeSource?.Invoke() ?? Clock.CurrentTime;
 
-        /// <summary>The rate of the clock behind <see cref="TimeSource"/>; 1 unless a play says otherwise.</summary>
+        /// <summary>The rate of the clock behind <see cref="TimeSource"/>, negative while it goes back; 1 unless a play says otherwise.</summary>
         public Func<double> Rate { get; set; } = () => 1;
+
+        /// <summary>How much of the clock's time passes in one real millisecond, whichever way the clock goes.</summary>
+        private double currentRate => Math.Max(Math.Abs(Rate()), 0.01);
 
         /// <summary>The top of the band, in this layer's space.</summary>
         public float BandTop { get; set; }
@@ -101,7 +104,7 @@ namespace typebeat.Game.Screens.Play.Danmu
             base.Update();
 
             double now = currentTime;
-            double rate = Math.Max(Rate(), 0.01);
+            double rate = currentRate;
 
             foreach (var passed in flying.Where(f => f.HasPassed || f.Lane >= LaneCount).ToArray())
                 remove(passed);
@@ -143,7 +146,7 @@ namespace typebeat.Game.Screens.Play.Danmu
 
         private void spawn(double time, string text, double now)
         {
-            float travelled = (float)((now - time) / Math.Max(Rate(), 0.01)) * Speed;
+            float travelled = (float)((now - time) / currentRate) * Speed;
 
             var lanes = new DanmuFlyer?[LaneCount];
 

@@ -106,6 +106,31 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddAssert("and no box", () => danmu.Box.Alpha, () => Is.Zero);
         }
 
+        /// <summary>
+        /// Going back a little in a replay leaves the danmu that were on screen then on screen, where they were then. The play's
+        /// clock reports a negative rate while it goes back.
+        /// </summary>
+        [Test]
+        public void TestGoingBackKeepsTheDanmuThatFlyThen()
+        {
+            AddStep("answer no requests", () => ((DummyAPIAccess)API).HandleRequest = null);
+
+            watch();
+
+            seekTo(4500);
+            AddUntilStep("the sent danmu flies", () => danmu.Layer.Flying.Select(f => f.Text), () => Is.EqualTo(new[] { "hi" }));
+
+            float there = 0;
+            AddStep("note where it is", () => there = danmu.Layer.Flying.Single().Travelled);
+
+            seekTo(6500);
+            AddUntilStep("it has flown on", () => danmu.Layer.Flying.Single().Travelled, () => Is.GreaterThan(there + danmu.Layer.Speed * 1500));
+
+            seekTo(4500);
+            AddAssert("the clock went back", () => watched.FrameStableClock.Rate, () => Is.Negative);
+            AddUntilStep("it still flies, where it was", () => danmu.Layer.Flying.SingleOrDefault()?.Travelled ?? 0, () => Is.EqualTo(there).Within(danmu.Layer.Speed * 100));
+        }
+
         private void watch()
         {
             AddStep("watch", () =>
