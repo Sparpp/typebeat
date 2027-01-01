@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using osu.Framework;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
@@ -199,7 +200,8 @@ namespace typebeat.Game.Screens.Play.Danmu
 
         private bool playHasEnded => gameplayState.HasCompleted || scoreProcessor?.HasCompleted.Value == true || healthProcessor?.HasFailed == true;
 
-        private bool canWrite => mode == DanmuMode.Write && signedIn && beatmapId > 0 && !drawableRuleset.HasReplayLoaded.Value
+        // Phones show danmu but do not post them, even with a keyboard plugged in.
+        private bool canWrite => mode == DanmuMode.Write && !RuntimeInfo.IsMobile && signedIn && beatmapId > 0 && !drawableRuleset.HasReplayLoaded.Value
                                  && !drawableRuleset.IsPaused.Value && drawableRuleset.FrameStableClock.IsRunning && !playHasEnded;
 
         public bool OnPressed(KeyBindingPressEvent<GlobalAction> e)
