@@ -155,6 +155,23 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 () => Is.EqualTo(new[] { GlobalAction.ToggleChat }));
         }
 
+        /// <summary>The danmu box opens on F7, in the In game list, and F7 is no other action's default.</summary>
+        [Test]
+        public void TestWriteDanmuIsOnF7()
+        {
+            AddAssert("writing a danmu has a row", () => rows().Count(r => r.Action is GlobalAction action && action == GlobalAction.WriteDanmu), () => Is.EqualTo(1));
+
+            AddAssert("its default is F7", () => rows().Single(r => r.Action is GlobalAction action && action == GlobalAction.WriteDanmu).Defaults,
+                () => Is.EqualTo(new[] { new KeyCombination(InputKey.F7) }));
+
+            AddAssert("in the In game list", () => GlobalActionContainer.GetGlobalActionsFor(GlobalActionCategory.InGame), () => Does.Contain(GlobalAction.WriteDanmu));
+
+            AddAssert("no other action defaults to F7", () => new GlobalActionContainer(null).DefaultKeyBindings
+                                                                                              .Where(b => b.KeyCombination.Equals(new KeyCombination(InputKey.F7)))
+                                                                                              .Select(b => (GlobalAction)b.Action),
+                () => Is.EqualTo(new[] { GlobalAction.WriteDanmu }));
+        }
+
         /// <summary>The editor copies with the platform's own chord, so it pastes, clones and finds with the same modifier.</summary>
         [TestCase(RuntimeInfo.Platform.macOS, InputKey.Super)]
         [TestCase(RuntimeInfo.Platform.Windows, InputKey.Control)]
