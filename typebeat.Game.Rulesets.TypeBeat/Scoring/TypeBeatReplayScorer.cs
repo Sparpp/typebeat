@@ -620,8 +620,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
             // The last frame the engine is fed, so a key that came up after it (a key frame never
             // reaches the engine) does not run the ticks on past where the same replay without key
-            // frames stops.
-            var lastFed = frames.LastOrDefault(f => !f.IsKeyEvent);
+            // frames stops. The danmu box's frames never reach it either.
+            var lastFed = frames.LastOrDefault(f => !f.IsKeyEvent && !f.IsDanmu);
 
             if (lastFed != null)
                 end = Math.Max(end, lastFed.Time + tail_ms);

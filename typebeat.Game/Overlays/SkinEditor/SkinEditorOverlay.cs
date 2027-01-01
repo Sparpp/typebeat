@@ -28,6 +28,7 @@ using typebeat.Game.Screens.Edit;
 using typebeat.Game.Screens.Edit.Components;
 using typebeat.Game.Screens.Menu;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Select;
 using typebeat.Game.Users;
 using typebeat.Game.Utils;
@@ -347,6 +348,9 @@ namespace typebeat.Game.Overlays.SkinEditor
         private partial class EndlessPlayer : ReplayPlayer
         {
             protected override UserActivity? InitialActivity => null;
+
+            // A scene to skin, not a replay to watch.
+            protected override DanmuMode DanmuMode => DanmuMode.None;
 
             public override bool DisallowExternalBeatmapRulesetChanges => true;
 
