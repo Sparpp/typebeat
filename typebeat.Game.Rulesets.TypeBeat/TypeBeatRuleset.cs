@@ -13,6 +13,7 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
+using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Configuration;
@@ -224,6 +225,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
 
         public override IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config)
             => (config as TypeBeatRulesetConfigManager)?.GetBindable<float>(TypeBeatRulesetSetting.CaretSmoothing);
+
+        public override string? GetMenuLyricFont(WorkingBeatmap beatmap, IRulesetConfigManager? config, LyricFontManager? fonts)
+            => LyricFontResolution.ResolveMapFontOnly(config as TypeBeatRulesetConfigManager, fonts, beatmap);
 
         /// <summary>
         /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by

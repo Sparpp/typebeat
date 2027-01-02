@@ -198,6 +198,64 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(savedKeys, Does.Contain("ShowFpsDisplay").And.Contain("MenuParallaxScale"));
         }
 
+        [Test]
+        public void ChatAlertsAreOnAndDirectMessagesAreOpenByDefault()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnChatMention), Is.True);
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnDirectMessage), Is.True);
+                Assert.That(config.Get<bool>(OsuSetting.DirectMessagesFromFollowedOnly), Is.False);
+            });
+        }
+
+        /// <summary>
+        /// The chat switches came back under new names, so a value an install stored under a retired name (the switch had no
+        /// control then) is not read into them: they start from their defaults, and the retired lines are still dropped.
+        /// </summary>
+        [Test]
+        public void TheChatSwitchesDoNotReadTheRetiredNames()
+        {
+            config.Dispose();
+            File.WriteAllLines(Path.Combine(tempPath, "game.ini"), new[]
+            {
+                "NotifyOnUsernameMentioned = False",
+                "NotifyOnPrivateMessage = False",
+                "PMFriendsOnly = True",
+            });
+            config = new OsuConfigManager(new NativeStorage(tempPath));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnChatMention), Is.True);
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnDirectMessage), Is.True);
+                Assert.That(config.Get<bool>(OsuSetting.DirectMessagesFromFollowedOnly), Is.False);
+            });
+
+            config.Save();
+
+            string saved = File.ReadAllText(Path.Combine(tempPath, "game.ini"));
+            Assert.That(saved, Does.Not.Contain("NotifyOnUsernameMentioned").And.Not.Contain("NotifyOnPrivateMessage").And.Not.Contain("PMFriendsOnly"));
+        }
+
+        [Test]
+        public void TheChatSwitchesSurviveARestart()
+        {
+            config.SetValue(OsuSetting.NotifyOnChatMention, false);
+            config.SetValue(OsuSetting.NotifyOnDirectMessage, false);
+            config.SetValue(OsuSetting.DirectMessagesFromFollowedOnly, true);
+            config.Save();
+            config.Dispose();
+            config = new OsuConfigManager(new NativeStorage(tempPath));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnChatMention), Is.False);
+                Assert.That(config.Get<bool>(OsuSetting.NotifyOnDirectMessage), Is.False);
+                Assert.That(config.Get<bool>(OsuSetting.DirectMessagesFromFollowedOnly), Is.True);
+            });
+        }
+
         /// <summary>
         /// <see cref="CaretStyle.None"/> is offered by the SUNG playhead dropdown only. It is not a
         /// caret shape: it means "draw no head at all", which the typing caret (whose whole job is

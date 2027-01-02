@@ -30,8 +30,10 @@ namespace typebeat.Game.Screens.Backgrounds
         {
             this
                 .Delay(delayBeforeBlack)
-                .FadeIn(200)
-                .OnComplete(_ => box.Hide());
+                .FadeIn(200);
+
+            // Once what was there before is gone.
+            box.Delay(delayBeforeBlack + 200 + TRANSITION_LENGTH).FadeOut();
         }
     }
 }

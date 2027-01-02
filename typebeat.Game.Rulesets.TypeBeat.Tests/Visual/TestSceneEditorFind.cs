@@ -292,6 +292,27 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestMovingTheCutsOfAWord()
+        {
+            AddStep("divide a word in another place", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, line(2), "eve|rything that I owned"));
+            AddStep("hold a letter in the other", () => TypeBeatEditorOperations.SetLineText(EditorBeatmap, line(1), "E=very|thing I loved"));
+            pressFind();
+            type("everything");
+            AddUntilStep("both found", () => search().ResultText, () => Is.EqualTo("1 of 2"));
+            type("every|thing");
+            AddUntilStep("only the one divided there", () => search().ResultText == "1 of 1" && matched().Single() == lyrics[1]);
+
+            openReplace();
+            type("ever|ything");
+            clickButton("Preserve case");
+            clickButton("Replace all");
+            AddUntilStep("moved, and still held", () => TypeBeatEditorOperations.PipeDisplayText(line(1).Line), () => Is.EqualTo("E=ver|ything I loved"));
+            AddAssert("at its time", () => line(1).Line.Units[0].SyllableBoundaries, () => Is.EqualTo(new[] { 4130d }));
+            AddAssert("the other left alone", () => TypeBeatEditorOperations.PipeDisplayText(line(2).Line), () => Is.EqualTo("eve|rything that I owned"));
+            AddUntilStep("none left", () => search().ResultText, () => Is.EqualTo("No results"));
+        }
+
+        [Test]
         public void TestTakingAWordOutLeavesTheOthersAlone()
         {
             pressFind();

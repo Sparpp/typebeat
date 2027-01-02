@@ -132,7 +132,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
         private static void replaceAll(EditorBeatmap beatmap, IReadOnlyList<TypeBeatHitObject> lines, ReviewReplace replace)
         {
-            if (LyricTextSearch.Compile(replace.Find, replace.MatchCase, replace.WholeWord, useRegex: false) is not Regex regex)
+            if (LyricTextSearch.Compile(replace.Find, replace.MatchCase, replace.WholeWord, useRegex: false) is not LyricTextSearch.Search search)
                 return;
 
             beatmap.BeginChange();
@@ -143,8 +143,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit.Review.Conversion
 
                 try
                 {
-                    var found = LyricTextSearch.MatchesIn(regex, LyricTextSearch.ShownTextOf(box));
-                    string replaced = LyricTextSearch.ReplaceMatches(box, found, m => LyricTextSearch.ReplacementFor(m, replace.Replacement, useRegex: false, replace.PreserveCase));
+                    var found = LyricTextSearch.MatchesIn(search, box);
+                    string replaced = LyricTextSearch.ReplaceMatches(box, search, found, m => LyricTextSearch.ReplacementFor(m, replace.Replacement, useRegex: false, replace.PreserveCase));
 
                     if (replaced != box)
                         TypeBeatEditorOperations.SetLineBoxText(beatmap, line, replaced, replace.Original);

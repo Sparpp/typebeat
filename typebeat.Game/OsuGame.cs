@@ -119,6 +119,10 @@ namespace typebeat.Game
 
         public Toolbar Toolbar { get; private set; }
 
+        private ChatOverlay chatOverlay;
+
+        private ChannelManager channelManager;
+
         [NotNull]
         protected readonly NotificationOverlay Notifications = new NotificationOverlay();
 
@@ -551,11 +555,22 @@ namespace typebeat.Game
                     }));
                     break;
 
-                // Online/social link types are not supported in this build. Surface a notification rather than throwing.
                 case LinkAction.OpenChannel:
-                case LinkAction.FilterBeatmapSetGenre:
+                    ShowChannel(argString);
+                    break;
+
                 case LinkAction.Spectate:
+                    if (int.TryParse(argString, out int spectatedUserId))
+                        SpectateUser(spectatedUserId);
+                    break;
+
                 case LinkAction.JoinRoom:
+                    if (long.TryParse(argString, out long roomId))
+                        PresentMultiplayerMatch(roomId, string.Empty);
+                    break;
+
+                // Not supported in this build. Surface a notification rather than throwing.
+                case LinkAction.FilterBeatmapSetGenre:
                     waitForReady(() => Notifications, _ => Notifications.Post(new SimpleNotification
                     {
                         Text = NotificationsStrings.LinkTypeNotSupported,
@@ -567,6 +582,35 @@ namespace typebeat.Game
                     throw new NotImplementedException($"This {nameof(LinkAction)} ({link.Action.ToString()}) is missing an associated action.");
             }
         });
+
+        /// <summary>
+        /// Open a specific channel in chat.
+        /// </summary>
+        /// <param name="channel">The channel to display.</param>
+        public void ShowChannel(string channel) => waitForReady(() => channelManager, _ =>
+        {
+            try
+            {
+                channelManager.OpenChannel(channel);
+                chatOverlay.Show();
+            }
+            catch (ChannelNotFoundException)
+            {
+                Logger.Log($"The requested channel \"{channel}\" does not exist");
+            }
+        });
+
+        /// <summary>
+        /// Watch a player's plays, found by their id.
+        /// </summary>
+        /// <param name="userId">The player to watch.</param>
+        public void SpectateUser(int userId)
+        {
+            var request = new GetUserRequest(userId);
+            request.Success += user => Schedule(() => PerformFromScreen(screen => screen.Push(new SoloSpectatorScreen(user))));
+            request.Failure += _ => Logger.Log($"Could not spectate user {userId}, the user could not be found.", LoggingTarget.Network);
+            API.Queue(request);
+        }
 
         /// <summary>
         /// Show a beatmap set as an overlay.
@@ -1261,6 +1305,9 @@ namespace typebeat.Game
             loadComponentSingleFile(new ManageCollectionsDialog(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapListing = new BeatmapListingOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(dashboard = new DashboardOverlay(), overlayContent.Add, true);
+            loadComponentSingleFile(channelManager = new ChannelManager(API), Add, true);
+            loadComponentSingleFile(chatOverlay = new ChatOverlay(), overlayContent.Add, true);
+            loadComponentSingleFile(new MessageNotifier(), Add, true);
             loadComponentSingleFile(userProfile = new UserProfileOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(beatmapSetOverlay = new BeatmapSetOverlay(), overlayContent.Add, true);
             loadComponentSingleFile(skinEditor = new SkinEditorOverlay(ScreenContainer), overlayContent.Add, true);
@@ -1279,10 +1326,6 @@ namespace typebeat.Game
             }, rightFloatingOverlayContent.Add, true);
 
             loadComponentSingleFile<IDialogOverlay>(dialogOverlay = new DialogOverlay(), topMostOverlayContent.Add, true);
-
-            // The chat channels a multiplayer room's chat joins (MatchChatDisplay). Only room channels are served, so there
-            // is no chat overlay and no message notifier: public channels and private messages stay out.
-            loadComponentSingleFile(new ChannelManager(API), Add, true);
 
             loadComponentSingleFile(new BackgroundDataStoreProcessor(), Add);
             loadComponentSingleFile<BeatmapStore>(detachedBeatmapStore = new RealmDetachedBeatmapStore(), Add, true);
@@ -1327,7 +1370,7 @@ namespace typebeat.Game
             }
 
             // ensure only one of these overlays are open at once.
-            var singleDisplayOverlays = new OverlayContainer[] { dashboard, beatmapListing };
+            var singleDisplayOverlays = new OverlayContainer[] { chatOverlay, dashboard, beatmapListing };
 
             foreach (var overlay in singleDisplayOverlays)
             {

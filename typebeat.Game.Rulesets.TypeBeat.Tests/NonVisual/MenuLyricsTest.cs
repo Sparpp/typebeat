@@ -147,6 +147,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         }
 
         [Test]
+        public void TestNothingLandsDuringAPause()
+        {
+            var words = new TypeBeatRuleset().GetSungWords(Map(
+                new[]
+                {
+                    new TimedUnit { Text = "waiting", StartTime = 1000, EndTime = 3000, Pauses = new[] { new WordPause(1800, 2200, 3) } },
+                    new TimedUnit
+                    {
+                        Text = "paper", StartTime = 3000, EndTime = 5000, SyllableBoundaries = new[] { 3500.0 }, SyllableSplits = new[] { 2 },
+                        Pauses = new[] { new WordPause(4000, 4500, 4) },
+                    },
+                },
+                new[]
+                {
+                    new TimedUnit { Text = "chiisai", Original = "小さい", StartTime = 6000, EndTime = 8000, Pauses = new[] { new WordPause(6500, 7000, 4) } },
+                    // One character for what is on both sides of the pause.
+                    new TimedUnit { Text = "kami", Original = "紙", StartTime = 8000, EndTime = 9000, Pauses = new[] { new WordPause(8400, 8600, 2) } },
+                },
+                new[]
+                {
+                    new TimedUnit { Text = "waiting", StartTime = 10000, EndTime = 11800, Pauses = new[] { new WordPause(10900, 11050, 3) } }
+                        .WithObjects(new WordObjects { Holds = new[] { new WordHold(2, 10150, 10900), new WordHold(4, 11125, 11650) } }),
+                }));
+
+            Assert.That(words, Is.EqualTo(new[]
+            {
+                new SungWord("wai", 1000, 1800),
+                new SungWord("ting", 2200, 3000, true),
+                new SungWord("pa", 3000, 3500),
+                new SungWord("pe", 3500, 4000, true),
+                new SungWord("r", 4500, 5000, true),
+                new SungWord("小さ", 6000, 6500, false, 1),
+                new SungWord("い", 7000, 8000, true, 1),
+                new SungWord("紙", 8000, 9000, false, 1),
+                new SungWord("wa", 10000, 10150, false, 2),
+                new SungWord("i", 10150, 10900, true, 2, true),
+                new SungWord("t", 11050, 11125, true, 2),
+                new SungWord("i", 11125, 11650, true, 2, true),
+                new SungWord("ng", 11650, 11800, true, 2),
+            }));
+
+            Assert.That(MenuLyrics.LinesFrom(words, Array.Empty<BackingWord>())[0].Times.Take(8), Is.EqualTo(new[] { 1000.0, 1050, 1100, 2200, 2250, 2300, 2350, 2400 }));
+        }
+
+        [Test]
         public void TestNothingLandsDuringAHold()
         {
             var line = MenuLyrics.LinesFrom(new[]

@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Audio;
-using osu.Framework.Audio.Sample;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -70,7 +68,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private readonly FillFlowContainer<WordChip> chips;
         private readonly OsuSpriteText status;
 
-        private Sample? tapSample;
+        // Same click the editor's word ticks use, so a tap sounds like the thing it is stamping.
+        private readonly EditorTick tick;
 
         /// <summary>The live session, or null when not recording.</summary>
         public TapTimingSession? Session { get; private set; }
@@ -91,6 +90,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             InternalChildren = new Drawable[]
             {
+                tick = new EditorTick(),
                 new Box
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -142,13 +142,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
 
             for (int i = 0; i < trail + 1 + lookahead; i++)
                 chips.Add(new WordChip());
-        }
-
-        [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
-        {
-            // Same click the editor's word ticks use, so a tap sounds like the thing it is stamping.
-            tapSample = audio.Samples.Get(@"UI/metronome-tick");
         }
 
         /// <summary>
@@ -427,14 +420,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!session.Tap(editorClock.CurrentTime))
                 return false;
 
-            var channel = tapSample?.GetChannel();
-
-            if (channel != null)
-            {
-                channel.Volume.Value = 0.6;
-                channel.Play();
-            }
-
+            tick.Play(0.6);
             return true;
         }
 

@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
-using osu.Framework.Audio;
-using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Containers;
@@ -40,7 +38,6 @@ namespace typebeat.Game.Screens.Edit.History
         private const double window_ms = 12000;
 
         // as the compose screen ticks.
-        private const string tick_sample = @"UI/metronome-tick";
         private const double word_volume = 0.6;
         private const double mark_volume = 0.35;
         private const double max_frame_ms = 250;
@@ -55,7 +52,7 @@ namespace typebeat.Game.Screens.Edit.History
         private OsuColour colours { get; set; } = null!;
 
         private IBindable<bool> seekingOrStopped = null!;
-        private Sample? tick;
+        private EditorTick tick = null!;
 
         private readonly BindableBool after = new BindableBool(true);
 
@@ -105,12 +102,11 @@ namespace typebeat.Game.Screens.Edit.History
         private double lastTime;
 
         [BackgroundDependencyLoader]
-        private void load(AudioManager audio)
+        private void load()
         {
-            tick = audio.Samples.Get(tick_sample);
-
             Children = new Drawable[]
             {
+                tick = new EditorTick(),
                 new Box
                 {
                     RelativeSizeAxes = Axes.Both,
@@ -531,11 +527,8 @@ namespace typebeat.Game.Screens.Edit.History
         {
             foreach (double time in times)
             {
-                if (time <= from || time > to || tick?.GetChannel() is not SampleChannel channel)
-                    continue;
-
-                channel.Volume.Value = volume;
-                channel.Play();
+                if (time > from && time <= to)
+                    tick.Play(volume);
             }
         }
 

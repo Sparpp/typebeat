@@ -13,7 +13,9 @@ using osu.Framework.Graphics.Sprites;
 using osu.Framework.Testing;
 using typebeat.Game.Configuration;
 using typebeat.Game.Input;
+using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.Menu;
+using typebeat.Game.Screens.Select;
 using typebeat.Game.Tests.Visual;
 using osuTK;
 
@@ -81,6 +83,36 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
 
             AddAssert("the sky is all over the screen", () => boundsOf(sky).Inflate(0.1f).Contains(Game.DrawRectangle));
         }
+
+        [Test]
+        public void TestTheSkyStaysBehindTheImporter()
+        {
+            var place = new RectangleF();
+
+            AddStep("no idling", () => Game.ChildrenOfType<GameIdleTracker>().ToArray().ForEach(t => t.Expire()));
+            AddStep("open the menu", () => buttons.State = ButtonSystemState.TopLevel);
+            AddStep("away from the middle", () => InputManager.MoveMouseTo(Game.ScreenSpaceDrawQuad.TopLeft));
+            AddWaitStep("settle", 20);
+
+            AddStep("open the importer", () =>
+            {
+                place = boundsOf(sky);
+                Game.ScreenStack.Push(new ImportLyricsScreen());
+            });
+            AddUntilStep("the menu is gone", () => Game.ScreenStack.CurrentScreen is ImportLyricsScreen { IsLoaded: true, Alpha: 1 } && !Game.ChildrenOfType<MainMenu>().Single().IsAlive);
+            AddAssert("the sky is not", () => skyShown && difference(boundsOf(sky), place) < 0.1f);
+
+            AddStep("back", () => Game.ScreenStack.Exit());
+            AddUntilStep("in the menu", () => Game.ScreenStack.CurrentScreen is MainMenu);
+            AddAssert("with its sky", () => skyShown);
+
+            AddStep("open song select", () => Game.ScreenStack.Push(new SoloSongSelect()));
+            AddUntilStep("the sky costs nothing behind a picture", () => !skyShown);
+            AddStep("back", () => Game.ScreenStack.Exit());
+            AddUntilStep("the sky is there again", () => Game.ScreenStack.CurrentScreen is MainMenu && skyShown && difference(boundsOf(sky), place) < 0.1f);
+        }
+
+        private bool skyShown => Game.ChildrenOfType<BackgroundScreenMenu>().Single() is { IsAlive: true, IsPresent: true, Alpha: 1 };
 
         private RectangleF boundsOf(Drawable drawable) => Game.ToLocalSpace(drawable.ScreenSpaceDrawQuad).AABBFloat;
 

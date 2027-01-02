@@ -1228,13 +1228,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
 
         private static void replaceAll(EditorBeatmap editor, IReadOnlyList<TypeBeatHitObject> lines, ReviewReplace replace)
         {
-            var regex = LyricTextSearch.Compile(replace.Find, replace.MatchCase, replace.WholeWord, useRegex: false)!;
+            var search = LyricTextSearch.Compile(replace.Find, replace.MatchCase, replace.WholeWord, useRegex: false)!;
 
             foreach (var line in lines)
             {
                 string box = TypeBeatEditorOperations.LineBoxText(editor, line.Line, replace.Original);
-                TypeBeatEditorOperations.SetLineBoxText(editor, line, LyricTextSearch.ReplaceMatches(box, LyricTextSearch.MatchesIn(regex, LyricTextSearch.ShownTextOf(box)),
-                    _ => replace.Replacement), replace.Original);
+                TypeBeatEditorOperations.SetLineBoxText(editor, line, LyricTextSearch.ReplaceMatches(box, search, LyricTextSearch.MatchesIn(search, box), _ => replace.Replacement),
+                    replace.Original);
             }
 
             ReviewEditLog.Replaced(editor, replace);

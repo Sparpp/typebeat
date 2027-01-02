@@ -17,6 +17,7 @@ using typebeat.Game.Online.Multiplayer;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
+using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Users;
@@ -27,6 +28,9 @@ namespace typebeat.Game.Screens.OnlinePlay.Multiplayer
     public partial class MultiplayerPlayer : RoomSubmittingPlayer
     {
         protected override bool PauseOnFocusLost => false;
+
+        // Posted as in a solo play: unlike the room's chat, the danmu box may be opened while the room plays.
+        protected override DanmuMode DanmuMode => DanmuMode.Write;
 
         protected override UserActivity InitialActivity => new UserActivity.InMultiplayerGame(Beatmap.Value.BeatmapInfo, Ruleset.Value);
 

@@ -48,8 +48,12 @@ namespace typebeat.Game.Overlays.Profile.Header
                         {
                             User = { BindTarget = User }
                         },
-                        // No message button (the server has no chat) and no report/block actions menu (no endpoints).
-                        // No level badge or progress bar either: type!beat has no levels (the server sends a fixed 1).
+                        new MessageUserButton
+                        {
+                            User = { BindTarget = User }
+                        },
+                        // No report/block actions menu (no endpoints). No level badge or progress bar either: type!beat has no
+                        // levels (the server sends a fixed 1).
                     }
                 },
             };

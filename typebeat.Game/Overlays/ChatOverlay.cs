@@ -48,7 +48,7 @@ namespace typebeat.Game.Overlays
 
         /// <summary>
         /// The overlay's height as a proportion of the screen, which dragging the top bar changes. It used
-        /// to persist across launches (ChatDisplayHeight, removed in backlog 483); every launch now starts at
+        /// to persist across launches (the retired ChatDisplayHeight setting); every launch now starts at
         /// <see cref="DEFAULT_HEIGHT"/>, within the same range the setting had.
         /// </summary>
         private readonly BindableFloat chatHeight = new BindableFloat(DEFAULT_HEIGHT)

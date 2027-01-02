@@ -13,9 +13,12 @@ using osu.Framework.Graphics.Primitives;
 using osu.Framework.Testing;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Database;
+using typebeat.Game.Graphics.Fonts;
+using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.API;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.TypeBeat.Beatmaps;
+using typebeat.Game.Rulesets.TypeBeat.Configuration;
 using typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual;
 using typebeat.Game.Rulesets.TypeBeat.UI;
 using typebeat.Game.Screens.Menu;
@@ -186,6 +189,51 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
+        public void TestLyricsAreInTheMapsFont()
+        {
+            AddStep("let maps choose their font", () => mapFonts(true));
+
+            play("a song without a font of its own", null);
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+            AddAssert("in the game's own font", () => lyrics().FontFamily, () => Is.Null);
+
+            play("a song with its own font", LyricFontManager.OPEN_DYSLEXIC);
+            AddUntilStep("in the map's font", () => lyrics().FontFamily, () => Is.EqualTo(LyricFontManager.OPEN_DYSLEXIC));
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+            AddUntilStep("the backing vocal popped up", () => lyrics().ShownBacking, () => Is.EqualTo(new[] { "ooh" }));
+            AddAssert("its letters and backing vocal are in it", () => lyrics().ChildrenOfType<OsuSpriteText>().Where(t => t.Text.ToString().Length > 0).Select(t => t.Font.Family),
+                () => Is.Not.Empty.And.All.EqualTo(LyricFontManager.OPEN_DYSLEXIC));
+
+            AddStep("keep maps from choosing their font", () => mapFonts(false));
+            play("it again", LyricFontManager.OPEN_DYSLEXIC);
+            AddUntilStep("in the game's own font", () => lyrics().FontFamily, () => Is.Null);
+            AddUntilStep("typed", () => lyrics().TypedText, () => Is.EqualTo("paper"));
+
+            AddStep("let maps choose their font again", () => mapFonts(true));
+
+            MenuLyrics lyrics() => buttons.ChildrenOfType<MenuLyrics>().Single();
+
+            void mapFonts(bool on) => ((TypeBeatRulesetConfigManager)RulesetConfigs.GetConfigFor(new TypeBeatRuleset())!).SetValue(TypeBeatRulesetSetting.UseMapFonts, on);
+
+            void play(string which, string? font)
+            {
+                AddStep($"play {which}", () =>
+                {
+                    var map = MenuLyricsTest.WithBacking(MenuLyricsTest.Map(new[] { new TimedUnit { Text = "paper", StartTime = 10000, EndTime = 10500 } }),
+                        0, new BackingVocal("ooh", 10200, 10600));
+
+                    if (font != null)
+                        map.BeatmapInfo.Metadata.LyricFont = font;
+
+                    Beatmap.Value = CreateWorkingBeatmap(map);
+                    MusicController.Play();
+                    MusicController.CurrentTrack.Stop();
+                    MusicController.CurrentTrack.Seek(10900);
+                });
+            }
+        }
+
+        [Test]
         public void TestTheSpectrumIsThereWithoutLyrics()
         {
             AddStep("play a song", () =>
@@ -303,6 +351,37 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                     MusicController.CurrentTrack.Seek(4000);
                 });
             }
+        }
+
+        [Test]
+        public void TestBackingVocalsAreAsFarApartAsInAPlay()
+        {
+            playBacking(new BackingVocal("ooh", 10000, 10500, 0.4), new BackingVocal("ah", 10000, 10500, 0.55));
+
+            AddAssert("as far apart for their size", () => (words()[1].X - words()[0].X) / (words()[0].Font.Size * words()[0].Scale.X),
+                () => Is.EqualTo(0.15f * LyricLineDisplay.DESIGN_WIDTH / (TypeBeatStyle.LYRIC_FONT_SIZE * LyricLineDisplay.BACKING_FONT_RATIO)).Within(1).Percent);
+        }
+
+        [Test]
+        public void TestBackingVocalsStayOnTheScreen()
+        {
+            playBacking(new BackingVocal("ooh", 10000, 10500, 0.05), new BackingVocal("ah", 10000, 10500, 0.95));
+
+            AddAssert("on it", () => words().All(w => buttons.ScreenSpaceDrawQuad.AABBFloat.Contains(w.ScreenSpaceDrawQuad.Centre)));
+        }
+
+        private OsuSpriteText[] words() => buttons.ChildrenOfType<MenuLyrics>().Single().ChildrenOfType<OsuSpriteText>().Where(t => t.Text == "ooh" || t.Text == "ah").ToArray();
+
+        private void playBacking(params BackingVocal[] words)
+        {
+            AddStep("play a song", () =>
+            {
+                Beatmap.Value = CreateWorkingBeatmap(MenuLyricsTest.WithBacking(MenuLyricsTest.Map(new[] { new TimedUnit { Text = "paper", StartTime = 10000, EndTime = 10500 } }), 0, words));
+                MusicController.Play();
+                MusicController.CurrentTrack.Stop();
+                MusicController.CurrentTrack.Seek(11000);
+            });
+            AddUntilStep("they popped up", () => buttons.ChildrenOfType<MenuLyrics>().Single().ShownBacking.Count(), () => Is.EqualTo(words.Length));
         }
 
         [Test]

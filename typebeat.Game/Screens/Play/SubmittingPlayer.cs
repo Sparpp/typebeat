@@ -43,6 +43,8 @@ namespace typebeat.Game.Screens.Play
         /// </summary>
         private long? token;
 
+        protected override long? DanmuScoreToken => token;
+
         /// <summary>The waits in milliseconds before a lost token request is repeated. The first repeat only follows a change of the API host.</summary>
         private static readonly int[] token_retry_waits = { 0, 1000, 2000 };
 

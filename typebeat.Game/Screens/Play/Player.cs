@@ -37,6 +37,7 @@ using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Rulesets.UI.Scrolling;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
+using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Skinning;
 using typebeat.Game.Users;
@@ -100,6 +101,18 @@ namespace typebeat.Game.Screens.Play
         /// Whether gameplay should pause when the game window focus is lost.
         /// </summary>
         protected virtual bool PauseOnFocusLost => true;
+
+        /// <summary>What the player does with danmu in this play: none by default (the editor's test play, the multi-spectator grid).</summary>
+        protected virtual DanmuMode DanmuMode => DanmuMode.None;
+
+        /// <summary>The play's score token once it has one, which a danmu is sent with.</summary>
+        protected virtual long? DanmuScoreToken => null;
+
+        /// <summary>The player whose replay or play is watched, whose own saved danmu is left out; null for the local player's play.</summary>
+        protected virtual long? DanmuWatchedUser => null;
+
+        /// <summary>The play's danmu, when it has any (see <see cref="DanmuMode"/>).</summary>
+        protected PlayerDanmu Danmu { get; private set; }
 
         public Action<bool> PrepareLoaderForRestart;
 
@@ -518,11 +531,16 @@ namespace typebeat.Game.Screens.Play
             // screen, and a skip taken there froze the run (see PerformSkipTo).
             var instrumentalSkips = new Container { RelativeSizeAxes = Axes.Both };
 
+            // Danmu fly over the background and under the HUD, and hide with it.
+            if (DanmuMode != DanmuMode.None && DrawableRuleset is IDanmuGameplay && DrawableRuleset.AllowGameplayOverlays)
+                Danmu = new PlayerDanmu(DanmuMode, DrawableRuleset, () => DanmuScoreToken, DanmuWatchedUser);
+
             var container = new OnScreenKeyboardAvoidingContainer
             {
                 Children = new[]
                 {
                     DimmableStoryboard.OverlayLayerContainer.CreateProxy(),
+                    Danmu ?? Empty(),
                     HUDOverlay = new HUDOverlay(DrawableRuleset, GameplayState.Mods, Configuration)
                     {
                         HoldToQuit =
@@ -580,6 +598,12 @@ namespace typebeat.Game.Screens.Play
 
                 skipInstrumentalOverlays.Add(overlay);
                 instrumentalSkips.Add(overlay);
+            }
+
+            if (Danmu != null)
+            {
+                Danmu.HudShown.BindTo(HUDOverlay.ShowHud);
+                GameplayClockContainer.OnSeek += Danmu.Layer.Rebuild;
             }
 
             if (!Configuration.AllowSkipping || !DrawableRuleset.AllowGameplayOverlays)

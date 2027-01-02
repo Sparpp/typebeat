@@ -20,6 +20,7 @@ using typebeat.Game.Online;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
+using typebeat.Game.Online.Chat;
 using typebeat.Game.Online.Metadata;
 using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dashboard.CurrentlyOnline;
@@ -37,8 +38,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
     /// <summary>
     /// The friends list and presence, on the metadata hub's data: the friends list loads the local user's friends and
     /// splits them by who is online, a friend's panel reads what they are doing in type!beat ("Typing lyrics" and the map),
-    /// the dashboard's online list follows everyone's presence while it is shown, a friend coming online is announced
-    /// without the private chat upstream's notice opens, and a profile's follow button adds and removes the friend.
+    /// the dashboard's online list follows everyone's presence while it is shown, a friend coming online is announced (a
+    /// click on it opens a direct message with them), and a profile's follow button adds and removes the friend.
     /// </summary>
     public partial class TestSceneFriendsAndPresence : OsuTestScene
     {
@@ -155,22 +156,30 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         [Test]
-        public void TestFriendComingOnlineIsAnnouncedWithoutChat()
+        public void TestFriendComingOnlineIsAnnounced()
         {
             NotificationOverlay notifications = null!;
+            ChannelManager channelManager = null!;
+            ChatOverlay chatOverlay = null!;
 
             AddStep("a friend", () => dummyApi.LocalUserState.Friends.Add(friend(friend_a, "Alto")));
 
-            // No ChannelManager or ChatOverlay is provided, as in the game: upstream's notice resolved both to open a private chat.
             AddStep("show the notifier", () =>
             {
                 notifications = new NotificationOverlay();
                 show(new DependencyProvidingContainer
                 {
                     RelativeSizeAxes = Axes.Both,
-                    CachedDependencies = [(typeof(INotificationOverlay), notifications)],
+                    CachedDependencies =
+                    [
+                        (typeof(INotificationOverlay), notifications),
+                        (typeof(ChannelManager), channelManager = new ChannelManager(API)),
+                        (typeof(ChatOverlay), chatOverlay = new ChatOverlay()),
+                    ],
                     Children = new Drawable[]
                     {
+                        channelManager,
+                        chatOverlay,
                         notifications,
                         new FriendPresenceNotifier { NotificationDebounceTime = 0, OfflineDebounceTime = 0 },
                     }
@@ -180,7 +189,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
             AddStep("the friend comes online", () => metadataClient.FriendPresenceUpdated(friend_a, new UserPresence { Status = UserStatus.Online }));
             AddUntilStep("announced", () => notifications.AllNotifications.Count(), () => Is.EqualTo(1));
             AddUntilStep("by name", () => notifications.AllNotifications.Single().Text.ToString(), () => Does.Contain("Alto"));
-            AddAssert("activating it only dismisses it", () => notifications.AllNotifications.Single().Activated, () => Is.Null);
+            AddStep("activate it", () => notifications.AllNotifications.Single().Activated!.Invoke());
+            AddUntilStep("a direct message with the friend is open", () => channelManager.CurrentChannel.Value?.Type == ChannelType.PM
+                                                                             && channelManager.CurrentChannel.Value.Users.Single().Id == friend_a);
+            AddUntilStep("in the chat", () => chatOverlay.State.Value, () => Is.EqualTo(Visibility.Visible));
+            AddStep("close the chat", () => chatOverlay.Hide());
 
             AddStep("a stranger comes online", () =>
             {
