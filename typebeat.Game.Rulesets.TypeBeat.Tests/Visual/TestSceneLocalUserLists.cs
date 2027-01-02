@@ -12,7 +12,6 @@ using osu.Framework.Graphics;
 using osu.Framework.Platform;
 using osu.Framework.Testing;
 using osu.Framework.Timing;
-using typebeat.Game.Configuration;
 using typebeat.Game.Online.API;
 using typebeat.Game.Online.API.Requests;
 using typebeat.Game.Online.API.Requests.Responses;
@@ -31,69 +30,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         [Resolved]
         private GameHost host { get; set; } = null!;
 
-        [Resolved]
-        private OsuConfigManager config { get; set; } = null!;
-
         private DummyAPIAccess dummy => (DummyAPIAccess)API;
-
-        /// <summary>
-        /// The friends-only switch for direct messages is the server's: signing in reads it without sending it back, a change is
-        /// sent to the server once, and a change the server refuses goes back to what the server holds.
-        /// </summary>
-        [Test]
-        public void TestTheFriendsOnlySwitchIsSyncedWithTheServer()
-        {
-            var sent = new List<bool>();
-            bool refuse = false;
-            LocalUserState state = null!;
-
-            AddStep("sign in with the switch on", () =>
-            {
-                sent.Clear();
-                config.SetValue(OsuSetting.DirectMessagesFromFollowedOnly, false);
-                dummy.SetState(APIState.Online);
-
-                dummy.HandleRequest = request =>
-                {
-                    if (request is not UpdateUserOptionsRequest options)
-                        return false;
-
-                    bool value = options.UserSettings!.PMFriendsOnly!.Value;
-                    sent.Add(value);
-
-                    if (refuse)
-                        options.Fail(new WebException("refused"));
-                    else
-                        options.TriggerSuccess(new APIMe { Id = 2, Username = "player", PMFriendsOnly = value });
-
-                    return true;
-                };
-
-                Add(state = new LocalUserState(API, config));
-                state.SetLocalUser(new APIMe { Id = 2, Username = "player", PMFriendsOnly = true });
-            });
-
-            AddAssert("the switch is on", () => config.Get<bool>(OsuSetting.DirectMessagesFromFollowedOnly));
-            AddWaitStep("give it time", 10);
-            AddAssert("nothing was sent back", () => sent, () => Is.Empty);
-
-            AddStep("turn it off", () => config.SetValue(OsuSetting.DirectMessagesFromFollowedOnly, false));
-            AddUntilStep("sent once", () => sent, () => Is.EqualTo(new[] { false }));
-            AddWaitStep("give it time", 10);
-            AddAssert("only once", () => sent, () => Is.EqualTo(new[] { false }));
-
-            AddStep("the server refuses the next change", () => refuse = true);
-            AddStep("turn it on", () => config.SetValue(OsuSetting.DirectMessagesFromFollowedOnly, true));
-            AddUntilStep("sent", () => sent, () => Is.EqualTo(new[] { false, true }));
-            AddUntilStep("back to what the server holds", () => config.Get<bool>(OsuSetting.DirectMessagesFromFollowedOnly), () => Is.False);
-
-            AddStep("clean up", () =>
-            {
-                Remove(state, true);
-                dummy.HandleRequest = null;
-                config.SetValue(OsuSetting.DirectMessagesFromFollowedOnly, false);
-            });
-        }
 
         [Test]
         public void TestListsThatFailedAreAskedForAgain()

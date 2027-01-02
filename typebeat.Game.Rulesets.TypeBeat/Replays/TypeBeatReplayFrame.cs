@@ -1,12 +1,10 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using System;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Replays;
 using typebeat.Game.Rulesets.Replays.Types;
-using typebeat.Game.Screens.Play.Danmu;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Replays
 {
@@ -293,7 +291,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
     /// The reading of a Japanese word is divided over its characters between syllables only (今日 is きょ and う). Frames
     /// written before carry 0 there, and re-derive on the division they were played on (き and ょう).</para>
     /// </summary>
-    public class TypeBeatReplayFrame : ReplayFrame, IConvertibleReplayFrame, IDanmuReplayFrame
+    public class TypeBeatReplayFrame : ReplayFrame, IConvertibleReplayFrame
     {
         /// <summary>Sentinel character for a backspace erase (ASCII BS).</summary>
         public const char BACKSPACE = '\b';
@@ -358,43 +356,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// MouseX = 6, MouseY = the key number.
         /// </summary>
         public const char KEY_UP = '\u0006';
-
-        /// <summary>
-        /// The danmu box opened (ASCII VT). Never fed to the engine. Legacy mapping: MouseX = 0x0B, MouseY = 0. The danmu's
-        /// time is not carried: past 131072 ms the legacy decoder would refuse the whole replay, and playback goes by the
-        /// frames' own times. Every danmu frame's MouseY is within 0 to 65535.
-        /// </summary>
-        public const char DANMU_OPEN = (char)DanmuFrameKind.Open;
-
-        /// <summary>One UTF-16 code unit added at the end of the danmu box's text (ASCII FF). MouseY = the code unit.</summary>
-        public const char DANMU_CHAR = (char)DanmuFrameKind.Char;
-
-        /// <summary>The danmu box's text cut from its end (ASCII SO). MouseY = the text's new length.</summary>
-        public const char DANMU_CUT = (char)DanmuFrameKind.Cut;
-
-        /// <summary>The danmu was sent (ASCII SI). MouseY = 0.</summary>
-        public const char DANMU_SEND = (char)DanmuFrameKind.Send;
-
-        /// <summary>The danmu box was closed without sending (ASCII DLE). MouseY = 0.</summary>
-        public const char DANMU_CANCEL = (char)DanmuFrameKind.Cancel;
-
-        /// <summary>A danmu frame's value (see <see cref="DanmuFrameKind"/>). Zero on every other kind of frame.</summary>
-        public int DanmuValue;
-
-        /// <summary>Whether this frame records the danmu box, which the engine never sees.</summary>
-        public bool IsDanmu => DanmuFrameKinds.IsDanmu(Character);
-
-        DanmuFrameKind? IDanmuReplayFrame.DanmuKind => IsDanmu ? (DanmuFrameKind)Character : null;
-
-        int IDanmuReplayFrame.DanmuValue => DanmuValue;
-
-        double IDanmuReplayFrame.Time => Time;
-
-        /// <summary>A danmu box frame of <paramref name="kind"/> with <paramref name="value"/>.</summary>
-        public static TypeBeatReplayFrame CreateDanmuFrame(double time, DanmuFrameKind kind, int value) => new TypeBeatReplayFrame(time, (char)kind)
-        {
-            DanmuValue = value,
-        };
 
         /// <summary>
         /// The run-local number of the key a <see cref="KEY_DOWN"/> or <see cref="KEY_UP"/> frame is
@@ -960,13 +921,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
                 return;
             }
 
-            // A danmu frame's MouseY is its own value.
-            if (IsDanmu)
-            {
-                DanmuValue = (int)Math.Round(currentFrame.MouseY ?? 0);
-                return;
-            }
-
             // The header kinds carry DIFFERENT words in the same slot, so each decodes its own
             // and leaves the others' fields false. Before backlog 347 every frame decoded the first
             // word regardless of kind, which was harmless because only a CONFIG frame carries a
@@ -976,7 +930,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         }
 
         public LegacyReplayFrame ToLegacy(IBeatmap beatmap) =>
-            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsConfigThird ? ReplayEraBits.Encode(this, EraWord.ConfigThird) : IsKeyEvent ? KeyNumber : Character == JAPANESE_ALIGNMENT ? JapaneseAlignmentEra : IsDanmu ? DanmuValue : 0, ReplayButtonState.None);
+            new LegacyReplayFrame(Time, Character, IsConfig ? ReplayEraBits.Encode(this, EraWord.Config) : IsConfigExtended ? ReplayEraBits.Encode(this, EraWord.ConfigExtended) : IsConfigThird ? ReplayEraBits.Encode(this, EraWord.ConfigThird) : IsKeyEvent ? KeyNumber : Character == JAPANESE_ALIGNMENT ? JapaneseAlignmentEra : 0, ReplayButtonState.None);
 
         /// <summary>
         /// Never equivalent: every frame is a discrete keystroke. Two identical characters at the
@@ -985,8 +939,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         /// </summary>
         public override bool IsEquivalentTo(ReplayFrame other) => false;
 
-        /// <summary>Settings, keys, stream ticks and the danmu box are no input to the play, so nothing changes at their frames.</summary>
-        public override bool IsStep => Character is not (CONFIG or CONFIG_EXTENDED or CONFIG_THIRD or JAPANESE_ALIGNMENT or STREAM_TICK or KEY_DOWN or KEY_UP
-            or DANMU_OPEN or DANMU_CHAR or DANMU_CUT or DANMU_SEND or DANMU_CANCEL);
+        /// <summary>Settings, keys and stream ticks are no input to the play, so nothing changes at their frames.</summary>
+        public override bool IsStep => Character is not (CONFIG or CONFIG_EXTENDED or CONFIG_THIRD or JAPANESE_ALIGNMENT or STREAM_TICK or KEY_DOWN or KEY_UP);
     }
 }

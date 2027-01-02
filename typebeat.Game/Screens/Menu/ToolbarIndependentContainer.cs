@@ -12,16 +12,12 @@ namespace typebeat.Game.Screens.Menu
 {
     /// <summary>
     /// The part of the main menu that is always where it is with the toolbar away. The rest makes way for the toolbar, like every screen does.
-    /// It stays there whatever is done to the background it may be in, too.
     /// </summary>
     [Cached]
     public partial class ToolbarIndependentContainer : Container
     {
         [Resolved]
         private OsuGame? game { get; set; }
-
-        // What all screens fill.
-        private Drawable? screens;
 
         // The area of the screen with the toolbar away and the scale things in it have, both as seen by what makes way for the toolbar.
         private RectangleF area;
@@ -32,30 +28,24 @@ namespace typebeat.Game.Screens.Menu
             RelativeSizeAxes = Axes.Both;
         }
 
-        protected override void LoadComplete()
-        {
-            base.LoadComplete();
-            screens = this.FindClosestParent<OsuScreenStack>();
-        }
-
         protected override void Update()
         {
             base.Update();
 
-            if (game == null || screens == null)
+            if (game == null || Parent == null)
                 return;
 
             var offset = game.ScreenOffsetContainer;
             var target = game.ScalingContainerTargetDrawSize;
 
-            var screen = offset.ToLocalSpace(screens.ScreenSpaceDrawQuad).AABBFloat;
+            var screen = offset.ToLocalSpace(Parent.ScreenSpaceDrawQuad).AABBFloat;
             float growth = offset.DrawHeight / Math.Max(1, offset.DrawHeight - offset.Padding.Top);
 
             area = new RectangleF(screen.X, (screen.Y - offset.Padding.Top) * growth, screen.Width, screen.Height * growth);
 
             // Screens are scaled to fit the target size, which may take less with the height the toolbar leaves.
-            Vector2 fit = Vector2.Divide(screens.DrawSize, target);
-            areaScale = screen.Width / screens.DrawWidth * Math.Min(fit.X, fit.Y * growth) / Math.Min(fit.X, fit.Y);
+            Vector2 fit = Vector2.Divide(Parent.DrawSize, target);
+            areaScale = screen.Width / Parent.DrawWidth * Math.Min(fit.X, fit.Y * growth) / Math.Min(fit.X, fit.Y);
         }
 
         /// <summary>

@@ -97,29 +97,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
             return resolved;
         }
 
-        /// <summary>
-        /// The map's own font alone, as the main menu types out its lyrics in: the bundled file first, then the family by name, and only
-        /// while <see cref="TypeBeatRulesetSetting.UseMapFonts"/> is on. Null for the game's own font, also where the map has none, as the
-        /// player's own pick is for a play.
-        /// </summary>
-        public static string? ResolveMapFontOnly(bool useMapFonts, string? mapFamily, Func<string, bool> ensureFamily, Func<string?>? registerMapFile)
-            => useMapFonts ? Resolve(null, true, mapFamily, ensureFamily, registerMapFile) : null;
-
-        /// <summary>
-        /// <see cref="ResolveMapFontOnly(bool, string?, Func{string, bool}, Func{string?}?)"/> with the player's settings and the map's
-        /// files.
-        /// </summary>
-        public static string? ResolveMapFontOnly(TypeBeatRulesetConfigManager? config, LyricFontManager? fontManager, WorkingBeatmap workingBeatmap)
-        {
-            if (fontManager == null)
-                return null;
-
-            var metadata = workingBeatmap.BeatmapInfo.Metadata;
-
-            return ResolveMapFontOnly(config?.Get<bool>(TypeBeatRulesetSetting.UseMapFonts) ?? true, metadata.LyricFont, fontManager.EnsureRegistered,
-                () => registerMapFontFile(fontManager, workingBeatmap, metadata.LyricFontFile));
-        }
-
         /// <summary>Editor lyrics use only the player's typing font, when enabled, or the built-in editor font.</summary>
         public static string? ResolveForEditor(TypeBeatRulesetConfigManager? config, LyricFontManager? fontManager)
         {

@@ -73,7 +73,7 @@ namespace typebeat.Game.Overlays.SkinEditor
                 foreach (var origin in originMenu.Items.OfType<AnchorMenuItem>())
                 {
                     origin.State.Value = SelectedBlueprints.GetTernaryState(c => ((Drawable)c.Item).Origin == origin.Anchor);
-                    origin.Action.Disabled = usingClosestAnchor == TernaryState.True;
+                    origin.Action.Disabled = usingClosestAnchor == TernaryState.True && !SelectedItems.All(item => item.CanPinOrigin);
                 }
             }
         }
@@ -235,10 +235,15 @@ namespace typebeat.Game.Overlays.SkinEditor
             {
                 var drawable = (Drawable)item;
 
+                // Keep the current anchor when the user explicitly chooses a pivot.
+                if (item.CanPinOrigin)
+                    item.UsesFixedAnchor = true;
+
                 applyLocalSpaceOrigin(drawable, origin);
             }
 
             OnOperationEnded();
+            updateTernaryStates();
         }
 
         /// <summary>

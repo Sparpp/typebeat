@@ -260,7 +260,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(account.MaximumStatistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(cells));
                 Assert.That(account.Statistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(cells), "every press lands on the cell it was recorded on");
                 Assert.That(account.Statistics.GetValueOrDefault(HitResult.Miss), Is.Zero);
-                Assert.That(account.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(account.Rank, Is.EqualTo(ScoreRank.SSS));
             });
         }
 

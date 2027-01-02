@@ -301,7 +301,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             {
                 if (TypeBeatResultMapping.CellResult(judgement.Type, rule, offTimeRule) is HitResult result)
                     cells.Resolve(scoreProcessor, judgement.LineIndex, judgement.CellIndex, result, judgement.Phase,
-                        judgement.Inputs?.Select(i => TypeBeatResultMapping.CellResult(i.Type, rule, offTimeRule) ?? HitResult.Miss).ToArray(), judgement.Upgraded, judgement.Delta);
+                        judgement.Inputs?.Select(i => TypeBeatScoreProcessor.InputGrade(i, rule, offTimeRule, scoreProcessor.PerfectJudgements)).ToArray(), judgement.Upgraded, judgement.Delta);
             }
 
             // TypeBeatPlayfield.applySealResults: every still-unresolved cell takes the result
@@ -324,7 +324,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 if (judgement.AtSeal)
                     scoreProcessor.MarkTailComboNeutral(judgement.LineIndex, judgement.CellIndex);
 
-                cells.ResolveHoldPart(scoreProcessor, judgement.LineIndex, judgement.CellIndex, -1, TypeBeatResultMapping.TailResult(judgement.Type));
+                cells.ResolveHoldPart(scoreProcessor, judgement.LineIndex, judgement.CellIndex, -1, TypeBeatResultMapping.TailResult(judgement.Type), judgement.ReleaseTime);
             }
 
             void onHoldTickJudged(HoldTickJudgement judgement)
@@ -620,8 +620,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
             // The last frame the engine is fed, so a key that came up after it (a key frame never
             // reaches the engine) does not run the ticks on past where the same replay without key
-            // frames stops. The danmu box's frames never reach it either.
-            var lastFed = frames.LastOrDefault(f => !f.IsKeyEvent && !f.IsDanmu);
+            // frames stops.
+            var lastFed = frames.LastOrDefault(f => !f.IsKeyEvent);
 
             if (lastFed != null)
                 end = Math.Max(end, lastFed.Time + tail_ms);
@@ -699,10 +699,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             }
 
             /// <summary><see cref="Resolve"/> for a hold's tail (tick -1) or tick.</summary>
-            public void ResolveHoldPart(ScoreProcessor scoreProcessor, int lineIndex, int cellIndex, int tickIndex, HitResult result)
+            public void ResolveHoldPart(ScoreProcessor scoreProcessor, int lineIndex, int cellIndex, int tickIndex, HitResult result, double? releaseTime = null)
             {
                 if (lines.TryGetValue(lineIndex, out var line) && line.HoldParts.TryGetValue((cellIndex, tickIndex), out var part))
-                    part.Apply(scoreProcessor, result);
+                    part.Apply(scoreProcessor, result, delta: releaseTime - part.StartTime);
             }
 
             public void Seal(ScoreProcessor scoreProcessor, int lineIndex, TypingEngine engine, TypoRule rule)
@@ -745,6 +745,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         {
             // A Japanese finish phase is scored off (ScoringEnabled); hold tails and ticks always score.
             public bool Enabled => hitObject is not TypeBeatCharObject charObject || charObject.ScoringEnabled;
+            public double StartTime => hitObject.StartTime;
             private readonly Slot slot = new Slot(hitObject);
 
             /// <summary><c>DrawableHitObject.Judged</c>: this cell has already taken its one result.</summary>

@@ -26,7 +26,6 @@ namespace typebeat.Game.Screens.Menu
     /// <summary>
     /// The lyrics of the song that is playing, typed out line by line over the grey of what is still to come as they are sung, the caret taking as long over a held letter as it is held, and the letter a little larger meanwhile, with the backing vocals popping up over them.
     /// They are those of the highest difficulty, as lower ones often have freestyle characters in place of words (which look as in a play), and in the song's own script if the map has it.
-    /// They are in that difficulty's own font where it has one and the player lets maps choose their font, as in a play.
     /// Where there are none, in a song without lyrics or a longer break from the singing, a <see cref="MenuSpectrum"/> takes their place.
     /// </summary>
     public partial class MenuLyrics : CompositeDrawable
@@ -67,16 +66,6 @@ namespace typebeat.Game.Screens.Menu
         private const float backing_rise = 38;
 
         private const double backing_pop_duration = 280;
-
-        /// <summary>
-        /// The width of the stage the mapper places the backing vocals on, in sizes of its lyrics' font.
-        /// </summary>
-        private const float stage_width = 1366f / 42;
-
-        /// <summary>
-        /// How much of the stage a line takes up at most, which a longer one shrinks to.
-        /// </summary>
-        private const float stage_line_share = 0.9f;
 
         /// <summary>
         /// Once the typing stops, the caret is on for this long, then off for this long, and so on.
@@ -137,20 +126,12 @@ namespace typebeat.Game.Screens.Menu
         public IEnumerable<string> ShownBacking => backing.Where(t => t.Alpha > 0).Select(t => t.Text.ToString());
 
         /// <summary>
-        /// The font the lyrics are typed out in, or null for the game's own.
-        /// </summary>
-        public string? FontFamily { get; private set; }
-
-        /// <summary>The difficulty the lines are typed from: the highest of the playing set with the same song. Null before load.</summary>
-        public WorkingBeatmap? Source => source;
-
-        /// <summary>
         /// The difficulty the lyrics are from.
         /// </summary>
         private WorkingBeatmap source = null!;
 
         // Null until the source is loaded.
-        private Task<(IReadOnlyList<Line> Lines, string? Font)>? reading;
+        private Task<IReadOnlyList<Line>>? reading;
 
         // Null until they are read.
         private IReadOnlyList<Line>? lines;
@@ -217,11 +198,9 @@ namespace typebeat.Game.Screens.Menu
             };
         }
 
-        private FontUsage font => fontOf(font_size);
+        private static FontUsage font => OsuFont.GetFont(size: font_size, weight: FontWeight.Bold);
 
-        private FontUsage fontOf(float size) => FontFamily == null ? OsuFont.GetFont(size: size, weight: FontWeight.Bold) : new FontUsage(FontFamily, size);
-
-        private OsuSpriteText createText(string text, float brightness) => new OsuSpriteText
+        private static OsuSpriteText createText(string text, float brightness) => new OsuSpriteText
         {
             Shadow = false,
             Colour = OsuColour.Gray(brightness),
@@ -303,8 +282,8 @@ namespace typebeat.Game.Screens.Menu
         {
             base.Update();
 
-            float screenWidth = Parent == null ? WIDTH : Parent.DrawWidth / Scale.X - side_margin * 2;
-            Width = Math.Min(WIDTH, screenWidth);
+            if (Parent != null)
+                Width = Math.Min(WIDTH, Parent.DrawWidth / Scale.X - side_margin * 2);
 
             if (reading == null && source.BeatmapLoaded)
             {
@@ -315,7 +294,7 @@ namespace typebeat.Game.Screens.Menu
 
             if (lines == null && reading?.IsCompletedSuccessfully == true)
             {
-                (lines, FontFamily) = reading.GetResultSafely();
+                lines = reading.GetResultSafely();
                 content.FadeTo(lines.Count > 0 ? 1 : 0, 300, Easing.OutQuint);
             }
 
@@ -349,7 +328,7 @@ namespace typebeat.Game.Screens.Menu
                         Alpha = 0,
                         Shadow = false,
                         Text = word.Text,
-                        Font = fontOf(backing_font_size),
+                        Font = OsuFont.GetFont(size: backing_font_size, weight: FontWeight.Bold),
                     });
                 }
             }
@@ -438,8 +417,8 @@ namespace typebeat.Game.Screens.Menu
             caret.X = newLine || !(caretSmoothing?.Value > 0) ? caretX : (float)Interpolation.DampContinuously(caret.X, caretX, caretSmoothing.Value, Time.Elapsed);
             caret.Alpha = !string.IsNullOrEmpty(line?.Text) && (Time.Current - lastTyped) % (caret_blink * 2) < caret_blink ? 1 : 0;
 
-            if (backing.Count > 0)
-                updateBacking(line!.Backing, now, scale, lineWidth, screenWidth);
+            for (int i = 0; i < backing.Count; i++)
+                updateBacking(backing[i], line!.Backing[i], (i + 0.5f) / backing.Count, now, scale, lineWidth * scale);
         }
 
         /// <summary>
@@ -469,40 +448,24 @@ namespace typebeat.Game.Screens.Menu
             return end - start >= shortest_break && now < end - spectrum_fade;
         }
 
-        /// <summary>
-        /// Places the backing vocals over the line, as large and as far apart next to it as in a play. Where that is wider than the screen they are all smaller, to keep them apart.
-        /// </summary>
-        /// <param name="words">What they show.</param>
+        /// <param name="drawable">The backing vocal.</param>
+        /// <param name="word">What it shows.</param>
+        /// <param name="share">Where it is over the line if the mapper did not place it, from 0 at the line's start to 1 at its end.</param>
         /// <param name="now">The song's time.</param>
-        /// <param name="lineScale">The scale of the line below them.</param>
-        /// <param name="lineWidth">The width of the line below them, before its scale.</param>
-        /// <param name="screenWidth">The width there is for them.</param>
-        private void updateBacking(IReadOnlyList<BackingWord> words, double now, float lineScale, float lineWidth, float screenWidth)
+        /// <param name="lineScale">The scale of the line below it.</param>
+        /// <param name="lineWidth">The width of the line below it.</param>
+        private void updateBacking(OsuSpriteText drawable, BackingWord word, float share, double now, float lineScale, float lineWidth)
         {
-            float stageWidth = Math.Max(font_size * stage_width, lineWidth / stage_line_share);
+            double progress = Math.Clamp((now - word.StartTime) / backing_pop_duration, 0, 1);
+            float popped = (float)Interpolation.ValueAt(progress, 0d, 1d, 0d, 1d, Easing.OutBack);
 
-            // Each in its own share of the line's width if the mapper did not place it.
-            float[] places = words.Select((word, i) =>
-            {
-                float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * stageWidth : ((i + 0.5f) / words.Count - 0.5f) * lineWidth;
-                float furthest = Math.Max(0, (stageWidth - backing[i].DrawWidth) / 2);
+            float x = word.Anchor is double anchor ? ((float)anchor - 0.5f) * DrawWidth : (share - 0.5f) * lineWidth;
+            float furthest = Math.Max(0, (DrawWidth - drawable.DrawWidth) / 2);
 
-                return Math.Clamp(x, -furthest, furthest);
-            }).ToArray();
-
-            float width = places.Select((x, i) => Math.Abs(x) * 2 + backing[i].DrawWidth).Max();
-            float scale = Math.Min(lineScale, screenWidth / Math.Max(1, width));
-
-            for (int i = 0; i < words.Count; i++)
-            {
-                double progress = Math.Clamp((now - words[i].StartTime) / backing_pop_duration, 0, 1);
-                float popped = (float)Interpolation.ValueAt(progress, 0d, 1d, 0d, 1d, Easing.OutBack);
-
-                backing[i].Position = new Vector2(places[i] * scale, -font_size * lineScale / 2 - (backing_gap - backing_rise * (1 - popped)) * scale);
-                backing[i].Scale = new Vector2((0.55f + 0.45f * popped) * scale);
-                backing[i].Rotation = words[i].Tilt * popped;
-                backing[i].Alpha = (float)Math.Min(1, progress * 3);
-            }
+            drawable.Position = new Vector2(Math.Clamp(x, -furthest, furthest), -font_size * lineScale / 2 - backing_gap + backing_rise * (1 - popped));
+            drawable.Scale = new Vector2(0.55f + 0.45f * popped);
+            drawable.Rotation = word.Tilt * popped;
+            drawable.Alpha = (float)Math.Min(1, progress * 3);
         }
 
         /// <summary>
@@ -533,7 +496,7 @@ namespace typebeat.Game.Screens.Menu
             }) ?? playing;
         }
 
-        private (IReadOnlyList<Line> Lines, string? Font) readLines(WorkingBeatmap working)
+        private IReadOnlyList<Line> readLines(WorkingBeatmap working)
         {
             try
             {
@@ -541,18 +504,15 @@ namespace typebeat.Game.Screens.Menu
 
                 var read = LinesFrom(ruleset.GetSungWords(working.Beatmap), ruleset.GetBackingWords(working.Beatmap));
 
-                string? font = read.Count > 0 ? ruleset.GetMenuLyricFont(working, rulesetConfigs.GetConfigFor(ruleset), fonts) : null;
-
-                // For what the map's font, or the game's own, has no letter for.
                 fonts?.EnsureCoverage(read.SelectMany(l => l.Text.Where(c => c != SungWord.FREESTYLE).Concat(l.Backing.SelectMany(w => w.Text))));
 
-                return (read, font);
+                return read;
             }
             catch (Exception e)
             {
                 // The menu does without them rather than going down with a map that cannot be read.
                 Logger.Log($"Could not read the lyrics of the menu's song: {e.Message}");
-                return (Array.Empty<Line>(), null);
+                return Array.Empty<Line>();
             }
         }
 

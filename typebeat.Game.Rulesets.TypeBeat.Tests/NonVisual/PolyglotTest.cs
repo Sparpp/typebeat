@@ -661,7 +661,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                     "every Cyrillic character survives the float carrier exactly");
                 Assert.That(live.Statistics.GetValueOrDefault(HitResult.Great), Is.EqualTo(10), "привет, the gap, мир");
                 Assert.That(live.Statistics.GetValueOrDefault(HitResult.Miss), Is.Zero);
-                Assert.That(live.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(live.Rank, Is.EqualTo(ScoreRank.SSS));
                 Assert.That(stored.Statistics, Is.EqualTo(live.Statistics));
                 Assert.That(stored.TotalScore, Is.EqualTo(live.TotalScore));
                 Assert.That(stored.MaxCombo, Is.EqualTo(live.MaxCombo));
@@ -705,7 +705,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(a.DisplayText, Is.EqualTo("privet mir"));
                 Assert.That(scoredA.Statistics, Is.EqualTo(scoredB.Statistics));
                 Assert.That(scoredA.TotalScore, Is.EqualTo(scoredB.TotalScore));
-                Assert.That(scoredA.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(scoredA.Rank, Is.EqualTo(ScoreRank.SSS));
             });
         }
 

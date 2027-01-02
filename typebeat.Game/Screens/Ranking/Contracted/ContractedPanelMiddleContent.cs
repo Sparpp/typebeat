@@ -4,6 +4,9 @@
 using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Extensions.Color4Extensions;
+using osu.Framework.Extensions;
+using typebeat.Game.Beatmaps;
+using typebeat.Game.Database;
 using osu.Framework.Extensions.LocalisationExtensions;
 using osu.Framework.Graphics;
 using osu.Framework.Graphics.Colour;
@@ -11,6 +14,7 @@ using osu.Framework.Graphics.Containers;
 using osu.Framework.Graphics.Effects;
 using osu.Framework.Graphics.Shapes;
 using osu.Framework.Localisation;
+using typebeat.Game.Configuration;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Online.Leaderboards;
@@ -35,6 +39,9 @@ namespace typebeat.Game.Screens.Ranking.Contracted
         private readonly ScoreInfo score;
 
         [Resolved]
+        private OsuColour colours { get; set; } = null!;
+
+        [Resolved]
         private ScoreManager scoreManager { get; set; } = null!;
 
         /// <summary>
@@ -48,8 +55,24 @@ namespace typebeat.Game.Screens.Ranking.Contracted
         }
 
         [BackgroundDependencyLoader]
-        private void load()
+        private void load(OsuConfigManager config, RealmAccess realmAccess, BeatmapDifficultyCache beatmapDifficultyCache)
         {
+            var rank = score.GetDisplayRank();
+            var badge = new DrawableRank(rank)
+            {
+                Anchor = Anchor.Centre,
+                Origin = Anchor.Centre,
+            };
+
+            var accuracyColour = Color4.White;
+            var beatmap = score.BeatmapInfo;
+            StarDifficulty difficulty = new StarDifficulty(beatmap?.StarRating ?? 0, 0);
+            if (beatmap != null && realmAccess.Run(r => r.Find<BeatmapInfo>(beatmap.ID)) != null)
+                difficulty = beatmapDifficultyCache.GetDifficultyAsync(beatmap, score.Ruleset, score.Mods).GetResultSafely() ?? difficulty;
+            int maximumCombo = score.Ruleset.CreateInstance().GetMaximumAchievableCombo(score, difficulty.DifficultyAttributes);
+            Color4? comboColour = maximumCombo > 0 && score.MaxCombo == maximumCombo && score.Passed
+                ? Color4Extensions.FromHex("E879F9") : null;
+
             InternalChild = new GridContainer
             {
                 RelativeSizeAxes = Axes.Both,
@@ -129,8 +152,8 @@ namespace typebeat.Game.Screens.Ranking.Contracted
                                             Spacing = new Vector2(0, 5),
                                             Children = new[]
                                             {
-                                                createStatistic(BeatmapsetsStrings.ShowScoreboardHeadersCombo, $"x{score.MaxCombo}"),
-                                                createStatistic(BeatmapsetsStrings.ShowScoreboardHeadersAccuracy, $"{score.Accuracy.FormatAccuracy()}"),
+                                                createStatistic(BeatmapsetsStrings.ShowScoreboardHeadersCombo, $"x{score.MaxCombo}", comboColour),
+                                                createStatistic(BeatmapsetsStrings.ShowScoreboardHeadersAccuracy, $"{score.Accuracy.FormatAccuracy()}", accuracyColour),
                                             }
                                         },
                                         new FillFlowContainer
@@ -179,11 +202,7 @@ namespace typebeat.Game.Screens.Ranking.Contracted
                                     {
                                         RelativeSizeAxes = Axes.Both,
                                         Padding = new MarginPadding { Top = 2 },
-                                        Child = new DrawableRank(score.GetDisplayRank())
-                                        {
-                                            Anchor = Anchor.Centre,
-                                            Origin = Anchor.Centre,
-                                        }
+                                        Child = badge
                                     }
                                 },
                             },
@@ -203,9 +222,11 @@ namespace typebeat.Game.Screens.Ranking.Contracted
         }
 
         private Drawable createStatistic(HitResultDisplayStatistic result)
-            => createStatistic(result.DisplayName, result.MaxCount == null ? $"{result.Count}" : $"{result.Count}/{result.MaxCount}");
+            => createStatistic(colours.HitResultLabel(result.Result, result.DisplayName),
+                result.MaxCount == null ? $"{result.Count}" : $"{result.Count}/{result.MaxCount}",
+                colours.ForHitResult(result.Result));
 
-        private Drawable createStatistic(LocalisableString key, string value) => new Container
+        private Drawable createStatistic(LocalisableString key, string value, Color4? labelColour = null) => new Container
         {
             RelativeSizeAxes = Axes.X,
             AutoSizeAxes = Axes.Y,
@@ -216,6 +237,7 @@ namespace typebeat.Game.Screens.Ranking.Contracted
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
                     Text = key.ToTitle(),
+                    Colour = labelColour ?? Color4.White,
                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold)
                 },
                 new OsuSpriteText
@@ -224,7 +246,7 @@ namespace typebeat.Game.Screens.Ranking.Contracted
                     Origin = Anchor.CentreRight,
                     Text = value,
                     Font = OsuFont.GetFont(size: 12, weight: FontWeight.SemiBold),
-                    Colour = Color4Extensions.FromHex("#FFDD55")
+                    Colour = labelColour ?? Color4Extensions.FromHex("#FFDD55")
                 }
             }
         };

@@ -1,12 +1,11 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
-using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics;
-using osu.Framework.Graphics.Colour;
 using osu.Framework.Graphics.Containers;
 using typebeat.Game.Graphics;
 using typebeat.Game.Graphics.Sprites;
+using typebeat.Game.Online.Leaderboards;
 using typebeat.Game.Resources.Localisation.Web;
 using typebeat.Game.Screens.Ranking.Expanded.Accuracy;
 using osuTK;
@@ -19,6 +18,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
     public partial class ComboStatistic : CounterStatistic
     {
         private readonly bool isPerfect;
+        private readonly bool isJustice;
 
         private Drawable perfectText = null!;
 
@@ -27,10 +27,11 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
         /// </summary>
         /// <param name="combo">The combo to be displayed.</param>
         /// <param name="maxCombo">The maximum value of <paramref name="combo"/>.</param>
-        public ComboStatistic(int combo, int? maxCombo)
+        public ComboStatistic(int combo, int? maxCombo, bool isJustice = false)
             : base(BeatmapsetsStrings.ShowScoreboardHeadersCombo, combo, maxCombo)
         {
             isPerfect = combo == maxCombo;
+            this.isJustice = isJustice;
         }
 
         public override void Appear()
@@ -60,9 +61,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
                 {
                     Anchor = Anchor.CentreLeft,
                     Origin = Anchor.CentreLeft,
-                    Text = "PERFECT",
+                    Text = isJustice ? "JUSTICE" : "PERFECT",
                     Font = OsuFont.Torus.With(size: 11, weight: FontWeight.SemiBold),
-                    Colour = ColourInfo.GradientVertical(Color4Extensions.FromHex("#66FFCC"), Color4Extensions.FromHex("#FF9AD7")),
+                    Colour = isJustice ? DrawableRank.JusticeGradient : DrawableRank.PerfectGradient,
                     Alpha = 0,
                     UseFullGlyphHeight = false,
                 }

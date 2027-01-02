@@ -153,7 +153,7 @@ namespace typebeat.Game.Online.Leaderboards
             {
                 AutoSizeAxes = Axes.Both;
 
-                displayName = stat.DisplayName.ToUpper();
+                displayName = stat.DisplayName;
                 result = stat.Result;
                 count = stat.Count;
             }
@@ -172,7 +172,7 @@ namespace typebeat.Game.Online.Leaderboards
                         new OsuSpriteText
                         {
                             Font = OsuFont.Torus.With(size: 12, weight: FontWeight.SemiBold),
-                            Text = displayName.ToUpper(),
+                            Text = colours.HitResultLabel(result, displayName).ToUpper(),
                             Colour = colours.ForHitResult(result),
                         },
                         new OsuSpriteText

@@ -394,7 +394,7 @@ namespace typebeat.Game.Scoring
         {
             var rulesetInstance = Ruleset.CreateInstance();
 
-            foreach (var r in rulesetInstance.GetHitResultsForDisplay())
+            foreach (var r in rulesetInstance.GetHitResultsForDisplay(Mods))
             {
                 // A count is stored under the key the play submitted and SHOWN under the key the
                 // ruleset displays it as (Ruleset.GetDisplayResultFor), which is the identity unless

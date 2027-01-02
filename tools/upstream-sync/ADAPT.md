@@ -63,22 +63,3 @@ When `sync/vendor` moves on, rebase this branch onto it.
   guard against wrong times from BASS also stopped gameplay for good once it
   was more than 500 ms late, which a slow phone manages
   (`ReferenceClockGuard`, upstream's open ppy/osu#34733).
-- **Global chat and direct messages** (2026-12-29). The chat overlay and the
-  message notifier are loaded again, as upstream's `OsuGame` does, with the
-  public channels `#typebeat` and `#lobby`. What differs from upstream:
-  - The toolbar's chat button sits between Social and Clock; F8 opens chat.
-  - A direct message is started from the profile's envelope button, the chat
-    username menu, the player panel menu, or a click on a "came online"
-    notification. The menus offer Block and Unblock, which act at once
-    (upstream asks first in `ConfirmBlockActionDialog`, which is not in).
-  - The mention, direct message and friends-only settings are back under new
-    names (`NotifyOnChatMention`, `NotifyOnDirectMessage`,
-    `DirectMessagesFromFollowedOnly`); the friends-only one is synced with
-    the server through `PUT me/options`, as upstream's was.
-  - A mention plays the default notification sound, not one of its own.
-  - `/np` posts `is typing`, `is mapping` or `is listening to`, with no
-    ruleset name. `/watch` is in, without a `/help` line.
-  - Channel links open the channel in the chat overlay, room links join the
-    room, and spectate links open the solo spectator screen.
-  - Usernames in chat take upstream's neutral colour (ppy/osu#39153), as the
-    server sends no profile hue.

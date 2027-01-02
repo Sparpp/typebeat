@@ -153,16 +153,13 @@ namespace typebeat.Game.Rulesets.UI
             if (Config != null)
                 configTracker = onScreenDisplay?.BeginTracking(this, Config);
 
-            IsPaused.ValueChanged += _ => updateInputSource();
-            GameplayInputSuspended.ValueChanged += _ => updateInputSource();
-        }
+            IsPaused.ValueChanged += paused =>
+            {
+                if (HasReplayLoaded.Value)
+                    return;
 
-        private void updateInputSource()
-        {
-            if (HasReplayLoaded.Value)
-                return;
-
-            KeyBindingInputManager.UseParentInput = !IsPaused.Value && !GameplayInputSuspended.Value;
+                KeyBindingInputManager.UseParentInput = !paused.NewValue;
+            };
         }
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
@@ -443,12 +440,6 @@ namespace typebeat.Game.Rulesets.UI
         /// Whether the game is paused. Used to block user input.
         /// </summary>
         public readonly BindableBool IsPaused = new BindableBool();
-
-        /// <summary>
-        /// Whether the play's input is lent to something else on the screen while the play runs on (the danmu box). Blocks
-        /// user input as <see cref="IsPaused"/> does, without stopping the clock.
-        /// </summary>
-        public readonly BindableBool GameplayInputSuspended = new BindableBool();
 
         /// <summary>
         /// Audio adjustments which are applied to the playfield.

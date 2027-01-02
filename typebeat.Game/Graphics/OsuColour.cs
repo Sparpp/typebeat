@@ -2,9 +2,12 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using osu.Framework.Bindables;
 using osu.Framework.Extensions.Color4Extensions;
 using osu.Framework.Graphics.Colour;
+using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
+using typebeat.Game.Configuration;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Overlays;
 using typebeat.Game.Rulesets.Mods;
@@ -17,6 +20,21 @@ namespace typebeat.Game.Graphics
 {
     public class OsuColour
     {
+        private readonly IBindable<bool>? showJustice;
+        private readonly IBindable<bool>? showGood;
+        private readonly IBindable<bool>? showBad;
+
+        public OsuColour()
+        {
+        }
+
+        internal OsuColour(OsuConfigManager config)
+        {
+            showJustice = config.GetBindable<bool>(OsuSetting.ShowJusticeJudgement);
+            showGood = config.GetBindable<bool>(OsuSetting.ShowGoodJudgement);
+            showBad = config.GetBindable<bool>(OsuSetting.ShowBadJudgement);
+        }
+
         public static Color4 Gray(float amt) => new Color4(amt, amt, amt, 1f);
         public static Color4 Gray(byte amt) => new Color4(amt, amt, amt, 255);
 
@@ -82,6 +100,12 @@ namespace typebeat.Game.Graphics
         {
             switch (rank)
             {
+                case ScoreRank.EX:
+                    return Color4Extensions.FromHex(@"452582");
+
+                case ScoreRank.SSS:
+                    return Color4Extensions.FromHex(@"7041c8");
+
                 case ScoreRank.XH:
                 case ScoreRank.X:
                     return Color4Extensions.FromHex(@"de31ae");
@@ -108,6 +132,18 @@ namespace typebeat.Game.Graphics
             }
         }
 
+        // Apply aliases after grouping statistics. In particular, OK is still HitResult.Ok.
+        internal bool IsJustice(HitResult result) => result == HitResult.Perfect && showJustice?.Value == true;
+
+        internal LocalisableString HitResultLabel(HitResult result, LocalisableString original)
+            => result switch
+            {
+                HitResult.Perfect when IsJustice(result) => "Justice",
+                HitResult.Ok when showGood?.Value == true => "Good",
+                HitResult.Meh when showBad?.Value == true => "Bad",
+                _ => original,
+            };
+
         /// <summary>
         /// Retrieves the colour for a <see cref="HitResult"/>.
         /// </summary>
@@ -115,6 +151,9 @@ namespace typebeat.Game.Graphics
         {
             switch (result)
             {
+                case HitResult.Perfect when IsJustice(result):
+                    return Color4Extensions.FromHex("FFA033");
+
                 case HitResult.IgnoreMiss:
                 case HitResult.SmallTickMiss:
                     return Color4.Gray;

@@ -156,7 +156,6 @@ namespace typebeat.Game.Screens.Menu
 
         private readonly MainMenuTileRow row;
         private readonly MenuLyrics lyrics;
-        private readonly MenuDanmu danmu;
 
         private MainMenuTile playTile = null!;
         private MainMenuTile backTile = null!;
@@ -170,16 +169,13 @@ namespace typebeat.Game.Screens.Menu
         {
             RelativeSizeAxes = Axes.Both;
 
-            lyrics = new MenuLyrics
-            {
-                Anchor = Anchor.Centre,
-                Origin = Anchor.Centre,
-            };
-
             Children = new Drawable[]
             {
-                danmu = new MenuDanmu(lyrics),
-                lyrics,
+                lyrics = new MenuLyrics
+                {
+                    Anchor = Anchor.Centre,
+                    Origin = Anchor.Centre,
+                },
                 row = new MainMenuTileRow
                 {
                     Anchor = Anchor.Centre,
@@ -442,10 +438,6 @@ namespace typebeat.Game.Screens.Menu
             // As far from the bottom of the screen as the logo's letters are from the top. What moves with the mouse is a little larger for it.
             float edge = logoPosition.Y - logo_ascent * contentScale;
             row.Y = (DrawHeight / 2 - edge) / (Parent?.Scale.Y ?? 1) - MainMenuTile.HEIGHT / 2 * contentScale;
-
-            // Danmu fly between the logo's letters and the lyrics.
-            float bandTop = danmu.ToLocalSpace(logoSpace.ToScreenSpace(new Vector2(0, logoPosition.Y + MenuDanmu.LOGO_CLEARANCE * contentScale))).Y;
-            danmu.SetBand(bandTop, DrawHeight / 2 - MenuDanmu.LYRICS_CLEARANCE * contentScale);
 
             PlaceLogo();
         }

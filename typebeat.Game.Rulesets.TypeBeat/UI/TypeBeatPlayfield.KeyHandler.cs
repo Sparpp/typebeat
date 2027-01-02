@@ -179,12 +179,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
             private readonly IBindable<bool> isPaused = new BindableBool();
 
-            /// <summary>Whether the danmu box has the keyboard (see <c>DrawableRuleset.GameplayInputSuspended</c>).</summary>
-            private readonly IBindable<bool> inputLent = new BindableBool();
-
-            /// <summary>Whether keys and text reach the play: not while it is paused, nor while the danmu box has them.</summary>
-            private bool takesInput => !isPaused.Value && !inputLent.Value;
-
             private readonly IBindable<bool> replayLoaded = new BindableBool();
 
             protected override void LoadComplete()
@@ -199,16 +193,18 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                 // or a chat box wanted. Both kinds of play ride it now: Polyglot for its scripts and
                 // IME, a Latin play for the OS layout's own characters.
                 if (drawableRuleset != null)
-                {
                     isPaused.BindTo(drawableRuleset.IsPaused);
-                    inputLent.BindTo(drawableRuleset.GameplayInputSuspended);
-                }
 
-                // The danmu box takes the keyboard the way the pause does, while the song plays on: nothing typed into it
-                // reaches the play, and the play gets its text input back, in its own mode, when the box closes.
-                isPaused.BindValueChanged(_ => updateTakesInput());
-                inputLent.BindValueChanged(_ => updateTakesInput());
-                updateTakesInput();
+                isPaused.BindValueChanged(paused =>
+                {
+                    if (paused.NewValue)
+                    {
+                        heldErase = null;
+                        DeactivateTextInput();
+                    }
+                    else
+                        ActivateTextInput();
+                }, true);
 
                 // The editor's test play can hand a play back from autoplay, which activated nothing if it resumed meanwhile.
                 if (drawableRuleset != null)
@@ -216,26 +212,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
                     replayLoaded.BindTo(drawableRuleset.HasReplayLoaded);
                     replayLoaded.BindValueChanged(loaded =>
                     {
-                        if (!loaded.NewValue && takesInput)
+                        if (!loaded.NewValue && !isPaused.Value)
                             ActivateTextInput();
                     });
                 }
-            }
-
-            private void updateTakesInput()
-            {
-                if (takesInput)
-                {
-                    ActivateTextInput();
-                    return;
-                }
-
-                heldErase = null;
-                DeactivateTextInput();
-
-                // A press given up on here records nothing, so every key frame held back for it can be written now, ahead of
-                // whatever the danmu box records next.
-                writeKeyFrames();
             }
 
             #region Text input (backlog 331, backlog 383)

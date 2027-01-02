@@ -8,7 +8,6 @@ using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 using typebeat.Game.Rulesets.TypeBeat.Mods;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Play.Danmu;
 using osuTK;
 
 namespace typebeat.Game.Rulesets.TypeBeat.Replays
@@ -134,17 +133,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Replays
         {
             emitHeaderAt(time);
             emit(TypeBeatReplayFrame.CreateKeyFrame(stampOf(time, wallStamp), down, keyNumber));
-        }
-
-        /// <summary>
-        /// Record one frame of the danmu box (see <see cref="TypeBeatReplayFrame.DANMU_OPEN"/>), at the lyric time
-        /// <paramref name="time"/> and the Puppeteer wall stamp <paramref name="wallStamp"/> of the moment the box changed,
-        /// so it lands on the run's axis like a key frame. The first one of a run opens it with the header frames.
-        /// </summary>
-        public void RecordDanmu(DanmuFrameKind kind, int value, double time, double? wallStamp = null)
-        {
-            emitHeaderAt(time);
-            emit(TypeBeatReplayFrame.CreateDanmuFrame(stampOf(time, wallStamp), kind, value));
         }
 
         /// <summary>

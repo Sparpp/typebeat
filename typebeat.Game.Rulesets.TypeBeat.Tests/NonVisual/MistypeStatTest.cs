@@ -204,7 +204,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [Test]
         public void MistypesDoNotMoveCompletionOrRank()
         {
-            // The headline guarantee: a heavily mistyped but fully typed play is still an SS.
+            // The headline guarantee: a heavily mistyped but fully typed play is still an SSS.
             var clean = new Dictionary<HitResult, int> { [HitResult.Great] = 100 };
             var sloppy = new Dictionary<HitResult, int> { [HitResult.Great] = 100, [HitResult.ComboBreak] = 250 };
 
@@ -214,7 +214,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             {
                 Assert.That(TypeBeatScoreProcessor.ComputeCompletion(sloppy),
                     Is.EqualTo(TypeBeatScoreProcessor.ComputeCompletion(clean)));
-                Assert.That(scoreProcessor.RankFromScore(1, sloppy), Is.EqualTo(ScoreRank.X));
+                Assert.That(scoreProcessor.RankFromScore(1, sloppy), Is.EqualTo(ScoreRank.SSS));
             });
         }
 

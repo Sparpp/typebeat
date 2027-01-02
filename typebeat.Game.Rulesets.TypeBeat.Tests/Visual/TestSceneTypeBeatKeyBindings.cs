@@ -115,13 +115,13 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
         }
 
         /// <summary>
-        /// The scroll speed does not exist here: a row for it could be bound and never did anything, and held its key against the
-        /// actions that do.
+        /// Chat outside rooms and the scroll speed do not exist here: a row for them could be bound and never did anything,
+        /// and held its key against the actions that do.
         /// </summary>
         [Test]
         public void TestActionsThatDoNothingHaveNoRow()
         {
-            GlobalAction[] dead = { GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed, GlobalAction.EditorTimingMode };
+            GlobalAction[] dead = { GlobalAction.ToggleChat, GlobalAction.IncreaseScrollSpeed, GlobalAction.DecreaseScrollSpeed, GlobalAction.EditorTimingMode };
 
             AddStep("an install from before still has them saved", () => realm.Write(r =>
             {
@@ -136,40 +136,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.Visual
                 AddAssert($"none of them conflicts with {neighbour}", () => rows().Single(r => r.Action is GlobalAction action && action == neighbour)
                                                                                  .GetAllSectionBindings().Any(b => dead.Contains((GlobalAction)b.ActionInt)), () => Is.False);
             }
-        }
-
-        /// <summary>
-        /// The chat overlay opens on F8, as in osu!, and F8 is no other action's default, so it takes no key from anything.
-        /// </summary>
-        [Test]
-        public void TestChatIsOnF8()
-        {
-            AddAssert("chat has a row", () => rows().Count(r => r.Action is GlobalAction action && action == GlobalAction.ToggleChat), () => Is.EqualTo(1));
-
-            AddAssert("its default is F8", () => rows().Single(r => r.Action is GlobalAction action && action == GlobalAction.ToggleChat).Defaults,
-                () => Is.EqualTo(new[] { new KeyCombination(InputKey.F8) }));
-
-            AddAssert("no other action defaults to F8", () => new GlobalActionContainer(null).DefaultKeyBindings
-                                                                                              .Where(b => b.KeyCombination.Equals(new KeyCombination(InputKey.F8)))
-                                                                                              .Select(b => (GlobalAction)b.Action),
-                () => Is.EqualTo(new[] { GlobalAction.ToggleChat }));
-        }
-
-        /// <summary>The danmu box opens on F7, in the In game list, and F7 is no other action's default.</summary>
-        [Test]
-        public void TestWriteDanmuIsOnF7()
-        {
-            AddAssert("writing a danmu has a row", () => rows().Count(r => r.Action is GlobalAction action && action == GlobalAction.WriteDanmu), () => Is.EqualTo(1));
-
-            AddAssert("its default is F7", () => rows().Single(r => r.Action is GlobalAction action && action == GlobalAction.WriteDanmu).Defaults,
-                () => Is.EqualTo(new[] { new KeyCombination(InputKey.F7) }));
-
-            AddAssert("in the In game list", () => GlobalActionContainer.GetGlobalActionsFor(GlobalActionCategory.InGame), () => Does.Contain(GlobalAction.WriteDanmu));
-
-            AddAssert("no other action defaults to F7", () => new GlobalActionContainer(null).DefaultKeyBindings
-                                                                                              .Where(b => b.KeyCombination.Equals(new KeyCombination(InputKey.F7)))
-                                                                                              .Select(b => (GlobalAction)b.Action),
-                () => Is.EqualTo(new[] { GlobalAction.WriteDanmu }));
         }
 
         /// <summary>The editor copies with the platform's own chord, so it pastes, clones and finds with the same modifier.</summary>

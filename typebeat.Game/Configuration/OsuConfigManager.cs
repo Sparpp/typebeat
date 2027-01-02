@@ -150,6 +150,15 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.SongSelectBackgroundBlur, false);
             SetDefault(OsuSetting.SongSelectMetadataExpanded, true);
             SetDefault(OsuSetting.SongSelectRing, false);
+            SetDefault(OsuSetting.ShowCompletionAnimation, true);
+            SetDefault(OsuSetting.CompletionVoice, true);
+            SetDefault(OsuSetting.CompletionSfx, true);
+            SetDefault(OsuSetting.CompletionDuration, 3.0, 1.0, 5.0, 0.1);
+            SetDefault(OsuSetting.SSSTakeover, false);
+            SetDefault(OsuSetting.CyclePassingRanks, false);
+            SetDefault(OsuSetting.ShowJusticeJudgement, false);
+            SetDefault(OsuSetting.ShowGoodJudgement, false);
+            SetDefault(OsuSetting.ShowBadJudgement, false);
 
             // Online settings
             SetDefault(OsuSetting.Username, string.Empty);
@@ -224,7 +233,6 @@ namespace typebeat.Game.Configuration
 
             SetDefault(OsuSetting.HUDVisibilityMode, HUDVisibilityMode.Always);
             SetDefault(OsuSetting.ShowHealthDisplayWhenCantFail, true);
-            SetDefault(OsuSetting.ShowDanmu, true);
             SetDefault(OsuSetting.ReplaySettingsOverlay, true);
             SetDefault(OsuSetting.ReplayPlaybackControlsExpanded, true);
             SetDefault(OsuSetting.GameplayLeaderboard, true);
@@ -279,13 +287,6 @@ namespace typebeat.Game.Configuration
             SetDefault(OsuSetting.NotifyOnFollowedPresence, true);
             // On by default: an owner or collaborator hears when somebody else uploads their map.
             SetDefault(OsuSetting.NotifyOnMapUpload, true);
-
-            // On by default: a chat message that names the player, and a direct message, each post a notification.
-            SetDefault(OsuSetting.NotifyOnChatMention, true);
-            SetDefault(OsuSetting.NotifyOnDirectMessage, true);
-
-            // Off by default. The server holds the real value and it is synced both ways (LocalUserState).
-            SetDefault(OsuSetting.DirectMessagesFromFollowedOnly, false);
 
             SetDefault(OsuSetting.ComboColourNormalisationAmount, 0.2f, 0f, 1f, 0.01f);
 
@@ -643,26 +644,26 @@ namespace typebeat.Game.Configuration
         /// </summary>
         ReleaseStreamChoice,
 
-        /// <summary>
-        /// Whether a chat message that names the player posts a notification. Named apart from the retired NotifyOnUsernameMentioned below.
-        /// </summary>
-        NotifyOnChatMention,
+        /// <summary>Replace the SS badge and segment when earning SSS without PF.</summary>
+        SSSTakeover,
+        ShowCompletionAnimation,
+        CompletionVoice,
+        CompletionSfx,
+        CompletionDuration,
 
-        /// <summary>
-        /// Whether a direct message posts a notification. Named apart from the retired NotifyOnPrivateMessage below.
-        /// </summary>
-        NotifyOnDirectMessage,
+        /// <summary>Step through the passing grades on the results wheel.</summary>
+        CyclePassingRanks,
 
-        /// <summary>
-        /// Whether only players this player follows can start a direct message with them. The server holds it
-        /// (<c>pm_friends_only</c>); this is the local copy, synced both ways. Named apart from the retired PMFriendsOnly below.
-        /// </summary>
-        DirectMessagesFromFollowedOnly,
+        /// <summary>Use the golden-orange Justice label for Perfect judgements.</summary>
+        ShowJusticeJudgement,
 
-        /// <summary>Whether other players' danmu fly across plays and the main menu.</summary>
-        ShowDanmu,
+        /// <summary>Display OK as Good without changing the recorded judgement.</summary>
+        ShowGoodJudgement,
 
-        // NOTE: the legacy osu! settings below were retired after an audit found they did
+        /// <summary>Display Meh as Bad without changing the recorded judgement.</summary>
+        ShowBadJudgement,
+
+        // NOTE (backlog 483): the legacy osu! settings below were retired after an audit found they did
         // nothing in type!beat or misled the player. Their readers now use what the setting defaulted
         // to (or what a non-supporter always got), so nobody on the defaults sees a change; anyone who
         // had moved one sees the default again. A stored line for any of them in game.ini needs no
@@ -678,15 +679,13 @@ namespace typebeat.Game.Configuration
         //  Read by nothing reachable, or only by code that was never instantiated: HitLighting,
         //  AlwaysPlayFirstComboBreak, FloatingComments, PositionalHitsoundsLevel (balance stays
         //  centred), MenuParallax, SeasonalBackgroundMode, KeyOverlay (the key counter shows in
-        //  replays only), ChatDisplayHeight, NotifyOnUsernameMentioned (its switch is back as NotifyOnChatMention),
-        //  NotifyOnPrivateMessage (its switch is back as NotifyOnDirectMessage),
+        //  replays only), ChatDisplayHeight, NotifyOnUsernameMentioned, NotifyOnPrivateMessage,
         //  NotifyOnFriendPresenceChange (its switch is back as NotifyOnFollowedPresence), DashboardSortMode, DashboardDisplayStyle,
         //  MultiplayerRoomFilter, MultiplayerShowInProgressFilter, MultiplayerShowFullFilter,
         //  BeatmapListingFeaturedArtistFilter, EditorShowHitMarkers, EditorAutoSeekOnPlacement,
         //  EditorLimitedDistanceSnap, EditorShowSpeedChanges, EditorScaleOrigin, EditorRotationOrigin,
         //  EditorAdjustExistingObjectsOnTimingChanges, EditorTimelineShowTicks,
         //  EditorTimelineShowBreaks, EditorContractSidebars, LastProcessedMetadataId,
-        //  LastOnlineTagsPopulation, ReleaseStream (always Lazer), PMFriendsOnly (its switch is back as
-        //  DirectMessagesFromFollowedOnly), WasSupporter.
+        //  LastOnlineTagsPopulation, ReleaseStream (always Lazer), PMFriendsOnly, WasSupporter.
     }
 }

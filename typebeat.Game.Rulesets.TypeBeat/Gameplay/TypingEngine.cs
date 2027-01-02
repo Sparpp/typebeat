@@ -680,6 +680,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
 
             resetHolds();
 
+            ModFailed = false;
             nextSealIndex = 0;
             activeLineIndex = -1;
             steppedBackInto = -1;
@@ -728,6 +729,9 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             lastUpdateTime = time;
 
             // Holds settle ahead of this update's seals.
+            if (Typewriter && typewriterExpired(time))
+                return;
+
             creditTicksDueBy(time);
             int completedHoldLine = completeHoldsDueBy(time);
 
@@ -755,7 +759,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             //     EndTime; lines with a seal grace (vocals overrunning into the next line, or a
             //     boundary-pinned last target) stay typeable through the grace window and seal
             //     early the moment nothing is left to type, so the next line isn't held up.
-            while (nextSealIndex < lines.Count && (canSeal(nextSealIndex, time) || finishedEarly(nextSealIndex)) && sealPermitted(nextSealIndex, time))
+            while (nextSealIndex < lines.Count && (Typewriter || canSeal(nextSealIndex, time) || finishedEarly(nextSealIndex)) && sealPermitted(nextSealIndex, time))
             {
                 // Only now, not at the line's end: a player running late may still press the rest of the keys.
                 if (nextSealIndex == activeLineIndex)
@@ -999,7 +1003,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Gameplay
             {
                 var candidate = lines[nextSealIndex];
 
-                if (time >= candidate.ActivationTime && time < EffectiveSealTime(candidate))
+                if (time >= candidate.ActivationTime && (Typewriter || time < EffectiveSealTime(candidate)))
                 {
                     activeLineIndex = nextSealIndex;
                     caretIndex = 0;

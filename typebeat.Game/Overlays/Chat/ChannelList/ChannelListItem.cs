@@ -108,11 +108,7 @@ namespace typebeat.Game.Overlays.Chat.ChannelList
                         }
                     }
                 }
-            }, timeBeforeLoad: 50)
-            {
-                // Without a size of its own it is never on the screen, and never loads.
-                RelativeSizeAxes = Axes.Both,
-            };
+            }, timeBeforeLoad: 50);
 
             Action = () => OnRequestSelect?.Invoke(Channel);
 

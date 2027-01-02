@@ -17,7 +17,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
     {
         /// <summary>
         /// The words of <paramref name="line"/>. A word with syllable boundaries comes as one entry per syllable, each from its boundary
-        /// to the next, one with pauses as one for what is sung between them, and a letter with a hold as one of its own, for the time of the hold. A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) comes as <see cref="SungWord.FREESTYLE"/>.
+        /// to the next, and a letter with a hold as one of its own, for the time of the hold. A freestyle mark (<see cref="Typeability.FREESTYLE_MARKER"/>) comes as <see cref="SungWord.FREESTYLE"/>.
         /// </summary>
         public static IReadOnlyList<SungWord> WordsOf(LyricLine line, int index)
         {
@@ -44,37 +44,26 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
             string text = unit.Original ?? unit.Text;
             bool freestyle = unit.Text.Any(Typeability.IsFreestyle);
 
-            // The syllables and pauses are cut and the letters held in the typed text, so about as far into the original.
+            // The syllables are cut and the letters held in the typed text, so about as far into the original.
             double ratio = (double)text.Length / Math.Max(1, unit.Text.Length);
-            var runs = new List<(int TypedFrom, int From, double Start, double End)>();
-            int typed = 0;
-
-            foreach (var run in PausedWord.DisplayRuns(unit.Text, unit, unit.StartTime, unit.EndTime))
-            {
-                int cut = (int)Math.Round(typed * ratio);
-
-                // A character of the original that stands for several of them is sung from the first to the last.
-                if (runs.Count > 0 && (cut <= runs[^1].From || cut >= text.Length))
-                    runs[^1] = runs[^1] with { End = run.EndTime };
-                else
-                    runs.Add((typed, cut, run.StartTime, run.EndTime));
-
-                typed += run.Text.Length;
-            }
+            int[] typedCuts = SyllableSegments.SplitsFor(unit).Prepend(0).Append(unit.Text.Length).ToArray();
+            int[] cuts = typedCuts.Select(c => (int)Math.Round(c * ratio)).ToArray();
 
             var holds = HeldWord.UsableHolds(unit);
             var parts = new List<SungWord>();
 
-            for (int i = 0; i < runs.Count; i++)
+            for (int i = 0; i + 1 < cuts.Length; i++)
             {
-                (int typedFrom, int from, double start, double end) = runs[i];
-                (int typedTo, int to) = i + 1 < runs.Count ? (runs[i + 1].TypedFrom, runs[i + 1].From) : (unit.Text.Length, text.Length);
+                int from = cuts[i];
+                int typedFrom = typedCuts[i];
+                double start = i == 0 ? unit.StartTime : unit.SyllableBoundaries[i - 1];
+                double end = i + 2 < cuts.Length ? unit.SyllableBoundaries[i] : unit.EndTime;
 
-                foreach (var hold in holds.Where(h => h.Char >= runs[i].TypedFrom && h.Char < typedTo))
+                foreach (var hold in holds.Where(h => h.Char >= typedCuts[i] && h.Char < typedCuts[i + 1]))
                 {
                     int held = Math.Max(from, (int)(hold.Char * ratio));
 
-                    if (held >= to || char.IsSurrogate(text[held]))
+                    if (held >= cuts[i + 1] || char.IsSurrogate(text[held]))
                         continue;
 
                     // A character of the original that also stands for typed letters before the held one is sung from the first of them.
@@ -88,7 +77,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Beatmaps
                     start = hold.EndTime;
                 }
 
-                add(from, to, start, end);
+                add(from, cuts[i + 1], start, end);
             }
 
             return parts;

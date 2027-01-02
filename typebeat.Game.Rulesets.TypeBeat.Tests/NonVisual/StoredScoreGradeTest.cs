@@ -15,6 +15,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
     [TestFixture]
     public class StoredScoreGradeTest
     {
+        [TestCase(1, 0, ScoreRank.SSS)]
         [TestCase(0.99, 0, ScoreRank.X)]
         [TestCase(0.98, 1, ScoreRank.S)]
         [TestCase(0.92, 2, ScoreRank.S)]
@@ -60,6 +61,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
             Assert.That(score.GetDisplayRank(), Is.EqualTo(ScoreRank.A));
         }
 
+        [TestCase(1, 0, ScoreRank.SSS)]
         [TestCase(0.99, 0, ScoreRank.XH)]
         [TestCase(0.97, 1, ScoreRank.SH)]
         [TestCase(0.97, 3, ScoreRank.A)]

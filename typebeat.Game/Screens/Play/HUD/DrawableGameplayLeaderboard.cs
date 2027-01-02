@@ -30,6 +30,8 @@ namespace typebeat.Game.Screens.Play.HUD
 
         public bool AlwaysShown { get; init; }
 
+        public bool HasVisibleScores => Flow.IsPresent && scores.Count > 0;
+
         [SettingSource(typeof(SkinnableComponentStrings), nameof(SkinnableComponentStrings.CollapseDuringGameplay), nameof(SkinnableComponentStrings.CollapseDuringGameplayDescription))]
         public Bindable<bool> CollapseDuringGameplay { get; } = new BindableBool(true);
 

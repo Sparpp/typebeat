@@ -118,7 +118,7 @@ namespace typebeat.Game.Input.Bindings
 
         private static IEnumerable<KeyBinding> overlayKeyBindings => new[]
         {
-            new KeyBinding(InputKey.F8, GlobalAction.ToggleChat),
+            // No ToggleChat (F8): there is no chat outside rooms to open. No default means no row in the key binding settings.
             new KeyBinding(InputKey.F6, GlobalAction.ToggleNowPlaying),
             new KeyBinding(InputKey.F9, GlobalAction.ToggleSocial),
             new KeyBinding(new[] { InputKey.Control, InputKey.B }, GlobalAction.ToggleBeatmapListing),
@@ -224,7 +224,6 @@ namespace typebeat.Game.Input.Bindings
             new KeyBinding(InputKey.F2, GlobalAction.ExportReplay),
             new KeyBinding(InputKey.Plus, GlobalAction.IncreaseOffset),
             new KeyBinding(InputKey.Minus, GlobalAction.DecreaseOffset),
-            new KeyBinding(InputKey.F7, GlobalAction.WriteDanmu),
         };
 
         private static IEnumerable<KeyBinding> replayKeyBindings => new[]
@@ -691,10 +690,6 @@ namespace typebeat.Game.Input.Bindings
 
         [LocalisableDescription(typeof(GlobalActionKeyBindingStrings), nameof(GlobalActionKeyBindingStrings.EditorIncreasePlaybackSpeed))]
         EditorIncreasePlaybackSpeed,
-
-        /// <summary>Opens the danmu box in a play, and closes it again without sending.</summary>
-        [LocalisableDescription(typeof(DanmuStrings), nameof(DanmuStrings.WriteDanmu))]
-        WriteDanmu,
     }
 
     public enum GlobalActionCategory

@@ -59,6 +59,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             // UNRANKED. The score multiplier and the pp multiplier are separate numbers (the pp
             // side prices Hard Rock flat at 1.0, as Easy and No Fail have their own flat terms),
             // and this is the one with a ceiling to respect.
+            Single<TypeBeatModTypewriter>(hasMultiplier: TypeBeatModTypewriter.MULTIPLIER);
             Single<TypeBeatModHardRock>(hasMultiplier: 1.10);
             // Sudden Death (1.0x), Gatekeeper (1.0x): both deliberately absent. Gatekeeper swaps one
             // wrong-key model for another rather than adding a handicap on top of the same model,
@@ -88,6 +89,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             Single<TypeBeatModRecite>(hasMultiplier: 1.07);
 
             // Conversion.
+            Single<TypeBeatModPerfectJudgements>(hasMultiplier: TypeBeatModPerfectJudgements.MULTIPLIER);
+
             // Fletcher PINS the caret to the playhead (backlog 208 reversed the mod: the freedoms it
             // used to grant are the default now). Still ranked, and only a shade harder than the
             // unpinned default (every char is still typed and still judged against its own target),
