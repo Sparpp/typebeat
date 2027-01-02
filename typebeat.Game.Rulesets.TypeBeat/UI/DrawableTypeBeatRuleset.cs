@@ -23,12 +23,11 @@ using typebeat.Game.Rulesets.TypeBeat.Scoring;
 using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Scoring;
 using typebeat.Game.Screens.Play;
-using typebeat.Game.Screens.Play.Danmu;
 
 namespace typebeat.Game.Rulesets.TypeBeat.UI
 {
     [Cached]
-    public partial class DrawableTypeBeatRuleset : DrawableRuleset<TypeBeatHitObject>, IDanmuGameplay
+    public partial class DrawableTypeBeatRuleset : DrawableRuleset<TypeBeatHitObject>
     {
         private TypingEngine? engine;
 
@@ -287,13 +286,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
 
         /// <summary>Whether the active recorder stamps this run on the Puppeteer wall axis (false while not recording).</summary>
         internal bool RecordsOnWallAxis => activeRecorder?.StampsOnWallAxis == true;
-
-        internal void RecordDanmuFrame(DanmuFrameKind kind, int value, double time, double? wallStamp) =>
-            activeRecorder?.RecordDanmu(kind, value, time, wallStamp);
-
-        float? IDanmuGameplay.LyricStackTopScreenSpace => ((TypeBeatPlayfield)Playfield).LyricStackTopScreenSpace;
-
-        void IDanmuGameplay.RecordDanmuFrame(DanmuFrameKind kind, int value) => ((TypeBeatPlayfield)Playfield).RecordDanmuFrame(kind, value);
 
         private TypeBeatReplayRecorder? activeRecorder => (KeyBindingInputManager as IHasRecordingHandler)?.Recorder as TypeBeatReplayRecorder;
 

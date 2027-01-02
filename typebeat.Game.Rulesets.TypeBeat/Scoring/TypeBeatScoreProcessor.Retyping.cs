@@ -61,7 +61,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
                 var type = TypeBeatResultMapping.CellResult(tier.Value, TypoRule.Deferred, engine.OffTime);
                 if (type.HasValue)
                     UpdateCellResult(result, type.Value, delta,
-                        key.Phase == 0 ? cell.InputJudgements?.Select(i => TypeBeatResultMapping.CellResult(i.Type, TypoRule.Deferred, engine.OffTime) ?? HitResult.Miss).ToArray() : null);
+                        key.Phase == 0 ? cell.InputJudgements?.Select(i => InputGrade(i, TypoRule.Deferred, engine.OffTime, PerfectJudgements)).ToArray() : null);
             }
         }
     }

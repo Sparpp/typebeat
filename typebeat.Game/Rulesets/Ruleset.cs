@@ -20,7 +20,6 @@ using typebeat.Game.Beatmaps;
 using typebeat.Game.Beatmaps.Legacy;
 using typebeat.Game.Configuration;
 using typebeat.Game.Extensions;
-using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Localisation;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Overlays.Settings;
@@ -411,7 +410,7 @@ namespace typebeat.Game.Rulesets
 
         /// <summary>
         /// Every word sung in <paramref name="beatmap"/> with the times it is sung, in the order of the lyrics, a word split into
-        /// syllables or by pauses as one entry per part, a held letter as one of its own, in the song's own script where the map has it. The main menu types them out
+        /// syllables as one entry per syllable, a held letter as one of its own, in the song's own script where the map has it. The main menu types them out
         /// (see <see cref="Screens.Menu.MenuLyrics"/>).
         /// Empty for a ruleset with no lyrics.
         /// </summary>
@@ -439,15 +438,6 @@ namespace typebeat.Game.Rulesets
         /// </summary>
         /// <param name="config">The settings of this ruleset.</param>
         public virtual IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config) => null;
-
-        /// <summary>
-        /// The font the main menu types out the lyrics of <paramref name="beatmap"/> in: the map's own, where it has one and the player lets
-        /// maps choose their font, as in a play. Null for the game's own font. Can take long, as it may load the font.
-        /// </summary>
-        /// <param name="beatmap">The difficulty whose lyrics are shown.</param>
-        /// <param name="config">The settings of this ruleset.</param>
-        /// <param name="fonts">Where the fonts of lyrics are loaded.</param>
-        public virtual string? GetMenuLyricFont(WorkingBeatmap beatmap, IRulesetConfigManager? config, LyricFontManager? fonts) => null;
 
         /// <summary>
         /// The drain length of <paramref name="beatmap"/> in milliseconds: the time that is actually
@@ -591,9 +581,11 @@ namespace typebeat.Game.Rulesets
         /// <returns>
         /// All relevant <see cref="HitResult"/>s along with a display-friendly name.
         /// </returns>
-        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay()
+        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay() => GetHitResultsForDisplay(Array.Empty<Mod>());
+
+        public IEnumerable<(HitResult result, LocalisableString displayName)> GetHitResultsForDisplay(IReadOnlyList<Mod> mods)
         {
-            var validResults = GetValidHitResults();
+            var validResults = GetHitResultsForMods(mods);
 
             // enumerate over ordered list to guarantee return order is stable.
             foreach (var result in EnumExtensions.GetValuesInOrder<HitResult>())
@@ -622,6 +614,8 @@ namespace typebeat.Game.Rulesets
         /// (except <see cref="HitResult.None"/> and obsolete types).
         /// </summary>
         public virtual IEnumerable<HitResult> GetValidHitResults() => EnumExtensions.GetValuesInOrder<HitResult>();
+
+        protected virtual IEnumerable<HitResult> GetHitResultsForMods(IReadOnlyList<Mod> mods) => GetValidHitResults();
 
         /// <summary>
         /// Get a display friendly name for the specified result type.

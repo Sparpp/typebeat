@@ -26,32 +26,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void TestWholeWordEndsAtPunctuation()
             => Assert.That(LyricTextSearch.MatchesIn(LyricTextSearch.Compile("oh", false, true, false)!, "oh, ohh (oh)").Select(m => m.Index), Is.EqualTo(new[] { 0, 9 }));
 
-        // Without a pipe, however a word is divided.
-        [TestCase("dont", false, new[] { 2, 7, 12, 17 })]
-        // With one, only as it is.
-        [TestCase("do|nt", false, new[] { 7, 17 })]
-        [TestCase("DON|T", false, new[] { 12 })]
-        [TestCase("d|ont", false, new int[0])]
-        [TestCase("do|nt", true, new[] { 7, 17 })]
-        // Next to the match there may be others, unless they are searched for.
-        [TestCase("on", false, new[] { 3, 8, 13, 18 })]
-        [TestCase("o|n", false, new[] { 8, 18 })]
-        [TestCase("do|", false, new[] { 7, 17 })]
-        [TestCase("|nt", false, new[] { 9, 19 })]
-        [TestCase("|", false, new int[0])]
-        // In an expression it means "or".
-        [TestCase("I|you", false, new[] { 0 }, true)]
-        public void TestSearchingWithPipes(string query, bool wholeWord, int[] expected, bool useRegex = false)
-            => Assert.That(LyricTextSearch.MatchesIn(LyricTextSearch.Compile(query, false, wholeWord, useRegex)!, "I dont do|nt don|t do=**|nt").Select(m => m.Index), Is.EqualTo(expected));
-
-        [Test]
-        public void TestSearchingWithPipesFindsAMatchBehindOneDividedElsewhere()
-            => Assert.That(LyricTextSearch.MatchesIn(LyricTextSearch.Compile("na|na", false, false, false)!, "nana|na").Select(m => m.Index), Is.EqualTo(new[] { 2 }));
-
-        [Test]
-        public void TestAnEscapedPipeIsACharacter()
-            => Assert.That(LyricTextSearch.MatchesIn(LyricTextSearch.Compile(@"a\|b|c", false, false, false)!, @"a\|bc a\|b|c").Select(m => m.Index), Is.EqualTo(new[] { 6 }));
-
         [TestCase("")]
         [TestCase("(")]
         [TestCase("a)(b")]
@@ -75,12 +49,6 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         [TestCase("a|b|c d", 1, 1, "", "a|c d")]
         // Pipes in the replacement say where the cuts are.
         [TestCase("fri|ed eggs", 0, 5, "f|ried", "f|ried eggs")]
-        [TestCase("any-more", 3, 1, "|", "any|more")]
-        [TestCase("because", 0, 2, "be|", "be|cause")]
-        // And the holds stay, unless it has some too.
-        [TestCase("do=**|nt", 0, 4, "don|t", "do=**n|t")]
-        [TestCase("dont=", 0, 4, "don|t", "don|t=")]
-        [TestCase("do=*|nt", 0, 4, "do=**n|t", "do=**n|t")]
         // Hold marks stay with their letter, and go with it.
         [TestCase("lo=**ve you", 0, 4, "Love", "Lo=**ve you")]
         [TestCase("lo=**ve you", 5, 3, "me", "lo=**ve me")]
@@ -92,29 +60,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
         public void TestReplace(string boxText, int start, int length, string replacement, string expected)
             => Assert.That(LyricTextSearch.Replace(boxText, start, length, replacement), Is.EqualTo(expected));
 
-        [TestCase("do|nt", "don|t", "I don|t")]
-        [TestCase("do|nt", "dont", "I dont")]
-        [TestCase("do|nt", "did not", "I did not")]
-        [TestCase("do|", "don|", "I don|nt")]
-        [TestCase("|nt", "|es", "I do|es")]
-        [TestCase("o|n", "on|", "I don|t")]
-        public void TestReplacingASearchWithPipes(string query, string replacement, string expected)
-        {
-            var search = LyricTextSearch.Compile(query, false, false, false)!;
-            Assert.That(LyricTextSearch.ReplaceMatches("I do|nt", search, LyricTextSearch.MatchesIn(search, "I do|nt"), _ => replacement), Is.EqualTo(expected));
-        }
-
         [TestCase("love", "hate", "hate")]
         [TestCase("Love", "hate", "Hate")]
         [TestCase("LOVE", "hate", "HATE")]
         [TestCase("lOVE", "Hate", "hate")]
         [TestCase("12", "Hate", "Hate")]
         public void TestPreserveCase(string match, string replacement, string expected)
-            => Assert.That(LyricTextSearch.ReplacementFor(LyricTextSearch.Compile(match, true, false, false)!.Expression.Match(match), replacement, false, true), Is.EqualTo(expected));
+            => Assert.That(LyricTextSearch.ReplacementFor(LyricTextSearch.Compile(match, true, false, false)!.Match(match), replacement, false, true), Is.EqualTo(expected));
 
         [TestCase(true, "you and me")]
         [TestCase(false, "$2 and $1")]
         public void TestGroupsAreForExpressions(bool useRegex, string expected)
-            => Assert.That(LyricTextSearch.ReplacementFor(LyricTextSearch.Compile("(me) and (you)", false, false, true)!.Expression.Match("me and you"), "$2 and $1", useRegex, false), Is.EqualTo(expected));
+            => Assert.That(LyricTextSearch.ReplacementFor(LyricTextSearch.Compile("(me) and (you)", false, false, true)!.Match("me and you"), "$2 and $1", useRegex, false), Is.EqualTo(expected));
     }
 }

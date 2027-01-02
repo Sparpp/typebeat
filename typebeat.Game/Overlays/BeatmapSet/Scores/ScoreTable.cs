@@ -37,6 +37,9 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
         [Resolved]
         private ScoreManager scoreManager { get; set; }
 
+        [Resolved]
+        private OsuColour colours { get; set; }
+
         private readonly FillFlowContainer backgroundFlow;
 
         public ScoreTable()
@@ -116,7 +119,8 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
                 if (resultGroup.All(r => r.result.IsBonus()))
                     continue;
 
-                columns.Add(new TableColumn(resultGroup.Key, Anchor.CentreLeft, new Dimension(minSize: 35, maxSize: 60)));
+                var label = colours.HitResultLabel(resultGroup.First().result, resultGroup.Key);
+                columns.Add(new TableColumn(label, Anchor.CentreLeft, new Dimension(minSize: 35, maxSize: 60)));
                 statisticResultNames.Add(resultGroup.Key);
             }
 

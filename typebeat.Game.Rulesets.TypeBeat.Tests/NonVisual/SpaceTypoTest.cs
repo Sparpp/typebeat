@@ -757,7 +757,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Tests.NonVisual
                 Assert.That(stored.TotalScore, Is.EqualTo(stored_run_total_score));
                 Assert.That(stored.Accuracy, Is.EqualTo(1).Within(1e-9));
                 Assert.That(stored.Completion, Is.EqualTo(1));
-                Assert.That(stored.Rank, Is.EqualTo(ScoreRank.X));
+                Assert.That(stored.Rank, Is.EqualTo(ScoreRank.SSS));
             });
         }
 

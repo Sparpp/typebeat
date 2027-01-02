@@ -1,4 +1,4 @@
-// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+﻿// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
@@ -18,7 +18,6 @@ using typebeat.Game.Input.Bindings;
 using typebeat.Game.Replays;
 using typebeat.Game.Rulesets.Mods;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Play.HUD;
 using typebeat.Game.Screens.Play.Leaderboards;
 using typebeat.Game.Screens.Play.PlayerSettings;
@@ -44,10 +43,6 @@ namespace typebeat.Game.Screens.Play
             Score == null ? null : new UserActivity.WatchingReplay(Score.ScoreInfo);
 
         private bool isAutoplayPlayback => GameplayState.Mods.OfType<ModAutoplay>().Any();
-
-        protected override DanmuMode DanmuMode => DanmuMode.Watch;
-
-        protected override long? DanmuWatchedUser => Score?.ScoreInfo.User?.OnlineID;
 
         /// <summary>
         /// The replay as it is played, with frame times on the song's clock. A ruleset may store them on another clock and

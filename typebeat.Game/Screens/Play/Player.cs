@@ -37,7 +37,6 @@ using typebeat.Game.Rulesets.UI;
 using typebeat.Game.Rulesets.UI.Scrolling;
 using typebeat.Game.Scoring;
 using typebeat.Game.Scoring.Legacy;
-using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Ranking;
 using typebeat.Game.Skinning;
 using typebeat.Game.Users;
@@ -101,18 +100,6 @@ namespace typebeat.Game.Screens.Play
         /// Whether gameplay should pause when the game window focus is lost.
         /// </summary>
         protected virtual bool PauseOnFocusLost => true;
-
-        /// <summary>What the player does with danmu in this play: none by default (the editor's test play, the multi-spectator grid).</summary>
-        protected virtual DanmuMode DanmuMode => DanmuMode.None;
-
-        /// <summary>The play's score token once it has one, which a danmu is sent with.</summary>
-        protected virtual long? DanmuScoreToken => null;
-
-        /// <summary>The player whose replay or play is watched, whose own saved danmu is left out; null for the local player's play.</summary>
-        protected virtual long? DanmuWatchedUser => null;
-
-        /// <summary>The play's danmu, when it has any (see <see cref="DanmuMode"/>).</summary>
-        protected PlayerDanmu Danmu { get; private set; }
 
         public Action<bool> PrepareLoaderForRestart;
 
@@ -531,16 +518,11 @@ namespace typebeat.Game.Screens.Play
             // screen, and a skip taken there froze the run (see PerformSkipTo).
             var instrumentalSkips = new Container { RelativeSizeAxes = Axes.Both };
 
-            // Danmu fly over the background and under the HUD, and hide with it.
-            if (DanmuMode != DanmuMode.None && DrawableRuleset is IDanmuGameplay && DrawableRuleset.AllowGameplayOverlays)
-                Danmu = new PlayerDanmu(DanmuMode, DrawableRuleset, () => DanmuScoreToken, DanmuWatchedUser);
-
             var container = new OnScreenKeyboardAvoidingContainer
             {
                 Children = new[]
                 {
                     DimmableStoryboard.OverlayLayerContainer.CreateProxy(),
-                    Danmu ?? Empty(),
                     HUDOverlay = new HUDOverlay(DrawableRuleset, GameplayState.Mods, Configuration)
                     {
                         HoldToQuit =
@@ -598,12 +580,6 @@ namespace typebeat.Game.Screens.Play
 
                 skipInstrumentalOverlays.Add(overlay);
                 instrumentalSkips.Add(overlay);
-            }
-
-            if (Danmu != null)
-            {
-                Danmu.HudShown.BindTo(HUDOverlay.ShowHud);
-                GameplayClockContainer.OnSeek += Danmu.Layer.Rebuild;
             }
 
             if (!Configuration.AllowSkipping || !DrawableRuleset.AllowGameplayOverlays)
@@ -964,6 +940,52 @@ namespace typebeat.Game.Screens.Play
         /// Even if the user requests an exit, it will forcefully proceed to the results screen (see special case in <see cref="OnExiting"/>).
         /// </remarks>
         private ScheduledDelegate resultsDisplayDelegate;
+        [Resolved]
+        private OsuConfigManager completionConfig { get; set; }
+
+        [Resolved]
+        private osu.Framework.Audio.AudioManager completionAudio { get; set; }
+
+        // Each optional partial method is supplied by a Sample Desk export.
+        partial void playLiveClearRecipe(ref bool handled);
+        partial void playAllClearRecipe(ref bool handled);
+        partial void playFullComboRecipe(ref bool handled);
+        partial void playAllPerfectRecipe(ref bool handled);
+        partial void playAllJusticeRecipe(ref bool handled);
+
+        private bool playCompletionRecipe(string announcement)
+        {
+            bool handled = false;
+            switch (announcement)
+            {
+                case "LIVE CLEAR":
+                    playLiveClearRecipe(ref handled);
+                    break;
+
+                case "ALL CLEAR":
+                    playAllClearRecipe(ref handled);
+                    break;
+
+                case "FULL COMBO":
+                    playFullComboRecipe(ref handled);
+                    break;
+
+                case "ALL PERFECT":
+                    playAllPerfectRecipe(ref handled);
+                    break;
+
+                case "ALL JUSTICE":
+                    playAllJusticeRecipe(ref handled);
+                    break;
+            }
+
+            return handled;
+        }
+
+        private CompletionCelebration completionCelebration;
+        private double completionCelebrationEnd;
+        private bool completionCelebrationQueued;
+        private ScheduledDelegate completionCelebrationDelegate;
 
         /// <summary>
         /// A task which asynchronously prepares a completed score for display at results.
@@ -991,6 +1013,15 @@ namespace typebeat.Game.Screens.Play
             {
                 resultsDisplayDelegate?.Cancel();
                 resultsDisplayDelegate = null;
+                completionCelebrationDelegate?.Cancel();
+                completionCelebrationDelegate = null;
+                completionCelebrationQueued = false;
+                if (completionCelebration != null)
+                {
+                    RemoveInternal(completionCelebration, true);
+                    completionCelebration = null;
+                }
+                completionCelebrationEnd = 0;
 
                 GameplayState.HasPassed = false;
                 ValidForResume = true;
@@ -1003,6 +1034,48 @@ namespace typebeat.Game.Screens.Play
                 return;
 
             GameplayState.HasPassed = true;
+
+            if (!completionCelebrationQueued)
+                Logger.Log($"[CompletionSFX] Passed. ShowResults={Configuration.ShowResults}, SFX={completionConfig.Get<bool>(OsuSetting.CompletionSfx)}");
+
+            // Start the celebration on the screen's real-time clock, independently of
+            // score preparation and the storyboard outro. Repeated completion callbacks
+            // (e.g. storyboard end) must not restart it.
+            if (!completionCelebrationQueued && Configuration.ShowResults
+                && (completionConfig.Get<bool>(OsuSetting.ShowCompletionAnimation)
+                    || completionConfig.Get<bool>(OsuSetting.CompletionVoice)
+                    || completionConfig.Get<bool>(OsuSetting.CompletionSfx)))
+            {
+                completionCelebrationQueued = true;
+                completionCelebrationDelegate = Scheduler.AddDelayed(() =>
+                {
+                    completionCelebrationDelegate = null;
+                    if (!this.IsCurrentScreen() || !ScoreProcessor.HasCompleted.Value || GameplayState.HasFailed)
+                    {
+                        Logger.Log("[CompletionSFX] Skipped after transition, rewind or failure.");
+                        return;
+                    }
+
+                    // All final judgement updates have settled by this point.
+                    string announcement = CompletionAnnouncement.ForScore(Score.ScoreInfo);
+                    Logger.Log($"[CompletionSFX] Selected '{announcement}', ruleset={Score.ScoreInfo.Ruleset.ShortName}, passed={Score.ScoreInfo.Passed}");
+                    if (string.IsNullOrEmpty(announcement))
+                        return;
+
+                    // Audio-only completion has no banner lifetime and does not hold the results screen.
+                    bool sfxEnabled = completionConfig.Get<bool>(OsuSetting.CompletionSfx);
+                    bool useDefaultImpact = sfxEnabled && !playCompletionRecipe(announcement);
+                    Logger.Log($"[CompletionSFX] Enabled={sfxEnabled}, default impact={useDefaultImpact}");
+                    CompletionCelebration.PlayAudio(completionAudio, announcement,
+                        completionConfig.Get<bool>(OsuSetting.CompletionVoice), useDefaultImpact);
+                    if (!completionConfig.Get<bool>(OsuSetting.ShowCompletionAnimation))
+                        return;
+
+                    double duration = completionConfig.Get<double>(OsuSetting.CompletionDuration) * 1000;
+                    AddInternal(completionCelebration = new CompletionCelebration(announcement, duration));
+                    completionCelebrationEnd = Time.Current + duration;
+                }, RESULTS_DISPLAY_DELAY);
+            }
 
             // Setting this early in the process means that even if something were to go wrong in the order of events following, there
             // is no chance that a user could return to the (already completed) Player instance from a child screen.
@@ -1053,11 +1126,10 @@ namespace typebeat.Game.Screens.Play
                     // If the asynchronous preparation has not completed, keep repeating this delegate.
                     return;
 
-                resultsDisplayDelegate?.Cancel();
-
                 if (prepareScoreForDisplayTask.GetResultSafely() == null)
                 {
                     // If score import did not occur, we do not want to show the results screen.
+                    resultsDisplayDelegate?.Cancel();
                     return;
                 }
 
@@ -1065,6 +1137,11 @@ namespace typebeat.Game.Screens.Play
                     // This player instance may already be in the process of exiting.
                     return;
 
+                // The result can be prepared in parallel, but never interrupt the configured celebration.
+                if (completionCelebrationDelegate != null || Time.Current < completionCelebrationEnd)
+                    return;
+
+                resultsDisplayDelegate?.Cancel();
                 OnShowingResults?.Invoke();
                 this.Push(CreateResults(prepareScoreForDisplayTask.GetResultSafely()));
             }, Time.Current + delay, 50);

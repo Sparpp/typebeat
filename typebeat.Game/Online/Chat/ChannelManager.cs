@@ -299,16 +299,6 @@ namespace typebeat.Game.Online.Chat
                     AddInternal(new NowPlayingCommand(target));
                     break;
 
-                case @"watch":
-                    if (string.IsNullOrWhiteSpace(content))
-                    {
-                        target.AddNewMessages(new ErrorMessage(ChatStrings.WatchUsage.ToString()));
-                        break;
-                    }
-
-                    AddInternal(new WatchCommand(target, content));
-                    break;
-
                 case @"me":
                     if (string.IsNullOrWhiteSpace(content))
                     {
@@ -436,7 +426,6 @@ namespace typebeat.Game.Online.Chat
                         /me [action]     - Perform a third-person action.
                         /join [channel]  - Joins the specified channel.
                         /chat [user]     - Opens a new chat tab with the specified user.
-                        /watch [user]    - Spectates the specified user.
                         /np              - Print to chat the current song you are listening to or playing.
                         /savelog         - Saves the current chat tab to a text file.
                         /roll [2-100]    - Rolls a random number (multiplayer only).

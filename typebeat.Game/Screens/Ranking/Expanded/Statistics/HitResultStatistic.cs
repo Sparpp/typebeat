@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using osu.Framework.Allocation;
+using osu.Framework.Extensions.LocalisationExtensions;
 using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets.Scoring;
 using typebeat.Game.Scoring;
@@ -21,6 +22,7 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Statistics
         [BackgroundDependencyLoader]
         private void load(OsuColour colours)
         {
+            HeaderText.Text = colours.HitResultLabel(Result, HeaderText.Text).ToUpper();
             HeaderText.Colour = colours.ForHitResult(Result);
         }
     }

@@ -6,6 +6,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
+using osu.Framework.Audio;
+using osu.Framework.Audio.Sample;
 using osu.Framework.Bindables;
 using osu.Framework.Extensions.ObjectExtensions;
 using osu.Framework.Graphics;
@@ -147,6 +149,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private TapTimingOverlay tapOverlay = null!;
         private TypeBeatHitObject? lastAutoScrolled;
 
+        /// <summary>
+        /// The sample both the word tick and the syllable sub-tick play (exposed for tests). The two
+        /// streams used to play different samples (a metronome click for words, a lighter UI notch
+        /// for syllables); that timbre split is gone, both streams now share this one sample and are
+        /// told apart only by volume.
+        /// </summary>
+        public const string TickSampleName = @"UI/metronome-tick";
+
         /// <summary>Volume of the per-word editor tick, audible over the track without masking it.</summary>
         private const double tick_volume = 0.6;
 
@@ -173,8 +183,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private IReadOnlyList<double> wordTickTimes = Array.Empty<double>();
         private IReadOnlyList<double> syllableTickTimes = Array.Empty<double>();
 
-        // Word starts and syllable boundaries are told apart only by volume.
-        private EditorTick tick = null!;
+        private Sample? tickSample;
+        private Sample? syllableTickSample;
 
         public LyricComposeScreen()
             : base(EditorScreenMode.Compose)
@@ -185,7 +195,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             => dependencies = new DependencyContainer(base.CreateChildDependencies(parent));
 
         [BackgroundDependencyLoader]
-        private void load(IRulesetConfigCache? configCache, LyricFontManager? fontManager)
+        private void load(AudioManager audio, IRulesetConfigCache? configCache, LyricFontManager? fontManager)
         {
             if (configCache?.GetConfigFor(new TypeBeatRuleset()) is TypeBeatRulesetConfigManager config)
                 dependencies.CacheAs(config);
@@ -201,7 +211,11 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             reviewLocked?.BindValueChanged(_ => updateReadOnly());
             updateReadOnly();
 
-            AddInternal(tick = new EditorTick());
+            // Word starts and syllable boundaries share the same editor metronome click; only the
+            // volume tells them apart (see tick_volume / syllable_tick_volume above). Ships in
+            // typebeat.Game.Resources under Samples/UI.
+            tickSample = audio.Samples.Get(TickSampleName);
+            syllableTickSample = audio.Samples.Get(TickSampleName);
         }
 
         private void updateReadOnly() => state.ReadOnly.Value = reviewLocked?.Value == true || state.Comparing.Value;
@@ -1080,10 +1094,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             var crossedSyllables = syllableTickTracker.Advance(now, syllableTickTimes);
 
             for (int i = 0; i < crossedWords.Count; i++)
-                tick.Play(tick_volume);
+                playTick(tickSample, tick_volume);
 
             for (int i = 0; i < crossedSyllables.Count; i++)
-                tick.Play(syllable_tick_volume);
+                playTick(syllableTickSample, syllable_tick_volume);
         }
 
         /// <summary>
@@ -1128,6 +1142,17 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                 refreshTickTimes();
                 return (wordTickTimes, syllableTickTimes);
             }
+        }
+
+        private static void playTick(Sample? sample, double volume)
+        {
+            var channel = sample?.GetChannel();
+
+            if (channel == null)
+                return;
+
+            channel.Volume.Value = volume;
+            channel.Play();
         }
 
         private void updateActiveLine()

@@ -13,7 +13,6 @@ using typebeat.Game.Online.API;
 using typebeat.Game.Online.Rooms;
 using typebeat.Game.Online.Solo;
 using typebeat.Game.Scoring;
-using typebeat.Game.Screens.Play.Danmu;
 using typebeat.Game.Screens.Play.Leaderboards;
 
 namespace typebeat.Game.Screens.Play
@@ -24,8 +23,6 @@ namespace typebeat.Game.Screens.Play
         private readonly SoloGameplayLeaderboardProvider leaderboardProvider = new SoloGameplayLeaderboardProvider();
 
         protected override bool BackQuitsBeforePlaying => true;
-
-        protected override DanmuMode DanmuMode => DanmuMode.Write;
 
         public SoloPlayer([CanBeNull] PlayerConfiguration configuration = null)
             : base(configuration)

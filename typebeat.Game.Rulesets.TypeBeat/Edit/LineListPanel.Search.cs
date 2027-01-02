@@ -63,10 +63,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
         private bool searchedOriginal;
 
         // A line is immutable, so its text is only made again once the line was edited.
-        private Dictionary<LyricLine, string> searchTexts = new Dictionary<LyricLine, string>();
-
-        // What the matches were found with.
-        private LyricTextSearch.Search? search;
+        private Dictionary<LyricLine, (string Box, string Shown)> searchTexts = new Dictionary<LyricLine, (string, string)>();
 
         private float headerHeight;
         private float listTop = -1;
@@ -198,12 +195,12 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!Search.Open.Value || query.Length == 0)
                 return true;
 
-            search = LyricTextSearch.Compile(query, Search.MatchCase.Value, Search.WholeWord.Value, Search.UseRegex.Value);
+            var regex = LyricTextSearch.Compile(query, Search.MatchCase.Value, Search.WholeWord.Value, Search.UseRegex.Value);
 
-            if (search == null)
+            if (regex == null)
                 return false;
 
-            var texts = new Dictionary<LyricLine, string>();
+            var texts = new Dictionary<LyricLine, (string, string)>();
 
             try
             {
@@ -212,10 +209,10 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
                     if (searchScope?.Contains(lines[i]) == false)
                         continue;
 
-                    string text = textOf(lines[i].Line);
+                    var text = textOf(lines[i].Line);
                     texts[lines[i].Line] = text;
 
-                    foreach (var match in LyricTextSearch.MatchesIn(search, text))
+                    foreach (var match in LyricTextSearch.MatchesIn(regex, text.Shown))
                         matches.Add(new SearchMatch(lines[i], i, match));
                 }
             }
@@ -229,8 +226,14 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             return true;
         }
 
-        private string textOf(LyricLine line)
-            => searchTexts.TryGetValue(line, out string? text) ? text : searchTexts[line] = TypeBeatEditorOperations.LineBoxText(editorBeatmap, line, searchedOriginal);
+        private (string Box, string Shown) textOf(LyricLine line)
+        {
+            if (searchTexts.TryGetValue(line, out var text))
+                return text;
+
+            string box = TypeBeatEditorOperations.LineBoxText(editorBeatmap, line, searchedOriginal);
+            return searchTexts[line] = (box, LyricTextSearch.ShownTextOf(box));
+        }
 
         private void showMatches(bool invalid = false)
         {
@@ -365,8 +368,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Edit
             if (!editorBeatmap.HitObjects.Contains(line))
                 return false;
 
-            string before = textOf(line.Line);
-            string after = LyricTextSearch.ReplaceMatches(before, search!, found, replacementFor);
+            string before = textOf(line.Line).Box;
+            string after = LyricTextSearch.ReplaceMatches(before, found, replacementFor);
 
             return after == before || TypeBeatEditorOperations.SetLineBoxText(editorBeatmap, line, after, searchedOriginal);
         }

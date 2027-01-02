@@ -40,6 +40,9 @@ namespace typebeat.Game.Skinning
         /// </summary>
         bool UsesFixedAnchor { get; set; }
 
+        /// <summary>Allow choosing an origin to pin the current automatic anchor.</summary>
+        bool CanPinOrigin => false;
+
         void CopyAdjustedSetting(IBindable target, object source)
         {
             if (source is IBindable sourceBindable)

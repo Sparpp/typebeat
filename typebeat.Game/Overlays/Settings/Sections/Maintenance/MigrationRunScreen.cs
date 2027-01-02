@@ -15,12 +15,15 @@ using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
 using typebeat.Game.Localisation;
 using typebeat.Game.Screens;
+using typebeat.Game.Screens.Backgrounds;
 using osuTK;
 
 namespace typebeat.Game.Overlays.Settings.Sections.Maintenance
 {
     public partial class MigrationRunScreen : OsuScreen
     {
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
+
         private readonly DirectoryInfo destination;
 
         [Resolved(canBeNull: true)]

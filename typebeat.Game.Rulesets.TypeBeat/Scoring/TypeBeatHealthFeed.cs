@@ -7,10 +7,10 @@ using typebeat.Game.Rulesets.TypeBeat.Gameplay;
 namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 {
     /// <summary>
-    /// The six ENGINE events that move <see cref="TypeBeatHealthProcessor"/> without travelling on a
+    /// The engine events that move <see cref="TypeBeatHealthProcessor"/> without travelling on a
     /// judgement result, in one pure place. Everything else health reads arrives as a cell's osu
     /// RESULT (Great/Ok/Meh recover, a seal Miss drains, the unfixed typo and the line container are
-    /// inert), which the drawables apply and the Player hands to the processor; these six are the
+    /// inert), which the drawables apply and the Player hands to the processor; these are the
     /// rest, and until backlog 306 they lived as private handlers inside
     /// <c>TypeBeatPlayfield</c>, where only a full playfield could reach them.
     ///
@@ -99,7 +99,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
         }
 
         /// <summary>
-        /// Subscribe the six hooks above to <paramref name="engine"/>, each resolving its processor
+        /// Subscribe the hooks above to <paramref name="engine"/>, each resolving its processor
         /// through <paramref name="health"/> at the moment the event fires (so a caller whose
         /// processor is absent, a bare playfield in a test scene, feeds nothing). Dispose the result
         /// to unsubscribe.
@@ -112,23 +112,81 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
             return new Subscription(engine, health);
         }
 
+        // Return fractions of maximum HP. Times are in the engine's lyric clock (ms).
+        // Integrate the linear rate exactly, including frames crossing either boundary.
+        internal static double TypewriterDrain(double from, double to, double lyricEnd, double? audioEnd)
+        {
+            if (to <= from)
+                return 0;
+
+            const double initial = 0.0225;
+            const double slope = 0.00225;
+            const double maximum = 0.135;
+            const double suddenDeath = 0.225;
+            const double capSeconds = 50;
+
+            double end = audioEnd is double t && double.IsFinite(t) ? t : double.PositiveInfinity;
+            double afterAudio = Math.Max(0, to - Math.Max(from, end)) / 1000;
+            double start = Math.Max(0, (from - lyricEnd) / 1000);
+            double finish = Math.Max(0, (Math.Min(to, end) - lyricEnd) / 1000);
+            double rampStart = Math.Min(capSeconds, start);
+            double rampEnd = Math.Min(capSeconds, finish);
+            double rampSeconds = Math.Max(0, rampEnd - rampStart);
+            double cappedSeconds = Math.Max(0, finish - Math.Max(start, capSeconds));
+            return rampSeconds * (initial + slope * (rampStart + rampEnd) / 2)
+                   + cappedSeconds * maximum + afterAudio * suddenDeath;
+        }
+
         private sealed class Subscription : IDisposable
         {
             private readonly TypingEngine engine;
             private readonly Func<TypeBeatHealthProcessor?> health;
             private bool disposed;
+            private double? lastTypewriterTime;
 
             public Subscription(TypingEngine engine, Func<TypeBeatHealthProcessor?> health)
             {
                 this.engine = engine;
                 this.health = health;
 
+                engine.TypewriterTimeAdvanced += onTypewriterTimeAdvanced;
+                engine.Rewound += resetTypewriterTime;
+                lastTypewriterTime = engine.LastUpdateTime;
                 engine.CharJudged += onCharJudged;
                 engine.TypoErased += onTypoErased;
                 engine.WordAbandoned += onWordAbandoned;
                 engine.AbandonReclaimed += onAbandonReclaimed;
                 engine.AbandonSealed += onAbandonSealed;
                 engine.WrongKeyRejected += onWrongKeyRejected;
+            }
+
+            private void resetTypewriterTime() => lastTypewriterTime = engine.LastUpdateTime;
+
+            private void onTypewriterTimeAdvanced(double time)
+            {
+                double from = lastTypewriterTime ?? time;
+                if (time < from)
+                    return;
+
+                lastTypewriterTime = time;
+                if (time == from || health() is not TypeBeatHealthProcessor processor || processor.HasFailed)
+                    return;
+
+                var last = engine.Lines[^1];
+                double lyricEnd = last.SingEndTime > last.StartTime ? last.SingEndTime : last.EndTime;
+                double drain = TypewriterDrain(from, time, lyricEnd, engine.AudioEndTime);
+                if (drain <= 0)
+                    return;
+
+                processor.Health.Value -= drain;
+                if (processor.Health.Value <= processor.Health.MinValue + 1e-12)
+                {
+                    processor.Health.Value = processor.Health.MinValue;
+                    // Mark failure before sealing outstanding objects can signal a pass.
+                    processor.TriggerFailure();
+                    if (processor.HasFailed)
+                        engine.FailTypewriterOnEmptyHealth(time);
+                }
             }
 
             private void onCharJudged(CharJudgement judgement) => OnCharJudged(health(), judgement);
@@ -150,6 +208,8 @@ namespace typebeat.Game.Rulesets.TypeBeat.Scoring
 
                 disposed = true;
 
+                engine.TypewriterTimeAdvanced -= onTypewriterTimeAdvanced;
+                engine.Rewound -= resetTypewriterTime;
                 engine.CharJudged -= onCharJudged;
                 engine.TypoErased -= onTypoErased;
                 engine.WordAbandoned -= onWordAbandoned;

@@ -40,6 +40,9 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
         private readonly TextColumn ppColumn;
 
         private readonly FillFlowContainer<InfoColumn> statisticsColumns;
+
+        [Resolved]
+        private OsuColour colours { get; set; }
         private readonly ModsInfoColumn modsColumn;
 
         [Resolved]
@@ -95,11 +98,12 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
         }
 
         [BackgroundDependencyLoader]
-        private void load(OsuColour colours)
+        private void load()
         {
             if (score != null)
             {
                 totalScoreColumn.Current = scoreManager.GetBindableTotalScoreString(score);
+                statisticsColumns.ChildrenEnumerable = score.GetStatisticsForDisplay().Select(createStatisticsColumn);
 
                 if (score.Accuracy == 1.0) accuracyColumn.TextColour = colours.GreenLight;
 #pragma warning disable CS0618
@@ -144,7 +148,9 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
                 else
                     ppColumn.Text = pp.ToLocalisableString(@"N0");
 
-                statisticsColumns.ChildrenEnumerable = value.GetStatisticsForDisplay().Select(createStatisticsColumn);
+                if (colours != null)
+                    statisticsColumns.ChildrenEnumerable = value.GetStatisticsForDisplay().Select(createStatisticsColumn);
+
                 modsColumn.Mods = value.Mods;
 
                 if (scoreManager != null)
@@ -152,7 +158,7 @@ namespace typebeat.Game.Overlays.BeatmapSet.Scores
             }
         }
 
-        private TextColumn createStatisticsColumn(HitResultDisplayStatistic stat) => new TextColumn(stat.DisplayName, smallFont, bottom_columns_min_width)
+        private TextColumn createStatisticsColumn(HitResultDisplayStatistic stat) => new TextColumn(colours.HitResultLabel(stat.Result, stat.DisplayName), smallFont, bottom_columns_min_width)
         {
             Text = stat.MaxCount == null ? stat.Count.ToLocalisableString(@"N0") : (LocalisableString)$"{stat.Count}/{stat.MaxCount}"
         };

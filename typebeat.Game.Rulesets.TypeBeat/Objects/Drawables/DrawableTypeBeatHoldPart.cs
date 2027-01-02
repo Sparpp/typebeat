@@ -20,12 +20,16 @@ namespace typebeat.Game.Rulesets.TypeBeat.Objects.Drawables
         }
 
         /// <summary>Applies the engine's result; a later one is ignored.</summary>
-        public void ApplyEngineResult(HitResult result)
+        public void ApplyEngineResult(HitResult result, double? delta = null)
         {
             if (Judged)
                 return;
 
-            ApplyResult(static (r, type) => r.Type = type, result);
+            ApplyResult(static (r, state) =>
+            {
+                r.Type = state.result;
+                r.JudgedTimeOffset = state.delta;
+            }, (result, delta));
         }
 
         protected override void CheckForResult(bool userTriggered, double timeOffset)

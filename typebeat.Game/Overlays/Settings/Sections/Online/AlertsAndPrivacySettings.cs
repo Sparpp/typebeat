@@ -17,24 +17,10 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
         [BackgroundDependencyLoader]
         private void load(OsuConfigManager config)
         {
+            // Upstream's mention and private message alerts are not here: type!beat has no chat, so they would be switches
+            // for nothing.
             Children = new Drawable[]
             {
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = OnlineSettingsStrings.NotifyOnChatMention,
-                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnChatMention),
-                })
-                {
-                    Keywords = new[] { "chat", "mention", "highlight" },
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = OnlineSettingsStrings.NotifyOnDirectMessage,
-                    Current = config.GetBindable<bool>(OsuSetting.NotifyOnDirectMessage),
-                })
-                {
-                    Keywords = new[] { "chat", "direct message", "private message", "pm" },
-                },
                 new SettingsItemV2(new FormCheckBox
                 {
                     Caption = OnlineSettingsStrings.NotifyOnMapReview,
@@ -67,15 +53,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Online
                 })
                 {
                     Keywords = new[] { "upload", "version", "collaborator" },
-                },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = OnlineSettingsStrings.DirectMessagesFromFollowedOnly,
-                    HintText = OnlineSettingsStrings.DirectMessagesFromFollowedOnlyTooltip,
-                    Current = config.GetBindable<bool>(OsuSetting.DirectMessagesFromFollowedOnly),
-                })
-                {
-                    Keywords = new[] { "chat", "direct message", "private message", "pm", "friends", "follow", "privacy" },
                 },
             };
         }

@@ -102,7 +102,6 @@ namespace typebeat.Game.Configuration.Presets
             ["typebeat:AnimatedFreestyle"] = "added after the frozen schemas",
             ["typebeat:ScrollingLine"] = "added after the frozen schemas",
             ["typebeat:ShowRawWpm"] = "added after the frozen schemas",
-            [$"{GAME_SOURCE}:{nameof(OsuSetting.ShowDanmu)}"] = "added after the frozen schemas",
         };
 
         public static PresetSchema? Find(int version) => ALL.FirstOrDefault(s => s.Version == version);

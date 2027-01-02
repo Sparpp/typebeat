@@ -13,7 +13,6 @@ using osu.Framework.Input.Bindings;
 using osu.Framework.Localisation;
 using typebeat.Game.Beatmaps;
 using typebeat.Game.Configuration;
-using typebeat.Game.Graphics.Fonts;
 using typebeat.Game.Overlays.Settings;
 using typebeat.Game.Replays.Legacy;
 using typebeat.Game.Rulesets.Configuration;
@@ -108,6 +107,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 new TypeBeatModFlashlight(),
                 new TypeBeatModLiterate(),
                 new TypeBeatModRecite(),
+                new TypeBeatModTypewriter(),
             },
             ModType.Conversion => new Mod[]
             {
@@ -115,6 +115,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
                 new TypeBeatModGatekeeper(),
                 new TypeBeatModDyslexia(),
                 new TypeBeatModPolyglot(),
+                new TypeBeatModPerfectJudgements(),
             },
             ModType.Automation => new Mod[]
             {
@@ -225,9 +226,6 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override IBindable<float>? GetCaretSmoothing(IRulesetConfigManager? config)
             => (config as TypeBeatRulesetConfigManager)?.GetBindable<float>(TypeBeatRulesetSetting.CaretSmoothing);
 
-        public override string? GetMenuLyricFont(WorkingBeatmap beatmap, IRulesetConfigManager? config, LyricFontManager? fonts)
-            => LyricFontResolution.ResolveMapFontOnly(config as TypeBeatRulesetConfigManager, fonts, beatmap);
-
         /// <summary>
         /// A line in the song's own script: its own original, otherwise its words' originals (or typed texts) joined by
         /// spaces. Empty when neither has one.
@@ -322,7 +320,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
         public override ScoreProcessor CreateScoreProcessor() => new TypeBeatScoreProcessor(this);
 
         /// <summary>
-        /// type!beat only ever awards Great/Ok/Meh and the implicit Miss. Restricting the
+        /// The default grades are Great/Ok/Meh and the implicit Miss. PF adds Perfect. Restricting the
         /// valid results keeps the base ruleset from surfacing spurious rows on the results card,
         /// notably the obsolete <see cref="HitResult.LegacyComboIncrease"/>, which the base "all
         /// enum values" default would otherwise emit at count 0.
@@ -349,6 +347,9 @@ namespace typebeat.Game.Rulesets.TypeBeat
             HitResult.Ok,
             HitResult.Meh,
         };
+
+        protected override IEnumerable<HitResult> GetHitResultsForMods(IReadOnlyList<Mod> mods)
+            => mods.Any(m => m is TypeBeatModPerfectJudgements) ? GetValidHitResults().Prepend(HitResult.Perfect) : GetValidHitResults();
 
         /// <summary>
         /// <see cref="TypeBeatResultMapping.UNFIXED_TYPO"/> is a borrowed enum member, not a grade:
@@ -409,7 +410,7 @@ namespace typebeat.Game.Rulesets.TypeBeat
             if (!score.Passed || score.Rank == ScoreRank.F)
                 return ScoreRank.F;
 
-            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics);
+            ScoreRank rank = TypeBeatScoreProcessor.RankFromStatistics(score.Accuracy, score.Statistics, score.Mods.Any(m => m is TypeBeatModPerfectJudgements));
             foreach (var mod in score.Mods.OfType<IApplicableToScoreProcessor>())
                 rank = mod.AdjustRank(rank, score.Accuracy);
             return rank;

@@ -33,6 +33,7 @@ using typebeat.Game.Overlays;
 using typebeat.Game.Overlays.Dialog;
 using typebeat.Game.Overlays.Volume;
 using typebeat.Game.Rulesets;
+using typebeat.Game.Screens.Backgrounds;
 using typebeat.Game.Screens.ImportLyrics;
 using typebeat.Game.Screens.OnlinePlay.Multiplayer;
 using typebeat.Game.Screens.Select;
@@ -74,7 +75,7 @@ namespace typebeat.Game.Screens.Menu
         [Resolved(canBeNull: true)]
         private IDialogOverlay dialogOverlay { get; set; }
 
-        protected override BackgroundScreen CreateBackground() => sky;
+        protected override BackgroundScreen CreateBackground() => new BackgroundScreenBlack();
 
         protected override bool PlayExitSound => false;
 
@@ -87,7 +88,7 @@ namespace typebeat.Game.Screens.Menu
         private bool exitConfirmedViaHoldOrClick;
 
         private ToolbarIndependentContainer toolbarIndependentContainer;
-        private BackgroundScreenMenu sky;
+        private MenuSky sky;
         private TutorialCorner tutorialCorner;
         private MenuDiscordButton discordButton;
         private SongTicker songTicker;
@@ -103,9 +104,6 @@ namespace typebeat.Game.Screens.Menu
         {
             holdDelay = config.GetBindable<double>(OsuSetting.UIHoldActivationDelay);
             showMobileDisclaimer = config.GetBindable<bool>(OsuSetting.ShowMobileDisclaimer);
-
-            // Ahead of time, or it would only come some time after the menu.
-            LoadComponent(sky = new BackgroundScreenMenu());
 
             if (host.CanExit)
             {
@@ -126,6 +124,7 @@ namespace typebeat.Game.Screens.Menu
                 {
                     Children = new Drawable[]
                     {
+                        sky = new MenuSky(),
                         new ParallaxContainer
                         {
                             ParallaxAmount = 0.01f,
@@ -190,9 +189,6 @@ namespace typebeat.Game.Screens.Menu
         /// </summary>
         public void UpdatePlace()
         {
-            // Also while another screen is in front.
-            sky?.UpdatePlace();
-
             if (Parent == null)
                 return;
 
@@ -215,6 +211,8 @@ namespace typebeat.Game.Screens.Menu
         {
             base.OnEntering(e);
             Buttons.FadeInFromZero(buttons_fade_in_duration);
+
+            sky.FadeInFromZero(buttons_fade_in_duration);
 
             if (e.Last is IntroScreen && musicController.TrackLoaded)
             {

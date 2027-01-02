@@ -5,7 +5,7 @@ namespace typebeat.Game.Beatmaps
 {
     /// <summary>
     /// One word of a map's lyrics and when it is sung, as the mapper timed it (see <see cref="Rulesets.Ruleset.GetSungWords"/>),
-    /// or one part of it: a syllable of a word the mapper split into syllables, a held letter, or what is before or after one or a pause.
+    /// or one part of it: a syllable of a word the mapper split into syllables, a held letter, or what is before or after one.
     /// </summary>
     /// <param name="Text">The word, or the part, as the lyrics write it, with <see cref="FREESTYLE"/> for each freestyle character.</param>
     /// <param name="StartTime">When it starts being sung (ms).</param>

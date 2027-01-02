@@ -99,6 +99,12 @@ namespace typebeat.Game.Screens.Play
         [CanBeNull]
         private readonly SkinnableContainer rulesetComponents;
 
+        /// <summary>Components used to keep default ruleset readouts clear of the skin HUD.</summary>
+        public IBindableList<ISerialisableDrawable> MainHudReadouts => mainComponents.Components;
+
+        [CanBeNull]
+        public IBindableList<ISerialisableDrawable> RulesetHudReadouts => rulesetComponents?.Components;
+
         private readonly List<Drawable> hideTargets;
 
         /// <summary>

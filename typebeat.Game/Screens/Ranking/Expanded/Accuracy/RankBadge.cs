@@ -28,12 +28,32 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// <summary>
         /// The position around the <see cref="AccuracyCircle"/> to display this badge.
         /// </summary>
-        private readonly double displayPosition;
+        private double displayPosition;
+
+        public double DisplayPosition
+        {
+            get => displayPosition;
+            set => displayPosition = value;
+        }
 
         public readonly ScoreRank Rank;
 
         private Drawable rankContainer = null!;
-        private Drawable overlay = null!;
+        private CircularContainer overlay = null!;
+        private DrawableRank letter = null!;
+
+        internal void SetLetters(string text)
+        {
+            letter.SetLetters(text);
+            overlay.EdgeEffect = createGlow(text.Length);
+        }
+
+        private EdgeEffectParameters createGlow(int letters) => new EdgeEffectParameters
+        {
+            Type = EdgeEffectType.Glow,
+            Colour = OsuColour.ForRank(Rank).Opacity(0.2f),
+            Radius = 10,
+        };
 
         /// <summary>
         /// Creates a new <see cref="RankBadge"/>.
@@ -58,20 +78,15 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
             {
                 Origin = Anchor.Centre,
                 Size = new Vector2(28, 14),
-                Children = new[]
+                Children = new Drawable[]
                 {
-                    new DrawableRank(Rank),
+                    letter = new DrawableRank(Rank),
                     overlay = new CircularContainer
                     {
                         RelativeSizeAxes = Axes.Both,
                         Blending = BlendingParameters.Additive,
                         Masking = true,
-                        EdgeEffect = new EdgeEffectParameters
-                        {
-                            Type = EdgeEffectType.Glow,
-                            Colour = OsuColour.ForRank(Rank).Opacity(0.2f),
-                            Radius = 10,
-                        },
+                        EdgeEffect = createGlow(1),
                         Child = new Box
                         {
                             RelativeSizeAxes = Axes.Both,
@@ -86,9 +101,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         /// <summary>
         /// Shows this <see cref="RankBadge"/>.
         /// </summary>
-        public void Appear()
+        public void Appear(double fadeDuration = 50)
         {
-            this.FadeIn(50);
+            this.FadeIn(fadeDuration);
             overlay.FadeIn().FadeOut(500, Easing.In);
         }
 
@@ -101,6 +116,9 @@ namespace typebeat.Game.Screens.Ranking.Expanded.Accuracy
         }
 
         private Vector2 circlePosition(float t)
-            => DrawSize / 2 + new Vector2(MathF.Cos(t), MathF.Sin(t)) * DrawSize / 2;
+        {
+            var radius = DrawSize / 2;
+            return DrawSize / 2 + new Vector2(MathF.Cos(t), MathF.Sin(t)) * radius;
+        }
     }
 }

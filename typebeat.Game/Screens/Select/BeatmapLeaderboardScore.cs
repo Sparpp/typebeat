@@ -18,7 +18,6 @@ using osu.Framework.Input.Events;
 using osu.Framework.Localisation;
 using typebeat.Game.Extensions;
 using typebeat.Game.Graphics;
-using typebeat.Game.Graphics.Backgrounds;
 using typebeat.Game.Graphics.Containers;
 using typebeat.Game.Graphics.Sprites;
 using typebeat.Game.Graphics.UserInterface;
@@ -80,7 +79,8 @@ namespace typebeat.Game.Screens.Select
         private IAPIProvider api { get; set; } = null!;
 
         private const float expanded_right_content_width = 200;
-        private const float grade_width = 35;
+        internal const int GRADE_WIDTH = 35;
+        internal const int RIGHT_WIDTH = 170;
         private const float username_min_width = 120;
         private const float statistics_regular_min_width = 165;
         private const float rank_label_width = 40;
@@ -329,61 +329,34 @@ namespace typebeat.Game.Screens.Select
                             Origin = Anchor.TopRight,
                             Children = new Drawable[]
                             {
-                                new Container
-                                {
-                                    RelativeSizeAxes = Axes.Both,
-                                    Padding = new MarginPadding { Right = grade_width },
-                                    Child = new Box
-                                    {
-                                        RelativeSizeAxes = Axes.Both,
-                                        Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank)),
-                                    },
-                                },
-                                new Box
-                                {
-                                    RelativeSizeAxes = Axes.Y,
-                                    Width = grade_width,
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                    Colour = OsuColour.ForRank(displayRank),
-                                },
-                                new TrianglesV2
-                                {
-                                    Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
-                                    RelativeSizeAxes = Axes.Both,
-                                    Anchor = Anchor.TopRight,
-                                    Origin = Anchor.TopRight,
-                                    SpawnRatio = 2,
-                                    Velocity = 0.7f,
-                                    Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank).Darken(0.2f)),
-                                },
+                                DrawableRank.CreateLeaderboardBackground(displayRank, backgroundColour, GRADE_WIDTH, sheared),
                                 new Container
                                 {
                                     Shear = sheared ? -OsuGame.SHEAR : Vector2.Zero,
                                     Anchor = Anchor.CentreRight,
                                     Origin = Anchor.CentreRight,
                                     RelativeSizeAxes = Axes.Y,
-                                    Width = grade_width,
-                                    Child = new OsuSpriteText
+                                    Width = GRADE_WIDTH,
+                                    Child = displayRank == ScoreRank.EX ? DrawableRank.CreateAnimatedX(14, false, false) : DrawableRank.WithRankOutline(displayRank, new OsuSpriteText
                                     {
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.Centre,
                                         Spacing = new Vector2(-2),
                                         Colour = DrawableRank.GetRankLetterColour(displayRank),
-                                        Font = OsuFont.Numeric.With(size: 14),
+                                        Font = OsuFont.Numeric.With(size: displayRank == ScoreRank.SSS ? 11 : 14),
                                         Text = DrawableRank.GetRankLetter(displayRank),
-                                        ShadowColour = Color4.Black.Opacity(0.3f),
+                                        ShadowColour = Color4.Black.Opacity(displayRank == ScoreRank.SSS ? 0.8f : 0.3f),
                                         ShadowOffset = new Vector2(0, 0.08f),
                                         Shadow = true,
                                         UseFullGlyphHeight = false,
-                                    },
+                                    }),
                                 },
                                 new Container
                                 {
                                     RelativeSizeAxes = Axes.Both,
                                     Anchor = Anchor.CentreLeft,
                                     Origin = Anchor.CentreLeft,
-                                    Padding = new MarginPadding { Right = grade_width },
+                                    Padding = new MarginPadding { Right = GRADE_WIDTH },
                                     Child = new Container
                                     {
                                         RelativeSizeAxes = Axes.Both,
@@ -396,11 +369,7 @@ namespace typebeat.Game.Screens.Select
                                                 RelativeSizeAxes = Axes.Both,
                                                 Colour = totalScoreBackgroundGradient,
                                             },
-                                            new Box
-                                            {
-                                                RelativeSizeAxes = Axes.Both,
-                                                Colour = ColourInfo.GradientHorizontal(backgroundColour.Opacity(0), OsuColour.ForRank(displayRank).Opacity(0.5f)),
-                                            },
+                                            DrawableRank.CreateScoreFade(displayRank, backgroundColour, 0.5f),
                                             new FillFlowContainer
                                             {
                                                 AutoSizeAxes = Axes.Both,
@@ -462,7 +431,7 @@ namespace typebeat.Game.Screens.Select
         {
             base.LoadComplete();
 
-            rightContent.Width = 170;
+            rightContent.Width = RIGHT_WIDTH;
             updateModDisplay();
         }
 

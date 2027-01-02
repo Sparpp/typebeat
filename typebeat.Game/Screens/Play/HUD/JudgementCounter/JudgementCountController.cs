@@ -6,6 +6,7 @@ using System.Linq;
 using osu.Framework.Allocation;
 using osu.Framework.Bindables;
 using osu.Framework.Graphics;
+using typebeat.Game.Graphics;
 using typebeat.Game.Rulesets;
 using typebeat.Game.Rulesets.Scoring;
 
@@ -27,17 +28,17 @@ namespace typebeat.Game.Screens.Play.HUD.JudgementCounter
         private Ruleset rulesetInstance = null!;
 
         [BackgroundDependencyLoader]
-        private void load(IBindable<RulesetInfo> ruleset)
+        private void load(IBindable<RulesetInfo> ruleset, OsuColour colours)
         {
             rulesetInstance = ruleset.Value.CreateInstance();
 
             // Due to weirdness in judgements, some results have the same name and should be aggregated for display purposes.
             // There's only one case of this right now ("slider end").
-            foreach (var group in rulesetInstance.GetHitResultsForDisplay().GroupBy(r => r.displayName))
+            foreach (var group in rulesetInstance.GetHitResultsForDisplay(scoreProcessor.Mods.Value).GroupBy(r => r.displayName))
             {
                 var judgementCount = new JudgementCount
                 {
-                    DisplayName = group.Key,
+                    DisplayName = colours.HitResultLabel(group.First().result, group.Key),
                     Types = group.Select(r => r.result).ToArray(),
                     ResultCount = new BindableInt()
                 };

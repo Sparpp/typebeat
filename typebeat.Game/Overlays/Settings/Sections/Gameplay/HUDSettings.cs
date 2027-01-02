@@ -59,11 +59,6 @@ namespace typebeat.Game.Overlays.Settings.Sections.Gameplay
                     Keywords = new[] { "hp", "bar" },
                     ApplyClassicDefault = c => ((IHasCurrentValue<bool>)c).Current.Value = false,
                 },
-                new SettingsItemV2(new FormCheckBox
-                {
-                    Caption = DanmuStrings.ShowDanmu,
-                    Current = config.GetBindable<bool>(OsuSetting.ShowDanmu),
-                }),
             };
         }
     }
