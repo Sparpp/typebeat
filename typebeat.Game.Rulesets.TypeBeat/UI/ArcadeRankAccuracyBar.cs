@@ -36,7 +36,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [SettingSource("Spectrum", "Keep each rank's colour up to the next eligible rank. Turn off for a single fill colour.", -2)]
         public BindableBool Spectrum { get; } = new BindableBool(true);
 
-        [SettingSource("Grow only", "Fill from zero in the earned rank colour. Locked badges move left as you pass their accuracy targets.", -1)]
+        [SettingSource("Grow only", "Fill from zero in the earned rank colour.", -1)]
         public BindableBool GrowOnly { get; } = new BindableBool();
 
         [SettingSource("Minimum achievable bar", "Earned accuracy is solid. Remaining achievable accuracy is at 50% opacity. Hidden in Grow only and Layered ranks.", 0)]
@@ -48,7 +48,7 @@ namespace typebeat.Game.Rulesets.TypeBeat.UI
         [SettingSource("Layered length", "Track width in Layered ranks, including Grow only. Independent of all rank lengths.", 2)]
         public BindableInt LayeredLength { get; } = new BindableInt(336) { MinValue = 120, MaxValue = 840, Precision = 1 };
 
-        [SettingSource("Easing", "Smooth fill movement between judgements. Rank badges slide over 250 ms independently.", 3)]
+        [SettingSource("Easing", "Smooth fill movement between judgements.", 3)]
         public BindableBool BarEasing { get; } = new BindableBool(true);
 
         [SettingSource("Number easing", "Smooth both accuracy numbers. The rank badge always updates immediately.", 4)]
